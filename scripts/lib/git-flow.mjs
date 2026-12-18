@@ -38,7 +38,7 @@ import {
 } from './core-base.mjs';
 import {
   i_isTestPath,
-  i_declaredTestDirs,
+  i_resolveTestDirs,
   i_validateCommitSubject,
   i_itemCommittedInGit,
   i_committedItemIndex,
@@ -1203,8 +1203,9 @@ export function i_autoCommitForRun({ dataDir, projectRoot, run }) {
         if (lineageSet.has(p)) pendingManual.push(p);
         continue; // 看板外路径只认快照差集（同条目历史 run 遗留例外见上）
       }
-      // REQ-20261203-001：测试组判定与复验同口径——scripts/tests/ 前缀或项目声明 testDirs 目录
-      if (i_isTestPath(p, i_declaredTestDirs(projectRoot))) groups.test.push(p);
+      // REQ-20261203-001：测试组判定与复验同口径——统一解析的测试目录（项目配置声明与任务
+      // 设置取并集，都解析不到回落 scripts/tests，BUG-20261217-019）
+      if (i_isTestPath(p, i_resolveTestDirs(projectRoot))) groups.test.push(p);
       else groups.biz.push(p);
     }
 

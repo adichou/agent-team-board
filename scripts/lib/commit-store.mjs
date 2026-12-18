@@ -13,6 +13,8 @@ import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_dataDirFrom } from './core-base.mjs';
+import { i_lintConfigTestDirs } from './stack-support/js/lintest-info.mjs';
+import { i_manifestTestTargets } from './stack-support/swift/lintest-info.mjs';
 
    // 失败原因 / 摘要上限（与批次回执口径一致）
  // 回执/check 协议载荷上限
@@ -21,33 +23,47 @@ import { i_dataDirFrom } from './core-base.mjs';
 // 描述即条目标题，标题合规则消息必然过核验；拼装端不再截断，超上限走显式报错。
 const f_COMMIT_TYPES = ['feat', 'fix', 'chore', 'doc', 'test'];
 const f_DESC_MAX_CHARS = 120;
-// 测试代码路径前缀（README：本项目测试代码集中在 scripts/tests/*.test.mjs）
-const f_TEST_PATH_PREFIX = 'scripts/tests/';
+// 缺省测试目录（BUG-20261217-019：写死目录只保留为「项目配置与任务设置都解析不到」时的
+// 最后缺省值，集中在本模块一处，不再散落在各判定点）
+const f_DEFAULT_TEST_DIR = 'scripts/tests';
 
-// 内部：包内协作——测试文件路径判定（REQ-20261203-001，收口分组与确认复验共用同一口径）：
-// 仓库根相对路径以 scripts/tests/ 开头（现状不变），或落在任务设置 testing.testDirs 声明的
-// 测试目录（每行一个仓库根相对路径）之下。testDirs 缺省 / 未配置时退回单前缀口径——
-// 本仓库与其他 Node 项目现状零变化。
+// 内部：包内协作——测试文件路径判定（REQ-20261203-001，收口分组与确认复验共用同一口径；
+// BUG-20261217-019 起不做任何写死前缀兜底）：仓库根相对路径落在 testDirs 给出的某个测试目录
+//（仓库根相对路径，通常传 i_resolveTestDirs 的解析结果）之下。目录清单缺省 / 为空时什么都不
+// 认——缺省目录的回落由 i_resolveTestDirs 统一承担，判定点不再自带口径。
 export function i_isTestPath(relPath, testDirs = []) {
   const p = String(relPath || '');
-  if (p.startsWith(f_TEST_PATH_PREFIX)) return true;
   const dirs = Array.isArray(testDirs) ? testDirs : [];
   return dirs.some((d) => {
-    const dir = String(d || '').trim().replace(/\/+$/, '');
+    const dir = String(d || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
     return dir && (p === dir || p.startsWith(`${dir}/`));
   });
 }
 
-// 内部：包内协作——读取项目任务设置 testing 分区声明的测试目录（收口分组与复验范围共用；
-// 看板数据目录解析不出或设置不可读时返回空数组，退回 scripts/tests/ 单前缀口径）。
-export function i_declaredTestDirs(projectRoot) {
+// 内部：包内协作——测试目录统一解析（BUG-20261217-019 单一事实源）：按顺序收集并合并
+// ① 项目配置文件声明（根 ESLint 配置里 atb-eslint-plugin createConfig 工厂的 testDir，经
+//    stack-support/js 静态解析，不执行配置模块；SwiftPM 项目 Package.swift 里各 testTarget
+//    的 path，未写 path 按 Tests/<target名> 缺省，经 stack-support/swift 读取）；
+// ② 任务设置 testing.testDirs（声明目录逐个并入）。
+// 都解析不到可用目录时回落缺省目录 scripts/tests。报告分类、提交分组、确认复验、worktree
+// 归组、基线留存与条目清理都消费本函数的解析结果，不再各自读声明或写死目录。
+export function i_resolveTestDirs(projectRoot) {
+  const dirs = [];
+  const f_add = (value) => {
+    const dir = String(value || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    if (dir && !dirs.includes(dir)) dirs.push(dir);
+  };
+  for (const dir of i_lintConfigTestDirs(projectRoot)) f_add(dir);
+  for (const target of i_manifestTestTargets(projectRoot)) f_add(target.path);
+  let settingsDirs = [];
   try {
     const dataDir = i_dataDirFrom(projectRoot);
-    if (!dataDir) return [];
-    return i_loadTaskSettings(dataDir).testing.testDirs;
+    if (dataDir) settingsDirs = i_loadTaskSettings(dataDir).testing.testDirs;
   } catch {
-    return [];
+    settingsDirs = []; // 设置不可读（显式预期失败）：跳过任务设置分区，按已收集到的项目配置声明继续
   }
+  for (const dir of settingsDirs) f_add(dir);
+  return dirs.length ? dirs : [f_DEFAULT_TEST_DIR];
 }
 
 // 内部：包内协作——读取项目任务设置 testing 分区声明的 Swift 测试 target 名（BUG-20261215-015：

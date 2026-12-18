@@ -22,9 +22,79 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse as espreeParse } from 'espree';
+import { i_getLintConfigFile } from './package-info.mjs';
 
 // 内部导出：栈文件版本（结构升级时递增，调用方可据此兼容）。
 export const i_version = 1;
+
+// 私有（BUG-20261217-019）：遍历 AST 节点（含数组与对象子节点），命中即回调。
+function f_visitAst(node, visit) {
+  if (!node || typeof node !== 'object') return;
+  visit(node);
+  for (const key of Object.keys(node)) {
+    if (key === 'parent' || key === 'loc' || key === 'range') continue;
+    const child = node[key];
+    if (Array.isArray(child)) for (const c of child) f_visitAst(c, visit);
+    else if (child && typeof child === 'object') f_visitAst(child, visit);
+  }
+}
+
+// 私有（BUG-20261217-019）：单个调用实参对象字面量里 testDir 的字符串字面量值（无则 null）。
+// 非对象字面量首参（变量、展开等）静态读不出，按无声明处理，不猜测。
+function f_testDirOfArg(arg) {
+  if (!arg || arg.type !== 'ObjectExpression') return null;
+  for (const prop of arg.properties) {
+    if (prop.type !== 'Property' || prop.computed) continue;
+    const key = prop.key?.name || prop.key?.value;
+    if (key !== 'testDir') continue;
+    const value = prop.value;
+    return value?.type === 'Literal' && typeof value.value === 'string' && value.value.trim() ? value.value : null;
+  }
+  return null;
+}
+
+// 私有（BUG-20261217-019）：指定语法解析下收集 createConfig 工厂调用的 testDir 值；解析失败
+// 返回 null（调用方换脚本语法再试或按无声明处理）。callee 为名字含 createConfig 的标识符或
+// 成员属性（覆盖 import 改名与 `插件.createConfig(...)` 两种形态）即视为工厂调用；多次声明
+// 逐个收集。
+function f_collectTestDirs(source, sourceType) {
+  let ast;
+  try {
+    ast = espreeParse(source, { ecmaVersion: 'latest', sourceType });
+  } catch {
+    return null;
+  }
+  const dirs = [];
+  f_visitAst(ast, (node) => {
+    if (node.type !== 'CallExpression') return;
+    const callee = node.callee;
+    const name = callee?.type === 'Identifier' ? callee.name
+      : (callee?.type === 'MemberExpression' && !callee.computed ? callee.property?.name : null);
+    if (!name || !name.includes('createConfig')) return;
+    const dir = f_testDirOfArg(node.arguments?.[0]);
+    if (dir && !dirs.includes(dir)) dirs.push(dir);
+  });
+  return dirs;
+}
+
+// 内部导出（包内协作，BUG-20261217-019）：项目根 ESLint 配置（eslint.config.mjs / .js / .cjs，
+// 文件定位复用 package-info 的 i_getLintConfigFile）里 atb-eslint-plugin createConfig 工厂
+// 声明的测试目录（testDir 字符串字面量）。配置文件是可执行模块，这里只做静态 AST 解析、
+// 不加载执行（无副作用）；解析不出、无声明或文件不可读返回空数组，由调用方决定缺省回落。
+export function i_lintConfigTestDirs(projectRoot) {
+  if (!projectRoot) return [];
+  const configFile = i_getLintConfigFile(projectRoot);
+  if (!configFile) return [];
+  let source;
+  try {
+    source = fs.readFileSync(path.join(projectRoot, configFile), 'utf8');
+  } catch {
+    return []; // 配置读不到（预期失败）：按无声明处理
+  }
+  const dirs = f_collectTestDirs(source, 'module') ?? f_collectTestDirs(source, 'script') ?? [];
+  return dirs;
+}
 
 // 私有：读项目清单 scripts 分区；清单缺失或损坏返回空对象——模板层不放大清单故障，
 // 缺脚本时按「没有该脚本」走回退口径。

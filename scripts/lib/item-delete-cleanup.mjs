@@ -24,6 +24,7 @@ import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_workingTreeSnapshot } from './git-flow.mjs';
 import { i_isTestFilePath } from './test-baseline.mjs';
+import { i_resolveTestDirs } from './commit-store.mjs';
 
 // 条目用例文档名（存量项目沿用 testcase.md，与开发代码变更报告同一查找顺序）
 const f_CASES_DOC_NAMES = ['test-cases.md', 'testcase.md'];
@@ -82,10 +83,10 @@ function f_sharedRefPathsOf(text) {
   return paths;
 }
 
-// 私有：递归收集 scripts/tests/ 下的文件（仓库相对路径，统一正斜杠）；目录不存在或子目录
-// 读不了时按空处理（扫描范围只认 scripts/tests/，目录不存在视为没有测试文件）。
-function f_scanTestFiles(projectRoot) {
-  const testRoot = path.join(projectRoot, 'scripts', 'tests');
+// 私有：递归收集测试目录下的文件（仓库相对路径，统一正斜杠）；目录不存在或子目录读不了时
+// 按空处理（扫描范围只认 i_resolveTestDirs 解析出的测试目录——BUG-20261217-019 起项目声明
+// 目录一并纳入；目录不存在视为没有测试文件）。
+function f_scanTestFiles(projectRoot, testDirs) {
   const files = [];
   const f_walk = (dir, rel) => {
     let entries = [];
@@ -100,16 +101,16 @@ function f_scanTestFiles(projectRoot) {
       else if (entry.isFile()) files.push(childRel);
     }
   };
-  f_walk(testRoot, 'scripts/tests');
+  for (const dir of testDirs) f_walk(path.join(projectRoot, dir), dir);
   files.sort();
   return files;
 }
 
-// 私有：git 仓库里 scripts/tests/ 下已入库的文件清单（含已提交但被从工作区删掉的文件）。
+// 私有：git 仓库里测试目录下已入库的文件清单（含已提交但被从工作区删掉的文件）。
 // 非 git 仓库或命令失败返回空数组；quotePath=false 让非 ASCII 路径按原样输出便于逐行解析。
-function f_lsTestFiles(projectRoot) {
+function f_lsTestFiles(projectRoot, testDirs) {
   try {
-    const r = liteChildProcess.spawnSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--', 'scripts/tests'], {
+    const r = liteChildProcess.spawnSync('git', ['-c', 'core.quotePath=false', 'ls-files', '--', ...testDirs], {
       cwd: projectRoot, encoding: 'utf8',
     });
     if (r.status !== 0) return [];
@@ -133,8 +134,9 @@ function f_nameHasItemId(basenameLower, idLower) {
 }
 
 // 内部：包内协作（core.i_deleteItem 编排调用）——盘点归属本条目的测试产物。
-// 候选同时看磁盘和 Git：磁盘扫描 scripts/tests/，git 仓库再并上已入库清单（含已提交但被
-// 从工作区删掉的文件——它们也算「有未提交改动」，同样参与删除前检查）。
+// 候选同时看磁盘和 Git：磁盘扫描 i_resolveTestDirs 解析出的测试目录（BUG-20261217-019 起项目
+// 声明目录一并纳入），git 仓库再并上已入库清单（含已提交但被从工作区删掉的文件——它们也算
+// 「有未提交改动」，同样参与删除前检查）。
 // 返回 { owned, manual, precheck }：
 //   owned    = 拟自动删除的仓库相对路径（专属测试文件 + 测试目录内的独占夹具，已排序）；
 //   manual   = 不自动删除、需人工检查的 { path, reason } 清单（按路径排序，只列磁盘上存在的）；
@@ -149,10 +151,11 @@ export function i_planItemTestCleanup({ projectRoot, itemId, itemDir }) {
   const isFile = (rel) => {
     try { return fs.statSync(path.join(projectRoot, rel)).isFile(); } catch (error) { return false; }
   };
-  const diskFiles = new Set(f_scanTestFiles(projectRoot));
-  const trackedFiles = new Set(f_lsTestFiles(projectRoot));
-  const exclusiveUnderTests = new Set(exclusiveList.filter((p) => i_isTestFilePath(p) && (trackedFiles.has(p) || isFile(p))));
-  const sharedUnderTests = new Set(sharedList.filter((p) => i_isTestFilePath(p) && isFile(p)));
+  const testDirs = i_resolveTestDirs(projectRoot);
+  const diskFiles = new Set(f_scanTestFiles(projectRoot, testDirs));
+  const trackedFiles = new Set(f_lsTestFiles(projectRoot, testDirs));
+  const exclusiveUnderTests = new Set(exclusiveList.filter((p) => i_isTestFilePath(p, testDirs) && (trackedFiles.has(p) || isFile(p))));
+  const sharedUnderTests = new Set(sharedList.filter((p) => i_isTestFilePath(p, testDirs) && isFile(p)));
   const owned = [];
   const manual = [];
   const idNamed = [];

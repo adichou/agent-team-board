@@ -37,7 +37,7 @@ import {
   i_writeCloseoutReport,
 } from './worktree-verification.mjs';
 import { i_commitPaths } from './git-flow.mjs';
-import { i_declaredSwiftTargets, i_declaredTestDirs, i_declaredTsTestCommand, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
+import { i_declaredSwiftTargets, i_resolveTestDirs, i_declaredTsTestCommand, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
 // REQ-20261211-007 需求特性开关：合回时自动登记 / 移除登记（识别条目 README 的机器标记行）
 import { i_appendFeatureFlag, i_featureFlagMarkOf, i_readFeatureFlagRegistry, i_removeFeatureFlags, i_writeFeatureFlagRegistry } from './feature-flags.mjs';
 // REQ-20261215-003：合回落账成功那一刻自动把条目置为已合入（SPEC-01，系统专用通路）
@@ -820,7 +820,8 @@ function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed })
 }
 
 // 分组（与收口规范一致）：根第一层发布文档带回看板目录不提交；看板数据路径（含本单条目
-// 目录）→ doc；scripts/tests/ 或项目声明 testDirs（REQ-20261203-001，与确认复验同口径）→
+// 目录）→ doc；统一解析的测试目录（REQ-20261203-001，与确认复验同口径；BUG-20261217-019 起
+// 项目配置声明与任务设置经 i_resolveTestDirs 取并集，都解析不到回落 scripts/tests）→
 // test；其余 → 业务组。别的条目目录里的改动不卷入本单提交，原样带回看板目录保持未提交（不丢失）。
 // REQ-20261213-003：条目 README 登记标记（f_registeredRootDocsOf）列出的根第一层 Markdown
 // 改动不再带回，改入 doc 组随收口提交；未登记的根文档照旧带回（SPEC-02 登记为唯一开关）。
@@ -832,7 +833,7 @@ function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed })
 // 密钥文件，含非标准命名的根第一层文档如 FEATURE.md）随收口 doc 组进 dev，主仓不再留下
 // 未提交遗留；集合外的根第一层文档照旧带回。
 function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set(), committedRootDocs = new Set()) {
-  const testDirs = i_declaredTestDirs(projectRoot);
+  const testDirs = i_resolveTestDirs(projectRoot);
   const groups = { doc: [], test: [], biz: [], rootDocs: [], returned: [] };
   for (const p of paths) {
     if (f_isRootLevelDoc(p)) {
@@ -1156,7 +1157,7 @@ async function f_verifyMergedWorktreeAsync(dataDir, root, rec, { atCurrent = fal
     if (deleted.length) failure = `已合回，${i_deletedCaseFilesReason(rec.itemId, target, deleted, REASON_MAX_CHARS - '已合回，'.length)}`;
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
-    const cases = i_closeoutCases(checkout, itemDir, { testDirs: i_declaredTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
+    const cases = i_closeoutCases(checkout, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
     let recheck;
     try { recheck = await i_runCloseoutChecksAsync(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected), onStage }); }
     catch (error) {
@@ -1277,7 +1278,7 @@ function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) 
     if (deleted.length) failure = `已合回，${i_deletedCaseFilesReason(rec.itemId, target, deleted, REASON_MAX_CHARS - '已合回，'.length)}`;
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
-    const cases = i_closeoutCases(checkout, itemDir, { testDirs: i_declaredTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
+    const cases = i_closeoutCases(checkout, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
     let recheck;
     try { recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected) }); }
     catch (error) {
@@ -1709,7 +1710,7 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       if (deleted.length) {
         return f_fail(i_deletedCaseFilesReason(itemId, target, deleted, REASON_MAX_CHARS), i_deletedCaseFilesReason(itemId, target, deleted));
       }
-      const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_declaredTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
+      const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
       verification = null;
       if (cases.size || i_hasCloseoutLint(rec.path)) {
         const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
@@ -1965,7 +1966,7 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       if (deleted.length) {
         return f_fail(i_deletedCaseFilesReason(itemId, target, deleted, REASON_MAX_CHARS), i_deletedCaseFilesReason(itemId, target, deleted));
       }
-      const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_declaredTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
+      const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
       verification = null;
       if (cases.size || i_hasCloseoutLint(rec.path)) {
         const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();

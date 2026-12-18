@@ -29,7 +29,7 @@ import {
 import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_saveManualRunResult, i_supplementCommitForRun } from './git-flow.mjs';
 import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from './git-index-lock.mjs';
 import { i_mergeBackAsync, i_readWorktree } from './worktree.mjs';
-import { i_declaredTestDirs, i_isTestPath } from './commit-store.mjs';
+import { i_resolveTestDirs, i_isTestPath } from './commit-store.mjs';
 // REQ-20261218-001 起 python 组移除，本模块不再读任务设置的 pythonCommand，故不引入 task-settings。
 import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
 // BUG-20261218-011：JS 用例组运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器时前置
@@ -295,8 +295,9 @@ function f_createTestCaseTracker(onTestCase) {
 // REQ-20261101-001：新增可选 onTestCase({ name, ok, seq })——每识别一条 TAP 用例行回调一次
 // （只读旁路，不传则不回调）；测试实际跑过时结果带 cases（用例汇总），未运行 / 解析失败时缺省。
 // REQ-20261110-002：新增 testFiles——调用方算出的本单涉及文件（仓库根相对路径）。
-// REQ-20261203-001：按文件类型分组选运行器——测试范围（scripts/tests/ 前缀或任务设置
-// testing.testDirs 声明目录）内的 `.mjs`/`.js`/`.cjs` 直连 `node --test <文件…>`（现状不变）；
+// REQ-20261203-001：按文件类型分组选运行器——测试范围（i_resolveTestDirs 解析目录：项目配置
+// 声明与任务设置 testing.testDirs 取并集，都解析不到回落 scripts/tests，BUG-20261217-019）内
+// 的 `.mjs`/`.js`/`.cjs` 直连 `node --test <文件…>`（现状不变）；
 // `.swift` 在 SwiftPM 工程
 //（根目录有 Package.swift 且可从路径推断 Tests/<目标名>）用 `swift test --filter <目标>`，
 // 推断不出时按「跳过并说明」处理。REQ-20261216-009：`.ts` 文件按 TS 栈目录 lintest-info 唯一装配推导
@@ -355,13 +356,14 @@ export function i_runProjectTestsAsync(projectRoot, { timeoutMs = 60 * 60_000, o
 
 // 内部：包内协作——本单涉及文件按运行器分组（REQ-20261203-001；REQ-20261216-009 起 .ts 单列，
 // REQ-20261218-001 起 python 组移除——.py 与范围外文件一样按「没有对应运行器」跳过）。
-// 测试范围（i_isTestPath：scripts/tests/ 前缀或项目声明 testDirs）内按扩展名分 node /
+// 测试范围（i_isTestPath：i_resolveTestDirs 解析出的测试目录——BUG-20261217-019 起
+// 项目配置声明并入同一解析）内按扩展名分 node /
 // typescript / swift 三组；.ts 组的运行器按 TS 栈目录 lintest-info 唯一装配推导（显式声明优先，
 // 清单 tsx 推断次之），推导不可用时该组文件逐个以「无法运行」原因记入 skipped（点名 tsx 与
 // 文件），不产生命令组；JS 组运行器按 JS 栈目录唯一事实源一次推导（BUG-20261218-011，项目口径
 // 声明加载器时前置同一加载器）；范围外的文件（文档、.sh 脚本等）与 .py 文件不执行，逐个带原因记入 skipped。
 function f_groupRunnerFiles(projectRoot, files, tsTestCommand = '') {
-  const testDirs = i_declaredTestDirs(projectRoot);
+  const testDirs = i_resolveTestDirs(projectRoot);
   // BUG-20261218-011：JS 组运行器按 JS 栈目录唯一事实源一次推导（与 TS 组运行器同形态）。
   const jsRunner = i_jsTestRunnerOf(projectRoot, { tsTestCommand });
   const js = [];

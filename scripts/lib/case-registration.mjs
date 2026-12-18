@@ -272,10 +272,12 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
     }
     return { kind: unregistered.length ? 'blocked' : 'unverified', lines };
   }
-  // SPEC-03：只看现有未提交改动的测试文件（JS 看 scripts/tests/，Swift 看测试目录，REQ-20261215-002）；
-  // 基线原文先读齐，留存失败的条目（内容对象丢失、权限等）任何一份出现即整体按基线缺失处理
-  //（与开发代码变更报告同口径），不让缺失内容混成「开发前不存在」。基线留存范围是 scripts/tests
-  //（test-baseline.mjs 口径），不在清单里的路径（如 Swift 测试文件）按「认领时无此文件」对照。
+// SPEC-03：只看现有未提交改动的测试文件（JS 看 scripts/tests/，Swift 看测试目录，REQ-20261215-002）；
+// 基线原文先读齐，留存失败的条目（内容对象丢失、权限等）任何一份出现即整体按基线缺失处理
+//（与开发代码变更报告同口径），不让缺失内容混成「开发前不存在」。基线留存范围与提交分组
+// 同一解析（i_resolveTestDirs，BUG-20261217-019 起 JS 目录也认项目声明），本检查的 JS 范围
+// 仍按 scripts/tests 前缀（既有口径未扩），不在清单里的路径（如 Swift 测试文件）按「认领时
+// 无此文件」对照。
   // 「留存时不存在」的条目（BUG-20261129-001，如认领时就暂存删除的文件）不算失败：读取返回
   // 「开发开始时无此文件」，工作区里该文件也不存在时没有用例可登记，下面逐文件读取时跳过。
   const snapshot = i_workingTreeSnapshot(root);

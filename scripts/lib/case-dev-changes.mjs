@@ -30,6 +30,7 @@ import { parse as f_espreeParse } from 'espree';
 import { structuredPatch as f_jsdiffPatch } from 'diff';
 import { i_commitCoverageReport } from './git-flow.mjs';
 import { i_isTestFilePath } from './test-baseline.mjs';
+import { i_resolveTestDirs } from './commit-store.mjs';
 import { i_codeRefJsBlocks, i_resolveRegisteredCases, i_swiftPublicDeclarations, i_swiftTestMethods } from './case-source.mjs';
 import { i_isSharedConfigPath } from './config-scope.mjs';
 
@@ -176,12 +177,12 @@ function f_listDirNames(root, rel) {
 // hooks/ 下 .mjs、bin/ 下文件（.mjs 直接入口，shim 文本抽取 .mjs 路径）、根级非 config *.mjs、
 // scripts/ 直属 *.mjs（CLI 形态工具）。入口集合文件本身即外部接口定义（用户口径：不做
 // import 传递链分析）。目录枚举取当前工作区（单条目开发期内入口文件名集合稳定），文件内容
-// 一律读 snapshot 修订；tests 不作入口。
-function f_entryPaths(root, snapshot) {
+// 一律读 snapshot 修订；测试目录（i_resolveTestDirs 解析结果，BUG-20261217-019）不作入口。
+function f_entryPaths(root, snapshot, testDirs) {
   const entries = new Set();
   const f_add = (rel) => {
     const norm = String(rel || '').replace(/\\/g, '/').replace(/^\.\//, '');
-    if (!norm.endsWith('.mjs') || norm.startsWith('scripts/tests/')) return;
+    if (!norm.endsWith('.mjs') || i_isTestFilePath(norm, testDirs)) return;
     if (f_fileAt(root, snapshot, norm) != null) entries.add(norm);
   };
   const manifest = f_jsonOrNull(f_fileAt(root, snapshot, 'package.json'));
@@ -259,11 +260,11 @@ function f_isSwiftSourcePath(p) {
   return p.startsWith('Sources/') && /\.swift$/.test(p);
 }
 
-// 私有：生产代码判定——scripts/ 与 hooks/ 与 bin/ 与根级 .mjs/.cjs，排除测试与看板数据目录；
-// SwiftPM 项目（项目根有 Package.swift，BUG-20261215-020）下 Sources/ 目录的 .swift 亦为
-// 生产代码，公开接口面按 Swift public 声明扫描。
-function f_isProduction(p, isSwiftPM) {
-  if (i_isTestFilePath(p) || p.startsWith('agent-team-board/')) return false;
+// 私有：生产代码判定——scripts/ 与 hooks/ 与 bin/ 与根级 .mjs/.cjs，排除测试（i_resolveTestDirs
+// 解析出的测试目录，BUG-20261217-019）与看板数据目录；SwiftPM 项目（项目根有 Package.swift，
+// BUG-20261215-020）下 Sources/ 目录的 .swift 亦为生产代码，公开接口面按 Swift public 声明扫描。
+function f_isProduction(p, isSwiftPM, testDirs) {
+  if (i_isTestFilePath(p, testDirs) || p.startsWith('agent-team-board/')) return false;
   if (isSwiftPM && f_isSwiftSourcePath(p)) return true;
   if (p.startsWith('scripts/') || p.startsWith('hooks/') || p.startsWith('bin/')) return /\.(mjs|cjs|js)$/.test(p);
   return /^[^/]+\.mjs$/.test(p);
@@ -327,18 +328,21 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // f_fullTestCommand）——项目根有 Package.swift 即 SwiftPM 项目，检视分类补 Swift 形态；
   // 非 SwiftPM 项目全部判定走原路径，行为不变。
   const isSwiftPM = fs.existsSync(path.join(root, 'Package.swift'));
+  // BUG-20261217-019：测试分类目录统一解析（项目配置声明 ∪ 任务设置，都解析不到回落
+  // scripts/tests），与提交分组、确认复验、基线留存同一函数，不再写死 scripts/tests 前缀，
+  // 也不再按 SwiftPM 惯例整目录认 Tests/——SwiftPM 测试目录以 Package.swift 声明的
+  // testTarget 路径为准（SPEC-02）。
+  const testDirs = i_resolveTestDirs(root);
 
   // REQ-20261208-004：不再读取开发基线、不再区分「基线可用 / 基线缺失」——测试文件一律按关联
   // 提交逐笔口径统计（每笔与父版本比较），条目关联范围里未进提交的临时改动不进报告。
-  // BUG-20261215-020：SwiftPM 项目下 Tests/ 目录的 .swift 为测试文件（SwiftPM 惯例目录）。
-  const f_isTestPath = (p) => i_isTestFilePath(p)
-    || Boolean(itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p))
-    || (isSwiftPM && p.startsWith('Tests/') && /\.swift$/.test(p));
+  const f_isTestPath = (p) => i_isTestFilePath(p, testDirs)
+    || Boolean(itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p));
 
   // 外部接口定义：入口集合文件本身（用户口径：入口即接口面，不做 import 传递链分析）——
   // 公开接口弹层对入口之外模块的导出与 t_ 测试专用导出显著提示；无关联提交时不判定（不提示）。
   const snapshot = included.at(-1)?.hash ?? null; // 最新逐笔触达（入口集合 snapshot 判定）
-  const entries = snapshot ? f_entryPaths(root, snapshot) : null;
+  const entries = snapshot ? f_entryPaths(root, snapshot, testDirs) : null;
   const manifestEntries = snapshot ? f_manifestEntryPaths(root, snapshot) : null;
 
   // 公开接口与依赖明细（净变化口径）：对比「条目首触前」与「最后触达后」的公开导出面与
@@ -481,7 +485,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       // BUG-20261217-002：产品文档行数不计入变更行数（非源代码）
       continue;
     }
-    if (f_isProduction(p, isSwiftPM)) {
+    if (f_isProduction(p, isSwiftPM, testDirs)) {
       // BUG-20261215-020：Swift 源码公开声明面按 public 声明扫描（掩码扫描，与 JS 导出面
       // 同为 名 → 片段 映射）；SwiftPM 项目没有 package.json 入口面，修改/删除接口不受
       // 清单入口列举限制（public 声明即模块对外接口面），external 警示判定自然为否
@@ -531,7 +535,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   const timeline = included.map((c) => {
     const parentHash = f_parentOf(root, c.hash);
     const commitManifestEntries = f_manifestEntryPaths(root, c.hash);
-    const commitEntries = f_entryPaths(root, c.hash);
+    const commitEntries = f_entryPaths(root, c.hash, testDirs);
     const entry = { short: c.short, subject: c.subject, config: [], tests: [], api: [], docs: [], productDocs: [], entryFields: [] };
     for (const file of c.files) {
       const p = file.path;
@@ -601,7 +605,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         entry.productDocs.push({ path: p, status: file.status, lines });
         continue;
       }
-      if (f_isProduction(p, isSwiftPM)) {
+      if (f_isProduction(p, isSwiftPM, testDirs)) {
         // BUG-20261215-020：Swift 源码按 public 声明面扫描；SwiftPM 无清单入口面，修改/删除
         // 接口不受清单入口列举限制，external 按该笔时点的入口集合判定（自然为否）
         const isSwiftSource = isSwiftPM && f_isSwiftSourcePath(p);

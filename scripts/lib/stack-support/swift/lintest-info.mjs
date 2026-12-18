@@ -48,10 +48,12 @@ function f_labeledArgValue(body, label) {
   return null;
 }
 
-// 私有：读 Package.swift 里声明的测试 target 清单（[{ name, path }]）。逐个 `.testTarget(` 取
-// 括号平衡的实参文本（扫描时跳过字符串字面量），再在实参位置提取 name / path 字符串值；
-// 未写 path 时按 SwiftPM 缺省约定取 Tests/<name>。文件不存在或内容不可读时返回空数组。
-function f_manifestTestTargets(root) {
+// 内部导出（包内协作，BUG-20261217-019）：读 Package.swift 里声明的测试 target 清单
+//（[{ name, path }]）。逐个 `.testTarget(` 取括号平衡的实参文本（扫描时跳过字符串字面量），
+// 再在实参位置提取 name / path 字符串值；未写 path 时按 SwiftPM 缺省约定取 Tests/<name>。
+// 文件不存在或内容不可读时返回空数组。测试目录的统一解析（commit-store i_resolveTestDirs）
+// 以此为 SwiftPM 声明来源。
+export function i_manifestTestTargets(root) {
   if (!root) return [];
   let text;
   try { text = fs.readFileSync(path.join(root, 'Package.swift'), 'utf8'); } catch { return []; }
@@ -267,7 +269,7 @@ export function i_swiftTestTargetOf(relPath, { root = null, testDirs = [], swift
   const norm = String(relPath ?? '').replace(/\\/g, '/');
   // Package.swift 声明的测试 target——声明 path（缺省 Tests/<名>）目录含全部子目录；多个命中
   // 取声明 path 最长（最具体）的 target（BUG-20261215-015 EXPECT-01）。
-  const covered = f_manifestTestTargets(root)
+  const covered = i_manifestTestTargets(root)
     .filter((target) => target.path && norm.startsWith(`${target.path}/`))
     .sort((a, b) => b.path.length - a.path.length);
   if (covered.length) return covered[0].name;
@@ -370,7 +372,7 @@ export function i_parseSwiftFailures(output) {
 // 内部：失败方法重跑的过滤目标（清单恰声明一个测试 target 时用它拼「目标.方法」，多个或
 // 零个声明时退化仅方法名）。
 export function i_swiftRangeTargetOf(projectRoot) {
-  const targets = f_manifestTestTargets(projectRoot);
+  const targets = i_manifestTestTargets(projectRoot);
   return targets.length === 1 ? targets[0].name : null;
 }
 
