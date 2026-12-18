@@ -6,9 +6,7 @@
 
 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+- 引入来源：未定位。登记时只读到删除流程（core.i_deleteItem 与 item-delete-cleanup.mjs）不处理确认记录、confirm-store.mjs 的 f_viewRecord 对已删除条目按空状态照常呈现，没有追到首次引入的提交，需分析轮用 git log / git blame 归因。
 
 ## 根因分析
 
