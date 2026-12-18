@@ -228,8 +228,14 @@ function f_stackRules(root) {
   for (const manifest of swiftManifests) rules.push(...f_swiftRulesFor(manifest, root, notices));
   // BUG-20261217-024：共享配置扩展名清单（BUG-20261217-023 确认）叠加在既有精确规则之后——
   // 排在最后，技术栈精确规则与 docs 规则先匹配自然保留；按扩展名判定、不依赖清单文件存在，
-  // 无可识别技术栈的项目里配置文件仍自动归配置分组（排除模式在 i_isSharedConfigPath 内先判）
-  rules.push({ kind: 'config', match: (p) => i_isSharedConfigPath(p) });
+  // 无可识别技术栈的项目里配置文件仍自动归配置分组（排除模式在 i_isSharedConfigPath 内先判）。
+  // SPEC-04 例外（REQ-20261216-018）：.atb-lintest.yml / .swiftlint.yml 只在清单声明 atb-lintest
+  // 依赖时由 Swift 精确规则（f_swiftRulesFor）计入配置变更，未声明时留在 extra 候选；共享扩展名
+  // 清单不得按扩展名无条件命中这两个 lint 配置（BUG-20261217-024 合回后红灯 SC-07 的修正口径）。
+  rules.push({
+    kind: 'config',
+    match: (p) => i_isSharedConfigPath(p) && !/(^|\/)\.(?:atb-lintest|swiftlint)\.ya?ml$/i.test(p),
+  });
   const recognized = js.exists || swiftManifests.length > 0;
   const stack = {
     js: js.exists,
