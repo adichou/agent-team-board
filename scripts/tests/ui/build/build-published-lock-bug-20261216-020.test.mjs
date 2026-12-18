@@ -7,11 +7,15 @@
 // 2026-12-17 分析修订（夹具过期，实现不动）：REQ-20261216-018 SPEC-09 删除写死路径表后，
 // 无 package.json / Package.swift 的项目三类只列手动添加，README 变更不再默认归类——SC-03
 // 夹具补播种基线 package.json（无 files，回退 npm 默认 README*）使 README.md 文档变更成立。
+// 2026-12-19 分析修订（随 BUG-20261218-021 锚点口径，断言不动）：SC-03 的已发布版本夹具补
+// 发布锚点——播种发布运行账本（冻结发布前 main 提交）与版本标签 v2.0.2，版本记录带
+// confirmedRunId。已发布版本的清单对比改按发布锚点还原，无锚点时页面提示无法还原而不是列出
+// 实时差异；补锚点后本用例在前后两种实现下都成立。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_VERSION, i_openBuild } from '../../lib/lite-build-util.mjs';
-import { i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_boardData, i_item, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 // 已发布版本的种子：已发布状态由服务端按确认态（release.confirmedAt，i_isReleased）推导并
 // 覆盖回 /api/build/state 的 release.published——version.json 直接写 published 不生效。
@@ -19,6 +23,8 @@ const f_PUBLISHED_VERSION = {
   ...i_VERSION, version: '2.0.2', name: '示例版本',
   release: { confirmedAt: '2026-12-16T00:00:00.000Z' },
 };
+// SC-03 专用的发布运行编号与账本（生产形态 BPUB-UUID，路径与 build-store.f_publishRunOf 同源）。
+const f_BPUB = 'BPUB-9c4e2f7a-1d3b-4c5a-8e6f-2b3c4d5e6f70';
 
 // 等详情区渲染落定：首屏 loading（.rel-loading）结束后 .rel-detail 才出现，立即读取型断言
 // 前必须先等就绪，否则与 loading 态竞争（沿用 release-info-tabs 既有口径）。
@@ -91,18 +97,32 @@ test('SC-02 已发布版本的删除与发布保持锁定', async function testW
  * 修订（2026-12-17 分析轮）：夹具补播种基线 package.json——018 SPEC-09 删除写死路径表后
  * README 变更不再默认归类（项目无 package.json / Package.swift 时三类只列手动添加），原夹具
  * 对比行为空、用例等待超时；播种后 README.md 按回退名单进文档变更，场景成立。
+ * 修订（2026-12-19 分析轮，BUG-20261218-021 锚点口径，断言不动）：已发布版本清单对比改按
+ * 发布锚点还原——夹具补播种发布运行账本（冻结发布前 main 提交）与版本标签 v2.0.2，版本记录
+ * 带 confirmedRunId，使锚点可解析；不快进 main，README 文档变更在新旧两种口径下都成立。
  * 单号：BUG-20261216-020
  */
 test('SC-03 已发布版本的清单对比行可点开看差异', async function testDiffRowClickableWhenPublished(t) {
   const f = await i_openBuild(t, {
-    versions: [f_PUBLISHED_VERSION],
+    versions: [{ ...f_PUBLISHED_VERSION, release: { confirmedAt: '2026-12-16T00:00:00.000Z', confirmedRunId: f_BPUB } }],
     seed(fs) {
       fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify({ name: 'lock-demo', version: '1.0.0' }, null, 2)}\n`);
     },
     async setup(env) {
+      // 发布锚点：先记发布前 main 提交，README 变更提交到 dev 后打版本标签并播种发布运行账本
+      const mainSha = env.git.i_run(['rev-parse', 'refs/heads/main']).stdout.trim();
+      const devSha = env.git.i_run(['rev-parse', 'refs/heads/dev']).stdout.trim();
       env.fs.writeTextFile(`${i_PROJECT_ROOT}/README.md`, '# demo\n\n发布范围内的文档更新\n');
       assert.equal(env.git.i_run(['add', '--', 'README.md']).status, 0, '夹具变更应实际暂存');
       assert.equal(env.git.i_run(['commit', '-m', 'docs: dev 文档变更 BUG-20261216-020']).status, 0, '夹具应实际提交到 dev');
+      const releasedSha = env.git.i_run(['rev-parse', 'refs/heads/dev']).stdout.trim();
+      assert.equal(env.git.i_run(['tag', 'v2.0.2', releasedSha]).status, 0, '夹具应打版本标签 v2.0.2');
+      env.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/builds/publish-runs/${f_BPUB}/run.json`, JSON.stringify({
+        id: f_BPUB, bldId: i_VERSION.id, productId: 'project', bldName: '示例版本', version: '2.0.2',
+        status: 'succeeded', createdAt: '2026-12-16T00:00:00.000Z', updatedAt: '2026-12-16T00:00:00.000Z', logs: [],
+        frozen: { mainBranch: 'main', mainSha, devSha, version: '2.0.2', items: [] },
+        steps: [{ key: 'released', status: 'done', label: '版本计划置为已发布' }],
+      }));
     },
   });
   await f_waitDetailReady(f);

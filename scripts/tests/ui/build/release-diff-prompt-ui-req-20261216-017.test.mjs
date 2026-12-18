@@ -8,15 +8,24 @@
 // 2026-12-17 分析修订（夹具过期，实现不动）：REQ-20261216-018 SPEC-09 删除写死路径表后
 // commands/ 不再默认归类为公开接口变更，夹具改为 package.json 声明 bin / exports 参与
 // 识别（改 bin/cli、新增 dist/index.js），剪贴板关键事实断言同步换成 bin/cli。
+// 2026-12-19 分析修订（随 BUG-20261218-021 锚点口径，断言不动）：SC-04 的已发布版本夹具补
+// 发布锚点——播种发布运行账本（冻结发布前 main 提交）与版本标签 v2.0.3，版本记录带
+// confirmedRunId。已发布版本的清单对比改按发布锚点还原（不再实时比较分支当前指向），
+// 无锚点时页面提示无法还原而不是列出实时差异；补锚点后本用例在前后两种实现下都成立。
+// 2026-12-19 开发修订（同口径，规格断言不动）：实现合入后页签说明文字按锚点显示（已发布版本
+// 不再出现「以 main 为基准」），f_openDiffTab 的就绪等待从说明文字改为同随就绪态渲染的
+// 「添加文件」按钮（[data-diff-addopen]），四种场景（draft / 已发布带锚点）通用。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteBrowser from 'litenvi-node/lite-browser.mjs';
 import { i_VERSION, i_openBuild } from '../../lib/lite-build-util.mjs';
-import { i_boardData, i_clipboard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_boardData, i_clipboard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 const f_VERSION = { ...i_VERSION, id: 'BLD-20261216-001', version: '2.0.3', name: '示例版本', items: [{ itemId: 'REQ-20261210-001', title: '示例需求条目' }] };
 const f_BTN_NAME = '复制分析提示词';
+// 已发布版本的发布运行编号与账本（生产形态 BPUB-UUID，路径与 build-store.f_publishRunOf 同源）。
+const f_BPUB = 'BPUB-2b1d4e6a-8c3f-4a2b-9d5e-0f1a2b3c4d5e';
 
 // 双分支共有基线（与 release-diff 服务契约夹具同形）。公开接口经 package.json 的
 // bin / exports 声明参与识别（REQ-20261216-018 SPEC-03 口径）。
@@ -52,6 +61,23 @@ async function f_setupInternalOnlyChange(env) {
   assert.equal(env.git.i_run(['commit', '-m', 'chore: 内部实现调整 REQ-20261216-017']).status, 0, '夹具应实际提交到 dev');
 }
 
+// 已发布版本的发布落点夹具（BUG-20261218-021 锚点口径）：先记发布前 main 提交，再按既有
+// shipped changes 提交到 dev，打版本标签 v2.0.3 并播种发布运行账本（succeeded + 冻结的发布
+// 输入）；不快进 main——夹具只验证页面只读锁与对比内容，发布锚点可解析即可。
+async function f_setupAnchoredRelease(env) {
+  const mainSha = env.git.i_run(['rev-parse', 'refs/heads/main']).stdout.trim();
+  const devSha = env.git.i_run(['rev-parse', 'refs/heads/dev']).stdout.trim();
+  await f_setupShippedChanges(env);
+  const releasedSha = env.git.i_run(['rev-parse', 'refs/heads/dev']).stdout.trim();
+  assert.equal(env.git.i_run(['tag', `v${f_VERSION.version}`, releasedSha]).status, 0, '夹具应打版本标签 v2.0.3');
+  env.fs.writeTextFile(`${i_BOARD_ROOT}/runtime/builds/publish-runs/${f_BPUB}/run.json`, JSON.stringify({
+    id: f_BPUB, bldId: f_VERSION.id, productId: 'project', bldName: f_VERSION.name, version: f_VERSION.version,
+    status: 'succeeded', createdAt: '2026-12-16T00:00:00.000Z', updatedAt: '2026-12-16T00:00:00.000Z', logs: [],
+    frozen: { mainBranch: 'main', mainSha, devSha, version: f_VERSION.version, items: [] },
+    steps: [{ key: 'released', status: 'done', label: '版本计划置为已发布' }],
+  }));
+}
+
 // 打开发布模块并切到清单对比页签，等对比数据就绪（页签说明文字随就绪态渲染）后返回；
 // 先等就绪再断言按钮，绿灯阶段不与加载态竞态，红灯阶段按钮 count 断言仍立即失败。versionPatch 用于改种子版本记录（如已发布态）。
 async function f_openDiffTab(t, { setup, versionPatch } = {}) {
@@ -61,7 +87,10 @@ async function f_openDiffTab(t, { setup, versionPatch } = {}) {
   });
   await f.page.locator('#buildView .rel-detail').waitFor(); // 详情区就绪（等 loading 态结束，避免竞态）
   await f.page.locator('[data-step="diff"]').click();
-  await expect.poll(async () => (await f_viewText(f)).includes('以 main 为基准'), { message: '清单对比数据应就绪（页签说明文字出现）' }).toBe(true);
+  // 等对比数据就绪：「添加文件」按钮与页签说明文字同随就绪态（phase=idle）渲染，是结构性的
+  // 就绪信号。BUG-20261218-021 起说明文字按锚点口径变化（已发布版本显示锚点说明，不再是
+  // 「以 main 为基准……」），就绪等待改用该按钮，不再依赖说明文字的具体文案。
+  await f.page.locator('[data-diff-addopen]').waitFor({ timeout: 15_000 });
   return { ...f, btn: f.page.getByRole('button', { name: f_BTN_NAME, exact: true }) };
 }
 
@@ -145,13 +174,18 @@ test('SC-03 复制失败不出成功提示并可重试', async function testDiff
 
 /** 场景：已发布版本上按钮随只读锁禁用（SPEC-05）。
  * 输入：【数据】已发布版本（release.confirmedAt 在账——/state 的已发布态按 i_isReleased 的
- * confirmedAt 口径推导，种子里另有标记到不了页面）与三类变更；【操作】打开清单对比页签读按钮状态。
+ * confirmedAt 口径推导，种子里另有标记到不了页面）与三类变更，夹具补发布锚点（发布运行账本
+ * 冻结发布前 main 提交 + 版本标签 v2.0.3，BUG-20261218-021 口径修订）；【操作】打开清单对比
+ * 页签读按钮状态。
  * 预期：按钮禁用、悬停说明沿用只读锁文案「已发布，版本计划仅可查看」。
  * 实现前红灯：按钮尚不存在。
  * 单号：REQ-20261216-017
  */
 test('SC-04 已发布版本按钮随只读锁禁用', async function testDiffPromptLockedWhenPublished(t) {
-  const f = await f_openDiffTab(t, { versionPatch: { release: { confirmedAt: '2026-12-12T02:00:00.000Z' } } });
+  const f = await f_openDiffTab(t, {
+    versionPatch: { release: { confirmedAt: '2026-12-12T02:00:00.000Z', confirmedRunId: f_BPUB } },
+    setup: f_setupAnchoredRelease,
+  });
   await expect.poll(async () => (await f_viewText(f)).includes('package.json'), { message: '清单对比数据应就绪' }).toBe(true);
   assert.equal(await f.btn.count(), 1, '已发布版本的清单对比页签仍应有该按钮（禁用态）');
   await expect(f.btn, '已发布版本上按钮应禁用').toBeDisabled();
