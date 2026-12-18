@@ -32,8 +32,14 @@ ok 2 - SC-02 读取失败及重试保留左栏位置
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:08:03.867Z · /Users/adichou/Documents/src/agent-team-board · 5f5c3bf29b2c401850d7ad39c6de4d27acd3bbb7 · `node --test --test-name-pattern ^(?:SC-01 点选文件并加载差异后左栏不跳顶|SC-02 读取失败及重试保留左栏位置)$ scripts/tests/ui/build/release-diff-scroll-bug-20261219-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 点选文件并加载差异后左栏不跳顶
+ok 2 - SC-02 读取失败及重试保留左栏位置
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-005/1797624390108-b26ec80a`。
