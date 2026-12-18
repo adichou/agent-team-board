@@ -789,34 +789,89 @@ async function f_pushStep(dataDir, root, run) {
     { label: `v${run.version}`, url: `${origin.base}/tree/v${run.version}` },
   ] });
 }
-// 私有：范围固化（SPEC-03 / SPEC-24）：发布成功时把当时的范围写到版本计划目录 items.json，
-// 此后已发布版本的条目清单一直读这个文件。
-function f_writeItemsJson(dataDir, run) {
+// 私有：提交是否已包含于发布标签（git merge-base --is-ancestor 退出码 0 即可达）。命令失败、
+// 标签缺失或 hash 非法一律按不可达——安全侧不把没随本版本发出的条目算进来（与 git-flow
+// 已合入判定的失败口径一致）。
+function f_commitOnReleaseTag(root, hash, tag) {
+  const h = String(hash || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{4,40}$/.test(h)) return false;
+  const r = liteChildProcess.spawnSync('git', ['merge-base', '--is-ancestor', h, String(tag)], { cwd: root, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+  return r.status === 0;
+}
+// BUG-20261218-020 私有：发布落账那一刻的「有效范围」解析，items.json 固化与条目自动完成
+// 消费同一份结果（落账不再沿用创建时的两份旧清单：运行冻结快照 frozen.items 与版本计划
+// 创建时清单 version.items 都取自计划 / 运行创建时点，之后才合入的条目会被漏掉）：
+//   有效范围 = 计划清单内已合入形态的条目 ∪ 计划外但提交在发布标签上的已合入条目。
+// - 计划集合：版本计划创建时清单 version.items 里，发布成功那一刻看板处于「已合入形态」
+//   （状态 merged，或 REQ-20261215-003 上线前的存量旧形态：开发中且已上报——与 i_mergedScope
+//   的形态判定一致）的都补记。这一集合不做提交核对：无关联提交的条目、提交已包含于上一
+//   版本标签的条目都算（人工 q1 确认口径，不留独立补账）。条目行优先取落账重算的
+//   i_mergedScope 行（标题与关联提交最新），取不到（如无关联提交的条目进不了 i_mergedScope）
+//   回退计划行自带 commits。
+// - 计划外集合：按 i_mergedScope 在落账那一刻重算当前已合入范围，去掉计划清单内条目后，
+//   再过滤「关联提交全部在发布标签 v<版本号> 上（merge-base --is-ancestor 可达）」——打标签
+//   之后才合入 dev、实际没随本版本发出的在途条目不混入；无关联提交或核对不通过的按没随
+//   版本发出处理（安全侧不静默放行）。
+function f_effectiveReleaseScope(dataDir, root, run) {
+  const version = i_readVersion(dataDir, run.bldId);
+  const planItems = Array.isArray(version.items) ? version.items : [];
+  const planIds = new Set(planItems.map((it) => String(it?.itemId || '')).filter(Boolean));
+  const scope = i_mergedScope(dataDir, root);
+  const scopeById = new Map(scope.map((row) => [String(row?.itemId || ''), row]));
+  const board = new Map(i_listItems(dataDir).map((it) => [it.id, it]));
+  const tag = `v${run.version}`;
+  const mergedForm = (st) => !!st && (st.status === 'merged' || (st.status === 'in-progress' && st.agentCompletedAt));
+  const out = [];
+  for (const it of planItems) {
+    const id = String(it?.itemId || ''); if (!id) continue;
+    const st = board.get(id);
+    if (!mergedForm(st)) continue;
+    out.push(scopeById.get(id) || { itemId: id, title: st.title || it.title || '', commits: (Array.isArray(it.commits) ? it.commits : []).filter(Boolean) });
+  }
+  for (const row of scope) {
+    const id = String(row?.itemId || '');
+    if (!id || planIds.has(id)) continue;
+    const commits = (Array.isArray(row.commits) ? row.commits : []).map(String).filter(Boolean);
+    if (!commits.length || !commits.every((h) => f_commitOnReleaseTag(root, h, tag))) continue;
+    out.push(row);
+  }
+  return out;
+}
+// 私有：范围固化（SPEC-03 / SPEC-24）：发布成功时把落账重算的有效范围写到版本计划目录
+// items.json，此后已发布版本的条目清单一直读这个文件（BUG-20261218-020：固化内容是发布
+// 成功那一刻的有效范围，不再沿用运行创建时冻结的 frozen.items；冻结快照只随运行记录留痕）。
+function f_writeItemsJson(dataDir, run, scope) {
   const dir = path.join(dataDir, 'runtime', 'builds', 'versions', String(run.bldId || ''));
   fs.mkdirSync(dir, { recursive: true });
-  const items = Array.isArray(run.frozen?.items) ? run.frozen.items : [];
+  const items = Array.isArray(scope) ? scope : [];
   fs.writeFileSync(path.join(dir, 'items.json'), `${JSON.stringify({ version: run.version, fixedAt: new Date().toISOString(), items }, null, 2)}\n`);
 }
-// 第⑫步：版本计划置为已发布（SPEC-21）：确认落账即正式发布（发布时间取这一步时点）；范围
-// 固化 items.json；发布成功那一刻自动完成版本计划内仍处待测试的条目（失败不回退已发布）。
+// 第⑫步：版本计划置为已发布（SPEC-21）：确认落账即正式发布（发布时间取这一步时点）；按
+// 落账重算的有效范围固化 items.json；发布成功那一刻自动完成有效范围内仍处已合入的条目
+//（失败不回退已发布）。
 function f_releasedStep(dataDir, root, run) {
   try { i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
   catch (e) { throw Object.assign(new i_AtbError(`发布确认落账失败：${e.message}`), { kind: 'released' }); }
-  try { f_writeItemsJson(dataDir, run); }
+  let scope = [];
+  try { scope = f_effectiveReleaseScope(dataDir, root, run); }
+  catch (e) { throw Object.assign(new i_AtbError(`发布范围解析失败：${e.message}`), { kind: 'released' }); }
+  try { f_writeItemsJson(dataDir, run, scope); }
   catch (e) { throw Object.assign(new i_AtbError(`发布范围固化 items.json 失败：${e.message}`), { kind: 'released' }); }
   f_stepDone(dataDir, run.id, 'released', `版本计划 ${run.bldId} 已置为已发布（v${run.version}）；范围已固化 items.json`);
-  // REQ-20261210-003（SC-3）：待测试条目随发布自动完成（系统专用通路，尽力而为）。
-  f_autoCompleteVersionItems(dataDir, i_readRun(dataDir, run.id));
+  // REQ-20261210-003（SC-3）：条目随发布自动完成（系统专用通路，尽力而为）；与 items.json
+  // 消费同一份有效范围，不各算各的（BUG-20261218-020）。
+  f_autoCompleteVersionItems(dataDir, i_readRun(dataDir, run.id), scope);
 }
 // REQ-20261210-003（SC-3）：发布成功那一刻的条目自动完成（系统专用通路，尽力而为）。
-// 仍处待测试（in-progress 且已上报）的条目经 i_completeItemOnRelease 置为已完成；已完成条目
-// 幂等跳过；非待测试条目与看板缺失条目跳过、不流转不阻塞；结果汇总进运行记录 autoDone。
-function f_autoCompleteVersionItems(dataDir, run) {
+// 遍历调用方传入的有效范围（f_effectiveReleaseScope 解析结果；BUG-20261218-020 起不再遍历
+// 版本计划创建时清单）：已合入（merged）条目经 i_completeItemOnRelease 置为已完成；已完成
+// 条目幂等跳过；非已合入条目（含存量旧形态）与看板缺失条目跳过、不流转不阻塞；结果汇总进
+// 运行记录 autoDone。
+function f_autoCompleteVersionItems(dataDir, run, scope) {
   const results = { at: new Date().toISOString(), completed: [], skipped: [] };
   try {
-    const version = i_readVersion(dataDir, run.bldId);
     const board = new Map(i_listItems(dataDir).map((it) => [it.id, it]));
-    for (const it of version.items || []) {
+    for (const it of Array.isArray(scope) ? scope : []) {
       const id = String(it?.itemId || ''); if (!id) continue;
       const st = board.get(id);
       if (!st) { results.skipped.push({ itemId: id, reason: '条目不在看板中（存量版本计划兼容），跳过' }); continue; }
@@ -834,7 +889,7 @@ function f_autoCompleteVersionItems(dataDir, run) {
     }
   } catch (e) {
     results.error = String(e.message || e).slice(0, 300);
-    console.warn(`发布自动完成读取版本计划失败（发布成功事实不变）：${e.message}`);
+    console.warn(`发布自动完成处理有效范围失败（发布成功事实不变）：${e.message}`);
   }
   try { i_updateRun(dataDir, run.id, r => { r.autoDone = results; }); }
   catch (e) { console.warn(`发布自动完成结果写回失败（不影响条目状态）：${e.message}`); }
@@ -922,7 +977,14 @@ export async function i_start(dataDir, root, id) {
       const step = run.steps.find((s) => s.key === stepKey);
       // 重试：已成功 / 已跳过的步骤直接越过；越过「版本计划置为已发布」时补做条目自动完成。
       if (['done', 'skipped'].includes(step.status)) {
-        if (stepKey === 'released' && run.bldId) f_autoCompleteVersionItems(dataDir, run);
+        if (stepKey === 'released' && run.bldId) {
+          // BUG-20261218-020：重试补做的自动完成与正常落账同口径——此刻重算有效范围再消费，
+          // 不沿用创建时清单；解析失败按空范围处理（发布成功事实不变，留警告）。
+          let scope = [];
+          try { scope = f_effectiveReleaseScope(dataDir, root, run); }
+          catch (e) { console.warn(`重试越过已发布步：有效范围解析失败（发布成功事实不变）：${e.message}`); }
+          f_autoCompleteVersionItems(dataDir, run, scope);
+        }
         continue;
       }
       f_stepRunning(dataDir, id, stepKey);
