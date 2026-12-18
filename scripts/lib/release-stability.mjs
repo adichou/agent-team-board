@@ -5,8 +5,9 @@
 // version.json 的 stability 字段；界面只读落盘结果，不做专门轮询。
 // 每次重新判定发现版本「从不稳定变为稳定」（含创建时就稳定），自动创建一条普通待接受需求
 //「<版本号> 发布检查第 X 次」（SPEC-11 / SPEC-12）；第 2 次起只依据上一条发布检查需求创建
-// 之后新建的 Bug（SPEC-14），说明里留痕第几次、依据清单、文档清单与 MIT 缺省协议
-//（SPEC-13 / SPEC-15 / SPEC-16）。
+// 之后新建的 Bug（SPEC-14），说明里留痕第几次、依据清单、文档清单与许可证单一正文指引
+//（BUG-20261219-002：只保留一份许可证正文——沿用已有、清理重复副本、条款冲突人工确认、
+// 完全缺失才按已声明许可准备）（SPEC-13 / SPEC-15 / SPEC-16）。
 // 本模块同时提供一键发布「dev 是干净的」检查（SPEC-19 第 4 步）：未稳定条件 + 在途 AI
 // 分析 / AI 开发任务（在途口径与 scheduled-release.f_activeAgentRun 同源：refine 未终态、
 // dispatch 未终态非 manual、manual 预留佐新鲜认领锁）。
@@ -93,9 +94,11 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
     '',
     '### 二、逐份核对发布文档是否需要优化',
     '',
-    '- 逐份核对以下发布文档是否需要随本版内容优化（不存在的自动创建）：README.md、GUIDE.md、CHANGELOG.md、FEATURES.md、AGENTS.md、DESIGN.md、LICENSE.md 及其语言变体。',
+    '- 逐份核对以下发布文档是否需要随本版内容优化（不存在的自动创建）：README.md、GUIDE.md、CHANGELOG.md、FEATURES.md、AGENTS.md、DESIGN.md 及其语言变体。',
     `- CHANGELOG.md 需要有版本 ${version} 对应的变更记录段落。`,
-    '- LICENSE.md 不存在时，默认按 MIT 协议准备。',
+    '- 根目录只保留一份许可证正文：先检查 LICENSE、LICENSE.md 等现有候选文件，已有合法许可证时沿用其原许可与版权信息，不因文件扩展名（如已有 LICENSE 而缺 LICENSE.md）再生成一份。',
+    '- 存在多份重复许可证正文时，保留有效主文件并删除多余副本，同步更新发布文档清单与引用；候选文件许可条款有实质差异时，先由人工确认有效许可再清理。',
+    '- 完全没有许可证文件时才准备一份：沿用项目清单已声明的许可协议；项目未声明时默认按 MIT 协议准备。',
     '- 需要优化的文档随本需求的 AI 开发完成修改，并完成各语言翻译；翻译沿用「文档与翻译」页签的翻译流程。',
     '',
     '### 三、处理结论留痕',
