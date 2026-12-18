@@ -534,13 +534,16 @@ test('SC-12 补充跨版本沿用、改判与移出', async function testDeclare
   assert.equal(JSON.stringify(afterRemove.groups).includes('tools/gen.mjs'), false, '移出后三组不得再列该文件');
 });
 
-/** 场景：写死路径表删除后，旧白名单路径不再默认归类（SPEC-09）。
+/** 场景：写死路径表删除后，旧白名单路径不再按路径默认归类（SPEC-09）。
  * 输入：【数据】最小 JS 项目（package.json 无 bin / files）；dev 相对 main：新增 hooks/hooks.json、
  * commands/release.md、scripts/atb.mjs、skills/a/SKILL.md、.claude-plugin/plugin.json 与 API-bin.md；
  * 【操作】请求清单对比。
- * 预期：六个文件都不出现在配置 / 公开接口 / 产品文档三组里，全部留在 extra（需要时由用户在
- * 页面上手动补充，不再由仓库写死的路径表决定）。
- * 单号：REQ-20261216-018
+ * 预期：四个非配置扩展名文件（commands/release.md、scripts/atb.mjs、skills/a/SKILL.md、API-bin.md）
+ *       不出现在三组里、留在 extra——不再由仓库写死的路径表决定（SPEC-09 主断言）；
+ *       BUG-20261217-024 断言校准：hooks/hooks.json 与 .claude-plugin/plugin.json 是 .json，按
+ *       BUG-20261217-023 确认的共享配置扩展名清单（按扩展名、任意目录）进配置变更分组——归类
+ *       依据是扩展名而非旧路径白名单，SPEC-09「不按路径默认归类」的意图不变。
+ * 单号：REQ-20261216-018（关联 BUG-20261217-024）
  */
 test('SC-13 旧白名单路径不再默认归类', async function testLegacyWhitelistGone(t) {
   const f = await i_openBoard(t, i_boardData({
@@ -561,10 +564,15 @@ test('SC-13 旧白名单路径不再默认归类', async function testLegacyWhit
   const id = await f_versionId(f, f_VERSION);
   const data = await f_releaseDiff(f, id);
   const grouped = JSON.stringify(data.groups);
-  for (const p of ['hooks/hooks.json', 'commands/release.md', 'scripts/atb.mjs', 'skills/a/SKILL.md', '.claude-plugin/plugin.json', 'API-bin.md']) {
+  // 预期 1：非配置扩展名的旧白名单路径不得按路径默认归类（SPEC-09）
+  for (const p of ['commands/release.md', 'scripts/atb.mjs', 'skills/a/SKILL.md', 'API-bin.md']) {
     assert.ok(!grouped.includes(p), `旧白名单路径 ${p} 不得再默认归类（SPEC-09）`);
   }
+  // 预期 2：.json 两个文件按共享配置扩展名清单进配置变更（BUG-20261217-024 校准后口径）
+  assert.deepEqual(f_pathsOf(data.groups.config).sort(), ['A .claude-plugin/plugin.json', 'A hooks/hooks.json'],
+    `共享扩展名 .json 应进配置变更，实得：${JSON.stringify(data.groups.config)}`);
+  // 预期 3：其余旧白名单路径留在 extra 候选
   assert.deepEqual(f_extraOf(data).sort(), [
-    '.claude-plugin/plugin.json', 'API-bin.md', 'commands/release.md', 'hooks/hooks.json', 'scripts/atb.mjs', 'skills/a/SKILL.md',
-  ], `旧白名单路径应全部留在 extra，实得：${JSON.stringify(data.extra)}`);
+    'API-bin.md', 'commands/release.md', 'scripts/atb.mjs', 'skills/a/SKILL.md',
+  ], `非配置扩展名的旧白名单路径应留在 extra，实得：${JSON.stringify(data.extra)}`);
 });
