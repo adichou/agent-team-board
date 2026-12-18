@@ -89,7 +89,7 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
     '',
     '### 一、把版本号写入 dev 并提交',
     '',
-    `- 把版本号 ${version} 写入项目里所有带版本字段的位置（package.json、package-lock.json、存在的插件清单等），并提交到 dev 分支。`,
+    `- 把版本号 ${version} 写入项目里所有带版本字段的位置（package.json、package-lock.json、存在的插件清单等），并提交到 dev 分支。其中 package.json 的顶层 version 字段按栈目录 package-info 的定点写回口径（setVersion：只替换 version 字符串值、保留文件原格式与其余内容）写入；写回失败（清单读不到、没有可写回的 version 字段等）即停在这里如实说明，不得跳过或伪造，后续发布动作不再执行。`,
     '',
     '### 二、逐份核对发布文档是否需要优化',
     '',

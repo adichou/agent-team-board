@@ -8,6 +8,11 @@
 // 只自动重跑一次）⑨main 本地打包（产物保留）⑩给 main 打 v<版本号> 标签 ⑪推送 dev、main
 // 与标签 ⑫版本计划置为已发布（范围固化 items.json + 待测试条目自动完成）⑬发布到上架目标
 //（npm / 不涉及）。发布时不再写回版本号（SPEC-23：版本号由发布检查需求提前写入 dev）。
+// REQ-20261218-007：与栈相关的环节统一改从栈目录取能力——启动动作清单前经语言路由查表取
+// release-info 组做开始前拦阻（SPEC-04 栈未配置发布 / SPEC-05 上架目标无对应上传通道），
+// 第②③步的依赖与名称版本读取改经栈对象 package-info，第⑥⑨步打包命令取自栈对象
+// release-info.pack()，第⑬步上传通道按 release-info.target() 选择；⑤⑧全量测试的栈目录
+// 接线随 REQ-20261218-005（Swift V2 通路已走 lintest-info，Node 通路保持 npm 门面）。
 // git 一律经 lite-child_process 门面（测试可换内存实现）；npm 走异步 execFile 门面（命令账本
 // 可观测）。REQ-20261201-010：命令被超时 / 信号打断（没有退出码）时错误带 unknown=true。
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -17,6 +22,9 @@ const { execFile } = liteChildProcess;
 import { promisify } from 'node:util';
 import { i_AtbError, i_completeItemOnRelease, i_listItems } from './core.mjs';
 import { i_MAIN_BRANCH, i_resolveMainBranch } from './git-flow.mjs';
+// REQ-20261218-007：栈能力统一经 lang-router 静态路由查表消费（i_getLanguages + i_getLanguage
+// + i_stackOf，路由是纯函数查表、无加载动作），发布链路不再按「package.json + npm」写死。
+import { i_getLanguage, i_getLanguages, i_stackOf } from './stack-support/lang-router.mjs';
 import { i_createRun, i_directoryInfo, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_runDir, i_updateRun } from './build-publish-store.mjs';
 import { i_isReleased, i_readVersion, i_recordReleaseConfirm, i_rollbackReleaseConfirm } from './build-store.mjs';
 import { i_changedDeps, i_specKind } from './build-dep-versions.mjs';
@@ -76,6 +84,24 @@ function f_npmInfoOf(root, version) {
   const registry = String(manifest?.publishConfig?.registry || '').trim();
   return { name: manifest.name, version, filename: f_tarballName(manifest.name, version), registry: registry || null, hasLock: f_hasLockFile(root) };
 }
+// REQ-20261218-007 SPEC-04：发布栈解析——命中栈（i_getLanguages）按主栈优先序（swift → ts →
+// js，与 lang-router 的 i_getLanguage 同序）回退取第一个带 release-info 组的栈对象；主栈没有
+// release-info 时回退下一个命中栈（混合项目 SwiftPM + npm 照旧按 npm 通道发布，既有行为不变）。
+// 全部命中栈都没有时返回 null（如纯 SwiftPM 项目），由 i_start 的开始前拦阻处理。返回的栈对象
+// 同时携带 package-info 组（②③步的依赖与名称版本读取与打包 / 上传同源）。
+function f_releaseStackOf(root) {
+  const languages = i_getLanguages(root);
+  const main = i_getLanguage(root);
+  const ordered = [main, ...languages.filter((language) => language !== main)].filter(Boolean);
+  for (const language of ordered) {
+    const stack = i_stackOf(language);
+    if (stack && stack['release-info']) return stack;
+  }
+  return null;
+}
+// 已实现上传通道集合（REQ-20261218-007 SPEC-05）：target() 返回集合外目标时在流程开始前拦下
+//（内置 js / ts 的 target() 恒为 npm，集合外目标只可能来自未来新增栈的 release-info）。
+const f_UPLOAD_TARGETS = ['npm'];
 // REQ-20261127-003 结果不明识别：npm 超时 / 连接中断类错误代表响应未达、上传结果未知。
 const f_NPM_UNKNOWN_RE = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|EPIPE|socket hang up|network/i;
 // 私有：去除 ANSI 转义序列（npm 套伪终端后 stdout 变终端输出会带颜色）。
@@ -128,6 +154,13 @@ async function f_npmExec(root, args, { timeoutMs = 600000 } = {}) {
   try { const r = await exec('npm', args, { cwd: root, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 * 1024 * 1024 }); return { status: 0, stdout: String(r.stdout || ''), stderr: '' }; }
   catch (e) { return { status: 1, stdout: String(e.stdout || ''), stderr: String(e.stderr || e.message || '').trim() }; }
 }
+// 私有：按 release-info.pack() 模板执行本地打包（REQ-20261218-007 SPEC-02）：与 f_npmExec
+// 同一 execFile 门面、同一超时与输出上限，命令不经 shell（实参数组）；非零回包不抛出，由
+// 调用方分派。
+async function f_packExec(cwd, template, extraArgs) {
+  try { const r = await exec(template.command, [...template.args, ...extraArgs], { cwd, encoding: 'utf8', timeout: 600000, maxBuffer: 8 * 1024 * 1024 }); return { status: 0, stdout: String(r.stdout || ''), stderr: '' }; }
+  catch (e) { return { status: 1, stdout: String(e.stdout || ''), stderr: String(e.stderr || e.message || '').trim() }; }
+}
 // 私有：npm 命令（带独立时限与输出上限，全量测试 / 打包用）；非零回包不抛出。
 async function f_npm(cwd, args, timeout) {
   try { const r = await exec('npm', args, { cwd, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 }); return { timedOut: false, status: 0, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') }; }
@@ -165,12 +198,16 @@ const f_STEP_LABELS = (mainBranch) => ({
   'released': '版本计划置为已发布',
   'publish': '发布到上架目标（npm / App Store）',
 });
-// 私有：确认后打包——在给定目录 npm pack 到发布运行目录，并核对返回的包名 / 版本 / 文件名与
-// 产物文件。非零退出或核对失败均抛错。
+// 私有：确认后打包——在给定目录按栈目录 release-info.pack() 的命令模板打包到发布运行目录，
+// 并核对返回的包名 / 版本 / 文件名与产物文件。非零退出或核对失败均抛错。
 async function f_packToRunDir(dataDir, cwd, run) {
   const npm = run.npm, dest = i_runDir(dataDir, run.id); fs.mkdirSync(dest, { recursive: true });
-  const r = await f_npmExec(cwd, ['pack', '--json', '--pack-destination', dest]);
-  if (r.status !== 0) throw Object.assign(new i_AtbError(`npm pack 失败：${f_npmReason(r.stderr)}`), { kind: 'pack' });
+  // REQ-20261218-007 SPEC-02：打包命令模板取自栈目录 release-info.pack()（JS / TS 为 npm
+  // pack）；产物核对所需的 --json 与 --pack-destination 由调用方追加（模板只给基础命令）。
+  // 开始前拦阻已确保存在带 release-info 的命中栈，这里取不到时按 npm 兜底，不改变既有形态。
+  const pack = f_releaseStackOf(cwd)?.['release-info'].pack() || { command: 'npm', args: ['pack'] };
+  const r = await f_packExec(cwd, pack, ['--json', '--pack-destination', dest]);
+  if (r.status !== 0) throw Object.assign(new i_AtbError(`${pack.command} ${pack.args.join(' ')} 失败：${f_npmReason(r.stderr)}`), { kind: 'pack' });
   let info = null; try { info = JSON.parse(r.stdout); } catch { info = null; } // 输出不是 JSON：按产物核对失败处理
   const first = Array.isArray(info) ? info[0] : null;
   const expect = `${npm.name}@${npm.version}（${npm.filename}）`;
@@ -189,6 +226,14 @@ const f_stepFailed = (dataDir, id, key, error) => f_stepPatch(dataDir, id, key, 
 // 私有：步骤失败时把运行置为失败（extra 并入 error，如 npmPending / kind / otpRequired）。
 function f_failRun(dataDir, id, error, extra) {
   return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.error = { message: String(error?.message || error || '').slice(0, 600), ...(extra || {}) }; });
+}
+// 私有：流程开始前的拦阻收尾（REQ-20261218-007 SPEC-04 / SPEC-05，分析轮人工作答 q1）：
+// 运行直接置失败、十三步保持未执行（pending）、确认锁回退——第⑫步不落账、版本计划不置为
+// 已发布、条目不自动完成，避免「版本已发布、条目已完成，而发布永远不会成功」的假完成。
+function f_failBeforeSteps(dataDir, id, message) {
+  const failed = f_failRun(dataDir, id, new i_AtbError(message));
+  f_rollbackConfirm(dataDir, failed);
+  return { run: failed };
 }
 // 私有：对账主体（不加锁检查——由调用方持锁；publish 步重试前的预查与查询接口共用）。向同一
 // 仓库查询同一精确版本：查到即视为已发布（补确认落账）；确认不存在才允许重新提交；查询失败
@@ -389,10 +434,16 @@ export async function i_startNpmWebAuth(dataDir, root, id) {
 function f_versionCheckStep(root, run) {
   const version = run.version;
   const problems = [];
-  const manifest = f_readManifest(root);
-  if (!manifest) problems.push('package.json 缺失（无法核对版本号）');
-  else if (manifest.version !== version) problems.push(`package.json 的 version 是 ${manifest.version}，应为 ${version}`);
-  if (manifest && f_hasLockFile(root)) {
+  // REQ-20261218-007 SPEC-02：package.json 的存在性与版本读取改经栈目录 package-info
+  //（hasManifest / getVersion，发布栈口径同②）；锁文件与插件清单的版本核对不在 package-info
+  // 契约内，保持现状直接读取。
+  const stack = f_releaseStackOf(root);
+  const packageInfo = stack ? stack['package-info'] : null;
+  const hasManifest = !!packageInfo && packageInfo.hasManifest(root);
+  const manifestVersion = hasManifest ? packageInfo.getVersion(root) : null;
+  if (!hasManifest) problems.push('package.json 缺失（无法核对版本号）');
+  else if (manifestVersion !== version) problems.push(`package.json 的 version 是 ${manifestVersion}，应为 ${version}`);
+  if (hasManifest && f_hasLockFile(root)) {
     let lock = null;
     try { lock = JSON.parse(fs.readFileSync(f_lockFile(root), 'utf8')); }
     catch (e) { problems.push(`package-lock.json 不是合法 JSON（${String(e.message || e).slice(0, 80)}）`); }
@@ -416,10 +467,23 @@ function f_versionCheckStep(root, run) {
 // 第②步：依赖库版本已发布到包仓库（SPEC-19）：只看 dev 相对 main 新增或变更的依赖
 //（本地路径依赖不计），逐个 npm view 确认该版本存在。
 async function f_depsCheckStep(root) {
-  const devManifest = f_readManifest(root);
-  if (!devManifest) return '无 package.json（非 Node 项目），未检测依赖';
+  // REQ-20261218-007 SPEC-02：dev 依赖清单改经栈目录 package-info 读取（发布栈 = 带
+  // release-info 组的命中栈，混合项目回退到 npm 通道栈，与打包 / 上传同一来源）。清单缺失
+  // 按「无清单」处理；损坏清单在第①步已按核对失败停下，本步不会拿到损坏清单，失败判定
+  // 与现状一致。
+  const stack = f_releaseStackOf(root);
+  const packageInfo = stack ? stack['package-info'] : null;
+  if (!packageInfo || !packageInfo.hasManifest(root)) return '无 package.json（非 Node 项目），未检测依赖';
+  const devDeps = packageInfo.getDependencies(root);
   let mainManifest = null;
   try { mainManifest = f_mainManifestOf(root); } catch { mainManifest = null; } // main 无清单：按空基线（检查范围只多不少）
+  // package-info 的扁平依赖清单（[{ name, spec, group }]，组内按声明顺序）还原成分组对象
+  // 形态供 i_changedDeps 对比，差集与分组遍历顺序和现状一致。
+  const devManifest = {};
+  for (const dep of devDeps) {
+    if (!devManifest[dep.group]) devManifest[dep.group] = {};
+    devManifest[dep.group][dep.name] = dep.spec;
+  }
   const changed = i_changedDeps(devManifest, mainManifest || {});
   const unchecked = changed.filter((d) => i_specKind(d.spec) === 'unchecked');
   const queryable = changed.filter((d) => i_specKind(d.spec) === 'queryable'); // file:/link: 本地声明不查不列
@@ -435,10 +499,12 @@ async function f_depsCheckStep(root) {
 // 的项目远端也没有 v<版本号> 标签。
 async function f_remoteVersionStep(root, run) {
   const notes = [];
-  const manifest = f_readManifest(root);
-  if (manifest && manifest.name) {
-    const view = await f_npmView(root, manifest.name, run.version);
-    if (view.status === 0) throw new i_AtbError(`npm 仓库已存在 ${manifest.name}@${run.version}：版本号与远端冲突，请换版本号后重试`);
+  // REQ-20261218-007 SPEC-02：包名改经栈目录 package-info.getName 读取（发布栈口径同②），
+  // 读不到（清单缺失或没有包名）按无包名处理，与现状一致。
+  const name = f_releaseStackOf(root)?.['package-info']?.getName(root) || '';
+  if (name) {
+    const view = await f_npmView(root, name, run.version);
+    if (view.status === 0) throw new i_AtbError(`npm 仓库已存在 ${name}@${run.version}：版本号与远端冲突，请换版本号后重试`);
     if (/E404|NOT_FOUND/i.test(view.stderr)) notes.push('npm 仓库无该版本号');
     else throw new i_AtbError(`无法确认 npm 仓库版本号是否冲突（${f_npmReason(view.stderr)}）；请稍后重试`);
   }
@@ -718,9 +784,15 @@ const f_resolveTargetOf = (root, releaseTarget) => {
   if (releaseTarget != null) return releaseTarget === 'app-store' ? 'app-store' : releaseTarget === 'npm' ? 'npm' : 'none';
   try { return i_releaseTargetOf(i_readConfig(), path.basename(root || '')); } catch { return 'none'; }
 };
-// 第⑬步：发布到上架目标（SPEC-21）：Node 是 npm（上传 main 打包产物），未配置目标 / 未配置
+// 第⑬步：发布到上架目标（SPEC-21）：上传通道由栈目录 release-info.target() 选择（REQ-20261218-007，
+// JS / TS 为 npm）；npm 通道沿用既有判定——任务设置上架目标的跳过分支与 publishConfig.registry
+// 判定不变（App Store「按本地版本包完成」分支本单不动，分析轮人工作答 q2），未配置目标 / 未配置
 // npm 仓库按跳过展示；App Store 适配随对应项目另行验证，本仓库口径按本地版本包完成。
 async function f_publishStep(dataDir, root, run, { retryNpm = false } = {}) {
+  // SPEC-05 防御分支：流程开始前拦阻已确保 target() 在已实现通道集合内，这里兜住目标不在
+  // 集合内的形态——发布不算完成，不显示为发布成功（内置 js / ts 的 target() 恒为 npm，不可达）。
+  const stackTarget = f_releaseStackOf(root)?.['release-info']?.target() || null;
+  if (stackTarget && !f_UPLOAD_TARGETS.includes(stackTarget)) throw new i_AtbError('该上架目标暂不支持上传');
   const target = f_resolveTargetOf(root, null);
   if (target !== 'npm') {
     f_stepSkipped(dataDir, run.id, 'publish', target === 'app-store' ? '上架目标为 App Store：随对应 Apple 项目验证，本仓库按本地版本包口径完成' : '未配置上架目标（npm / App Store），跳过发布');
@@ -777,6 +849,13 @@ export async function i_start(dataDir, root, id) {
         return prev && ['done', 'skipped'].includes(prev.status) ? prev : { key: k, label: labels[k], status: 'pending', detail: null, error: null, at: null };
       });
     });
+    // REQ-20261218-007 SPEC-04 / SPEC-05：开始前拦阻——动作清单已重置、第①步未执行：全部
+    // 命中栈都没有 release-info → 「当前技术栈未配置发布，无法发布」；release-info.target()
+    // 不在已实现上传通道集合 → 「该上架目标暂不支持上传」。两条路径一步都不执行，运行直接
+    // 失败并回退确认锁（第⑫步不落账、版本计划不置为已发布、条目不自动完成）。
+    const releaseStack = f_releaseStackOf(root);
+    if (!releaseStack) return f_failBeforeSteps(dataDir, id, '当前技术栈未配置发布，无法发布');
+    if (!f_UPLOAD_TARGETS.includes(releaseStack['release-info'].target())) return f_failBeforeSteps(dataDir, id, '该上架目标暂不支持上传');
     let run = i_readRun(dataDir, id);
     for (const stepKey of f_STEP_KEYS) {
       const step = run.steps.find((s) => s.key === stepKey);

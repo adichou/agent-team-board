@@ -930,12 +930,15 @@ accepted → planned（回显「已自动转入计划」，属预期系统行为
 // 一起追加）；各栈文件类型的必选方法表（承接 002 SPEC-05 的必选方法机制）：version 为 1、
 // 必选方法齐全，lint 可选（swift 栈文件无 lint 不报错）。package-info 已由 REQ-20261218-003
 // 接入：002 SPEC-05 已确认的六个方法 + 003 分析轮新增的 getDependencies（当前契约七方法），
-// 按同一机制在此登记；code-parser 由 REQ-20261218-004 接入，必选方法（locate / listMethods /
-// extensions）即 004 SPEC-01 的合同方法集；其余新栈文件类型接入时照此补充。
+// 按同一机制在此登记；release-info 已由 REQ-20261218-007 接入（pack / target，js / ts 提供，
+// swift 本单不提供——纯 SwiftPM 项目由发布链路按 SPEC-04 在流程开始前拦阻，组缺失不报错）；
+// code-parser 由 REQ-20261218-004 接入，必选方法（locate / listMethods / extensions）即
+// 004 SPEC-01 的合同方法集；其余新栈文件类型接入时照此补充。
 const f_STACK_ROUTE_LANGUAGES = ['js', 'ts', 'swift'];
 const f_REQUIRED_STACK_METHODS = {
   'lintest-info': ['testOne', 'testFile', 'testAll', 'lintestAll', 'lintestAllWithCoverage', 'parseResults'],
   'package-info': ['getName', 'getVersion', 'getDependencies', 'setVersion', 'getLitenviDependency', 'getLintDependency', 'getLintConfigFile'],
+  'release-info': ['pack', 'target'],
   'code-parser': ['locate', 'listMethods', 'extensions'],
 };
 

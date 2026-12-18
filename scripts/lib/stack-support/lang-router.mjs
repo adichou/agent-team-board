@@ -28,6 +28,12 @@ import { i_version as swiftParserVersion, i_locate as swiftLocate, i_listMethods
 import { i_version as jsPackageVersion, i_getName as jsGetName, i_getVersion as jsGetVersion, i_getDependencies as jsGetDependencies, i_setVersion as jsSetVersion, i_getLitenviDependency as jsGetLitenviDependency, i_getLintDependency as jsGetLintDependency, i_getLintConfigFile as jsGetLintConfigFile, i_hasManifest as jsHasManifest } from './js/package-info.mjs';
 import { i_version as tsPackageVersion, i_getName as tsGetName, i_getVersion as tsGetVersion, i_getDependencies as tsGetDependencies, i_setVersion as tsSetVersion, i_getLitenviDependency as tsGetLitenviDependency, i_getLintDependency as tsGetLintDependency, i_getLintConfigFile as tsGetLintConfigFile, i_hasManifest as tsHasManifest } from './ts/package-info.mjs';
 import { i_version as swiftPackageVersion, i_getName as swiftGetName, i_getVersion as swiftGetVersion, i_getDependencies as swiftGetDependencies, i_setVersion as swiftSetVersion, i_getLitenviDependency as swiftGetLitenviDependency, i_getLintDependency as swiftGetLintDependency, i_getLintConfigFile as swiftGetLintConfigFile } from './swift/package-info.mjs';
+// release-info（REQ-20261218-007）：统一打包命令与上架目标——i_pack()（本地打包命令模板）与
+// i_target()（上架目标名，只用于选择上传通道，是否上传仍按项目清单判定）。js / ts 同契约
+//（ts 再导出 js 实现）；swift 目录本单不提供 release-info（纯 SwiftPM 项目由发布链路按
+// SPEC-04 在流程开始前拦阻），对应 case 不装配该组。
+import { i_version as jsReleaseVersion, i_pack, i_target } from './js/release-info.mjs';
+import { i_version as tsReleaseVersion, i_pack as tsPack, i_target as tsTarget } from './ts/release-info.mjs';
 
 // 私有：项目 package.json 的 dependencies 或 devDependencies 是否声明 typescript 依赖。
 // 清单读取或解析失败按「未声明」处理，不抛错（与 litenvi-policy.mjs 的宽松读口径一致，
@@ -114,6 +120,11 @@ export function i_stackOf(language) {
           getLintConfigFile: jsGetLintConfigFile,
           hasManifest: jsHasManifest,
         },
+        'release-info': {
+          version: jsReleaseVersion,
+          pack: i_pack,
+          target: i_target,
+        },
       };
     case 'ts':
       return {
@@ -144,6 +155,11 @@ export function i_stackOf(language) {
           getLintDependency: tsGetLintDependency,
           getLintConfigFile: tsGetLintConfigFile,
           hasManifest: tsHasManifest,
+        },
+        'release-info': {
+          version: tsReleaseVersion,
+          pack: tsPack,
+          target: tsTarget,
         },
       };
     case 'swift':
