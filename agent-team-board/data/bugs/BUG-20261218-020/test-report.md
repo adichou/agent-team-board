@@ -32,8 +32,14 @@ ok 2 - SC-02 计划内无提交与提交在上一版本标签的条目补记固�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:11:15.940Z · /Users/adichou/Documents/src/agent-team-board · 0ee856b8f835cc1f415d51efa325342149c01015 · `node --test --test-name-pattern ^(?:SC-01 计划外合入的条目随发布自动完成并进固化清单|SC-02 计划内无提交与提交在上一版本标签的条目补记固化清单)$ scripts/tests/ui/build/release-autodone-scope-bug-20261218-020.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 计划外合入的条目随发布自动完成并进固化清单
+ok 2 - SC-02 计划内无提交与提交在上一版本标签的条目补记固化清单
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-020/1797624583621-6837e4ba`。
