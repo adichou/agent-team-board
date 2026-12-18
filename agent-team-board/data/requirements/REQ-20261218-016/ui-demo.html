@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>版本计划布局演示</title>
+<style>
+body { font: 16px system-ui; color: #172239; background: #eff3f9; margin: 0; }
+main { max-width: 1050px; margin: 3rem auto; padding: 1rem; }
+article { background: white; border-radius: 14px; padding: 1.25rem; margin-top: 1rem; }
+header, nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+header { justify-content: space-between; border-bottom: 1px solid #d8e0ed; }
+h1 { font-size: 1.25rem; }
+button, select { font: inherit; padding: .45rem .65rem; border-radius: 6px; border: 1px solid #aebbd0; background: white; }
+button[aria-selected="true"] { background: #173f87; color: white; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: .75rem; }
+dl div { padding: .8rem; background: #eef3fa; border-radius: 8px; }
+dt { color: #43536a; }
+dd { margin: .35rem 0 0; }
+</style>
+<main>
+<label>演示状态 <select id="state"><option value="ready">正常</option><option value="empty">无版本</option><option value="loading">加载中</option><option value="error">加载失败</option></select></label>
+<article>
+<header id="header"><h1>BLD-20261008-001 · 2.0.2</h1><nav aria-label="版本计划页签" role="tablist">
+<button role="tab" aria-selected="true">基本信息</button>
+<button role="tab" aria-selected="false">清单对比</button>
+<button role="tab" aria-selected="false">发布</button>
+<button role="tab" aria-selected="false">需求和 Bug</button>
+</nav></header>
+<section id="panel" aria-live="polite"></section>
+</article>
+</main>
+<script>
+const state = document.querySelector('#state');
+const header = document.querySelector('#header');
+const panel = document.querySelector('#panel');
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+const content = [
+  '<dl><div><dt>版本计划状态</dt><dd>草稿</dd></div><div><dt>更新时间</dt><dd>12-18 17:31</dd></div><div><dt>关联单数量</dt><dd>0</dd></div></dl>',
+  '<p>暂无清单差异。</p>',
+  '<p>还没有发布记录。</p>',
+  '<p>暂无关联条目。</p>',
+];
+const feedback = { empty: '暂无版本计划。', loading: '正在加载版本计划…', error: '版本计划读取失败。' };
+let selected = 0;
+function render() {
+  const ready = state.value === 'ready';
+  header.hidden = !ready;
+  header.style.display = ready ? '' : 'none';
+  tabs.forEach((tab, index) => tab.setAttribute('aria-selected', String(index === selected)));
+  panel.innerHTML = ready ? content[selected] : '<p>' + feedback[state.value] + '</p>';
+}
+tabs.forEach((tab, index) => tab.addEventListener('click', () => { selected = index; render(); }));
+state.addEventListener('change', render);
+render();
+</script>
