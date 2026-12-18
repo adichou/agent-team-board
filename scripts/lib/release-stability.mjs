@@ -1,16 +1,19 @@
 // REQ-20261215-004 版本稳定性与发布检查需求（服务端事实源）。
 // 稳定性口径（README SPEC-08）：看板存在「已接受（含完善中）、已计划、开发中（含已上报未合入）」
-// 的需求或 Bug 即「版本未稳定」；待接受、已合入、已完成不计入。判定由条目状态变化驱动
-//（SPEC-10：网页状态流转、新建条目、新建版本计划、服务启动后首次读取），结果落盘
-// version.json 的 stability 字段；界面只读落盘结果，不做专门轮询。
-// 每次重新判定发现版本「从不稳定变为稳定」（含创建时就稳定），自动创建一条普通待接受需求
-//「<版本号> 发布检查第 X 次」（SPEC-11 / SPEC-12）；第 2 次起只依据上一条发布检查需求创建
-// 之后新建的 Bug（SPEC-14），说明里留痕第几次、依据清单、文档清单与许可证单一正文指引
-//（BUG-20261219-002：只保留一份许可证正文——沿用已有、清理重复副本、条款冲突人工确认、
-// 完全缺失才按已声明许可准备）（SPEC-13 / SPEC-15 / SPEC-16）。
+// 的需求或 Bug 即「版本未稳定」；待接受、已合入、已完成不计入。发布检查需求（标题形如
+//「<版本号> 发布检查第 X 次」）不计入稳定性判定，与状态无关（REQ-20261218-013）。判定由
+// 条目状态变化驱动（SPEC-10：网页状态流转、新建条目、新建版本计划、服务启动后首次读取），
+// 结果落盘 version.json 的 stability 字段；界面只读落盘结果，不做专门轮询。
+// 每次重新判定发现版本「从不稳定变为稳定」（含创建时就稳定），自动创建一条创建即已接受的
+// 留痕需求「<版本号> 发布检查第 X 次」（SPEC-11 / SPEC-12；REQ-20261218-013：创建即置
+// accepted，历史留痕「创建并接受」，不阻塞稳定性与发布）；第 2 次起只依据上一条发布检查
+// 需求创建之后新建的 Bug（SPEC-14），说明里留痕第几次、依据清单、文档清单与许可证单一正文
+// 指引（BUG-20261219-002：只保留一份许可证正文——沿用已有、清理重复副本、条款冲突人工
+// 确认、完全缺失才按已声明许可准备）（SPEC-13 / SPEC-15 / SPEC-16）。
 // 本模块同时提供一键发布「dev 是干净的」检查（SPEC-19 第 4 步）：未稳定条件 + 在途 AI
 // 分析 / AI 开发任务（在途口径与 scheduled-release.f_activeAgentRun 同源：refine 未终态、
-// dispatch 未终态非 manual、manual 预留佐新鲜认领锁）。
+// dispatch 未终态非 manual、manual 预留佐新鲜认领锁）；发布检查需求不计入该检查
+//（REQ-20261218-013）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { i_AtbError, i_createItem, i_listItems } from './core.mjs';
@@ -43,13 +46,21 @@ export function i_mergedScope(dataDir, root) {
 
 /* ---------- 稳定性判定（SPEC-08 / SPEC-10） ---------- */
 
+// 私有：是否发布检查需求（REQ-20261218-013）：标题形如「<版本号> 发布检查第 X 次」
+//（与 f_lastCheckSeq 同一标题形态识别；人工新建的同标题条目同样按发布检查需求对待，标题即标记）。
+function f_isCheckReqTitle(title) {
+  return /^.+ 发布检查第 \d+ 次$/.test(String(title || ''));
+}
+
 // 私有：判定当前看板的未稳定原因。返回 { stable, reasons }——reasons 为进行中条目编号清单
-//（含在途形态说明），空即稳定。已合入（待测试且关联提交已合回 dev）与待接受、已完成不计入。
+//（含在途形态说明），空即稳定。已合入（待测试且关联提交已合回 dev）与待接受、已完成不计入；
+// 发布检查需求（标题识别）不计入且与状态无关（REQ-20261218-013）。
 function f_unstableReasons(dataDir, root) {
   const merged = i_itemMergedIntoDev(dataDir, root);
   const reasons = [];
   for (const it of i_listItems(dataDir)) {
     if (!it || !it.status) continue;
+    if (f_isCheckReqTitle(it.title)) continue;
     if (it.status === 'accepted' || it.status === 'planned') {
       reasons.push(`${it.id}（${it.status === 'accepted' ? '已接受' : '已计划'}）`);
       continue;
@@ -80,7 +91,7 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
     ? `依据当前已合入条目（${basisRows.length} 个）：${basisRows.length ? basisRows.map((r) => `${r.itemId}${r.title ? `（${r.title}）` : ''}`).join('、') : '（当前没有已合入条目）'}`
     : `依据上一条发布检查（${sinceIso || '时间未知'}）之后新建的 Bug（${basisRows.length} 个）：${basisRows.length ? basisRows.map((r) => `${r.itemId}${r.title ? `（${r.title}）` : ''}`).join('、') : '本次之后没有新建 Bug，按无新增缺陷复查'}`;
   return [
-    '本需求由看板在版本从不稳定变为稳定时自动创建，是发布前的例行检查：人工接受后交 AI 开发按说明执行，处理结论写进本需求的 test-report.md，便于人工核对。',
+    '本需求由看板在版本从不稳定变为稳定时自动创建，创建即置为已接受，仅作本次发布检查的留痕记录，不阻塞版本稳定性与发布；发布动作清单如下，如需执行可交 AI 开发按说明处理，处理结论写进本需求的 test-report.md。',
     '',
     `## 发布检查（第 ${seq} 次）`,
     '',
@@ -116,7 +127,9 @@ function f_checkBasisRows(dataDir, root, { first, sinceIso }) {
     .map((it) => ({ itemId: it.id, title: it.title || '' }));
 }
 
-// 私有：创建发布检查需求（普通待接受需求）并把创建事实记进版本计划 checkReqs 留痕。
+// 私有：创建发布检查需求（创建即已接受，REQ-20261218-013：accept 走 i_createItem 与页面
+//「创建并接受」同口径——history 追加 submitted → accepted、备注「创建并接受」、操作者为
+// release-check；accept 环节失败回滚整单）并把创建事实记进版本计划 checkReqs 留痕。
 // 任何一步失败抛 AtbError（调用方兜住留警告，不影响条目状态变化本身）。
 function f_createCheckRequirement(dataDir, root, v, seq) {
   const prev = Array.isArray(v.checkReqs) ? v.checkReqs[v.checkReqs.length - 1] : null;
@@ -130,6 +143,7 @@ function f_createCheckRequirement(dataDir, root, v, seq) {
     title: `${v.version} 发布检查第 ${seq} 次`,
     description,
     by: 'release-check',
+    accept: true,
   });
   // 创建即留痕提交（与 /api/new 同通道口径；失败不阻断需求创建本身）
   try {
@@ -252,7 +266,8 @@ function f_inFlightTasks(dataDir) {
 
 // 内部：「dev 是干净的」检查（一键发布第 4 步与合并前复核共用，SPEC-19 / SPEC-21）：
 // 没有已接受 / 已计划 / 开发中（含已上报未合入）条目，也没有在途 AI 分析 / AI 开发任务。
-// 发布检查需求自身（待接受）不计入。通过返回说明文案；不通过抛 AtbError 并点名条目或任务。
+// 发布检查需求不计入（REQ-20261218-013：按标题识别、与状态无关）。通过返回说明文案；
+// 不通过抛 AtbError 并点名条目或任务。
 export function i_assertDevClean(dataDir, root) {
   const { reasons } = f_unstableReasons(dataDir, root);
   const tasks = f_inFlightTasks(dataDir);

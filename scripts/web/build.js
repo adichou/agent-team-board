@@ -541,7 +541,7 @@ const ATBBuild = (() => {
     const released = v?.released || v?.release?.published;
     const stabilityNote = released
       ? ''
-      : '<p class="muted small">稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定）；发布检查需求在版本从不稳定变为稳定时自动创建。</p>';
+      : '<p class="muted small">稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定，发布检查需求不计入）；发布检查需求在版本从不稳定变为稳定时自动创建并直接置为已接受。</p>';
     return `
       <div class="bld-info-pane">
         <section class="bld-info-block">

@@ -2466,7 +2466,7 @@ const EN_CLI = {
   '点「发布」直接开始执行十三步动作清单；不该发布的版本由前四步检查拦住（失败即停）': 'Click Publish to run the 13-step checklist right away; unsuitable versions are stopped by the first four checks (fail fast)',
   '还没有发布记录。点「发布」开始执行十三步动作清单（前四步是检查：版本号已写入 dev、依赖库版本已发布、版本号与远端无冲突、dev 是干净的；检查不通过会停在对应步骤并给出原因）。': 'No release runs yet. Click Publish to run the 13-step checklist (the first four steps are checks: version written into dev, dependency versions published, version free of remote conflicts, dev clean). A failed check stops at that step with the reason.',
   '暂无版本计划：点右上「＋ 新建版本」创建（只填版本号，范围自动为当前已合入条目）': 'No release plans yet: click “＋ New plan” at the top right (version number only; scope is all currently merged items)',
-  '稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定）；发布检查需求在版本从不稳定变为稳定时自动创建。': 'Stability is re-evaluated and persisted by the server as item statuses change (accepted / planned / in-progress items make the version unstable); release-check requirements are created automatically whenever the version becomes stable again.',
+  '稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定，发布检查需求不计入）；发布检查需求在版本从不稳定变为稳定时自动创建并直接置为已接受。': 'Stability is re-evaluated and persisted by the server as item statuses change (accepted / planned / in-progress items make the version unstable, while release-check requirements are not counted); release-check requirements are created automatically and accepted in place whenever the version becomes stable again.',
   '本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。': 'This tab is a read-only quote; the changelog entry is generated in CHANGELOG.md by the release-check requirement.',
   '正在等待 npm 返回验证网址…': 'Waiting for npm to return the verification URL…',
   '请在浏览器完成验证': 'Finish verification in your browser',
