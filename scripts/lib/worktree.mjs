@@ -45,6 +45,9 @@ import { i_markItemMerged } from './merged-status.mjs';
 // BUG-20261215-004 依赖一致性防御预检：进入合回流程前核对项目根实装依赖与锁文件声明。
 // 叶子模块（不回引本模块），接入不构成依赖循环。
 import { i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
+// BUG-20261218-005 合回后依赖安装自动恢复本地调试链接：安装前取调试库清单、安装成功后经
+// 统一应用通道恢复（dep-debug.mjs 只引 core-base 与 task-settings，不回引本模块，无依赖循环）。
+import { i_applyDepDebug, i_depDebugView } from './dep-debug.mjs';
 // BUG-20261218-013 调度执行构建一致性校验：合回体在「合回前验证通过、即将写 dev」的点位
 // 校验执行构建与项目（或承载服务）同源。叶子模块（core-base + litenvi 门面），不构成依赖循环。
 import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
@@ -1035,6 +1038,17 @@ function f_dependenciesChanged(root, before, after) {
   });
 }
 
+// 私有：依赖安装前取「要恢复的本地调试库清单」——Node 栈 debug 为 true（node_modules 磁盘链接
+// 形态为准，BUG-20261217-027）的库名。必须在安装之前取（BUG-20261218-005）：无参数 npm install
+// 会按清单重整 node_modules、把链接换回 npm 版本，安装后磁盘状态已不可还原，事后读取只能得到
+// 「全部关闭」。只取 Node 栈：npm install 只影响 node_modules，SwiftPM 的 swift package edit
+// 调试不受安装影响；清单为空时调用方不做任何恢复动作，行为与现状完全一致。
+function f_debugDepNamesBeforeInstall(checkout, dataDir) {
+  return i_depDebugView(checkout, dataDir).deps
+    .filter(dep => dep.stack === 'node' && dep.debug === true)
+    .map(dep => dep.name);
+}
+
 // 私有：主工作区检出停在本次合回提交上，或只多出复验阶段的报告提交
 // （BUG-20261128-001：检视报告与复验节会各自提交一次，提交号记在 verification.reportCommits）。
 // 没登记到记录里的提交，只有形态是「本单的报告提交」才认（见 f_isReportCommitOf）：
@@ -1119,11 +1133,22 @@ async function f_verifyMergedWorktreeAsync(dataDir, root, rec, { atCurrent = fal
   }
   let failure = null;
   if (verification.installRequired && verification.install?.exitCode !== 0) {
+    // BUG-20261218-005：安装前先记下处于本地调试模式的库清单——安装会把链接换回 npm 版本，
+    // 事后磁盘不可还原；清单为空时不做任何恢复动作，行为与现状一致。
+    const debugDeps = f_debugDepNamesBeforeInstall(checkout, dataDir);
     verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install'], { timeoutMs: i_INSTALL_TIMEOUT_MS });
     f_unchanged('安装');
     f_saveWorktree(dataDir, rec);
     const error = i_closeoutFailure([verification.install]);
     if (error) failure = `已合回，依赖安装失败：${error}`;
+    else if (debugDeps.length) {
+      // 安装成功且清单非空：经统一应用通道按安装前清单自动恢复（单条 npm install --no-save
+      // 同时带上全部开发目录并回读校验，逐库多条会互相冲掉——BUG-20261217-022）；恢复成功才
+      // 继续合回后复验。恢复失败与依赖安装失败同口径留痕：不静默放过（原因点名库，i_AtbError
+      // 自带点名与手动恢复指引），跳过复验，清理待处理、可按指引恢复后重试。
+      try { i_applyDepDebug(checkout, dataDir, Object.fromEntries(debugDeps.map(name => [name, true]))); }
+      catch (restoreError) { failure = `已合回，调试模式恢复失败：${restoreError.message}`; }
+    }
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
     // 与合回前共用同一判定和指引（BUG-20261129-003）：代码已合回，只是登记的文件在 dev 上已被删除。
@@ -1229,11 +1254,22 @@ function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) 
   }
   let failure = null;
   if (verification.installRequired && verification.install?.exitCode !== 0) {
+    // BUG-20261218-005：安装前先记下处于本地调试模式的库清单——安装会把链接换回 npm 版本，
+    // 事后磁盘不可还原；清单为空时不做任何恢复动作，行为与现状一致。
+    const debugDeps = f_debugDepNamesBeforeInstall(checkout, dataDir);
     verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install'], { timeoutMs: i_INSTALL_TIMEOUT_MS });
     f_unchanged('安装');
     f_saveWorktree(dataDir, rec);
     const error = i_closeoutFailure([verification.install]);
     if (error) failure = `已合回，依赖安装失败：${error}`;
+    else if (debugDeps.length) {
+      // 安装成功且清单非空：经统一应用通道按安装前清单自动恢复（单条 npm install --no-save
+      // 同时带上全部开发目录并回读校验，逐库多条会互相冲掉——BUG-20261217-022）；恢复成功才
+      // 继续合回后复验。恢复失败与依赖安装失败同口径留痕：不静默放过（原因点名库，i_AtbError
+      // 自带点名与手动恢复指引），跳过复验，清理待处理、可按指引恢复后重试。
+      try { i_applyDepDebug(checkout, dataDir, Object.fromEntries(debugDeps.map(name => [name, true]))); }
+      catch (restoreError) { failure = `已合回，调试模式恢复失败：${restoreError.message}`; }
+    }
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
     // 与合回前共用同一判定和指引（BUG-20261129-003）：代码已合回，只是登记的文件在 dev 上已被删除。
