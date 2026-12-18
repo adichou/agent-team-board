@@ -1113,6 +1113,15 @@ const ATBBuild = (() => {
       </div>`;
   }
 
+  // 清单对比左栏内容签名：可见文件路径顺序 + 各分组展开态（BUG-20261219-005）。点选文件、
+  // 右栏加载反馈与重试都只改右栏，左栏签名不变；换版本、折叠 / 展开分组或清单增删文件都会
+  // 改变签名。用于识别「同一版本同一清单」的重绘，决定是否恢复左栏滚动位置。
+  function f_diffListSignature(list) {
+    const groups = Array.from(list.querySelectorAll('[data-diff-grp]'), (el) => `${el.dataset.diffGrp}=${el.getAttribute('aria-expanded')}`);
+    const files = Array.from(list.querySelectorAll('[data-diff-file]'), (el) => el.dataset.diffFile);
+    return `${groups.join('|')}#${files.join('|')}`;
+  }
+
   // 全量重渲染（rendered 标记供 actions 层判断首帧）。
   function render() {
     const view = $('#buildView');
@@ -1140,11 +1149,20 @@ const ATBBuild = (() => {
     } else {
       body = `${renderVersionTabsBar()}${renderDetail(selVersion())}`;
     }
+    // BUG-20261219-005：左栏是独立滚动容器，整页重绘会把它换成新节点、滚动回到顶部。
+    // 重绘前记录左栏滚动位置与内容签名，重绘后签名一致（同版本同一清单：点选文件 /
+    // 差异反馈 / 重试只改右栏）就恢复位置；签名不同（换版本、折叠分组、清单变化）沿用原有行为。
+    const prevDiffList = view.querySelector('.bld-diff-list');
+    const keepDiffScroll = prevDiffList ? { top: prevDiffList.scrollTop, sig: f_diffListSignature(prevDiffList) } : null;
     view.innerHTML = `
       <div class="bld-layout">${rail}<div class="bld-content">${body}</div></div>
       ${d?.isRepo ? renderCreatePanel() : ''}
       ${renderDeleteConfirm()}
       ${renderPushConfirm()}`;
+    const nextDiffList = view.querySelector('.bld-diff-list');
+    if (keepDiffScroll && nextDiffList && f_diffListSignature(nextDiffList) === keepDiffScroll.sig) {
+      nextDiffList.scrollTop = keepDiffScroll.top;
+    }
     lockPublishedControls(view);
     bindCommon(view);
     state.rendered = true;
