@@ -18,7 +18,8 @@ import {
 // REQ-20260914-001 挂起确认账本（执行层索引，不写 status.json）——claim 项目级挂起防呆钩子。
 // confirm-states 自包含（不 import core），此处引用无循环依赖。
 // BUG-20261128-006：退回已计划时作废该条目的「待人工确认提交」记录（作废原语同在 confirm-states）。
-import { i_confirmOf, i_closeAnalysisConfirmOnPlan, i_cancelCommitConfirm } from './confirm-states.mjs';
+// BUG-20261218-023：删除条目成功后关闭该条目的活动挂起确认记录（关闭原语同在 confirm-states）。
+import { i_confirmOf, i_closeAnalysisConfirmOnPlan, i_cancelCommitConfirm, i_closeConfirmOnItemDeleted } from './confirm-states.mjs';
 // BUG-20260916-003：确认完成自动关闭该条目名下仍处 blocked 终态的批次 run（留痕不抹除）。
 // 与 git-flow 同款调用期依赖（batch 顶层不取本模块值，本模块仅在 setStatus 内调用），
 // ESM 循环导入可安全加载。
@@ -837,6 +838,10 @@ export function i_deleteItem(dataDir, id, { by, force = false, projectRoot = i_p
   fs.rmSync(dir, { recursive: true, force: true });
   // 状态文件已不存在（旧布局随条目目录一并删除）则忽略；其余失败记录不阻断删除主流程
   try { fs.unlinkSync(i_statusFileOfItemDir(dir)); } catch (error) { if (error.code !== 'ENOENT') console.error(`状态文件删除失败（不阻断）：${error.message}`); }
+  // BUG-20261218-023：删除成功后关闭该条目仍活动（waiting / confirmed）的挂起确认记录——
+  // 已删除条目的卡片不得继续出现在待人工确认列表；历史问题与答复保留可追溯。关闭失败不
+  // 回滚删除（原语自身不抛业务错误）；上方任一守卫或清理步骤抛错时不会走到这里，确认原样保留。
+  i_closeConfirmOnItemDeleted(dataDir, id, { by: by || i_actor() });
   return { id, title: st.title, type, dir, cleanup, ...(worktree ? { worktree: { path: worktree.path } } : {}) };
 }
 

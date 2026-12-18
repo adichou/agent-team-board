@@ -15,7 +15,8 @@
 //                         （支持草稿）后「确认并继续」把答案回传、该条目优先续跑。
 // 状态机：waiting（活动：待人工确认）→ resolved（开发：确认+补交+核验通过闭环）/
 //   confirmed（分析：答案齐备已回传续跑）→ closed-done（分析收尾闭环）；
-//   cancelled 为人工作废。新一轮声明前旧记录整体归档（保留全部历史轮次）。
+//   cancelled 为人工作废；closed-deleted 为条目删除后的关闭终态（BUG-20261218-023）。
+//   新一轮声明前旧记录整体归档（保留全部历史轮次）。
 
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
@@ -29,6 +30,7 @@ export const i_CONFIRM_STATE_LABEL = {
   resolved: '已确认恢复',
   'closed-done': '随完成闭环',
   cancelled: '已作废',
+  'closed-deleted': '条目已删除',
 };
 export const i_BLOCK_TYPE_LABEL = {
   commit: '待人工确认提交',
@@ -190,6 +192,33 @@ export function i_closeAnalysisConfirmOnPlan(dataDir, itemId, { by = 'human' } =
       kind: 'closed-done',
       by: by || 'human',
       note: '人工把条目置为已计划，随进入已计划闭环（续跑分析未收尾的残留闭环出口）',
+    }],
+  };
+  i_saveConfirmRecord(dataDir, itemId, closed);
+  i_renderConfirmDoc(dataDir, itemId, closed.title);
+  return true;
+}
+
+// BUG-20261218-023 条目删除后的确认关闭（core.i_deleteItem 删除成功后调用，终端与看板两个
+// 删除入口共用同一实现）：条目名下仍活动（waiting 未作答 / confirmed 已确认续跑未收尾）的
+// 挂起确认记录随删除关闭（closed-deleted），不再计入待人工确认活动列表——已删除条目的卡片
+// 不能继续出现在面板与 CLI 清单里；问题清单、人工答复与此前事件原样保留可追溯，最后一条
+// 事件说明「条目已删除」即关闭原因。记录不删除、不归档，留在 items 里经 --all / 详情可查。
+// 幂等：没有记录、或记录已是任一终态（resolved / cancelled / closed-done / closed-deleted）
+// 时不写任何东西、不重复追加关闭事件，返回 false；仅本次发生 waiting/confirmed → 关闭时
+// 返回 true。本原语不抛业务错误——删除主流程已成功，关闭失败只影响呈现，不回滚删除。
+export function i_closeConfirmOnItemDeleted(dataDir, itemId, { by = 'human' } = {}) {
+  const rec = i_confirmOf(dataDir, itemId);
+  if (!rec) return false;
+  if (rec.state !== 'waiting' && rec.state !== 'confirmed') return false;
+  const closed = {
+    ...rec,
+    state: 'closed-deleted',
+    events: [...(rec.events || []), {
+      at: new Date().toISOString(),
+      kind: 'closed-deleted',
+      by: by || 'human',
+      note: '条目已删除，确认记录随条目删除关闭（历史问题与答复保留）',
     }],
   };
   i_saveConfirmRecord(dataDir, itemId, closed);
