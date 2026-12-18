@@ -10,6 +10,7 @@ import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
@@ -394,7 +395,10 @@ test('SC-12 复验进行中服务重启不记通过且条目仍可复验', async
 
 /**
  * 场景：SC-13 中断后再次复验可完整走完：新任务不被中断任务残留阻塞，结论与记录口径同 SC-09。
- * 输入：SC-12 的中断现场；替身改为全部成功；在第二实例详情再次发起「在当前 dev 上重新复验」。
+ * 输入：SC-12 的中断现场；真正结束第一实例（013 修复收口锁提前释放后，第一实例的进行中任务
+ * 合法持有收口锁——与真实重启一致，按收口锁文件里的持有者 pid 结束它，锁文件留盘、新复验按
+ * 持有者已死 ESRCH 接管；修订登记见 BUG-20261218-018）；替身改为全部成功；在第二实例详情再次
+ * 发起「在当前 dev 上重新复验」。
  * 预期：新任务完整跑完并通过，工作区记录清理；新旧任务账本各自终态（旧 interrupted、新 done）。
  * 单号：BUG-20261202-007。
  */
@@ -431,6 +435,24 @@ test('SC-13 中断后再次复验可完整走完', async function testReverifyAf
     return JSON.parse(liteFs.readFileSync(f_taskLedgerFile(), 'utf8')).tasks?.[a.id]?.status || null;
   }, { timeout: 15_000, message: '服务重启后进行中的复验任务应标为 interrupted' }).toBe('interrupted');
   const interrupted = JSON.parse(liteFs.readFileSync(f_taskLedgerFile(), 'utf8')).tasks[a.id];
+  // 输入（BUG-20261218-018 修订）：真正结束第一实例。013 修复收口锁「Promise 建立即释放」后，
+  // 第一实例的复验任务（停在 lint 闸门）合法持有收口锁；真实重启场景下持有者进程已死，锁按
+  // 持有者已死接管（core-base.mjs f_lockHolderIsDead）。从收口锁文件读持有者 pid，经公开门面
+  // liteProcess.kill 结束第一实例，并确认持有者已死（信号 0 探测抛 ESRCH）——锁文件留盘，
+  // 与真实重启一致，下一实例的新复验按同一路径接管。
+  const lockFile = `${i_BOARD_ROOT}/runtime/workspaces/${a.id}.closeout.lock`;
+  const lockBody = liteFs.readFileSync(lockFile, 'utf8');
+  const holderPid = JSON.parse(lockBody).pid;
+  assert.ok(Number.isInteger(holderPid) && holderPid > 0, `收口锁应载明合法持有者 pid：${lockBody}`);
+  liteProcess.kill(holderPid, 'SIGKILL');
+  // 结束是异步收尾（exit/close 事件落定后才移出进程登记表）：等有限轮宏任务直到持有者探测不到
+  //（ESRCH），不睡固定时长。
+  let holderDead = false;
+  for (let turn = 0; turn < 50 && !holderDead; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+    try { liteProcess.kill(holderPid, 0); } catch (error) { holderDead = error.code === 'ESRCH'; }
+  }
+  assert.ok(holderDead, '第一实例结束后收口锁持有者应探测不到（ESRCH）');
   // 输入：替身全部成功；在第二实例详情再次发起复验（node 钩子重新挂回供测试阶段拦截）
   mgr.command('node').t_onRun((call) => {
     if (!call.argv.includes('--test')) return undefined;
