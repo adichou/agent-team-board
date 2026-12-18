@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>测试运行器保存演示</title>
+<style>
+body { font: 16px system-ui; background: #edf2f7; color: #1c2839; margin: 0; padding: 2rem 1rem; }
+main { max-width: 34rem; margin: auto; background: white; padding: 1.6rem; border-radius: .8rem; }
+label { display: block; margin: .8rem 0; }
+textarea, input { box-sizing: border-box; display: block; width: 100%; padding: .5rem; }
+select, button { font: inherit; padding: .4rem .65rem; }
+button { cursor: pointer; }
+output { display: block; margin-top: 1rem; min-height: 2em; }
+</style>
+<main>
+<h1>测试运行器</h1>
+<label>演示情形
+<select id="mode">
+<option value="bug">现有缺陷</option>
+<option value="normal">修复后</option>
+<option value="empty">空配置</option>
+<option value="loading">保存中</option>
+<option value="failed">请求失败</option>
+</select>
+</label>
+<label>测试目录<textarea id="dirs" rows="3">tests</textarea></label>
+<label>TypeScript 测试命令<input id="command" value="node --import tsx --test"></label>
+<button id="save" type="button">保存</button>
+<button id="reload" type="button">重新加载设置</button>
+<output id="status" role="status">已加载设置</output>
+</main>
+<script>
+const mode = document.querySelector('#mode');
+const dirs = document.querySelector('#dirs');
+const command = document.querySelector('#command');
+const save = document.querySelector('#save');
+const status = document.querySelector('#status');
+let saved = ['', ''];
+let pending;
+function show(message, busy = false) {
+  status.textContent = message;
+  save.disabled = busy;
+  save.textContent = busy ? '保存中…' : '保存';
+}
+mode.onchange = () => {
+  clearTimeout(pending);
+  if (mode.value === 'empty') [dirs.value, command.value] = ['', ''];
+  show(mode.value === 'empty' ? '请填写测试目录，或保存空配置' : '请点击保存');
+};
+save.onclick = () => {
+  if (mode.value === 'bug') {
+    show('保存失败：f_applicationActions(...).settings.saveTaskSettingsFlow is not a function');
+    return;
+  }
+  show('正在保存测试运行器设置', true);
+  const draft = [dirs.value, command.value];
+  pending = setTimeout(() => {
+    if (mode.value === 'failed') {
+      show('保存失败：服务暂不可用，可保留输入重试');
+      return;
+    }
+    saved = draft;
+    show('已保存测试运行器设置');
+  }, mode.value === 'loading' ? 3000 : 300);
+};
+document.querySelector('#reload').onclick = () => {
+  clearTimeout(pending);
+  [dirs.value, command.value] = saved;
+  show('已加载设置');
+};
+</script>
