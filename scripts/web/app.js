@@ -8245,7 +8245,10 @@ function f_bindSettingsView(view) {
     trtSave.disabled = true;
     trtSave.textContent = '保存中…';
     try {
-      await f_applicationActions().settings.saveTaskSettingsFlow({ state }, { testing });
+      // BUG-20261217-018：保存走设置域桥接 action（window.ATBActions.settings），
+      // 与同页完善流转 / 定时发布 / litenvi 开关的保存入口一致——交互 actions getter
+      // 返回的对象没有 saveTaskSettingsFlow，写错对象会让保存恒报错。
+      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { testing });
       if (trtStatus) trtStatus.textContent = '已保存测试运行器设置';
     } catch (e) {
       if (trtStatus) trtStatus.textContent = `保存失败：${e.message}`;
