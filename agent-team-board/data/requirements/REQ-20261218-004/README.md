@@ -18,12 +18,12 @@
 
 ### 正常流程
 
-- **SPEC-01 文件与方法**：`stack-support/<lang>/code-parser.mjs` 导出 `version` 与：
+- **SPEC-01 文件与方法**：`stack-support/<lang>/code-parser.mjs` 导出 `version` 与（模块导出统一加 i_ 前缀，如 `i_locate`、`i_listMethods`、`i_extensions`——人工决策 2026-12-18，不往 package.json 声明 exports；下列名为经 REQ-20261218-011 静态路由返回的栈对象上的裸名方法，调用方经路由取栈对象使用，不直接导入契约文件）：
   - `locate(source, method)`：在测试文件源码里找到指定测试方法，返回其所在行与原文；找不到或不唯一时返回原因。
   - `listMethods(source)`：列出源码里全部测试方法名。
   - `extensions`：本栈测试文件的扩展名列表（JS：`.js` `.mjs` `.cjs`；TS：`.ts` `.mts` `.cts`；Swift：`.swift`）。
 - **SPEC-02 围栏名由 ATB 拼接**：围栏名固定为 `code-ref-<语言名>`，语言名取自栈目录。六处围栏正则与前端白名单改为向栈目录取语言清单，不再各写一份。
-- **SPEC-03 扩展名不重复**：加载时检查不同栈的 `extensions` 不能重复声明同一扩展名，重复即报错并指出冲突的两个栈。
+- **SPEC-03 扩展名不重复**（REQ-20261218-011 修订为静态核对）：不同栈的 `extensions` 不能重复声明同一扩展名，重复即报错并指出冲突的两个栈——原「加载时检查」随动态加载取消，改由启动门禁按静态路由表逐项核对（三个栈的 extensions 都在路由装配的栈对象上，门禁跨语言比对），冲突在命令入口即暴露。
 - **SPEC-04 TS 使用自己的围栏**：`.ts` 等文件登记在 `code-ref-ts` 下。
 - **SPEC-05 现有调用方改为调用 code-parser**：`case-source.mjs` 的方法解析、`case-protection.mjs` 的已确认用例保护、`test-baseline.mjs` 的基线目录改为调用 `locate` / `listMethods` / `extensions`。JS 与 Swift 的行为与现状一致；TS 的已确认用例从此受保护。
 
@@ -50,5 +50,6 @@
 ## 边界与分工
 
 - 依赖 [REQ-20261218-002](../REQ-20261218-002/README.md)（骨架）与 [REQ-20261218-003](../REQ-20261218-003/README.md)（package-info）。
+- **开发复工前提（REQ-20261218-011 修订，2026-12-18）**：本单在 [REQ-20261218-011](../REQ-20261218-011/README.md)（栈目录改为静态路由，取消动态加载）合回后进行——届时 code-parser 文件在路由文件登记（一行静态导入与一个 case / 栈文件类型）即纳入启动门禁与验收，扩展名冲突改由门禁静态核对（SPEC-03）；此前不要为迁就旧加载器改回裸名。
 - 运行测试命令由 [REQ-20261218-005](../REQ-20261218-005/README.md) 承担；本单只管“找到用例”，不管“运行用例”。
 - Java 的源码解析不在本单。
