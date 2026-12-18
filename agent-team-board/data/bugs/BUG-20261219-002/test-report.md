@@ -31,8 +31,13 @@ ok 1 - SC-01 发布检查需求区分许可文件场景
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:06:26.486Z · /Users/adichou/Documents/src/agent-team-board · 1f9525690afa2fc884e8495ecce5f0e0c7327a5a · `node --test --test-name-pattern ^(?:SC-01 发布检查需求区分许可文件场景)$ scripts/tests/ui/build/release-stability-req-20261215-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 发布检查需求区分许可文件场景
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-002/1797624293619-a0d638d0`。
