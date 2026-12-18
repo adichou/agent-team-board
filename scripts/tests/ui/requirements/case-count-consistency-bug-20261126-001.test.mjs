@@ -85,7 +85,9 @@ function f_devChangesPayload(fixture, item) {
  * passCase；【命令】覆盖率命令返回整份文件的真实形态 TAP（2 例：1 过 1 败）与全绿覆盖率表；
  * 【界面】待测试条目详情点「代码检视」。
  * 预期：coverage-report.md 用例统计为「用例总数 1 · 通过 1 · 失败 0」——未登记的失败用例β不进
- * 统计行；统计节按登记口径注明；三节顺序与标准错误输出节保持既有结构。
+ * 统计行；统计节按登记口径注明；三节顺序与标准错误输出节保持既有结构；覆盖率输出带覆盖率表时
+ * 覆盖率节保留表格原文、不显示全绿空态提示（REQ-20261218-006 展示行为修订，2026-12-18 用户裁定
+ * 改测试断言，见 BUG-20261218-017）。
  * 单号：BUG-20261126-001（EXPECT-01）。 */
 test('SC-01 覆盖率统计只计登记用例', async function test_SC_01_覆盖率统计只计登记用例(t) {
   const casesMd = ['# 测试用例', '', '登记口径素材：只登记 passCase，同文件的 failCase 不属于本条目登记。', '', f_refBlock('passCase')].join('\n');
@@ -110,10 +112,13 @@ test('SC-01 覆盖率统计只计登记用例', async function test_SC_01_覆盖
   const coverageAt = report.indexOf('## 覆盖率');
   assert.ok(statsAt !== -1 && coverageAt > statsAt, `报告应有用例统计节且在覆盖率节之前：\n${report}`);
   assert.match(report.slice(statsAt, coverageAt), /登记/, '用例统计节内应注明按登记用例统计的口径：\n' + report);
-  // 预期 3（EXPECT-03 保持）：三节结构与覆盖率表、标准错误输出不变
+  // 预期 3（EXPECT-03 保持；覆盖率节展示行为按 REQ-20261218-006 修订，2026-12-18 用户裁定改
+  // 测试断言、见 BUG-20261218-017）：三节结构与标准错误输出不变；覆盖率输出带覆盖率表时报告
+  // 保留表格原文，全绿也不显示「无未覆盖行」空态提示——空态只属于输出里没有覆盖率表的情形
   const stderrAt = report.indexOf('## 标准错误输出');
   assert.ok(stderrAt > coverageAt, `三节顺序应为用例统计 → 覆盖率 → 标准错误输出：\n${report}`);
-  assert.match(report, /（无未覆盖行——本单新增行均已覆盖或无本单新增行）/, '覆盖率全绿且无未覆盖新增行时，应显示明确的空态：\n' + report);
+  assert.match(report.slice(coverageAt, stderrAt), /# all files\s*\|/, '覆盖率输出带表时覆盖率节应保留表格原文：\n' + report);
+  assert.doesNotMatch(report, /（无未覆盖行——本单新增行均已覆盖或无本单新增行）/, '覆盖率输出带表时不再显示全绿空态提示（REQ-20261218-006 展示行为修订）：\n' + report);
   assert.match(report, /## 标准错误输出\n\n````text\n（无）\n````/, '标准错误输出节应保持既有结构：\n' + report);
 });
 

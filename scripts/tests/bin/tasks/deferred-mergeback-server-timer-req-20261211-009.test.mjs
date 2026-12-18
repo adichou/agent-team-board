@@ -7,8 +7,10 @@
 // 此前「服务启动后直接往磁盘写一条延后标记」的播种方式在新口径下不再代表真实场景：没有待补做
 // 事项时服务启动不排定时器，后来直接写出的标记没有拉起点，也就观察不到「服务端定时器补做」。
 // 环境边界经 litenvi-node：文件、Git 与命令走 mock 世界（本仓库源码与 litenvi 安装源 exclude
-// 透传真实磁盘，夹具项目落内存卷）；cron 运行的 npm 命令经命令替身闸门控制「运行中」窗口
-//（命令边界替身，不替换调度与补做逻辑——补做的合回验证也走同一替身即时放行）；服务端到期
+// 透传真实磁盘，夹具项目落内存卷）；cron 运行的栈命令经命令替身闸门控制「运行中」窗口
+//（REQ-20261218-006 SPEC-03：lint 步骤按清单脚本直接执行——夹具声明 `node lint.js`——覆盖率
+// 测试段直接调 node --test，都不再经 npm；命令边界替身，不替换调度与补做逻辑——补做的
+// 合回验证 lint 仍走 npm，经同一替身即时放行）；服务端到期
 // 检查与定时器的时钟边界：scripts/lib/cron-tasks.mjs 与 scripts/server.mjs 的时间绑定显式从
 // litenvi-node/lite-timer.mjs 导入（未 t_mock 时透传原生）；兜底节奏经原生环境旋钮
 // ATB_CRON_TICK_MS=100 加速（仅压缩等待、语义不变）。
@@ -76,22 +78,26 @@ function f_request(port, method, pathname, body) {
   });
 }
 
-// 私有：npm 命令替身——lint 段按闸门队列挂起（holds 出队即挂起，放行由用例 resolve），
-// 其余命令（test:coverage 段、补做合回的验证 lint）即时成功。命令边界替身：只控制「运行中」
-// 窗口与回包，不替换调度、补做判定与合回逻辑。
-function f_stubNpm(t) {
+// 私有：栈命令替身（REQ-20261218-006 SPEC-03 两段命令形态）——node 命令闸门：cron 运行的
+// lint 段（清单 scripts.lint = 'node lint.js'）按闸门队列挂起（holds 出队即挂起，放行由用例
+// resolve），覆盖率测试段（node --test --experimental-test-coverage）即时成功交 TAP；npm 命令
+// 闸门：补做合回的验证 lint（npm run lint）即时成功。命令边界替身：只控制「运行中」窗口与
+// 回包，不替换调度、补做判定与合回逻辑；其余 node 直拉（CLI / 守护进程等）回落内置实现。
+function f_stubStackCommands(t) {
   const ctl = { holds: [], held: [], lintCwds: [] };
-  const handler = (call) => {
+  mgr.command('npm').t_onRun(() => Promise.resolve({ status: 0, stdout: '', stderr: '' }));
+  t.after(() => { mgr.command('npm').t_onRun(null); });
+  mgr.command('node').t_onRun((call) => {
     const { argv, options } = call;
-    if (!(argv.includes('run') && argv.includes('lint'))) return Promise.resolve({ status: 0, stdout: f_TAP_OK, stderr: '' });
-    ctl.lintCwds.push(options?.cwd);
+    if (argv[0] !== 'lint.js' && !(argv.includes('--test') && argv.includes('--experimental-test-coverage'))) return undefined;
+    if (argv[0] !== 'lint.js') return Promise.resolve({ status: 0, stdout: f_TAP_OK, stderr: '' }); // 覆盖率测试段
+    ctl.lintCwds.push(options?.cwd); // cron 运行的 lint 段：闸门控制「运行中」窗口
     const gate = ctl.holds.shift();
     if (!gate) return Promise.resolve({ status: 0, stdout: '', stderr: '' });
     ctl.held.push(gate);
     return gate.promise;
-  };
-  mgr.command('npm').t_onRun(handler);
-  t.after(() => { mgr.command('npm').t_onRun(null); });
+  });
+  t.after(() => { mgr.command('node').t_onRun(null); });
   return {
     ctl,
     hold: () => ctl.holds.push(Promise.withResolvers()),
@@ -127,7 +133,8 @@ async function f_startBoard(t) {
       for (const dir of [path.join('data', 'requirements', f_ITEM_ID), 'runtime/status', 'runtime/.locks', 'runtime/tasks']) {
         liteFs.mkdirSync(path.join(boardDir, dir), { recursive: true });
       }
-      // REQ-20261209-001 两段编排：启动前检查脚本配置——lint 与 test:coverage 都要登记（npm 替身回包）
+      // REQ-20261209-001 两段编排 + REQ-20261218-006 SPEC-03：lint 与 test:coverage 都要登记
+      //（lint 段由 node 命令闸门控制「运行中」窗口，覆盖率测试段由同一闸门即时回包）
       liteFs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', scripts: { lint: 'node lint.js', 'test:coverage': 'node --test --experimental-test-coverage tests/sample.test.mjs' } }));
       liteFs.writeFileSync(path.join(boardDir, 'data', 'requirements', f_ITEM_ID, 'README.md'), `# ${f_ITEM_ID} 延后合回示例\n\n## 描述\n\n验证延后合回由服务端定时器补做的示例需求，说明文字足够长。\n\n## 验收标准\n\n- 收口合回不丢改动。\n`);
       liteFs.writeFileSync(path.join(boardDir, 'runtime', 'status', `${f_ITEM_ID}.json`), JSON.stringify({
@@ -172,7 +179,7 @@ function f_deferredMarker(board) {
  * 场景：页面完全不发列表请求时，定时测试运行中被延后的合回仍由服务端自己的定时器补做
  *（SPEC-03b；BUG-20261212-008 起标记由真实收口写入、定时测试收尾后拉起定时器）。
  * 输入：真实 atb serve 起服务；真实 CLI 认领建工作区并写入本单实现；创建定时任务并手动触发
- *       一次真实运行（npm 替身 lint 闸门挂起，运行停在「运行中」）；运行中真实 CLI 上报——
+ *       一次真实运行（栈命令替身 lint 闸门挂起，运行停在「运行中」）；运行中真实 CLI 上报——
  *       收口合回被延后（标记落在 manual 运行记录）；放行闸门让运行真实跑完落终态，虚拟时钟
  *       推进 5 秒（兜底节奏 100ms）；全程只探 /api/health 与操作接口，不发任何 /api/board。
  * 预期：运行终态后延后标记被补做清除，补做是真实合回——工作区记录删除、dev 前进且包含本单
@@ -181,9 +188,9 @@ function f_deferredMarker(board) {
  */
 test('testDeferredMergeBackCaughtUpByServerTimerWithoutPageRequests', async function testDeferredMergeBackCaughtUpByServerTimerWithoutPageRequests(t) {
   const board = await f_startBoard(t);
-  const stub = f_stubNpm(t);
+  const stub = f_stubStackCommands(t);
   // 输入：手工开发先真实认领建工作区并写入本单实现（认领须在定时测试运行前——运行中认领被
-  // REQ-20261201-011 MD-1 互斥暂缓），随后创建定时任务并手动触发真实运行（守护进程执行 npm
+  // REQ-20261201-011 MD-1 互斥暂缓），随后创建定时任务并手动触发真实运行（守护进程执行栈命令
   // 段），lint 闸门挂起保持运行中（闸门先入队再触发，运行一进 lint 段即被挂起）。
   // 生产里「定时测试运行中收口」的来源是长时间开发后认领锁超过过期阈值（24 小时，按 mtime
   // 年龄判定），到点检查不再视为手工在途、运行照常启动——这里按用例约定回写锁的 utimes 制造

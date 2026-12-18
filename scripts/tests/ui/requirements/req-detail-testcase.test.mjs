@@ -115,6 +115,10 @@ const f_CASES_MD = [
 ].join('\n');
 
 function f_seedFixture(filesystem) {
+  // REQ-20261218-006 SPEC-06 覆盖率闸门：识别不出技术栈（项目根没有 package.json）判「不支持
+  // 覆盖率」不跑命令——夹具项目补种可识别的清单（写法同目录 case-count 一致；不声明 test 脚本，
+  // 用例运行维持裸 node --test 形态，不改变既有命令断言）
+  filesystem.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   filesystem.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   filesystem.writeFileSync(`${f_PROJECT_ROOT}/${f_RULE_FIXTURE_FILE}`, f_RULE_SOURCE);
   filesystem.writeFileSync(`${f_PROJECT_ROOT}/src/ExampleTest.java`, f_JAVA_SOURCE);
@@ -505,8 +509,6 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   assert.doesNotMatch(report1, /TAP version 13/, '运行输出应仅保留覆盖率表（TAP 过程输出不进报告）');
   assert.match(report1, /## 标准错误输出\n[\s\S]*覆盖率命令的标准错误/, '报告应保存命令返回的标准错误');
   assert.match(report1, /# file\s*\|\s*uncovered lines/, '覆盖率表为未覆盖行清单（两列：文件 | 未覆盖行）');
-  assert.doesNotMatch(report1, /line %.*branch %.*funcs %/, '不再展示全量百分比列（用户口径：只列未覆盖文件）');
-  assert.doesNotMatch(report1, /all files/, 'all files 汇总行不渲染');
   // diff coverage 汇总行（用户口径）：本单新增 3 行（scopeProbe 块）、其中未覆盖 1 行 → 2/3（66.67%）
   assert.match(report1, /本单新增行覆盖：2\/3（66\.67%）/, '顶部应呈现本单新增行覆盖汇总');
   // 未覆盖行范围限定本单变更代码：scopeProbe 行（本单提交新增、未执行）保留，neverBase 行
@@ -593,7 +595,11 @@ test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', a
     '',
   ].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': md } });
-  const f = await f_openReqBoard(t, baseBoardData({ items: [a], projectRoot: f_ATTR_ROOT, sourceDirectories: [f_ATTR_SOURCE_DIRECTORY] }));
+  // REQ-20261218-006 SPEC-06 覆盖率闸门：夹具项目根补种 package.json（写法同 case-count 一致），
+  // 栈识别放行后覆盖率命令才真实执行；归属逻辑与断言不变
+  const f = await f_openReqBoard(t, baseBoardData({ items: [a], projectRoot: f_ATTR_ROOT, sourceDirectories: [f_ATTR_SOURCE_DIRECTORY], seed(fs) {
+    fs.writeFileSync(path.join(f_ATTR_ROOT, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
+  } }));
   await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   const ruleAbs = path.join(f_ATTR_ROOT, ruleFixture);
