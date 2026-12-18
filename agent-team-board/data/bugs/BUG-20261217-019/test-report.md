@@ -33,8 +33,15 @@ ok 3 - SC-03 项目声明缺失时采用任务设置
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:17:35.054Z · /Users/adichou/Documents/src/agent-team-board · 06cf8e239e686a2e388f499ae12d38f0df55f3c5 · `node --test --test-name-pattern ^(?:SC-01 项目声明和任务设置合并分类|SC-02 Swift 测试目标路径进入报告|SC-03 项目声明缺失时采用任务设置)$ scripts/tests/ui/requirements/dev-changes-test-dirs-bug-20261217-019.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 项目声明和任务设置合并分类
+ok 2 - SC-02 Swift 测试目标路径进入报告
+ok 3 - SC-03 项目声明缺失时采用任务设置
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-019/1797624964469-9e235d06`。
