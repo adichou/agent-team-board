@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>测试用例变更演示</title>
+<style>
+body { margin: 0; color: #1c2a41; background: #edf1f8; font: 16px system-ui; }
+main { max-width: 850px; margin: 2rem auto; padding: 1rem; }
+section { background: white; border-radius: 12px; margin-top: 1rem; padding: 1rem; }
+.layout { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem; }
+#files { background: #f1f5fa; padding: 1rem; overflow-wrap: anywhere; }
+button, select { font: inherit; padding: .35rem .6rem; }
+button[aria-pressed="true"] { color: white; background: #124085; }
+@media (max-width: 500px) { .layout { grid-template-columns: 1fr; } }
+</style>
+<main>
+<label>查看状态 <select id="state">
+<option value="ready">修复后</option><option value="broken">缺陷现象</option><option value="empty">没有测试变更</option><option value="loading">生成中</option><option value="error">生成失败</option>
+</select></label>
+<section aria-label="代码变更明细">
+<h1>测试用例变更</h1>
+<p id="feedback" role="status"></p><button id="retry" hidden>重试</button>
+<div class="layout" id="detail">
+<nav aria-label="关联提交" id="commits"></nav><div id="files" aria-live="polite"></div>
+</div>
+</section>
+</main>
+<script>
+const state = document.querySelector('#state');
+const detail = document.querySelector('#detail');
+const commits = document.querySelector('#commits');
+const files = document.querySelector('#files');
+const feedback = document.querySelector('#feedback');
+const retry = document.querySelector('#retry');
+const samples = [
+  { heading: '示例提交 A', files: ['tests/ui/日报.test.mjs', 'tests/export/布局.test.mjs'] },
+  { heading: '示例提交 B', files: ['tests/ui/保存.test.mjs'] },
+];
+let active = 0;
+function render() {
+  const value = state.value;
+  const busy = value === 'loading' || value === 'error';
+  feedback.textContent = value === 'loading' ? '正在生成代码变更明细…' : value === 'error' ? '代码变更明细生成失败。' : '';
+  retry.hidden = value !== 'error';
+  detail.hidden = busy;
+  detail.style.display = busy ? 'none' : '';
+  commits.replaceChildren();
+  files.replaceChildren();
+  if (busy) return;
+  if (value !== 'ready') {
+    commits.textContent = '本分类无变更';
+    files.textContent = '左侧暂无变更项';
+    return;
+  }
+  samples.forEach((sample, index) => {
+    const button = document.createElement('button');
+    button.textContent = sample.heading;
+    button.setAttribute('aria-pressed', String(index === active));
+    button.onclick = () => { active = index; render(); };
+    commits.append(button);
+  });
+  const list = document.createElement('ul');
+  samples[active].files.forEach((file) => {
+    const row = document.createElement('li');
+    row.textContent = file;
+    list.append(row);
+  });
+  files.append(list);
+}
+state.onchange = () => { active = 0; render(); };
+retry.onclick = () => { state.value = 'ready'; render(); };
+render();
+</script>
