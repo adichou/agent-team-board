@@ -33,6 +33,9 @@ import { i_removeWorktree, i_runMainTest } from './build-main-test.mjs';
 import { i_ensureMainTestBug } from './cron-tasks.mjs';
 import { i_assertDevClean, i_mergedScope } from './release-stability.mjs';
 import { i_parseTapFailures } from './tap-parse.mjs';
+// BUG-20261218-016：dev 全量测试步的依赖安装会冲掉本地调试链接，安装前读清单、结束后经统一
+// 应用通道恢复（与 BUG-20261218-005 在 worktree.mjs 的修复同一机制口径，各文件私有 helper 各自维护）。
+import { i_applyDepDebug, i_depDebugView } from './dep-debug.mjs';
 // REQ-20261214-002：定时器走 lite-timer 门面（未 mock 时原样转发原生定时器）。
 import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 const exec = promisify(execFile);
@@ -583,8 +586,32 @@ async function f_remoteVersionStep(root, run) {
 function f_devCleanStep(dataDir, root) {
   return i_assertDevClean(dataDir, root);
 }
+// 私有（BUG-20261218-016）：依赖安装前取「要恢复的本地调试库清单」——Node 栈 debug 为 true
+// （node_modules 磁盘链接形态为准，BUG-20261217-027）的库名。必须在安装之前取：npm ci 先删整个
+// node_modules、npm install 按清单重整，安装后磁盘已不可还原，事后读取只能得到「全部关闭」。
+// 只取 Node 栈：本步只在有 package.json 且配了 test 脚本时执行，npm 命令只影响 node_modules；
+// 清单为空时调用方不做任何恢复动作，行为与现状完全一致。
+function f_debugDepNamesBeforeInstall(root, dataDir) {
+  return i_depDebugView(root, dataDir).deps
+    .filter((dep) => dep.stack === 'node' && dep.debug === true)
+    .map((dep) => dep.name);
+}
+// 私有（BUG-20261218-016）：按安装前清单经统一应用通道恢复调试链接——单条 npm install --no-save
+// 同时带全部开发目录并内置回读校验（逐库多条会互相冲掉，BUG-20261217-022）。恢复以安装前清单为
+// 准，与任务设置里保存过的开关无关。清单为空零动作；恢复失败抛 i_AtbError（通道文案自带点名库
+// 与手动恢复指引），由调用方按所在路径组装留痕。
+function f_restoreDebugDeps(root, dataDir, names) {
+  if (!names.length) return;
+  i_applyDepDebug(root, dataDir, Object.fromEntries(names.map((name) => [name, true])));
+}
 // 第⑤步：dev 分支全量测试（SPEC-21 / SPEC-22）：失败时只把失败用例自动重跑一次（不重跑
 // 整个全量），重跑通过视为该步通过并记下重跑情况；重跑仍失败这一步才失败。
+// BUG-20261218-016：本步的依赖安装（npm ci / npm install）会把本地调试链接换回 npm 版本，且
+// 发布前没有环节能发现（依赖一致性检查对链接包豁免、安装后实装版本又与锁文件一致）——静默冲掉。
+// 口径（人工确认的取舍，2026-12-19）：先用正式依赖把测试跑完（发布的全量测试反映 npm 正式版本，
+// 这正是发布语义），本步全部 npm 命令（安装、测试、失败用例重跑）结束后自动恢复调试链接并回读
+// 验证；安装或测试失败（含超时）时在按失败收尾之前同样恢复，不让本地开发环境停在损坏状态；测试
+// 本身通过而恢复失败时该步不当作通过，发布停在这一步。
 async function f_devTestStep(dataDir, root, run) {
   const manifest = f_readManifest(root);
   if (!manifest || typeof manifest.scripts?.test !== 'string' || !manifest.scripts.test.trim()) {
@@ -593,29 +620,45 @@ async function f_devTestStep(dataDir, root, run) {
   }
   let timeoutMs; try { timeoutMs = i_readConfig().mainTestTimeoutMs; } catch { timeoutMs = undefined; } // 配置读不到：按默认时限执行
   const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 1800000;
+  const debugDeps = f_debugDepNamesBeforeInstall(root, dataDir);
+  // 私有（BUG-20261218-016）：失败路径的恢复收尾——在抛出失败之前先尝试恢复；恢复结果不改变
+  // 本步失败结论，恢复也失败时把点名原因追加到失败信息里留痕。
+  const f_restoreBeforeFail = (message) => {
+    let note = '';
+    try { f_restoreDebugDeps(root, dataDir, debugDeps); }
+    catch (e) { note = `；另外，本地调试依赖恢复失败：${e.message}`; }
+    return new i_AtbError(`${message}${note}`);
+  };
   const install = await f_npm(root, [f_hasLockFile(root) ? 'ci' : 'install', '--no-audit', '--no-fund'], 600000);
-  if (install.timedOut) throw new i_AtbError('dev 安装依赖超时，未执行全量测试');
-  if (install.status !== 0) throw new i_AtbError(`dev 安装依赖失败：${f_npmReason(install.stderr)}`);
+  if (install.timedOut) throw f_restoreBeforeFail('dev 安装依赖超时，未执行全量测试');
+  if (install.status !== 0) throw f_restoreBeforeFail(`dev 安装依赖失败：${f_npmReason(install.stderr)}`);
   const startedMs = Date.now();
   const test = await f_npm(root, ['test'], timeout);
-  if (test.timedOut) throw new i_AtbError('dev 全量测试超时未完成');
+  if (test.timedOut) throw f_restoreBeforeFail('dev 全量测试超时未完成');
   const output = `${test.stdout}\n${test.stderr}`;
   if (test.status === 0) {
+    // BUG-20261218-016：先恢复调试链接再落该步结果——恢复失败时该步不当作通过、发布停在这一步
+    //（不调 f_stepDone，交运行循环按失败落账；错误点名库并带统一通道的手动恢复指引）。
+    try { f_restoreDebugDeps(root, dataDir, debugDeps); }
+    catch (e) { throw new i_AtbError(`dev 全量测试已通过，但本地调试依赖恢复失败：${e.message}`); }
     const pass = f_tapCount(output, 'pass');
     f_stepDone(dataDir, run.id, 'dev-test', `通过 · ${pass ?? '—'} 个用例 · 耗时 ${Math.max(1, Math.ceil((Date.now() - startedMs) / 1000))}s`);
     return;
   }
   const failures = i_parseTapFailures(output);
-  if (!failures.length) throw new i_AtbError(`dev 全量测试失败：${f_npmReason(output)}`);
+  if (!failures.length) throw f_restoreBeforeFail(`dev 全量测试失败：${f_npmReason(output)}`);
   const pattern = failures.map((f) => `^${f_escapeRegex(f.name)}$`).join('|');
   const rerun = await f_npm(root, ['test', '--', `--test-name-pattern=${pattern}`], timeout);
   const rerunTrace = { failures: failures.map((f) => f.name), pattern, passedOnRerun: !rerun.timedOut && rerun.status === 0, at: new Date().toISOString() };
   f_stepPatch(dataDir, run.id, 'dev-test', { rerun: rerunTrace });
   if (rerunTrace.passedOnRerun) {
+    // BUG-20261218-016：重跑通过同样是「测试本身通过」，恢复失败时该步不当作通过（口径同上）。
+    try { f_restoreDebugDeps(root, dataDir, debugDeps); }
+    catch (e) { throw new i_AtbError(`dev 全量测试已通过（失败用例重跑一次后通过），但本地调试依赖恢复失败：${e.message}`); }
     f_stepDone(dataDir, run.id, 'dev-test', `${failures.length} 个失败用例重跑一次后通过（只重跑失败用例，未重跑全量）`);
     return;
   }
-  throw new i_AtbError(`dev 全量测试失败 ${failures.length} 个用例（失败用例重跑一次仍未通过）：${f_failureNames(failures)}`);
+  throw f_restoreBeforeFail(`dev 全量测试失败 ${failures.length} 个用例（失败用例重跑一次仍未通过）：${f_failureNames(failures)}`);
 }
 // 第⑥步：dev 本地打包（SPEC-21）：验证 dev 上的打包流程；成功后产物随即删除，不保留。
 async function f_devPackStep(dataDir, root, run) {
