@@ -51,9 +51,9 @@ V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务
 
 | 要改的地方 | 现状与要做什么 |
 | --- | --- |
-| 围栏白名单（六处） | `code-ref-(js\|swift)` 正则在六处各写了一遍：`scripts/lib/case-registration.mjs`（`f_REF_BLOCK_RE`）、`scripts/lib/refine-verification.mjs`、`scripts/lib/worktree-verification.mjs`、`scripts/lib/refine-spec-mapping.mjs`（`CODE_REF_FENCE_RE`）、`scripts/lib/refine-store.mjs`、`scripts/lib/cron-tasks.mjs`（失败归属索引）。新语言用 `code-ref-<lang>` 登记前六处都要扩——漏一处就是登记不算数、上报被拦或归属失败 |
-| `scripts/web/case-ref.js` | 前端围栏白名单是 `js\|java\|swift`——前端能渲染 Java 引用卡片、后端不认，这就是白名单各自为政的例子；增栈时与后端收口到一致 |
-| `scripts/lib/case-source.mjs` | 方法解析主入口 `i_resolveCaseRef`：语言扩展名表 `LANG_EXTS` 目前 `js: [.js,.mjs,.cjs]`、`java: [.java]`、`swift: [.swift]`，**没有 ts / tsx / jsx**。JS 走 espree AST 解析（识别具名 `test()/it()` 注册）；Java、Swift 走注释与字符串感知的结构掩码扫描。新语言要加扩展名与解析分支 |
+| 围栏白名单（六处） | 六处 code-ref 围栏正则——`scripts/lib/case-registration.mjs`（`f_REF_BLOCK_RE`）、`scripts/lib/refine-verification.mjs`、`scripts/lib/worktree-verification.mjs`、`scripts/lib/refine-spec-mapping.mjs`（`CODE_REF_FENCE_RE`）、`scripts/lib/refine-store.mjs`、`scripts/lib/cron-tasks.mjs`（失败归属索引）——统一向语言路由取语言清单拼接（`scripts/lib/stack-support/lang-router.mjs` 的 `i_stackLanguagePattern`，现 `js\|ts\|swift`），不再各写一份；新栈在 lang-router 登记后自动纳入，漏改不报错的问题随之消除 |
+| `scripts/web/case-ref.js` | 前端围栏白名单不再自带清单：看板服务端经 GET `/api/testing/case-languages` 注入路由语言清单，前端本地只保留 java 豁免（栈清单暂无 Java parser，`code-ref-java` 维持展示卡片）；清单拉取失败回落内置兜底清单，页面不白屏 |
+| `scripts/lib/case-source.mjs` | 方法解析主入口 `i_resolveCaseRef`：按围栏语言与文件扩展名经语言路由取该栈 `code-parser` 解析——扩展名在哪个栈的 extensions 里就按哪个栈解析，扩展名真相在各栈 code-parser（js 栈 `i_extensions`：`.js` `.mjs` `.cjs`；ts 栈：`.ts` `.mts` `.cts`；swift 栈：`.swift`）。JS 走 espree AST、TS 走官方 typescript AST、Swift 走结构掩码扫描（均识别具名 `test()/it()` 注册）；旧 `code-ref-js` 围栏指向 .ts 文件按扩展名自动分派到 TS。Java 是前端本地豁免语言，case-source 内按豁免表走结构扫描兜底、仅展示。新语言要加栈目录 code-parser 并在 lang-router 登记一行静态导入与一个 case |
 | 新建运行装配模块 | 样板 `scripts/lib/stack-support/swift/lintest-info.mjs`（运行装配收进栈目录后的样板）：`i_swiftTestTargetOf`（测试目标名推导：Package.swift 声明的测试 target → 任务设置 `testing.swiftTargets` → 声明目录首段 / `Tests/<名>` 缺省约定）、`i_swiftFilterArg`（`--filter` 实参按真实测试 ID「目标.方法」字面量构造）、`i_swiftCaseExecuted`（在输出里确认方法真实执行过，防零匹配假通过）。新语言照这个壳写自己的用例定位与运行模块 |
 
 ### 登记与全量
@@ -65,7 +65,7 @@ V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务
 | `scripts/lib/confirm-store.mjs` | 用例行识别有四种：node:test 的 TAP（`ok N - 名称`）、Python unittest（`用例名 ... ok`）、xcodebuild（`Test Case '…' passed`）、swift test（`✔ / ✘ 用例名`）。运行器分组见第②层。增栈要加本语言的结果行识别，否则进度恒为 0、失败没有用例名 |
 | `scripts/lib/task-settings.mjs` | `testing` 分区字段：`testDirs`（测试目录）、`swiftTargets`（Swift 测试 target）、`tsTestCommand`（TypeScript 测试命令）；`scheme` / `destination`（为 xcodebuild 预留，目前**没有任何读取方**，界面不显示、已保存的值保留）。Python 命令配置（`pythonCommand`）与 Python 运行器已下线。皮下 TDD 开关只控制新增代码分层要求，与语言无关；运行用例的技术栈由 ATB 自动识别（按项目清单与文件推断，不设白名单）。增栈时按需要补声明字段 |
 | `scripts/web/i18n.js` | 新语言带来的界面文案（运行器名、报错提示等）必须中英双语同步（根 `AGENTS.md` 质量基线的中英同步要求，由一次界面文案只改了一侧语言的缺陷确立，单号见仓库侧条目文档） |
-| 关联：基线与用例保护 | 基线留存 `scripts/lib/test-baseline.mjs` 只留 `scripts/tests/`；已确认用例保护 `scripts/lib/case-protection.mjs` 只解析 JS 的 `test()/it()`。不扩的话，新语言已确认用例**不受保护**（改了也不拦），这是静默不保护，接入时要一并考虑 |
+| 关联：基线与用例保护 | 基线留存 `scripts/lib/test-baseline.mjs` 只留 `scripts/tests/`；已确认用例保护 `scripts/lib/case-protection.mjs` 按扩展名分派解析：JS 走 espree，`.ts` / `.mts` / `.cts` 走 TS 栈 code-parser 的用例清单（TS 用例已受保护，不再静默放行）。不扩的话，新语言已确认用例**不受保护**（改了也不拦），这是静默不保护，接入时要一并考虑 |
 
 ## 三、覆盖率运行：目前只有 Node 一种实现
 
