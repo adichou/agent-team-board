@@ -33,8 +33,15 @@ ok 3 - SC-03 确认并继续异步合回后依赖安装自动恢复调试链接
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T10:08:34.439Z · /Users/adichou/Documents/src/agent-team-board · 09a6a266a70f621cbd83622c0e8e1230a8240abe · `node --test --test-name-pattern ^(?:SC-01 合回后依赖安装自动恢复调试链接且恢复先于复验|SC-03 确认并继续异步合回后依赖安装自动恢复调试链接|SC-02 恢复失败时清理待处理点名库且复验不继续)$ scripts/tests/bin/tasks/mergeback-depdebug-restore-bug-20261218-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 合回后依赖安装自动恢复调试链接且恢复先于复验
+ok 2 - SC-02 恢复失败时清理待处理点名库且复验不继续
+ok 3 - SC-03 确认并继续异步合回后依赖安装自动恢复调试链接
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-005/1797588415654-ed15958d`。
