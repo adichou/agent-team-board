@@ -18,6 +18,8 @@ import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_runCoverage } from './case-coverage.mjs';
 import { i_runDevChanges } from './case-dev-changes.mjs';
 import { i_worktreeView } from './worktree.mjs';
+// REQ-20261218-004 SPEC-02：前端围栏白名单的栈语言清单来源（静态路由）
+import { i_stackLanguages } from './stack-support/lang-router.mjs';
 
 // 私有：任务设置 testing 分区的 Swift 目标推导声明（testDirs / swiftTargets，BUG-20261215-018
 // 用例运行入口与合回验证同一读取口径）；设置不可读回空数组（目标推导沿缺省约定退化）。
@@ -89,8 +91,13 @@ function f_resolveCaseRoot(u) {
 }
 
 export async function i_handleCaseApiRoutes(req, res, u, pathname) {
-  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage' && pathname !== '/api/testing/case-report') return false;
+  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage' && pathname !== '/api/testing/case-report' && pathname !== '/api/testing/case-languages') return false;
   try {
+    // REQ-20261218-004 SPEC-02：栈目录语言清单（前端围栏白名单不再各写一份；java 豁免在前端本地）
+    if (req.method === 'GET' && pathname === '/api/testing/case-languages') {
+      f_sendJson(res, 200, { languages: i_stackLanguages() });
+      return true;
+    }
     if (req.method === 'GET' && pathname === '/api/testing/case-source') {
       const root = f_resolveCaseRoot(u);
       const rel = u.searchParams.get('path');

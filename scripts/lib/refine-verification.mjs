@@ -13,6 +13,8 @@ import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lin
 // REQ-20261216-012 SPEC-02：完善红灯核验按受检目录的 Swift 执行模式路由——V1 `swift test
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './stack-support/swift/lintest-info.mjs';
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
 
 const f_TIMEOUT_MS = 60_000;
 const f_REF_EXAMPLE = '```code-ref-js\n{"path":"scripts/tests/bin/example.test.mjs","method":"testExample"}\n```\nSwift 用例：```code-ref-swift\n{"path":"Tests/DemoTests/DemoTests.swift","method":"testExample"}\n```';
@@ -215,7 +217,7 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
   }
   const casesFile = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
   const text = casesFile ? fs.readFileSync(casesFile, 'utf8') : '';
-  const blocks = [...text.matchAll(/```code-ref-(js|swift)[ \t]*\r?\n([\s\S]*?)```/g)].map(([, lang, body]) => ({ lang: lang || 'js', body }));
+  const blocks = [...text.matchAll(new RegExp('```code-ref-(' + i_stackLanguagePattern() + ')[ \\t]*\\r?\\n([\\s\\S]*?)```', 'g'))].map(([, lang, body]) => ({ lang: lang || 'js', body }));
   if (noRedTests) {
     reason = String(reason).trim();
     if (!reason) throw new Error('--no-red-tests 声明必须携带非空 --reason 原因');

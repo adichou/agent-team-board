@@ -28,6 +28,8 @@ import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
 import { i_resolveCaseRef, i_swiftTestMethods, i_tsTestCases } from './case-source.mjs';
 import { i_isSwiftTestFilePath } from './stack-support/swift/lintest-info.mjs';
 import { i_isTsTestFilePath } from './stack-support/ts/lintest-info.mjs';
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
 import { i_workingTreeSnapshot } from './git-flow.mjs';
 import { i_readWorktree, i_worktreeItemDirOf } from './worktree.mjs';
 
@@ -38,8 +40,9 @@ const f_SWIFT_RE = /\.swift$/i;
 const f_TS_RE = /\.ts$/i;
 // 文件名里的条目编号标记（AGENTS.md 约定 <前缀>-<单号小写>.test.mjs）
 const f_ITEM_ID_RE = /-(req|bug)-(\d{8}-\d{3,})\./g;
-// 用例文档里 code-ref-js / code-ref-swift 围栏（与 refine-verification 同一正则，保证原文比对逐字一致）
-const f_REF_BLOCK_RE = /```code-ref-(js|swift)[ \t]*\r?\n([\s\S]*?)```/g;
+// 用例文档里 code-ref-<语言> 围栏（语言清单取自栈目录，与 refine-verification 同一正则来源，
+// 保证原文比对逐字一致；REQ-20261218-004 SPEC-02）
+const f_REF_BLOCK_RE = new RegExp('```code-ref-(' + i_stackLanguagePattern() + ')[ \\t]*\\r?\\n([\\s\\S]*?)```', 'g');
 
 function f_normRel(p) {
   return String(p || '').replace(/\\/g, '/').replace(/^\.\//, '');
@@ -94,7 +97,7 @@ function f_caseRefBlocks(itemDir) {
     }
     blocks.push({
       raw: m[2],
-      lang: m[1] === 'swift' ? 'swift' : 'js',
+      lang: m[1],
       path: ref && typeof ref === 'object' && !Array.isArray(ref) && typeof ref.path === 'string' ? ref.path : null,
       method: ref && typeof ref === 'object' && !Array.isArray(ref) && typeof ref.method === 'string' ? ref.method : null,
     });

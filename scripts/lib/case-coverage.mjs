@@ -51,7 +51,9 @@ function f_coverageRefsFromCasesDoc(itemDir) {
   if (!filename) throw new Error('条目缺少 test-cases.md，无法确定覆盖率运行范围');
   const text = fs.readFileSync(filename, 'utf8');
   const refs = [
-    ...i_codeRefJsBlocks(text).map((ref) => ({ ...ref, lang: 'js' })),
+    // REQ-20261218-004：i_codeRefJsBlocks 现按栈语言清单提取全语言围栏；覆盖率运行范围仍只取
+    // JS 引用（Node 内置覆盖率机制，TS 用例的覆盖率接入由后续条目跟踪）
+    ...i_codeRefJsBlocks(text).filter((ref) => (ref.lang || 'js') === 'js').map((ref) => ({ ...ref, lang: 'js' })),
     ...[...text.matchAll(/```code-ref-swift[ \t]*\r?\n([\s\S]*?)```/g)].map((m) => {
       try {
         const ref = JSON.parse(m[1]);

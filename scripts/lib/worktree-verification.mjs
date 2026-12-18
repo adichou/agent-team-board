@@ -10,6 +10,8 @@ import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lin
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
 import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
 
 const GIT_TIMEOUT_MS = 60_000;
 // 合回验证命令的缺省时限（BUG-20261213-004）：固定 300 秒会误杀能完成但耗时较长的项目 lint
@@ -30,7 +32,7 @@ function f_caseRefs(itemDir) {
   const filename = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
   if (!filename) return [];
   const text = fs.readFileSync(filename, 'utf8');
-  return [...text.matchAll(/```code-ref-(js|swift)[ \t]*\r?\n([\s\S]*?)```/g)].map(([, lang, json]) => ({ ...JSON.parse(json), lang: lang || 'js' }));
+  return [...text.matchAll(new RegExp('```code-ref-(' + i_stackLanguagePattern() + ')[ \\t]*\\r?\\n([\\s\\S]*?)```', 'g'))].map(([, lang, json]) => ({ ...JSON.parse(json), lang: lang || 'js' }));
 }
 
 // 内部：收集已登记的关联用例（REQ-20261215-002；REQ-20261216-009 起 .ts 用例单列一组）：

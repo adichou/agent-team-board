@@ -1,6 +1,7 @@
 'use strict';
 // REQ-20261107-001 测试用例引用块增强层（模式对齐 md-rich.js）：条目详情「测试用例」页签渲染后
-// 把 code-ref-js / code-ref-java / code-ref-swift 围栏替换为方法源码引用卡片。
+// 把 code-ref-<语言> 围栏替换为方法源码引用卡片（语言清单取自栈目录 + 本地 java 豁免，
+// REQ-20261218-004 SPEC-02）。
 // - 解析：围栏内 JSON（path/method 必填且为非空字符串）；JSON 无效或字段缺失 → 块级错误卡，
 //   其余块与整页不受影响。语言由围栏后缀决定（js/java/swift），JSON 内不填 language 与行号。
 // - 源码：GET /api/testing/case-source（服务端按看板当前所选项目根解析唯一方法，返回紧邻
@@ -30,11 +31,34 @@ function f_t99(s) {
   try { const I = globalThis.ATBI18N; return I && typeof I.t === 'function' ? I.t(s) : s; } catch { return s; }
 }
 
-// 围栏 class → 语言（language-code-ref-<lang>）；不支持的围栏后缀返回 null（不处理）。
-function f_langOf(code) {
+// 本地豁免语言（人工作答 q1）：栈目录语言清单暂无 Java parser 时，已有 code-ref-java 围栏保留
+// 现有展示卡片与反馈，不退回普通 Markdown 代码块（豁免项留待后续 Java parser 条目消除）。
+const f_LANG_EXEMPT = ['java'];
+// 栈语言清单拉取失败时的兜底（与服务端栈目录一致的缺省；正常路径以服务端返回为准）。
+const f_DEFAULT_LANGS = ['js', 'ts', 'swift'];
+
+// 栈语言清单（REQ-20261218-004 SPEC-02）：围栏白名单不再各写一份，向服务端取栈目录语言清单
+// 拼接（GET /api/testing/case-languages），本地只保留 java 豁免。会话内缓存一份。
+let f_languagesPromise = null;
+function f_loadLanguages() {
+  if (!f_languagesPromise) {
+    f_languagesPromise = fetch('/api/testing/case-languages')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => (Array.isArray(body && body.languages) && body.languages.length
+        ? { languages: body.languages.map((s) => String(s).toLowerCase()), exemptions: f_LANG_EXEMPT }
+        : { languages: f_DEFAULT_LANGS, exemptions: f_LANG_EXEMPT }))
+      .catch(() => ({ languages: f_DEFAULT_LANGS, exemptions: f_LANG_EXEMPT }));
+  }
+  return f_languagesPromise;
+}
+
+// 围栏 class → 语言（language-code-ref-<lang>）；allowed 为本次允许的围栏语言（栈目录语言清单
+// + 本地豁免），不支持的围栏后缀返回 null（不处理）。
+function f_langOf(code, allowed) {
   const cls = (typeof code.getAttribute === 'function' && code.getAttribute('class')) || '';
-  const m = /(?:^|\s)language-code-ref-(js|java|swift)\b/i.exec(cls);
-  return m ? m[1].toLowerCase() : null;
+  const m = /(?:^|\s)language-code-ref-([A-Za-z][A-Za-z0-9-]*)\b/i.exec(cls);
+  const lang = m ? m[1].toLowerCase() : null;
+  return lang && allowed.includes(lang) ? lang : null;
 }
 
 // 围栏内文本 → { path, method }；JSON 无效或字段缺失返回 null。
@@ -107,7 +131,7 @@ function f_buildCard(pre, lang, ref, opts, entries, onSettle) {
   title.appendChild(f_el('span', 'cr-sep', '·'));
   title.appendChild(f_el('span', 'cr-method', ref.method));
   head.appendChild(title);
-  head.appendChild(f_el('span', 'cr-lang', { js: 'JS', java: 'Java', swift: 'Swift' }[lang] || lang));
+  head.appendChild(f_el('span', 'cr-lang', { js: 'JS', ts: 'TS', java: 'Java', swift: 'Swift' }[lang] || lang));
   const acts = f_el('span', 'cr-acts');
   const state = f_el('span', 'cr-state');
   acts.appendChild(state);
@@ -487,8 +511,10 @@ function f_openTips(card) {
 
 // ---------- 对外入口 ----------
 
-function f_enhance(container, opts = {}) {
+async function f_enhance(container, opts = {}) {
   if (!container || typeof container.querySelectorAll !== 'function' || typeof document === 'undefined' || !document.createElement) return;
+  const { languages } = await f_loadLanguages();
+  if (!container.isConnected) return; // 等待语言清单期间容器已重渲染：放弃本轮
   const entries = [];
   let pending = 0; // 待落定的引用块（含源码解析失败——失败块同样计数落定）
   let settled = false;
@@ -499,8 +525,9 @@ function f_enhance(container, opts = {}) {
       f_buildToolbar(container, entries.filter((e) => e.runBtn && e.lang === 'js'), opts); // 存在可运行 JS 卡才显示工具栏（Swift 卡有单跑但不参与批量，BUG-20261215-018）
     }
   };
+  const allowed = [...languages, ...f_LANG_EXEMPT];
   for (const code of Array.from(container.querySelectorAll('pre > code'))) {
-    const lang = f_langOf(code);
+    const lang = f_langOf(code, allowed);
     if (!lang) continue;
     const pre = code.parentElement;
     if (!pre || (typeof pre.getAttribute === 'function' && pre.getAttribute('data-case-ref') != null)) continue;

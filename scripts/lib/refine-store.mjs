@@ -61,6 +61,9 @@ import { i_verifyScenarioGate, i_readmeExpectIds } from './refine-scenario-gate.
 // REQ-20261125-005 独立工作区：带工作区的条目在停放的工作区里重新分析——分析目录指向
 // 工作区、领取时由系统发放该条目的认领锁（回执释放）、done 核验按工作区口径且不向 dev 提交。
 import { i_ensureWorktreeForClaim, i_parkWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录（registry），不再各写一份
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
 
 const f_REASON_MAX_CHARS = 200;   // fail reason / done summary 上限（与批次回执口径一致）
 const f_RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限
@@ -602,7 +605,7 @@ function f_caseRefBlockTexts(docDir) {
       text = ''; // 无此文档：尝试存量文件名
     }
   }
-  return [...text.matchAll(/```code-ref-(?:js|swift)[ \t]*\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
+  return [...text.matchAll(new RegExp('```code-ref-(?:' + i_stackLanguagePattern() + ')[ \\t]*\\r?\\n([\\s\\S]*?)```', 'g'))].map((m) => m[1]);
 }
 
 // REQ-20261125-004 SPEC-05 续接规则：条目上一次完善运行没有完成（挂起续跑、重新执行、释放、

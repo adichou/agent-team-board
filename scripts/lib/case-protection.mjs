@@ -45,6 +45,8 @@ import { parse as f_espreeParse } from 'espree';
 import { i_projectRootOfBoard, i_resolveItemDir } from './core-base.mjs';
 import { i_loadConfirmedCaseBaseline } from './test-baseline.mjs';
 import { i_readWorktree } from './worktree.mjs';
+// REQ-20261218-004 SPEC-05：用例解析按扩展名分派到栈目录 code-parser（TS 用例不再静默不保护）
+import { i_stackOf } from './stack-support/lang-router.mjs';
 
 // test()/it() 的修饰形式（test.skip / test.todo 等）同样是已确认的用例（与检视报告同口径）
 const f_CASE_MODIFIERS = new Set(['skip', 'todo', 'only', 'concurrent']);
@@ -85,6 +87,17 @@ function f_casesOf(source) {
   return f_parse('module') || f_parse('script') || { ok: false, cases: [] };
 }
 
+// 私有：测试脚本用例清单按扩展名分派（SPEC-05）：TS 扩展名（栈目录 code-parser 的 extensions）
+// 走 TS 栈解析（interface / 类型标注不再解析失败——此前 espree 解析不了 .ts，保护按「无法按
+// 用例区分」静默放行）；其余（JS）沿用 espree。都失败 ok=false，调用方按「无法按用例区分」
+// 处理，不猜测、不拦截。
+function f_casesOfPath(rel, source) {
+  const tsParser = i_stackOf('ts')['code-parser'];
+  const ext = (typeof rel === 'string' ? path.extname(rel) : '').toLowerCase();
+  if (tsParser.extensions().includes(ext)) return tsParser.cases(source);
+  return f_casesOf(source);
+}
+
 // 私有：按标题分组用例原文（同名重复用例逐个配对）。
 function f_groupCases(cases) {
   const grouped = new Map();
@@ -95,9 +108,9 @@ function f_groupCases(cases) {
 // 私有：用例级对照——按标题配对认领时与当前的用例：原文一致记配对抵消；标题相同但原文
 // 不同记修改；只在领取时存在的标题记删除（含整文件删除、用例改名时的原题）。返回 null 表示任一侧
 // 解析失败，无法按用例区分。atb report / 批量回执的已确认用例保护自用。
-function f_caseDiff(beforeText, afterText) {
-  const before = f_casesOf(beforeText);
-  const after = afterText == null ? { ok: true, cases: [] } : f_casesOf(afterText);
+function f_caseDiff(beforeText, afterText, rel) {
+  const before = f_casesOfPath(rel, beforeText);
+  const after = afterText == null ? { ok: true, cases: [] } : f_casesOfPath(rel, afterText);
   if (!before.ok || !after.ok) return null;
   const beforeBy = f_groupCases(before.cases);
   const afterBy = f_groupCases(after.cases);
@@ -156,13 +169,13 @@ function f_explainedByBaseline(refText, afterText, baseTexts) {
 //      → 照常算本单修改。
 // 删除判定不放宽：diff.removed 原样保留。同名重复用例逐个配对（与 f_caseDiff 同思路），基线或
 // 任一侧解析失败时原样返回两向结果（不猜测、不放宽）。atb report / 批量回执的已确认用例保护自用。
-function f_attributeByBaseline(beforeText, refText, afterText, diff) {
+function f_attributeByBaseline(beforeText, refText, afterText, diff, rel) {
   if (!diff.modified.length) return diff;
-  const baselineCases = f_casesOf(beforeText);
+  const baselineCases = f_casesOfPath(rel, beforeText);
   if (!baselineCases.ok) return diff;
   const baselineBy = f_groupCases(baselineCases.cases);
-  const refBy = f_groupCases(f_casesOf(refText).cases);
-  const afterBy = f_groupCases(f_casesOf(afterText == null ? '' : afterText).cases);
+  const refBy = f_groupCases(f_casesOfPath(rel, refText).cases);
+  const afterBy = f_groupCases(f_casesOfPath(rel, afterText == null ? '' : afterText).cases);
   const modified = [];
   for (const [title, afterTexts] of afterBy) {
     const refTexts = [...(refBy.get(title) || [])];
@@ -334,7 +347,7 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
         }
       }
     }
-    let diff = f_caseDiff(reference, after);
+    let diff = f_caseDiff(reference, after, rel);
     if (!diff) {
       uncheckable.push(rel); // 解析失败：无法按用例区分，不猜测、不拦截
       continue;
@@ -344,7 +357,7 @@ export function i_checkConfirmedCases({ dataDir, itemId }) {
     // 过滤后整文件再无本单改动的文件与 targetSynced 同口径注明，不拦、不点名。
     if (usedTargetReference) {
       const hadOwnCandidates = diff.modified.length > 0 || diff.removed.length > 0;
-      diff = f_attributeByBaseline(before, reference, after, diff);
+      diff = f_attributeByBaseline(before, reference, after, diff, rel);
       if (hadOwnCandidates && !diff.modified.length && !diff.removed.length) {
         baselineExplained.push(rel);
         continue;

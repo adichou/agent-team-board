@@ -930,15 +930,21 @@ accepted → planned（回显「已自动转入计划」，属预期系统行为
 // 一起追加）；各栈文件类型的必选方法表（承接 002 SPEC-05 的必选方法机制）：version 为 1、
 // 必选方法齐全，lint 可选（swift 栈文件无 lint 不报错）。package-info 已由 REQ-20261218-003
 // 接入：002 SPEC-05 已确认的六个方法 + 003 分析轮新增的 getDependencies（当前契约七方法），
-// 按同一机制在此登记；code-parser 等其余新栈文件类型接入时照此补充。
+// 按同一机制在此登记；code-parser 由 REQ-20261218-004 接入，必选方法（locate / listMethods /
+// extensions）即 004 SPEC-01 的合同方法集；其余新栈文件类型接入时照此补充。
 const f_STACK_ROUTE_LANGUAGES = ['js', 'ts', 'swift'];
 const f_REQUIRED_STACK_METHODS = {
   'lintest-info': ['testOne', 'testFile', 'testAll', 'lintestAll', 'lintestAllWithCoverage', 'parseResults'],
   'package-info': ['getName', 'getVersion', 'getDependencies', 'setVersion', 'getLitenviDependency', 'getLintDependency', 'getLintConfigFile'],
+  'code-parser': ['locate', 'listMethods', 'extensions'],
 };
 
 function f_ensureStackSupport() {
   try {
+    // REQ-20261218-004 SPEC-03：code-parser 扩展名跨语言比对（原动态加载器检查随静态路由改由
+    // 门禁静态核对）——不同栈不得重复声明同一扩展名，重复即报错并指出冲突的两个栈；三个栈的
+    // extensions 都在路由装配的栈对象上，冲突在命令入口即暴露。
+    const parserExtensionOwners = new Map();
     for (const language of f_STACK_ROUTE_LANGUAGES) {
       const stack = i_stackOf(language);
       for (const [fileType, group] of Object.entries(stack)) {
@@ -948,6 +954,15 @@ function f_ensureStackSupport() {
         for (const method of f_REQUIRED_STACK_METHODS[fileType] ?? []) {
           if (typeof group[method] !== 'function') {
             throw new Error(`栈文件不合规：${language}/${fileType}.mjs 缺少必选方法 ${method}（${fileType} 必选方法须齐全）。`);
+          }
+        }
+        if (fileType === 'code-parser') {
+          for (const ext of group.extensions()) {
+            const owner = parserExtensionOwners.get(ext);
+            if (owner && owner !== language) {
+              throw new Error(`扩展名冲突：${ext} 同时由栈 ${owner} 与 ${language} 声明（code-parser 扩展名不得重复）。`);
+            }
+            parserExtensionOwners.set(ext, language);
           }
         }
       }

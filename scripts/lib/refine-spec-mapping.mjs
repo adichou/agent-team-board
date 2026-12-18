@@ -14,11 +14,15 @@
 // 「豁免专用用例：理由」（全角冒号、理由非空）才算显式豁免，放行并在结果里报告豁免编号。
 // 父项/子项共用同一条用例不算问题——判定逐条目独立进行，只看各条目自己的范围内有没有说明块。
 
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录（registry），不再各写一份
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
+
 // 规格编号：字母开头、连字符后接数字，允许子编号段（SPEC-01、SPEC-01-1、SPEC-01a）。
 const SPEC_ID_RE = /^([A-Za-z][A-Za-z0-9]*-\d[\w.-]*)\s*(.*)$/;
-// 用例文档里 code-ref 引用围栏的开栏行（REQ-20261215-002 起含 Swift：code-ref-js 与
-// code-ref-swift 同样计为用例引用，按各自语言校验）。
-const CODE_REF_FENCE_RE = /^\s*```code-ref-(js|swift)\s*$/;
+// 用例文档里 code-ref 引用围栏的开栏行（REQ-20261215-002 起含 Swift；REQ-20261218-004 SPEC-02
+// 起语言清单取自栈目录：code-ref-<语言> 同样计为用例引用，按各自语言校验）。
+const CODE_REF_FENCE_RE = new RegExp('^\\s*```code-ref-(' + i_stackLanguagePattern() + ')\\s*$');
 // 任意围栏开栏/闭栏行。
 const FENCE_RE = /^\s*```/;
 // 用例说明块：`##### SC-数字` 开头的五级标题（SC- 后紧跟数字，后面可带用例名）——REQ-20260916-008。

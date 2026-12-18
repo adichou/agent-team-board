@@ -16,6 +16,12 @@ import path from 'node:path';
 import { i_version, i_lint, i_testOne, i_testFile, i_testAll, i_lintestAll, i_lintestAllWithCoverage, i_parseResults } from './js/lintest-info.mjs';
 import { i_version as tsVersion, i_lint as tsLint, i_testOne as tsTestOne, i_testFile as tsTestFile, i_testAll as tsTestAll, i_lintestAll as tsLintestAll, i_lintestAllWithCoverage as tsLintestAllWithCoverage, i_parseResults as tsParseResults } from './ts/lintest-info.mjs';
 import { i_version as swiftVersion, i_testOne as swiftTestOne, i_testFile as swiftTestFile, i_testAll as swiftTestAll, i_lintestAll as swiftLintestAll, i_lintestAllWithCoverage as swiftLintestAllWithCoverage, i_parseResults as swiftParseResults } from './swift/lintest-info.mjs';
+// code-parser 栈文件（REQ-20261218-004：用例源码定位合同 locate / listMethods / extensions，
+// ts 另有已确认用例清单 cases）按同一口径静态导入并在 i_stackOf 装配；启动门禁按
+// f_REQUIRED_STACK_METHODS 的 code-parser 一项核对必选方法，并跨语言比对 extensions 无冲突。
+import { i_version as jsParserVersion, i_locate as jsLocate, i_listMethods as jsListMethods, i_extensions as jsParserExtensions } from './js/code-parser.mjs';
+import { i_version as tsParserVersion, i_locate as tsLocate, i_listMethods as tsListMethods, i_extensions as tsParserExtensions, i_cases as tsCases } from './ts/code-parser.mjs';
+import { i_version as swiftParserVersion, i_locate as swiftLocate, i_listMethods as swiftListMethods, i_extensions as swiftParserExtensions } from './swift/code-parser.mjs';
 // package-info（REQ-20261218-003）：包配置读取（名称、版本、依赖、lint 配置文件）——js / ts
 // 同契约（ts 再导出 js 实现），swift 独立实现；i_hasManifest 为包内协作者导出（根清单存在性，
 // deps-consistency 经路由栈对象的 hasManifest 取用），随同组装配。
@@ -91,6 +97,12 @@ export function i_stackOf(language) {
           lintestAllWithCoverage: i_lintestAllWithCoverage,
           parseResults: i_parseResults,
         },
+        'code-parser': {
+          version: jsParserVersion,
+          locate: jsLocate,
+          listMethods: jsListMethods,
+          extensions: jsParserExtensions,
+        },
         'package-info': {
           version: jsPackageVersion,
           getName: jsGetName,
@@ -115,6 +127,13 @@ export function i_stackOf(language) {
           lintestAllWithCoverage: tsLintestAllWithCoverage,
           parseResults: tsParseResults,
         },
+        'code-parser': {
+          version: tsParserVersion,
+          locate: tsLocate,
+          listMethods: tsListMethods,
+          extensions: tsParserExtensions,
+          cases: tsCases,
+        },
         'package-info': {
           version: tsPackageVersion,
           getName: tsGetName,
@@ -138,6 +157,12 @@ export function i_stackOf(language) {
           lintestAllWithCoverage: swiftLintestAllWithCoverage,
           parseResults: swiftParseResults,
         },
+        'code-parser': {
+          version: swiftParserVersion,
+          locate: swiftLocate,
+          listMethods: swiftListMethods,
+          extensions: swiftParserExtensions,
+        },
         'package-info': {
           version: swiftPackageVersion,
           getName: swiftGetName,
@@ -152,4 +177,21 @@ export function i_stackOf(language) {
     default:
       return null;
   }
+}
+
+// 私有：静态路由的语言清单（REQ-20261218-004 SPEC-02）——与上方 i_stackOf 的 case、
+// scripts/atb.mjs 的 f_STACK_ROUTE_LANGUAGES 一一对应，新增语言时随 case 一起追加。
+const f_ROUTE_LANGUAGES = ['js', 'ts', 'swift'];
+
+// 内部：包内协作——静态路由的语言名清单副本（如 ['js', 'ts', 'swift']）：六处 code-ref 围栏
+// 正则与前端白名单（服务端经 /api/testing/case-languages 注入）向这里取语言清单，不再各写一份
+//（SPEC-02）。返回副本，调用方改动不影响路由表。
+export function i_stackLanguages() {
+  return [...f_ROUTE_LANGUAGES];
+}
+
+// 内部：包内协作——围栏语言交替段（正则源码片段，如 'js|ts|swift'）：code-ref 围栏正则统一
+// 由本清单拼接（SPEC-02）。
+export function i_stackLanguagePattern() {
+  return f_ROUTE_LANGUAGES.join('|');
 }

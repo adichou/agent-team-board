@@ -55,6 +55,8 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 // 叶子模块（只引 lite-fs / node:path / 栈目录 lintest-info），接入不构成依赖循环。
 import { i_swiftModeOf, i_swiftCoverageArgsOf, i_swiftRangeArgsOf, i_swiftLabel, i_parseSwiftFailures } from './stack-support/swift/lintest-info.mjs';
 import { i_swiftCaseExecuted } from './stack-support/swift/lintest-info.mjs';
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
@@ -1056,7 +1058,7 @@ function f_buildTestMethodIndex(dataDir, items) {
     const dir = path.join(dataDir, 'data', it.type === 'bug' ? 'bugs' : 'requirements', it.id);
     let text = '';
     try { text = fs.readFileSync(path.join(dir, 'test-cases.md'), 'utf8'); } catch { continue; }
-    const blocks = text.matchAll(/```code-ref-js\s*([\s\S]*?)```/g);
+    const blocks = text.matchAll(new RegExp('```code-ref-(' + i_stackLanguagePattern() + ')\\s*([\\s\\S]*?)```', 'g'));
     for (const block of blocks) {
       try {
         const ref = JSON.parse(block[1]);
