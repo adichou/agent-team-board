@@ -32,8 +32,14 @@ ok 2 - SC-02 删除未作答条目后关闭确认记录
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T20:03:14.669Z · /Users/adichou/Documents/src/agent-team-board · 08c7e48f31fcbcaf37f835e74945775690da875d · `node --test --test-name-pattern ^(?:SC-01 删除已确认续跑条目后关闭确认记录|SC-02 删除未作答条目后关闭确认记录)$ scripts/tests/ui/tasks/confirm-delete-item-bug-20261218-023.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 删除已确认续跑条目后关闭确认记录
+ok 2 - SC-02 删除未作答条目后关闭确认记录
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-023/1797624103345-2004db20`。
