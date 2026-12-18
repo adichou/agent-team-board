@@ -494,6 +494,8 @@ const ATBBuild = (() => {
   }
 
   // 版本计划内页签导航（SPEC-04）：恰为 基本信息 / 清单对比 / 发布 / 需求和 Bug 四个。
+  // REQ-20261218-016 SPEC-01：页签行随标题栏收进 .rel-detail-head，在版本名称右侧同排显示
+  // （窄屏由标题栏 flex-wrap 换行），不再单独占一行；顺序、选中反馈与点击行为不变。
   function renderStepNav() {
     return `<nav class="bld-step-nav" role="tablist" aria-label="版本计划页签">${STEP_KEYS.map((k) => `<button type="button" class="rel-tab${state.step === k ? ' active' : ''}" data-step="${k}" role="tab" aria-selected="${state.step === k}">${STEP_LABEL[k]}</button>`).join('')}</nav>`;
   }
@@ -525,6 +527,8 @@ const ATBBuild = (() => {
     // 改用条目详情页同款 .meta-grid 三列网格（标签在上、值在下），颜色 / 圆角 / 留白沿用既有主题。
     // 创建时间值后带「（本地时间）」标注——标注为独立文本节点（i18n 静态词条按文本节点整段
     // 命中，英文界面显示「 (local time)」），与时间值连排不引入间隔。
+    // REQ-20261218-016 SPEC-02：更新时间与关联单数量并入本网格（无关联单显示 0），
+    // 随基本信息页签展示；其他页签不渲染本面板，标题栏不再重复这两项。
     return `
       <div class="bld-info-pane">
         <section class="bld-info-block">
@@ -532,6 +536,8 @@ const ATBBuild = (() => {
             <div><label>创建时间</label><span>${i_esc(i_fmtTime(v.createdAt))}<span>（本地时间）</span></span></div>
             <div><label>版本计划状态</label><span>${statusChipFor(v)}</span></div>
             <div><label>版本稳定性</label><span>${stabilityChip(v)}</span></div>
+            <div><label>更新时间</label><span>${i_esc(i_fmtTime(v.updatedAt))}<span>（本地时间）</span></span></div>
+            <div><label>关联单数量</label><span>${(v.items || []).length}</span></div>
           </div>
           <p class="muted small">稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定）；发布检查需求在版本从不稳定变为稳定时自动创建。</p>
         </section>
@@ -853,16 +859,18 @@ const ATBBuild = (() => {
     else if (state.step === 'release') stepBody = renderReleasePane(v);
     else if (state.step === 'items') stepBody = renderItemsPane(v);
     else stepBody = renderInfoPane(v);
+    // REQ-20261218-016 SPEC-01 / SPEC-02：四个页签收进标题栏、在版本名称右侧同排显示（窄屏换行）；
+    // 标题栏下的「更新 / 发布于 / 个关联单」元信息行撤除——更新时间与关联单数量改由基本信息
+    // 正文（renderInfoPane）展示，发布时间在发布页签已有「发布时间」字段，不在标题栏重复。
     return `
       <div class="rel-detail">
         <header class="rel-detail-head">
           <div class="bld-detail-head-main">
             <h3><strong class="bld-name">${i_esc(versionNumber ? `${v.id} · ${versionNumber}` : v.id)}</strong> ${statusChipFor(v)}</h3>
-            <p class="muted small">更新 ${i_esc(i_fmtTime(v.updatedAt))}${v.releasedAt ? ` · 发布于 ${i_esc(i_fmtTime(v.releasedAt))}` : ''} · ${(v.items || []).length} 个关联单</p>
           </div>
+          ${renderStepNav()}
           <div class="bld-plan-acts">${delBtn}</div>
         </header>
-        ${renderStepNav()}
         ${stepBody}
       </div>`;
   }

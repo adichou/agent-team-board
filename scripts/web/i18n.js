@@ -2429,6 +2429,9 @@ const EN_CLI = {
   '清单对比': 'Manifest diff',
   '需求和 Bug': 'Items',
   '创建时间': 'Created at',
+  // REQ-20261218-016 SPEC-02：版本计划基本信息新增「更新时间 / 关联单数量」字段（原标题栏元信息行撤除）
+  '更新时间': 'Updated at',
+  '关联单数量': 'Linked items',
   '版本计划状态': 'Plan status',
   '版本稳定性': 'Release stability',
   '版本稳定，可以准备发布': 'Version is stable — ready to prepare the release',
