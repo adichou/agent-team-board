@@ -101,9 +101,10 @@ function f_createSettingsInteractionActions(components) {
     // REQ-20261210-009：npmConfigured（package.json 已配置 npm 发布，锁定 NPM）；代创建状态
     // （creating / createError / createdId）与提示关闭标记（npmPromptDismissed）随分区模型持有。
     release: { value: 'none', loaded: false, busy: false, error: null, message: '', ascConfigured: true, seq: 0, npmConfigured: false, creating: false, createError: null, createdId: null, npmPromptDismissed: false, createSeq: 0 },
-    // REQ-20261007-001：项目分支覆盖率开关与开发测试规范（皮下 TDD / MEIT）两组独立模型
+    // REQ-20261007-001：项目分支覆盖率开关与开发测试规范（皮下 TDD）两组独立模型；
+    // MEIT（模拟环境）模型随 REQ-20261218-009 开关废弃移除。
     branchCoverage: { enabled: false, loaded: false, busy: false, error: null, message: '', policyDoc: null, seq: 0 },
-    developmentTesting: { subcutaneousTdd: false, meit: false, stack: 'node-js', library: { name: 'litenvi-node', source: 'local', location: '', revision: '' }, confirmed: false, validation: null, loaded: false, busy: false, error: null, message: '', policyDoc: null, seq: 0 },
+    developmentTesting: { subcutaneousTdd: false, loaded: false, busy: false, error: null, message: '', policyDoc: null, seq: 0 },
   };
   for (const [key, model] of [['release', releaseTargetSettings], ['branchCoverage', branchCoverageSettings], ['developmentTesting', developmentTestingSettings]]) {
     if (!model) continue;
@@ -121,17 +122,13 @@ function f_createSettingsInteractionActions(components) {
     return { b, loading: !b.loaded && !b.error, disabled: !b.loaded || b.busy };
   }
 
-  // REQ-20261007-001（AM-10）：开发测试规范展示模型——两个独立开关、库输入资格（关闭时禁用）、
-  // 推荐组合只是建议不代替用户选择；不触碰 DOM。
+  // REQ-20261007-001（AM-10）：开发测试规范展示模型——皮下 TDD 独立开关；不触碰 DOM。
   function developmentTestingPresentation() {
     const d = dt;
     return {
       d,
       loading: !d.loaded && !d.error,
       disabled: !d.loaded || d.busy,
-      libraryInputsDisabled: !d.meit,
-      recommendedCombo: d.subcutaneousTdd && d.meit,
-      meitUnavailableReason: d.validation && d.validation.ok === false ? d.validation.reason : null,
     };
   }
   function releaseTargetPresentation() {
@@ -214,38 +211,17 @@ function f_createSettingsInteractionActions(components) {
   // 采信服务端归一结果（saveTaskSettings / loadTaskSettings 恒返回完整归一形态）
   function adoptDevelopmentTesting(d, dt) {
     d.subcutaneousTdd = dt.subcutaneousTdd.enabled === true;
-    d.meit = dt.meit.enabled === true;
-    d.stack = dt.meit.stack;
-    d.library = { ...dt.meit.library };
   }
 
-  // REQ-20261007-001（AM-09）：更新草稿（两个开关与库选择）；保存中不改稿。
+  // REQ-20261007-001（AM-09）：更新草稿（皮下 TDD 开关）；保存中不改稿。
   function updateDevelopmentTestingDraft(input) {
     const d = dt;
     if (d.busy || !input || typeof input !== 'object') return;
     if (input.subcutaneousTdd != null) d.subcutaneousTdd = input.subcutaneousTdd === true;
-    if (input.meit != null) d.meit = input.meit === true;
-    if (input.confirmed != null) d.confirmed = input.confirmed === true;
-    if (input.library && typeof input.library === 'object') d.library = { ...d.library, ...input.library };
     d.message = '有未保存的更改';
   }
 
-  // REQ-20261007-001（AM-11）：库选择核验（服务端只读核验，不在前端执行 Git/安装/文件写入）。
-  async function validateMockEnvironmentSelection() {
-    const d = dt, seq = ++d.seq;
-    try {
-      const r = await i_fetchApi('/api/development-testing/validate', { method: 'POST', body: { selection: { stack: d.stack, library: d.library, confirmed: d.confirmed } } }, state.project);
-      if (seq !== d.seq) return null;
-      d.validation = r;
-      d.message = r.ok ? `校验通过（版本 ${r.library.revision}）` : `校验未通过：${r.reason}`;
-      return r;
-    } catch (e) {
-      if (seq === d.seq) { d.validation = { ok: false, reason: e.message }; d.message = `校验请求失败：${e.message}`; }
-      return null;
-    }
-  }
-
-  // REQ-20261007-001（AM-09）：保存开发测试规范；服务端开启 MEIT 前再核验；失败保稿、单飞、迟到隔离。
+  // REQ-20261007-001（AM-09）：保存开发测试规范（皮下 TDD）；失败保稿、单飞、迟到隔离。
   async function saveDevelopmentTestingPolicy() {
     const d = dt;
     if (d.busy) return;
@@ -265,7 +241,6 @@ function f_createSettingsInteractionActions(components) {
   function developmentTestingPatchOf(d) {
     return {
       subcutaneousTdd: { enabled: d.subcutaneousTdd === true },
-      meit: { enabled: d.meit === true, stack: d.stack, library: { ...d.library } },
     };
   }
 
@@ -357,9 +332,10 @@ function f_createSettingsInteractionActions(components) {
     releaseTargetPresentation, updateReleaseTarget, saveReleaseTargetSettings, renderSettingsView, loadReleaseTargetSettings, loadDispatchSettings,
     // REQ-20261210-009：未配置 npm 项目选 NPM 后的代创建需求条目引导。
     createNpmRequirement, dismissNpmPrompt,
-    // REQ-20261007-001：项目覆盖率开关与开发测试规范（AM-01～03 / AM-09～11）
+    // REQ-20261007-001：项目覆盖率开关与开发测试规范（AM-01～03 / AM-09）；
+    // 库选择核验动作 validateMockEnvironmentSelection 随 REQ-20261218-009 MEIT 废弃移除
     branchCoveragePolicyPresentation, loadBranchCoveragePolicy, saveBranchCoveragePolicy,
-    developmentTestingPresentation, loadDevelopmentTestingPolicy, updateDevelopmentTestingDraft, saveDevelopmentTestingPolicy, validateMockEnvironmentSelection,
+    developmentTestingPresentation, loadDevelopmentTestingPolicy, updateDevelopmentTestingDraft, saveDevelopmentTestingPolicy,
   };
 }
 

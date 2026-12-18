@@ -54,7 +54,7 @@ V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务
 | 围栏白名单（六处） | `code-ref-(js\|swift)` 正则在六处各写了一遍：`scripts/lib/case-registration.mjs`（`f_REF_BLOCK_RE`）、`scripts/lib/refine-verification.mjs`、`scripts/lib/worktree-verification.mjs`、`scripts/lib/refine-spec-mapping.mjs`（`CODE_REF_FENCE_RE`）、`scripts/lib/refine-store.mjs`、`scripts/lib/cron-tasks.mjs`（失败归属索引）。新语言用 `code-ref-<lang>` 登记前六处都要扩——漏一处就是登记不算数、上报被拦或归属失败 |
 | `scripts/web/case-ref.js` | 前端围栏白名单是 `js\|java\|swift`——前端能渲染 Java 引用卡片、后端不认，这就是白名单各自为政的例子；增栈时与后端收口到一致 |
 | `scripts/lib/case-source.mjs` | 方法解析主入口 `i_resolveCaseRef`：语言扩展名表 `LANG_EXTS` 目前 `js: [.js,.mjs,.cjs]`、`java: [.java]`、`swift: [.swift]`，**没有 ts / tsx / jsx**。JS 走 espree AST 解析（识别具名 `test()/it()` 注册）；Java、Swift 走注释与字符串感知的结构掩码扫描。新语言要加扩展名与解析分支 |
-| 新建运行装配模块 | 样板 `scripts/lib/stack-support/swift/lintest-info.mjs`（REQ-20261218-005 起运行装配收进栈目录的 lintest-info.mjs）：`i_swiftTestTargetOf`（测试目标名推导：Package.swift 声明的测试 target → 任务设置 `testing.swiftTargets` → 声明目录首段 / `Tests/<名>` 缺省约定）、`i_swiftFilterArg`（`--filter` 实参按真实测试 ID「目标.方法」字面量构造）、`i_swiftCaseExecuted`（在输出里确认方法真实执行过，防零匹配假通过）。新语言照这个壳写自己的用例定位与运行模块 |
+| 新建运行装配模块 | 样板 `scripts/lib/stack-support/swift/lintest-info.mjs`（运行装配收进栈目录后的样板）：`i_swiftTestTargetOf`（测试目标名推导：Package.swift 声明的测试 target → 任务设置 `testing.swiftTargets` → 声明目录首段 / `Tests/<名>` 缺省约定）、`i_swiftFilterArg`（`--filter` 实参按真实测试 ID「目标.方法」字面量构造）、`i_swiftCaseExecuted`（在输出里确认方法真实执行过，防零匹配假通过）。新语言照这个壳写自己的用例定位与运行模块 |
 
 ### 登记与全量
 
@@ -63,7 +63,7 @@ V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务
 | `scripts/lib/commit-store.mjs` | 测试文件判定 `i_isTestPath`：`scripts/tests/` 前缀，或任务设置 `testing.testDirs` 声明目录。收口分组按它分 test / 业务组——测试放在其他目录会静默不算测试文件。新语言项目要靠 `testDirs` 声明或扩判定 |
 | `scripts/lib/batch.mjs` | 全量命令选择 `f_fulltestCommandOf`：有 `Package.swift` 的 SwiftPM 项目走 swift 命令（清单声明 atb-lintest 插件的用 `swift package --disable-sandbox atb-lintest`，普通包用 `swift test`），**其余项目一律 `npm test`**——Java / Go 项目会直接报错。失败重跑只对 npm 命令的 TAP 输出发起，swift 命令的输出不是 TAP、不重跑。增栈要扩命令选择表与输出解析 |
 | `scripts/lib/confirm-store.mjs` | 用例行识别有四种：node:test 的 TAP（`ok N - 名称`）、Python unittest（`用例名 ... ok`）、xcodebuild（`Test Case '…' passed`）、swift test（`✔ / ✘ 用例名`）。运行器分组见第②层。增栈要加本语言的结果行识别，否则进度恒为 0、失败没有用例名 |
-| `scripts/lib/task-settings.mjs` | `testing` 分区字段：`testDirs`（测试目录）、`swiftTargets`（Swift 测试 target）、`tsTestCommand`（TypeScript 测试命令）；`scheme` / `destination`（为 xcodebuild 预留，目前**没有任何读取方**，界面不显示、已保存的值保留）。Python 命令配置（`pythonCommand`）与 Python 运行器已下线。皮下 TDD / MEIT 的技术栈白名单 `MEIT_STACKS` 只有 `'node-js'`，其他栈开启时报错拒绝。增栈时补声明字段、扩白名单 |
+| `scripts/lib/task-settings.mjs` | `testing` 分区字段：`testDirs`（测试目录）、`swiftTargets`（Swift 测试 target）、`tsTestCommand`（TypeScript 测试命令）；`scheme` / `destination`（为 xcodebuild 预留，目前**没有任何读取方**，界面不显示、已保存的值保留）。Python 命令配置（`pythonCommand`）与 Python 运行器已下线。皮下 TDD 开关只控制新增代码分层要求，与语言无关；运行用例的技术栈由 ATB 自动识别（按项目清单与文件推断，不设白名单）。增栈时按需要补声明字段 |
 | `scripts/web/i18n.js` | 新语言带来的界面文案（运行器名、报错提示等）必须中英双语同步（根 `AGENTS.md` 质量基线的中英同步要求，由一次界面文案只改了一侧语言的缺陷确立，单号见仓库侧条目文档） |
 | 关联：基线与用例保护 | 基线留存 `scripts/lib/test-baseline.mjs` 只留 `scripts/tests/`；已确认用例保护 `scripts/lib/case-protection.mjs` 只解析 JS 的 `test()/it()`。不扩的话，新语言已确认用例**不受保护**（改了也不拦），这是静默不保护，接入时要一并考虑 |
 

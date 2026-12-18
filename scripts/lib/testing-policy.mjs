@@ -32,9 +32,6 @@ function f_buildTestingPolicyDoc(settings, meta = {}) {
   const version = f_policyVersion(settings);
   const dt = settings?.developmentTesting || {};
   const sub = !!(dt.subcutaneousTdd && dt.subcutaneousTdd.enabled === true);
-  const meit = dt.meit || {};
-  const meitOn = meit.enabled === true;
-  const lib = meit.library || { name: 'litenvi-node', source: 'local', location: '', revision: '' };
   const quality = !!(settings?.quality && settings.quality.enforceChangedBranch100 === true);
   const commands = Array.isArray(meta.testCommands) && meta.testCommands.length ? meta.testCommands : ['npm test'];
   const lines = [];
@@ -52,14 +49,7 @@ function f_buildTestingPolicyDoc(settings, meta = {}) {
     lines.push('  - 业务用例直接调用生产 Action 公开方法（先红后绿再重构）；展示与接线用例调用 View 方法与组件替身；不要求拆分存量 View 文件');
     lines.push('  - 需求 / Bug 分析须在 README 列 Action 方法计划（编号、位置、变更类型、输入输出副作用、用例关联）');
   }
-  lines.push(`- 模拟环境（MEIT）：${f_onOff(meitOn)}（首期仅 Node.js 应用）`);
-  if (meitOn) {
-    lines.push(`  - Mock 库：${lib.name}（来源 ${lib.source === 'github' ? 'GitHub 仓库' : '本地路径'}，版本 ${lib.revision || '未解析'}）`);
-    lines.push(`  - 依赖标识：${lib.name}@${lib.revision || 'unresolved'}（可迁移标识；本机绝对路径仅作本地解析信息）`);
-    lines.push('  - 所有新增测试用例（纯函数 / Action / 服务端 / CLI / View 接线）在所选库的模拟环境中运行；环境副作用与故障（延迟、断连、错误、取消、超时、竞态）均受控注入，零真实网络请求');
-    lines.push('  - 每例环境独立，结束释放服务、任务、计时器和监听器；违规尝试被捕获仍判失败');
-    lines.push('  - 存量用例不自动迁移，未迁移范围单独列明；迁移须走单独授权的新基线');
-  }
+  // 模拟环境（MEIT）行随 REQ-20261218-009 开关废弃删除；皮下 TDD 行保持不变
   lines.push(`- 项目分支覆盖率 100% 门槛：${f_onOff(quality)}`);
   if (quality) {
     lines.push('  - 新增及修改函数的全部分支须覆盖（新增文件核验全部函数）；无分支函数标注 N/A 并核验执行');
@@ -88,14 +78,10 @@ function f_buildAgentsManagedBlock(settings, meta = {}) {
   const version = f_policyVersion(settings);
   const dt = settings?.developmentTesting || {};
   const sub = !!(dt.subcutaneousTdd && dt.subcutaneousTdd.enabled === true);
-  const meit = dt.meit || {};
-  const meitOn = meit.enabled === true;
-  const lib = meit.library || { name: 'litenvi-node', revision: '' };
   const quality = !!(settings?.quality && settings.quality.enforceChangedBranch100 === true);
   const body = [
     `## 开发与测试规范（agent-team-board 托管，详细规范见 ${f_POLICY_DOC_REL}）`,
     `- 皮下测试驱动开发（Subcutaneous TDD）：${f_onOff(sub)}`,
-    `- 模拟环境（MEIT）：${f_onOff(meitOn)}${meitOn ? `（${lib.name}@${lib.revision || 'unresolved'}）` : ''}`,
     `- 项目分支覆盖率 100% 门槛：${f_onOff(quality)}`,
     `- AI 分析 / AI 开发（单项与批量）启动前读取 ${f_POLICY_DOC_REL} 并核对规范版本 version=${version}；不一致时拒绝以过期规范启动`,
   ];
