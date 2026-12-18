@@ -39,8 +39,21 @@ ok 1 - SC-18 面板空态与手填路径的未入库标注
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T19:59:59.164Z · /Users/adichou/Documents/src/agent-team-board · 047e1d7bfc828a102cfa0f037cefc46d791e5e6f · `node --test --test-name-pattern ^(?:SC-01 过滤看板候选并拒绝手填看板路径|SC-02 预览目录与子目录并确认登记|SC-03 目录无变更或路径无效时不能确认)$ scripts/tests/ui/build/release-diff-directory-req-20261218-017.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 过滤看板候选并拒绝手填看板路径
+ok 2 - SC-02 预览目录与子目录并确认登记
+ok 3 - SC-03 目录无变更或路径无效时不能确认
+````
+
+- 2026-12-18T20:00:02.079Z · /Users/adichou/Documents/src/agent-team-board · 047e1d7bfc828a102cfa0f037cefc46d791e5e6f · `node --test --test-name-pattern ^(?:SC-18 面板空态与手填路径的未入库标注)$ scripts/tests/ui/build/release-diff-add-files-req-20261216-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-18 面板空态与手填路径的未入库标注
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-017/1797623907362-5518c7c2`。
