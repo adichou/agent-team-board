@@ -34,8 +34,16 @@ ok 4 - SC-04 栈语言清单与两份技术栈技能文档互相核对
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T08:26:42.118Z · /Users/adichou/Documents/src/agent-team-board · 0d3cd3c60140c98d6e0e72fc4d9e64b88116a23a · `node --test --test-name-pattern ^(?:SC-02 指南按新结构先讲栈目录要新增哪些文件|SC-04 栈语言清单与两份技术栈技能文档互相核对|SC-01 分发包包含栈目录全部文件与技术栈文档|SC-03 指南写明栈文件契约必读规则)$ scripts/tests/bin/commands/stack-support-dist-req-20261218-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分发包包含栈目录全部文件与技术栈文档
+ok 2 - SC-02 指南按新结构先讲栈目录要新增哪些文件
+ok 3 - SC-03 指南写明栈文件契约必读规则
+ok 4 - SC-04 栈语言清单与两份技术栈技能文档互相核对
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-010/1797582303543-dda7aae2`。
