@@ -134,7 +134,7 @@ test('SC-03 稳定性随状态变化重判定并落盘', async function testStab
 
 /** 场景：创建时就已稳定的版本同样触发第 1 次发布检查需求（SPEC-11）。
  * 输入：【数据】只有一条待接受条目（不计入未稳定）；【操作】创建版本计划后读看板清单。
- * 预期：出现标题「2.0.2 发布检查第 1 次」的待接受需求。
+ * 预期：出现标题「2.0.2 发布检查第 1 次」的需求，创建即已接受（REQ-20261218-013 起不再停留待接受）。
  * 单号：REQ-20261215-004
  */
 test('SC-04 创建即稳定同样触发第 1 次', async function testPublishCheckCreatedWhenStableAtCreate(t) {
@@ -144,7 +144,7 @@ test('SC-04 创建即稳定同样触发第 1 次', async function testPublishChe
   const reqs = await f_checkReqs(f);
   assert.deepEqual(reqs.map((it) => it.title), [`${f_VERSION} 发布检查第 1 次`],
     `创建即稳定应触发第 1 次发布检查需求，实得：${JSON.stringify(reqs.map((it) => it.title))}`);
-  assert.equal(reqs[0]?.status, 'submitted', '发布检查需求应为普通待接受需求');
+  assert.equal(reqs[0]?.status, 'accepted', '发布检查需求应创建即已接受（REQ-20261218-013）');
 });
 
 /** 场景：从不稳定变为稳定时自动创建第 1 次发布检查需求（SPEC-11）。
