@@ -83,9 +83,11 @@ test('SC-02 指南讲清三层接入模型', function testStackSupportExplainsTh
 /**
  * 场景：SC-03 指南给出第③层按环节的接入清单（SPEC-01-2）。
  * 输入：【文件】真实发布清单；【命令】模拟 npm pack。
- * 预期：按「识别与路由」「用例引用与核验」「登记与全量」列文件——围栏正则六处、前端 case-ref.js
- * 白名单不一致、case-source 扩展名表、stack-support 栈目录 lintest-info 样板模块、commit-store / batch / confirm-store /
- * task-settings / i18n.js，并写明基线与用例保护不扩则新语言不受保护。
+ * 预期：按「识别与路由」「用例引用与核验」「登记与全量」列文件——围栏语言清单统一取自语言路由
+ *（REQ-20261218-004 收口后六处不再各写一份）、前端 case-ref.js 白名单按服务端注入的栈语言清单、
+ * case-source 经栈目录 code-parser 解析、stack-support 栈目录 lintest-info 样板模块、
+ * commit-store / batch / confirm-store / task-settings / i18n.js，并写明基线与用例保护不扩则
+ * 新语言不受保护。
  * 单号：REQ-20261216-002
  */
 test('SC-03 指南给出第③层接入清单', function testStackSupportListsLayer3Checklist(t) {
@@ -97,12 +99,17 @@ test('SC-03 指南给出第③层接入清单', function testStackSupportListsLa
   assert.match(doc, /用例引用与核验/, '接入清单应含「用例引用与核验」环节');
   assert.match(doc, /登记与全量/, '接入清单应含「登记与全量」环节');
 
-  // 预期 2：围栏白名单六处与前后端不一致的例子。
+  // 预期 2：围栏白名单六处收口与前端注入来源。
+  // REQ-20261218-004：六处正则改为统一取语言路由的语言清单（不再各写一份），前端白名单改为
+  // 服务端注入栈语言清单 + 本地 java 豁免——「前后端各写一份不一致」的旧例子随收口消除，
+  // 断言改为核对收口后的写法。
   assert.match(doc, /六处[\s\S]{0,600}refine-store\.mjs[\s\S]{0,200}cron-tasks\.mjs/, '清单应列全围栏正则的六处文件');
-  assert.match(doc, /case-ref\.js[\s\S]{0,200}前后端[\s\S]{0,40}不一致/, '清单应写明前端 case-ref.js 与后端白名单不一致');
+  assert.match(doc, /case-ref\.js[\s\S]{0,200}java 豁免/, '清单应写明前端 case-ref.js 白名单来自注入清单与本地 java 豁免');
 
   // 预期 3：方法解析、样板模块与登记/全量环节。
-  assert.match(doc, /case-source\.mjs[\s\S]{0,200}LANG_EXTS/, '清单应写明 case-source.mjs 的扩展名表');
+  // REQ-20261218-004：扩展名与解析分派收进栈目录 code-parser（经 lang-router 静态路由），
+  // case-source 的 LANG_EXTS 表删除，清单改写为经 code-parser 解析的口径。
+  assert.match(doc, /case-source\.mjs[\s\S]{0,200}code-parser/, '清单应写明 case-source.mjs 经栈目录 code-parser 解析');
   assert.match(doc, /样板[^.\n]{0,60}lintest-info\.mjs/, '清单应以栈目录 lintest-info.mjs 为运行装配样板（REQ-20261218-005 迁移后）');
   for (const name of ['commit-store.mjs', 'batch.mjs', 'confirm-store.mjs', 'task-settings.mjs', 'i18n.js']) {
     assert.ok(doc.includes(name), `登记与全量清单应提到 ${name}`);
@@ -344,7 +351,10 @@ test('SC-12 指南引用的源码路径与函数名真实存在', function testS
     ['scripts/lib/case-registration.mjs', 'f_litenviEnabled'],
     ['scripts/lib/case-registration.mjs', 'f_REF_BLOCK_RE'],
     ['scripts/lib/case-source.mjs', 'i_resolveCaseRef'],
-    ['scripts/lib/case-source.mjs', 'LANG_EXTS'],
+    // REQ-20261218-004：扩展名与解析分派收进栈目录 code-parser（经 lang-router 静态路由），
+    // case-source 的 LANG_EXTS 表删除，改为抽核语言路由的语言清单与栈合同 extensions。
+    ['scripts/lib/stack-support/lang-router.mjs', 'i_stackLanguagePattern'],
+    ['scripts/lib/stack-support/js/code-parser.mjs', 'i_extensions'],
     ['scripts/lib/stack-support/swift/lintest-info.mjs', 'i_swiftTestTargetOf'],
     ['scripts/lib/stack-support/swift/lintest-info.mjs', 'i_swiftFilterArg'],
     ['scripts/lib/stack-support/swift/lintest-info.mjs', 'f_manifestTestTargets'],
