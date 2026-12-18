@@ -46,8 +46,28 @@ ok 1 - SC-07 TS 已确认用例被改动后上报被拦
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T06:48:59.764Z · /Users/adichou/Documents/src/agent-team-board · 3382a495a119ec38ccf89d6781c5dec1c483353c · `node --test --test-name-pattern ^(?:SC-01 三栈 code-parser 经静态路由通过启动门禁|SC-02 code-ref-ts 登记引用经路由解析定位|SC-03 ts 测试文件未登记用例被逐条列出)$ scripts/tests/bin/commands/code-parser-req-20261218-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 三栈 code-parser 经静态路由通过启动门禁
+ok 2 - SC-02 code-ref-ts 登记引用经路由解析定位
+ok 3 - SC-03 ts 测试文件未登记用例被逐条列出
+````
+
+- 2026-12-18T06:49:00.160Z · /Users/adichou/Documents/src/agent-team-board · 3382a495a119ec38ccf89d6781c5dec1c483353c · `node --test --test-name-pattern ^(?:SC-05 ts 围栏渲染为引用卡片|SC-06 ts 围栏方法缺失块级报错)$ scripts/tests/ui/requirements/case-ref-ts-req-20261218-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-05 ts 围栏渲染为引用卡片
+ok 2 - SC-06 ts 围栏方法缺失块级报错
+````
+
+- 2026-12-18T06:49:01.559Z · /Users/adichou/Documents/src/agent-team-board · 3382a495a119ec38ccf89d6781c5dec1c483353c · `node --test --test-name-pattern ^(?:SC-07 TS 已确认用例被改动后上报被拦)$ scripts/tests/ui/requirements/ts-case-protection-req-20261218-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-07 TS 已确认用例被改动后上报被拦
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-004/1797576422995-73169978`。
