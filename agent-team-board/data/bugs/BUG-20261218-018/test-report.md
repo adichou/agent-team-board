@@ -34,8 +34,16 @@ ok 4 - SC-04 清理成功后关闭待人工确认提交的挂起
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T14:50:13.444Z · /Users/adichou/Documents/src/agent-team-board · 89d347e58153465ce8533b507563da5c681cc8b5 · `node --test --test-name-pattern ^(?:SC-01 无清理记录时如实拒绝并提示，不伪报成功|SC-02 无清理记录时 --json 不输出空成功对象|SC-03 清理失败时如实回报原因并非 0 退出|SC-04 清理成功后关闭待人工确认提交的挂起)$ scripts/tests/bin/agent/worktree-cleanup-cli-bug-20261218-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 无清理记录时如实拒绝并提示，不伪报成功
+ok 2 - SC-02 无清理记录时 --json 不输出空成功对象
+ok 3 - SC-03 清理失败时如实回报原因并非 0 退出
+ok 4 - SC-04 清理成功后关闭待人工确认提交的挂起
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-018/1797605322466-9026be0d`。
