@@ -37,8 +37,19 @@ ok 1 - SC-02 合回前验证对登记 .mjs 用例按项目口径带加载器执�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-18T09:03:56.005Z · /Users/adichou/Documents/src/agent-team-board · a02ffe5d5fd73ff7a4d32154ef24ac4f273e0320 · `node --test --test-name-pattern ^(?:SC-01 单用例运行按项目 test 脚本口径前置 TS 加载器)$ scripts/tests/ui/requirements/js-loader-case-run-bug-20261218-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 单用例运行按项目 test 脚本口径前置 TS 加载器
+````
+
+- 2026-12-18T09:03:57.085Z · /Users/adichou/Documents/src/agent-team-board · a02ffe5d5fd73ff7a4d32154ef24ac4f273e0320 · `node --test --test-name-pattern ^(?:SC-02 合回前验证对登记 \.mjs 用例按项目口径带加载器执行)$ scripts/tests/bin/tasks/js-loader-closeout-bug-20261218-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 合回前验证对登记 .mjs 用例按项目口径带加载器执行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261218-011/1797584530314-e7f5c4de`。
