@@ -1629,7 +1629,9 @@ function f_devHeadCommit(projectRoot) {
 // 按技术栈选择，如 npm test / swift test / swift package --disable-sandbox atb-lintest）。
 // modeNote（REQ-20261216-012）：Swift 执行模式判定的注明（清单无法读取或解析时按 V1 执行的原因），
 // 写进日志头供验证记录回查；无注明时不输出该行。
-function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label, modeNote }) {
+// note（BUG-20261218-012）：本轮留痕的补充注记（如「测试未执行」——npm test 非 0 退出且输出无任何
+// TAP 用例结果，测试进程未启动），写进日志头让调度方不读输出原文也能识别这类轮次；无注记时不输出。
+function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label, modeNote, note = null }) {
   const endedAt = f_nowIso();
   const file = path.join(f_dispatchDir(dataDir), `fulltest-${endedAt.replace(/[:.]/g, '-')}.log`);
   const head = [
@@ -1638,10 +1640,37 @@ function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label,
     `被测提交：${commit || '未知（dev HEAD 读取失败）'}`,
     `工作目录：${i_projectRootOfBoard(dataDir)}`,
     ...(modeNote ? [`模式判定：${modeNote}`] : []),
+    ...(note ? [`注记：${note}`] : []),
     '',
   ].join('\n');
   fs.writeFileSync(file, `${head}${stdout}\n${stderr}`);
   return path.relative(i_projectRootOfBoard(dataDir), file);
+}
+
+// 私有：输出里有没有任何 TAP 用例行（ok / not ok）——判定口径与定时任务通路一致
+//（cron-tasks.mjs 的 hasCaseLines）：一行都没有且退出码非 0，说明测试进程没有启动
+//（常见为 pretest 阶段失败），属于「测试未执行」轮次（BUG-20261218-012）。
+function f_isTestsNotRun(r, cmd) {
+  if (cmd.command !== 'npm') return false;
+  if (!r || typeof r.status !== 'number' || r.status === 0) return false;
+  return !/^\s*(?:not )?ok\s+\d+\s+-/m.test(`${r.stdout || ''}\n${r.stderr || ''}`);
+}
+
+// 私有：失败轮次的留痕 reason——保留「命令 退出码 N」既有前缀（BUG-20261217-013 口径）；
+// 「测试未执行」轮次追加说明（BUG-20261218-012），与「有用例失败」可区分。
+function f_fulltestFailReason(cmd, r) {
+  const prefix = `${cmd.label} 退出码 ${r.status}`;
+  return f_isTestsNotRun(r, cmd)
+    ? `${prefix}，测试未执行（输出里没有任何 TAP 用例结果，测试进程未启动，常见为 pretest 阶段失败）`
+    : prefix;
+}
+
+// 私有：全量测试日志头的注记行——目前只有「测试未执行」轮次需要注明（BUG-20261218-012），
+// 其余轮次不注记、日志头保持既有形态。
+function f_fulltestTraceNote(r, cmd) {
+  return f_isTestsNotRun(r, cmd)
+    ? '测试未执行：进程非 0 退出且输出里没有任何 TAP 用例结果，测试阶段没有执行'
+    : null;
 }
 
 // 私有：发起一轮全量测试并等待结束，真实结果写 loop.fulltestRun。同一轮已有运行中记录或已完成
@@ -1658,6 +1687,9 @@ function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label,
 // 失败方法清单随留痕记录（swiftFailures）；显式重跑（--rerun）对每个失败方法经所用模式的范围
 // 入口逐方法执行（README SPEC-06 命令形态），重跑轮次、逐方法命令与结果记入留痕与日志，全部
 // 转通过整轮按通过留痕、仍失败按真实退出码留痕失败（f_rerunSwiftMethods）。
+// BUG-20261218-012：npm 分支非 0 退出且输出没有任何 TAP 用例行（测试进程未启动，如 pretest
+// lint 失败）的轮次，留痕加「测试未执行」标记——reason 保留「命令 退出码 N」前缀并追加说明，
+// notice 与日志头随之写明「测试未执行」（f_fulltestNotice / f_writeFullTestLog）。
 async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const existing = f_readLoopState(dataDir).fulltestRun;
   if (!force && existing && ['running', 'passed', 'failed'].includes(existing.status)) return existing;
@@ -1692,7 +1724,7 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
     return record;
   }
-  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr, label: cmd.label, modeNote });
+  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr, label: cmd.label, modeNote, note: f_fulltestTraceNote(r, cmd) });
   if (r.status === 0) {
     const record = { ...running, status: 'passed', endedAt: f_nowIso(), logPath, ...(modeNote ? { modeNote } : {}) };
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
@@ -1756,7 +1788,11 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
     ...(bugRegistration && bugRegistration.bugIds.length ? { bugIds: bugRegistration.bugIds } : {}),
     ...(bugRegistration && bugRegistration.error ? { bugError: bugRegistration.error } : {}),
     ...(bugRegistration && bugRegistration.returnError ? { bugReturnError: bugRegistration.returnError } : {}),
-    ...(passed ? {} : { reason: `${cmd.label} 退出码 ${r.status}` }),
+    ...(passed ? {} : { reason: f_fulltestFailReason(cmd, r) }),
+    // BUG-20261218-012：npm 分支非 0 退出且输出没有任何 TAP 用例行（测试进程未启动，如 pretest
+    // lint 失败）时加「测试未执行」标记——留痕 reason、notice（f_fulltestNotice）与日志头注记
+    // 据此写明「测试未执行」，与「有用例失败」的轮次可区分；其余失败轮次不带标记，文案不变。
+    ...(!passed && f_isTestsNotRun(r, cmd) ? { testsNotRun: true } : {}),
   };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
   return record;
@@ -1912,6 +1948,12 @@ function f_rerunNoticeTail(record) {
 function f_fulltestNotice(record, unmerged = null) {
   const status = record ? record.status : null;
   const rerunTail = f_rerunNoticeTail(record);
+  // BUG-20261218-012：「测试未执行」轮次（非 0 退出且无任何 TAP 用例结果，测试进程未启动）的
+  // notice 在「真实失败」后附说明，调度方不读日志原文也能识别这轮没有跑测试；不带标记的失败
+  // 轮次 notice 一字不变。
+  const notRunTail = status === 'failed' && record && record.testsNotRun
+    ? '（测试未执行：输出里没有任何 TAP 用例结果，测试进程未启动）'
+    : '';
   if (Array.isArray(unmerged) && unmerged.length) {
     const list = unmerged.map((r) => `${r.itemId}（${r.runId}）${r.reason ? `：${r.reason}` : ''}`).join('、');
     const entry = '用 atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续，处理完后重新执行 atb loop mergeback';
@@ -1919,7 +1961,7 @@ function f_fulltestNotice(record, unmerged = null) {
       return `${unmerged.length} 条合回失败未处理（${list}）：全量测试启动失败（${record.reason}），合回清单未归档；${entry}`;
     }
     if (status === 'failed') {
-      return `${unmerged.length} 条合回失败未处理（${list}）：已留痕的全量测试真实失败且被测 dev 不含这些条目，合回尚未完成；${entry}`;
+      return `${unmerged.length} 条合回失败未处理（${list}）：已留痕的全量测试真实失败${notRunTail}且被测 dev 不含这些条目，合回尚未完成；${entry}`;
     }
     if (status === 'passed') {
       return `${unmerged.length} 条合回失败未处理（${list}）：已留痕的全量测试真实通过但被测 dev 不含这些条目，合回尚未完成；${entry}`;
@@ -1933,7 +1975,7 @@ function f_fulltestNotice(record, unmerged = null) {
     return `全量测试启动失败（${record.reason}）：本轮保持待全量测试，合回清单未归档；重新执行 atb loop mergeback 可重试启动`;
   }
   if (status === 'failed') {
-    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实失败${rerunTail}：红灯能直接修复的就地修复后经 atb loop fulltest --rerun 复测，需要人工确认或重新分析的登记 Bug；处置后按真实结果用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档`;
+    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实失败${notRunTail}${rerunTail}：红灯能直接修复的就地修复后经 atb loop fulltest --rerun 复测，需要人工确认或重新分析的登记 Bug；处置后按真实结果用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档`;
   }
   if (status === 'passed') {
     return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实通过${rerunTail}：用 atb loop fulltest --result pass --summary "摘要" 留痕归档，loop 回空闲后可开新一轮`;
