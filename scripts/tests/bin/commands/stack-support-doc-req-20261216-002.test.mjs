@@ -358,7 +358,8 @@ test('SC-12 指南引用的源码路径与函数名真实存在', function testS
     ['scripts/lib/stack-support/js/code-parser.mjs', 'i_extensions'],
     ['scripts/lib/stack-support/swift/lintest-info.mjs', 'i_swiftTestTargetOf'],
     ['scripts/lib/stack-support/swift/lintest-info.mjs', 'i_swiftFilterArg'],
-    ['scripts/lib/stack-support/swift/lintest-info.mjs', 'f_manifestTestTargets'],
+    // REQ-20261218-011：函数改名 i_manifestTestTargets，抽核清单同步现名（BUG-20261219-011）。
+    ['scripts/lib/stack-support/swift/lintest-info.mjs', 'i_manifestTestTargets'],
     ['scripts/lib/commit-store.mjs', 'i_isTestPath'],
     ['scripts/lib/batch.mjs', 'f_fulltestCommandOf'],
     // REQ-20261218-009：MEIT_STACKS 白名单随 MEIT 废弃删除，指南改由技术栈自动识别承接，
@@ -371,4 +372,27 @@ test('SC-12 指南引用的源码路径与函数名真实存在', function testS
     assert.ok(doc.includes(symbol), `指南应引用 ${symbol}（核对 ${file}）`);
     assert.match(read(file), new RegExp(`\\b${symbol}\\b`), `${file} 应定义 ${symbol}`);
   }
+});
+
+/**
+ * 场景：SC-13 指南引用的清单解析函数与改名后的源码现名一致（BUG-20261219-011）。
+ * 输入：【文件】真实发布清单；【命令】模拟 npm pack。
+ * 预期：指南引用 REQ-20261218-011 改名后的现名 i_manifestTestTargets、不再出现旧名
+ * f_manifestTestTargets；源码 scripts/lib/stack-support/swift/lintest-info.mjs 定义现名。
+ * 单号：BUG-20261219-011
+ */
+test('SC-13 指南引用的清单解析函数为改名后的现名', function testGuideUsesRenamedManifestTestTargets(t) {
+  // 输入：包内指南正文与包内源码。
+  const { read, doc } = f_pack(t);
+
+  // 预期 1：指南引用改名后的现名，且不再出现旧名（改名后指南未同步，登记红灯）。
+  assert.ok(doc.includes('i_manifestTestTargets'), '指南应引用改名后的 i_manifestTestTargets');
+  assert.ok(!doc.includes('f_manifestTestTargets'), '指南不应再引用旧名 f_manifestTestTargets');
+
+  // 预期 2：现名在对应源码文件中定义（确认对齐目标真实存在）。
+  assert.match(
+    read('scripts/lib/stack-support/swift/lintest-info.mjs'),
+    /\bi_manifestTestTargets\b/,
+    'lintest-info.mjs 应定义 i_manifestTestTargets',
+  );
 });
