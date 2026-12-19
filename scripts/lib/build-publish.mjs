@@ -213,6 +213,15 @@ const f_STEP_LABELS = (mainBranch) => ({
   'released': '版本计划置为已发布',
   'publish': '发布到上架目标（npm / App Store）',
 });
+// BUG-20261219-006 文件私有：第⑬步名称按项目「有效上架目标」取设置页选项名——npm 发布配置
+// 有效显示 NPM，未配置 npm 时按存量保存映射显示 App Store / NPM，都没有显示 不涉及。目标判定
+// 复用 BUG-20261219-004 的 i_effectiveReleaseTargetOf（与设置页显示同一口径，值域封闭为
+// npm / app-store / none，未知值原样显示兜底）；f_STEP_LABELS 保持纯清单，解析在 i_start 接线。
+const f_PUBLISH_TARGET_LABELS = { npm: 'NPM', 'app-store': 'App Store', none: '不涉及' };
+const f_publishLabelOf = (root) => {
+  const target = i_effectiveReleaseTargetOf(root);
+  return `发布到上架目标（${f_PUBLISH_TARGET_LABELS[target] || target}）`;
+};
 // 私有：确认后打包——在给定目录按栈目录 release-info.pack() 的命令模板打包到发布运行目录，
 // 并核对返回的包名 / 版本 / 文件名与产物文件。非零退出或核对失败均抛错。
 async function f_packToRunDir(dataDir, cwd, run) {
@@ -1017,6 +1026,9 @@ export async function i_start(dataDir, root, id) {
       if (npmInfo) r.npm = { ...(r.npm?.tarball ? { tarball: r.npm.tarball } : {}), ...npmInfo };
       else delete r.npm;
       const labels = f_STEP_LABELS(mainBranch);
+      // BUG-20261219-006：第⑬步名称按「有效上架目标」接线（其余十二步保持纯清单原文案）；
+      // 文案在运行开始时定格写进运行记录，历史运行不改写、运行中配置变更不回填。
+      labels.publish = f_publishLabelOf(root);
       r.steps = f_STEP_KEYS.map((k) => {
         const prev = Array.isArray(r.steps) ? r.steps.find(s => s.key === k) : null;
         return prev && ['done', 'skipped'].includes(prev.status) ? prev : { key: k, label: labels[k], status: 'pending', detail: null, error: null, at: null };
