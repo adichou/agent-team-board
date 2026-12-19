@@ -232,8 +232,16 @@ async function f_packToRunDir(dataDir, cwd, run) {
   const pack = f_releaseStackOf(cwd)?.['release-info'].pack() || { command: 'npm', args: ['pack'] };
   const r = await f_packExec(cwd, pack, ['--json', '--pack-destination', dest]);
   if (r.status !== 0) throw Object.assign(new i_AtbError(`${pack.command} ${pack.args.join(' ')} 失败：${f_npmReason(r.stderr)}`), { kind: 'pack' });
-  let info = null; try { info = JSON.parse(r.stdout); } catch { info = null; } // 输出不是 JSON：按产物核对失败处理
+  // BUG-20261219-012：prepack / prepare 等钩子与 pack 共用 stdout，钩子日志混在 --json 数组
+  // 前面会让整段 JSON.parse 失败、打包成功被误判成校验失败。npm pack 的 JSON 数组是 stdout
+  // 的最后一段内容：先从末尾最后一个 `[` 起提取片段解析，失败再回退整段 parse（兼容历史
+  // 干净输出）。解析不到 JSON 数组时报「输出不是 JSON」并附 stdout 片段（按 f_commandReason
+  // 的 300 字截断口径），与「包名/版本不符」的校验失败区分开。
+  const stdout = String(r.stdout || '');
+  const f_tryParse = (text) => { try { const v = JSON.parse(text); return Array.isArray(v) ? v : null; } catch { return null; } };
+  const info = f_tryParse(stdout.slice(stdout.lastIndexOf('['))) || f_tryParse(stdout);
   const first = Array.isArray(info) ? info[0] : null;
+  if (!first) throw Object.assign(new i_AtbError(`npm pack 输出不是 JSON：无法从 stdout 解析产物信息（stdout 末尾片段：${f_commandReason(stdout, /./, 4) || '（空输出）'}）`), { kind: 'verify' });
   const expect = `${npm.name}@${npm.version}（${npm.filename}）`;
   if (!first?.filename || first.name !== npm.name || first.version !== npm.version || first.filename !== npm.filename) throw Object.assign(new i_AtbError(`npm pack 产物校验失败：期望 ${expect}，实际 ${first?.name || '?'}@${first?.version || '?'}（${first?.filename || '无文件名'}）`), { kind: 'verify' });
   if (!fs.statSync(path.join(dest, first.filename), { throwIfNoEntry: false })?.isFile()) throw Object.assign(new i_AtbError(`npm pack 产物缺失：运行目录里找不到 ${first.filename}`), { kind: 'verify' });
