@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>BUG-20261219-006 界面演示 — 发布页第⑬步按设置结果显示上架目标</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#d9dde3; --text:#1f2933; --muted:#6b7785; --primary:#2563eb; --ok:#15803d; --ok-bg:#dcfce7; --info:#1d4ed8; --info-bg:#dbeafe; --warn:#b45309; --chip:#eef1f5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--text); background:var(--bg); }
+  header.top { padding:16px 24px; background:#fff; border-bottom:1px solid var(--line); }
+  header.top h1 { font-size:17px; margin:0 0 4px; }
+  header.top p { margin:0; color:var(--muted); }
+  .wrap { max-width:980px; margin:20px auto; padding:0 24px; display:flex; flex-direction:column; gap:16px; }
+  section.panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  section.panel h2 { font-size:15px; margin:0 0 8px; }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+  .switch { display:inline-flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; }
+  .switch button { border:0; background:#fff; padding:6px 14px; cursor:pointer; font:inherit; }
+  .switch button[aria-pressed="true"] { background:var(--primary); color:#fff; }
+  .muted { color:var(--muted); font-size:12px; }
+  .st { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .st.st-ok { background:var(--ok-bg); color:var(--ok); }
+  .st.st-run { background:var(--info-bg); color:var(--info); }
+  .st.st-wait { background:rgba(217,119,6,0.12); color:var(--warn); }
+  .st.st-mute { background:var(--chip); color:var(--muted); border:1px solid var(--line); }
+  .run-card { border:1px solid var(--line); border-radius:8px; padding:12px 14px; background:#fafbfc; }
+  .run-card h3 { font-size:13.5px; margin:0 0 6px; }
+  .run-head { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .rel-steps { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-direction:column; gap:4px; font-size:13px; }
+  .rel-steps li { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .rel-step-label { min-width:230px; }
+  .rel-step-note { color:var(--muted); font-size:12.5px; }
+  .rel-steps li[data-status="done"] .rel-step-label { color:var(--ok); }
+  .rel-steps li[data-status="skipped"] { color:var(--muted); }
+  .mark { background:#fff3c4; border-radius:3px; padding:0 3px; }
+  .note { margin-top:10px; padding:10px 12px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; font-size:13px; }
+  .note.ok { background:#f0fdf4; border-color:#bbf7d0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>BUG-20261219-006 界面演示：发布页第⑬步的上架目标描述按设置结果显示</h1>
+  <p>发布页签动作清单的行结构不变（状态徽标 + 步骤名 + 说明）。切换「修复前 / 修复后」看第⑬步文案的变化；历史运行在两种模式下都保留当时的原文案。</p>
+</header>
+<div class="wrap">
+  <section class="panel">
+    <div class="row">
+      <div class="switch" role="group" aria-label="修复前后切换">
+        <button type="button" id="btnBefore" aria-pressed="false">修复前（现状）</button>
+        <button type="button" id="btnAfter" aria-pressed="true">修复后</button>
+      </div>
+      <span class="muted">高亮行 = 第⑬步「发布到上架目标」</span>
+    </div>
+    <p class="muted">三个新运行分别对应三类「有效上架目标」；第⑬步名称在运行开始时按设置页显示值（有效上架目标口径，与 BUG-20261219-004 同一判定）写进运行记录。</p>
+  </section>
+
+  <section class="panel">
+    <h2>运行一：package.json 已配置 npm 发布（设置页显示锁定的 NPM）</h2>
+    <div class="run-card">
+      <div class="run-head"><strong>版本计划 BLD-20261008-001 · v2.0.2</strong><span class="st st-ok">发布成功</span><span class="muted">第⑬步真实上传 npm 包</span></div>
+      <ol class="rel-steps" id="stepsNpm"></ol>
+    </div>
+    <div class="note ok">修复后：第⑬步显示「发布到上架目标（NPM）」，与设置页锁定显示一致；修复前一律显示「（npm / App Store）」。</div>
+  </section>
+
+  <section class="panel">
+    <h2>运行二：未配置 npm 发布，存量保存过 App Store</h2>
+    <div class="run-card">
+      <div class="run-head"><strong>版本计划 BLD-20261008-001 · v2.0.2</strong><span class="st st-ok">发布成功</span><span class="muted">第⑬步按本地版本包完成（App Store 分支，说明文案现状保留）</span></div>
+      <ol class="rel-steps">
+        <li data-status="done"><span class="st st-mute">①～⑩</span><span class="rel-step-label muted">与前十二步相同（略）</span></li>
+        <li data-status="done"><span class="st st-ok">已完成</span><span class="rel-step-label">版本计划置为已发布</span><span class="rel-step-note">版本计划 BLD-20261008-001 已置为已发布（v2.0.2）</span></li>
+        <li data-status="skipped" id="rowStore"><span class="st st-mute">已跳过</span><span class="rel-step-label" data-t></span><span class="rel-step-note">上架目标为 App Store：随对应 Apple 项目验证，本仓库按本地版本包口径完成</span></li>
+      </ol>
+    </div>
+    <div class="note ok">修复后：第⑬步显示「发布到上架目标（App Store）」——设置页选的是什么就显示什么。</div>
+  </section>
+
+  <section class="panel">
+    <h2>运行三：未配置 npm 发布，也从未保存目标（不涉及）</h2>
+    <div class="run-card">
+      <div class="run-head"><strong>版本计划 BLD-20261008-001 · v2.0.2</strong><span class="st st-ok">发布成功</span><span class="muted">第⑬步跳过（未配置上架目标）</span></div>
+      <ol class="rel-steps">
+        <li data-status="done"><span class="st st-mute">①～⑩</span><span class="rel-step-label muted">与前十二步相同（略）</span></li>
+        <li data-status="done"><span class="st st-ok">已完成</span><span class="rel-step-label">版本计划置为已发布</span><span class="rel-step-note">版本计划 BLD-20261008-001 已置为已发布（v2.0.2）</span></li>
+        <li data-status="skipped" id="rowNone"><span class="st st-mute">已跳过</span><span class="rel-step-label" data-t></span><span class="rel-step-note">未配置上架目标（npm / App Store），跳过发布（跳过说明现状保留）</span></li>
+      </ol>
+    </div>
+    <div class="note ok">修复后：第⑬步显示「发布到上架目标（不涉及）」，直接说明该项目不走上传，不再是含混的「npm / App Store」。</div>
+  </section>
+
+  <section class="panel">
+    <h2>历史运行（升级前产生，已结束）</h2>
+    <div class="run-card">
+      <div class="run-head"><strong>BPUB-20261201-… · v2.0.1</strong><span class="st st-ok">发布成功</span><span class="muted">2026-12-01 结束</span></div>
+      <ol class="rel-steps">
+        <li data-status="done"><span class="st st-mute">①～⑩</span><span class="rel-step-label muted">与前十二步相同（略）</span></li>
+        <li data-status="done"><span class="st st-ok">已完成</span><span class="rel-step-label">版本计划置为已发布</span><span class="rel-step-note">版本计划已置为已发布（v2.0.1）</span></li>
+        <li data-status="done"><span class="st st-ok">已完成</span><span class="rel-step-label">发布到上架目标（npm / App Store）</span><span class="rel-step-note">release-demo@2.0.1</span></li>
+      </ol>
+    </div>
+    <div class="note">历史记录是当时事实的留痕：升级后刷新、重新打开发布页，这条运行仍显示当时的原文案，不做追溯改写。</div>
+  </section>
+</div>
+<script>
+  const LABEL_BEFORE = '发布到上架目标（npm / App Store）';
+  const LABELS_AFTER = { npm: '发布到上架目标（NPM）', store: '发布到上架目标（App Store）', none: '发布到上架目标（不涉及）' };
+  const FIRST_STEPS = [
+    ['done', '检查版本号已写入 dev', 'package.json 与 package-lock.json 均为 2.0.2'],
+    ['done', '检查依赖库版本已发布到包仓库', '新增依赖均已发布'],
+    ['done', '检查项目版本号与远端无冲突', 'v2.0.2 远端不存在'],
+    ['done', '检查 dev 是干净的', 'dev 无未提交改动'],
+  ];
+  const ol = document.getElementById('stepsNpm');
+  function stepRow(st, label, note) {
+    const li = document.createElement('li'); li.setAttribute('data-status', st === 'done' ? 'done' : st);
+    const chip = document.createElement('span');
+    chip.className = 'st ' + (st === 'done' ? 'st-ok' : st === 'running' ? 'st-run' : st === 'skipped' ? 'st-mute' : 'st-wait');
+    chip.textContent = st === 'done' ? '已完成' : st === 'running' ? '进行中' : st === 'skipped' ? '已跳过' : '未开始';
+    const l = document.createElement('span'); l.className = 'rel-step-label'; l.textContent = label;
+    const n = document.createElement('span'); n.className = 'rel-step-note'; n.textContent = note || '';
+    li.append(chip, l, n); return li;
+  }
+  function renderNpm(after) {
+    ol.innerHTML = '';
+    for (const [st, label, note] of FIRST_STEPS) ol.append(stepRow(st, label, note));
+    ol.append(stepRow('done', '推送 dev、main 与版本标签', 'dev、main 与 v2.0.2 已推送到 origin'));
+    ol.append(stepRow('done', '版本计划置为已发布', '版本计划 BLD-20261008-001 已置为已发布（v2.0.2）'));
+    const row = stepRow('done', '', 'release-demo@2.0.2');
+    row.querySelector('.rel-step-label').textContent = after ? LABELS_AFTER.npm : LABEL_BEFORE;
+    row.querySelector('.rel-step-label').classList.add('mark');
+    ol.append(row);
+  }
+  function setLabels(after) {
+    renderNpm(after);
+    document.querySelector('#rowStore [data-t]').textContent = after ? LABELS_AFTER.store : LABEL_BEFORE;
+    document.querySelector('#rowStore .rel-step-label').classList.toggle('mark', true);
+    document.querySelector('#rowNone [data-t]').textContent = after ? LABELS_AFTER.none : LABEL_BEFORE;
+    document.querySelector('#rowNone .rel-step-label').classList.toggle('mark', true);
+    document.getElementById('btnBefore').setAttribute('aria-pressed', String(!after));
+    document.getElementById('btnAfter').setAttribute('aria-pressed', String(after));
+  }
+  document.getElementById('btnBefore').addEventListener('click', () => setLabels(false));
+  document.getElementById('btnAfter').addEventListener('click', () => setLabels(true));
+  setLabels(true);
+</script>
+</body>
+</html>
