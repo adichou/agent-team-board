@@ -32,8 +32,14 @@ ok 2 - SC-02 输出非 JSON 时失败原因可区分并保留输出片段
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-19T16:38:30.230Z · /Users/adichou/Documents/src/agent-team-board · 10484fd5fda49e6b1a58563bcf814e41af7f9c36 · `node --test --test-name-pattern ^(?:SC-01 prepack 输出混入 stdout 时打包校验仍通过|SC-02 输出非 JSON 时失败原因可区分并保留输出片段)$ scripts/tests/ui/build/release-pack-prepack-noise-bug-20261219-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 prepack 输出混入 stdout 时打包校验仍通过
+ok 2 - SC-02 输出非 JSON 时失败原因可区分并保留输出片段
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-012/1797698220387-b0a98a07`。
