@@ -44,6 +44,8 @@ import {
   i_committedItemIndex,
 } from './commit-store.mjs';
 import { i_captureTestBaseline } from './test-baseline.mjs';
+// BUG-20261219-013：异步 git 查询降级为仅账本聚合时在 perf.log 留痕（诊断日志不影响服务）
+import { i_noteQueryDegradation } from './perf-log.mjs';
 // REQ-20261215-003：收口落账成功那一刻自动把条目置为已合入（SPEC-01，系统专用通路）
 import { i_markItemMerged, i_runPostMergeHooks } from './merged-status.mjs';
 
@@ -110,8 +112,12 @@ function f_gitOk(root, args, label) {
 // 终止，迟到结果不得再记完成——同步面没有在途取消点，故提交走异步子进程。
 // 私有：异步执行 git 命令，只读子命令同样注入 --no-optional-locks；结算形态与 f_gitRaw 一致，
 // 另带 signal（超时或被杀时非空）与 error（启动失败）。
-function f_gitAsync(root, args) {
-  const argv = GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
+function f_gitAsync(root, args, opts = {}) {
+  // BUG-20261219-013：提交状态索引的异步 git log 走 opts.injectLocks=false——`git log`
+  // 纯读历史、不触及 index.lock，且调用形态保持「log 子命令开头」（测试闸门与调用账本
+  // 按子命令识别注入前的 argv）；其余只读子命令维持统一注入。
+  const injectLocks = opts.injectLocks !== false;
+  const argv = injectLocks && GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
     ? ['--no-optional-locks', ...args]
     : args;
   return new Promise((resolve) => {
@@ -1652,7 +1658,74 @@ export function i_itemOfCommit(dataDir, projectRoot, hashOrText) {
 // （消息含单号即关联）合并去重。一个 commit 消息含多个单号时自然关联多条目（一个 commit
 // 可以关联多个单号）；一个单号可关联多个 commit（自动提交 doc/test/业务分组）。
 // 非 git 项目退化为仅账本聚合。返回 Map<itemId, { itemId, commits, lastCommittedAt }>。
-export function i_itemCommitStatusIndex(dataDir, projectRoot) {
+// BUG-20261219-013：原同步版（每次请求全量 spawnSync git log）已由下方异步缓存版整体取代
+// 并删除——它挂在「已完成 / 已合入」档 2 秒轮询链上，仓库大时单次秒级 CPU 占满事件循环，
+// git 子进程挂起时按 60 秒超时冻结整个服务。
+
+// 异步缓存版（/api/commit/item-status 轮询链唯一通道，server.mjs handler await 调用）。
+// 相对被删除的同步版三点不同：
+//   ① git 扫描走异步子进程（f_gitAsync 同源通道），挂起 / 超时只影响本请求，失败降级为仅
+//      账本聚合并在 perf.log 留痕（kind:"degrade"）；
+//   ② git log 扫描结果进程内缓存，按 HEAD（rev-parse HEAD，毫秒级，远轻于全量 log）变化失效
+//      + 固定有效期兜底——缓存命中路径零 git log；HEAD 未出生（空仓库）同样命中缓存不再重试；
+//      有效期只兜 rev-parse 检测不到的罕见形态（徽标为参考信息，秒级~分钟级延迟可接受）；
+//   ③ 同一仓库的并发重建合并为一次扫描（在途 Promise 去重），异步化后接口可并发不再放大扫描量。
+// 响应口径不变：账本（committedItemIndex，每次请求现读现合并）∪ git 历史合并去重；
+// 返回 Map<itemId, { itemId, commits, lastCommittedAt }>。
+const f_itemCommitScanCache = new Map(); // projectRoot → { head, builtAt, byItem }
+const f_itemCommitScanInflight = new Map(); // projectRoot → Promise<byItem>（在途重建去重）
+const ITEM_COMMIT_SCAN_TTL_MS = 60_000;
+
+// 私有：git 历史扫描（缓存命中零 git log；未命中在途去重后异步重建）。失败不缓存——
+// 下次请求重试，避免把「降级空索引」钉死一个有效期。
+async function f_itemCommitGitScanAsync(projectRoot) {
+  const headR = f_gitRaw(projectRoot, ['rev-parse', 'HEAD']);
+  const head = headR.status === 0 ? String(headR.stdout || '').trim() : null;
+  const cached = f_itemCommitScanCache.get(projectRoot);
+  if (cached && cached.head === head && Date.now() - cached.builtAt < ITEM_COMMIT_SCAN_TTL_MS) {
+    return cached.byItem;
+  }
+  const inflight = f_itemCommitScanInflight.get(projectRoot);
+  if (inflight) return inflight;
+  const build = (async () => {
+    const byItem = new Map();
+    if (head !== null) {
+      const r = await f_gitAsync(projectRoot, ['log', '--format=%H%x09%cI%x09%s'], { injectLocks: false });
+      if (r.status === 0 && !r.signal && !r.error) {
+        for (const line of String(r.stdout || '').split('\n')) {
+          const [hash, at, ...rest] = line.split('\t');
+          if (!hash) continue;
+          const subject = rest.join('\t');
+          const ids = subject.match(/(?:REQ|BUG)-\d{8}-\d{3,}/g) || [];
+          for (const id of new Set(ids)) {
+            const rec = byItem.get(id) || { itemId: id, commits: [], lastCommittedAt: null };
+            if (!rec.commits.includes(hash)) rec.commits.push(hash);
+            if (at && String(at) > String(rec.lastCommittedAt || '')) rec.lastCommittedAt = at;
+            byItem.set(id, rec);
+          }
+        }
+        f_itemCommitScanCache.set(projectRoot, { head, builtAt: Date.now(), byItem });
+      } else {
+        i_noteQueryDegradation(
+          'git log --format=%H%x09%cI%x09%s',
+          r.signal ? `被信号 ${r.signal} 终止（超时或被杀），降级为仅账本聚合`
+            : (r.error ? `启动失败：${r.error.message}，降级为仅账本聚合` : `退出码 ${r.status}，降级为仅账本聚合`),
+        );
+      }
+    } else {
+      // HEAD 未出生（空仓库或非 git 目录）：空索引同样进缓存，后续轮询不再反复探测
+      f_itemCommitScanCache.set(projectRoot, { head, builtAt: Date.now(), byItem });
+    }
+    return byItem;
+  })();
+  f_itemCommitScanInflight.set(projectRoot, build);
+  build.finally(() => f_itemCommitScanInflight.delete(projectRoot));
+  return build;
+}
+
+// 包内接口：itemCommitStatusIndex 的异步缓存版（server.mjs 轮询 handler await 调用，
+// BUG-20261219-013 起为 /api/commit/item-status 唯一数据通道）。
+export async function i_itemCommitStatusIndexAsync(dataDir, projectRoot) {
   const byItem = new Map();
   const merge = (itemId, hash, at) => {
     const rec = byItem.get(itemId) || { itemId, commits: [], lastCommittedAt: null };
@@ -1663,17 +1736,9 @@ export function i_itemCommitStatusIndex(dataDir, projectRoot) {
   for (const rec of i_committedItemIndex(dataDir).values()) {
     for (const h of rec.commits || []) merge(rec.itemId, h, rec.lastCommittedAt);
   }
-  if (f_isGitRepo(projectRoot)) {
-    const r = f_gitRaw(projectRoot, ['log', '--format=%H%x09%cI%x09%s']);
-    if (r.status === 0) {
-      for (const line of String(r.stdout || '').split('\n')) {
-        const [hash, at, ...rest] = line.split('\t');
-        if (!hash) continue;
-        const subject = rest.join('\t');
-        const ids = subject.match(/(?:REQ|BUG)-\d{8}-\d{3,}/g) || [];
-        for (const id of new Set(ids)) merge(id, hash, at);
-      }
-    }
+  const scan = await f_itemCommitGitScanAsync(projectRoot);
+  for (const rec of scan.values()) {
+    for (const h of rec.commits) merge(rec.itemId, h, rec.lastCommittedAt);
   }
   return byItem;
 }

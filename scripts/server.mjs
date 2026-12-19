@@ -34,7 +34,7 @@ import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 // REQ-20261211-007 需求特性开关：登记清单只读接口（版本计划创建面板提示区数据源）
 import { i_readFeatureFlagRegistry } from './lib/feature-flags.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
-import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_resolveMainBranch } from './lib/git-flow.mjs';
+import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndexAsync, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_assertUnpublished, i_createVersion, i_deleteVersion, i_isReleased, i_listVersions, i_mutateVersion, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_saveDocLangs } from './lib/build-store.mjs';
 import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
@@ -3642,10 +3642,13 @@ async function f_handleApi(req, res, u, pathname) {
   // 条目提交状态索引：REQ-20260911-009 索引（自动提交账本 ∪ git 历史消息含单号，一次
   // log 扫描）；一个 commit 可关联多个单号、一个单号可关联多个 commit（doc/test/业务分组）。
   // 索引整体为空时 statuses={}（全部「未提交」，不报错）。
+  // BUG-20261219-013：换异步缓存版索引——本接口挂「已完成 / 已合入」档 2 秒轮询链，原同步
+  // 全量 git log 占满事件循环、git 挂起时冻结服务；改 await 异步扫描（HEAD 变化失效的进程内
+  // 缓存，命中零 git log），git 失败 / 超时降级为仅账本聚合（perf.log kind:"degrade" 留痕）。
   if (req.method === 'GET' && pathname === '/api/commit/item-status') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const statuses = {};
-    for (const rec of i_itemCommitStatusIndex(dataDir, root).values()) {
+    for (const rec of (await i_itemCommitStatusIndexAsync(dataDir, root)).values()) {
       statuses[rec.itemId] = { commits: rec.commits, lastCommittedAt: rec.lastCommittedAt };
     }
     return f_sendJson(res, 200, { statuses });

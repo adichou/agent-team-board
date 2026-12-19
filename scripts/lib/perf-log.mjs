@@ -102,6 +102,19 @@ function f_recordSyncCommand(command, ms) {
   });
 }
 
+// 包内接口：异步查询降级留痕（BUG-20261219-013）——提交状态索引的 git log 改走异步子进程后，
+// 查询失败 / 超时只降级为仅账本聚合（不再冻结服务），但现场排障需要知道当次索引不完整，
+// 写 kind:"degrade" 记录（命令、原因；请求 ID 取自当前异步上下文，无请求上下文时为 null）。
+export function i_noteQueryDegradation(command, reason) {
+  f_append({
+    kind: 'degrade',
+    at: new Date().toISOString(),
+    command,
+    reason,
+    requestId: f_requestStorage.getStore()?.requestId ?? null,
+  });
+}
+
 // 服务启动时安装同步命令观测：包装 liteChildProcess.spawnSync（业务模块都在调用点经门面对象
 // 动态取方法，包装后全部调用点统一获得计时与记录；分派行为不变，只加观测）。幂等。
 export function i_installSyncCommandLogging() {
