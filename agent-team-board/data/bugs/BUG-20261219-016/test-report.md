@@ -32,8 +32,14 @@ ok 2 - SC-LN-02 多栈命中同一 lint 脚本时 npm run lint 只执行一次
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-19T16:46:39.976Z · /Users/adichou/Documents/src/agent-team-board · ac22bb3a97d0fbf0e31e61c7bd162b16e9fb6304 · `node --test --test-name-pattern ^(?:SC-LN-01 eslint 只装在项目本地时静态检查段经 npm run lint 执行|SC-LN-02 多栈命中同一 lint 脚本时 npm run lint 只执行一次)$ scripts/tests/ui/tasks/cron-lint-npm-run-bug-20261219-016.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-LN-01 eslint 只装在项目本地时静态检查段经 npm run lint 执行
+ok 2 - SC-LN-02 多栈命中同一 lint 脚本时 npm run lint 只执行一次
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-016/1797698705995-e6051152`。
