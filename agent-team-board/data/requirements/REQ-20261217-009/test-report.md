@@ -33,8 +33,15 @@ ok 3 - 清单登记键含五部分约定内容
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-19T07:42:37.867Z · /Users/adichou/Documents/src/agent-team-board · 0e755f15e164f2f9e277fcdf63ffdd791a8998fa · `node --test --test-name-pattern ^(?:清单生态依赖只写 npm 精确正式版本|清单登记键含五部分约定内容|锁文件没有本地链接残留且与清单一致)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 清单生态依赖只写 npm 精确正式版本
+ok 2 - 锁文件没有本地链接残留且与清单一致
+ok 3 - 清单登记键含五部分约定内容
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261217-009/1797666050020-46bacfaa`。
