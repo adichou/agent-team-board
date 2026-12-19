@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261219-008 界面演示 — 版本计划页签左靠齐与标题状态标签</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --border: #d9dde3; --text: #1f2328;
+    --muted: #6a737d; --primary: #2563eb; --ok-text: #15803d; --ok-bg: #e7f6ec;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--bg); }
+  header.page { padding: 20px 24px 8px; }
+  header.page h1 { font-size: 18px; margin: 0 0 6px; }
+  header.page p { color: var(--muted); margin: 0; }
+  .switch { display: flex; gap: 8px; padding: 12px 24px; }
+  .switch button { font: inherit; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
+  .switch button.on { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+  .stage { margin: 4px 24px 24px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .stage h3.label { margin: 0 0 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  /* 版本计划详情标题栏：缺陷现状与期望修复共用一套结构 */
+  .rel-detail-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; border: 1px dashed transparent; border-radius: 8px; padding: 4px; }
+  .bug .rel-detail-head .head-main { flex: 1 1 auto; min-width: 0; }
+  .fixed .rel-detail-head .head-main { flex: 0 0 auto; min-width: 0; }
+  .rel-detail-head h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: fit-content; }
+  .bld-step-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .fixed .bld-plan-acts { margin-left: auto; }
+  .bug .bld-plan-acts { margin-left: auto; }
+  .bld-plan-acts { display: flex; align-items: center; gap: 8px; flex: none; }
+  .rel-tab { border: 1px solid transparent; background: transparent; color: var(--muted); border-radius: 8px; padding: 5px 12px; cursor: pointer; font: inherit; }
+  .rel-tab.active { color: var(--primary); border-color: var(--primary); background: var(--panel); font-weight: 600; }
+  .st { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+  .st-ok { color: var(--ok-text); background: var(--ok-bg); }
+  .st-mute { color: var(--muted); background: #eef0f3; }
+  .btn { font: inherit; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); cursor: pointer; }
+  .note { margin: 12px 4px 0; font-size: 13px; color: var(--muted); }
+  .note b { color: var(--text); }
+  .meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .meta-grid label { display: block; color: var(--muted); font-size: 12px; }
+  @media (max-width: 720px) { .meta-grid { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>BUG-20261219-008：版本计划「基本信息」等页签左靠齐、标题状态标签删除</h1>
+  <p>下方为发布模块版本详情标题栏的对照演示。切换按钮查看「缺陷现状」与「期望修复后」两种状态；页签可点击。</p>
+</header>
+
+<div class="switch" role="tablist" aria-label="演示状态切换">
+  <button id="btnBug" class="on" role="tab" aria-selected="true">缺陷现状（修复前）</button>
+  <button id="btnFixed" role="tab" aria-selected="false">期望修复后</button>
+</div>
+
+<div class="stage">
+  <h3 class="label" id="stageLabel">缺陷现状：页签被推到行最右端，标题右侧带「计划中」状态徽标</h3>
+  <div class="rel-detail-head" id="head">
+    <div class="head-main">
+      <h3><strong>BLD-20261211-001 · 2.0.2</strong> <span class="st st-mute" id="titleChip">计划中</span></h3>
+    </div>
+    <nav class="bld-step-nav" role="tablist" aria-label="版本计划页签">
+      <button type="button" class="rel-tab active" data-step="info">基本信息</button>
+      <button type="button" class="rel-tab" data-step="diff">清单对比</button>
+      <button type="button" class="rel-tab" data-step="release">发布</button>
+      <button type="button" class="rel-tab" data-step="items">需求和 Bug</button>
+    </nav>
+    <div class="bld-plan-acts"><button type="button" class="btn">删除</button></div>
+  </div>
+  <div class="meta-grid">
+    <div><label>版本计划状态</label><span class="st st-mute">计划中</span></div>
+    <div><label>版本稳定性</label><span class="st st-ok">版本稳定，可以准备发布</span></div>
+    <div><label>关联单数量</label><span>5</span></div>
+  </div>
+  <p class="note" id="note"></p>
+</div>
+
+<script>
+  var stage = document.querySelector('.stage');
+  var label = document.getElementById('stageLabel');
+  var note = document.getElementById('note');
+  var chip = document.getElementById('titleChip');
+  var btnBug = document.getElementById('btnBug');
+  var btnFixed = document.getElementById('btnFixed');
+  function show(bug) {
+    stage.classList.toggle('bug', bug);
+    stage.classList.toggle('fixed', !bug);
+    btnBug.classList.toggle('on', bug);
+    btnFixed.classList.toggle('on', !bug);
+    btnBug.setAttribute('aria-selected', String(bug));
+    btnFixed.setAttribute('aria-selected', String(!bug));
+    chip.style.display = bug ? '' : 'none';
+    label.textContent = bug
+      ? '缺陷现状：页签被推到行最右端，标题右侧带「计划中」状态徽标'
+      : '期望修复后：页签紧跟标题左靠齐，标题不带状态徽标（删除按钮仍靠右）';
+    note.innerHTML = bug
+      ? '<b>问题 1</b>：标题块 flex:1 撑满整行，四个页签与标题之间隔约 600px 空白；<b>问题 2</b>：标题内重复展示「计划中」徽标（下方基本信息已有同一字段）。'
+      : '<b>修复 1</b>：标题块只占内容宽，页签左缘紧跟标题右缘（间隔 ≤32px），删除按钮仍贴右缘；<b>修复 2</b>：标题只保留「编号 · 版本号」，状态只在基本信息正文展示。';
+  }
+  btnBug.addEventListener('click', function () { show(true); });
+  btnFixed.addEventListener('click', function () { show(false); });
+  document.querySelectorAll('.rel-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.rel-tab').forEach(function (b) { b.classList.remove('active'); });
+      tab.classList.add('active');
+    });
+  });
+  show(true);
+</script>
+</body>
+</html>
