@@ -33,8 +33,15 @@ ok 3 - SC-03 打包工作树安装失败时第⑨步失败并写明原因
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-19T16:43:16.439Z · /Users/adichou/Documents/src/agent-team-board · 66b9ecbf81f2a6efa6a39bff5c794ed04156e3b0 · `node --test --test-name-pattern ^(?:SC-01 main 打包前在隔离工作树安装依赖并成功打包|SC-02 无锁文件的打包工作树用 npm install|SC-03 打包工作树安装失败时第⑨步失败并写明原因)$ scripts/tests/ui/build/release-main-pack-install-bug-20261219-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 main 打包前在隔离工作树安装依赖并成功打包
+ok 2 - SC-02 无锁文件的打包工作树用 npm install
+ok 3 - SC-03 打包工作树安装失败时第⑨步失败并写明原因
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-014/1797698503595-8f882d2c`。
