@@ -4,8 +4,8 @@
 // 终止清账后可再次手动触发（回归保持）。孙进程级的整组结束属真实 OS 行为，内存世界进程门面
 // 不模拟进程组（见条目 design.md GAP 记录），该层效果按 README 验收条件由人工真机核验。
 // 环境边界经 litenvi-node：atb serve 经安装得到的 atb 命令启动，服务是内存世界里的虚拟进程（与健康接口
-// 返回的 PID 同号）；栈命令替身挂起不退出（命令边界，REQ-20261218-006 SPEC-03：lint 步骤直接执行
-// eslint、覆盖率步骤直接调 node --test，不再经 npm；模拟还没跑完的定时测试）；进程存活经公共
+// 返回的 PID 同号）；栈命令替身挂起不退出（命令边界，REQ-20261218-006 SPEC-03 经 BUG-20261219-016
+// 修订：lint 步骤经 npm run lint 执行、覆盖率步骤直接调 node --test；模拟还没跑完的定时测试）；进程存活经公共
 // 信号入口 liteProcess.kill(pid, 0) 观测，spawn detached 选项经门面公开调用账本 t_calls 观测。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -99,7 +99,7 @@ async function f_openRunningCron(t) {
   // 装配）：守护进程本身经 node 直拉，提前登记会把它的 spawn 也拦进 node 替身，服务起不来。
   // node 替身只拦覆盖率测试段形态，其余 node 直拉（CLI atb.mjs 等）回落内置实现真实执行
   const f_builtinNode = mgr.command('node').t_impl?.() ?? null;
-  mgr.t_defineUserCommand('eslint', {
+  mgr.t_defineUserCommand('npm', { // BUG-20261219-016：lint 段经 npm run lint 执行，替身改挂 npm
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       spawned.push(proc.pid); // REQ-20261209-001 两段编排：lint 段先行并挂起（终止场景观测的就是这一段）
@@ -121,9 +121,9 @@ async function f_openRunningCron(t) {
 }
 
 /**
- * 场景：定时测试运行中（静态检查的 eslint . 还没跑完，REQ-20261209-001 两段编排：挂起段即首段
+ * 场景：定时测试运行中（静态检查的 npm run lint 还没跑完，REQ-20261209-001 两段编排：挂起段即首段
  * lint），用户在任务页点「终止」——人工终止走的就是这条路。
- * 输入：【文件】内存项目与注册表；【命令】atb serve 启动看板，栈命令替身（eslint / node）lint 段挂起不退出；【界面/API】公开接口
+ * 输入：【文件】内存项目与注册表；【命令】atb serve 启动看板，栈命令替身（npm / node）lint 段挂起不退出；【界面/API】公开接口
  * 创建定时任务、手动触发一次运行、再对运行中的轮次调用终止接口。
  * 预期：本轮当前段子进程以独立进程组启动（detached，整组终止的前提）；终止接口成功后直接子进程被 SIGKILL
  * 结束；账本按现有口径记 aborted 且不改写用例计数；终止清账后可再次手动触发。
@@ -136,7 +136,7 @@ test('SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并
   // 输入：手动触发一次运行，lint 段挂起不退出
   const triggered = await f_request(f.port, 'POST', `/api/cron-tasks/${created.json.task.id}/run${f_Q}`);
   assert.equal(triggered.status, 200, `手动触发应成功：HTTP ${triggered.status} ${triggered.text}`);
-  await expect.poll(() => f.spawned.length, { timeout: 15_000, message: '定时测试应已拉起首段 lint（eslint .）子进程（REQ-20261209-001 两段编排）' }).toBe(1);
+  await expect.poll(() => f.spawned.length, { timeout: 15_000, message: '定时测试应已拉起首段 lint（npm run lint）子进程（REQ-20261209-001 两段编排）' }).toBe(1);
   const childPid = f.spawned[0];
 
   // 基线：服务与定时测试子进程都在，账本 running
@@ -144,10 +144,10 @@ test('SC-BUG6-01 人工终止时定时测试子进程按独立进程组启动并
   assert.equal(f_processExists(childPid), true, `触发后定时测试子进程应存活（PID ${childPid}）`);
   assert.equal(JSON.parse(liteFs.readFileSync(f_RUNS_FILE, 'utf8')).runs[0].status, 'running', '终止前这一轮定时测试应在运行中');
 
-  // 预期 1（EXPECT-01 机制面）：本轮当前段子进程（eslint .）以独立进程组启动——没有独立进程组，
+  // 预期 1（EXPECT-01 机制面）：本轮当前段子进程（npm run lint）以独立进程组启动——没有独立进程组，
   // 终止只能杀掉直接一层，下层再拉起的进程会成为孤儿（现场 8 个遗留进程即此形态）
-  const spawnCall = liteChildProcess.t_calls().find((call) => call.command === 'eslint' && call.args[0] === '.');
-  assert.ok(spawnCall, 'lint 段（eslint .）的 spawn 调用应出现在进程门面调用账本中（REQ-20261209-001 两段编排，REQ-20261218-006 起 lint 直接执行栈命令、不经 npm）');
+  const spawnCall = liteChildProcess.t_calls().find((call) => call.command === 'npm' && call.args[0] === 'run' && call.args[1] === 'lint');
+  assert.ok(spawnCall, 'lint 段（npm run lint）的 spawn 调用应出现在进程门面调用账本中（REQ-20261209-001 两段编排，BUG-20261219-016 起 lint 经 npm run 执行）');
   assert.equal(spawnCall.options.detached, true, `定时测试当前段子进程应以独立进程组启动（spawn detached）：${JSON.stringify(spawnCall.options)}`);
 
   // 输入：对运行中的轮次调用人工终止接口

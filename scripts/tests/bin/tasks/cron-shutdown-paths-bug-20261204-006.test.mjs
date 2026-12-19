@@ -6,7 +6,7 @@
 // - 没有运行中的定时测试时关停：不因「无子进程可结束」出错，服务正常退出、已落账记录不变。
 // 环境边界经 litenvi-node：atb serve 经安装得到的 atb 命令启动，服务是内存世界里的虚拟进程（与健康接口
 // 返回的 PID 同号）；栈命令替身交付受控 TAP 后挂起或自行退出（命令边界，REQ-20261218-006 SPEC-03：
-// lint 步骤直接执行 eslint、覆盖率步骤直接调 node --test，不再经 npm；不替换归属、重跑、落账逻辑）；重跑的
+// lint 步骤经 npm run lint 执行、覆盖率步骤直接调 node --test（BUG-20261219-016 修订）；不替换归属、重跑、落账逻辑）；重跑的
 // node --test 不打桩，交给内置虚拟测试运行器真实执行挂住的用例（挂住文件放真实临时目录并排除出内存卷）；
 // 时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生），无裸睡眠。 孙进程级的整组结束属真实 OS 行为，内存世界进程门面不模拟进程组（见条目 design.md GAP 记录）。
 import assert from 'node:assert/strict';
@@ -128,7 +128,7 @@ async function f_rebindPort(port) {
 }
 
 // 私有：装配内存世界并经真实 atb serve 命令启动看板；栈命令替身（REQ-20261209-001 两段编排，
-// REQ-20261218-006 SPEC-03 两段命令形态）：lint 段（eslint）在 hang 时挂起不退出（QA05 关停场景
+// REQ-20261218-006 SPEC-03 两段命令形态）：lint 段（npm run lint）在 hang 时挂起不退出（QA05 关停场景
 // 观测的当前段）、否则即时通过；覆盖率测试段（node --test --experimental-test-coverage）交付首轮
 // TAP 后挂起不退出（hang）或以 firstRoundExitCode（缺省 1，首轮失败进重跑）结束；记下虚拟子进程
 // pid 与退出信号；重跑的 node --test 交给内置虚拟测试运行器真实执行并计数启动与结束
@@ -178,11 +178,11 @@ async function f_openBoard(t, { firstRoundTAP = f_TAP_FIRST_ROUND, firstRoundExi
   // REQ-20261217-008：共享等待改为「解冻 → 真实时钟纯等退出 → 重冻结」（拨动驱动退役）——等待
   // 返回时时钟已回到冻结起点，后续关停路径的虚拟时钟语义不变。
   const started = await i_waitForServeClose(cli);
-  // eslint 用户命令替身（REQ-20261218-006 SPEC-03：lint 步骤直接执行 eslint，不经 npm）：
-  // REQ-20261209-001 两段编排 lint 段先行，记下虚拟子进程 pid 与退出信号供观测；lint 段在
-  // hang 时挂起不退出（QA05 关停场景观测的当前段）、否则即时通过。serve 冷启动完成后再登记
-  //（与 ui/tasks 适配同装配，避免拦到启动期的命令调用）
-  mgr.t_defineUserCommand('eslint', {
+  // npm 用户命令替身（REQ-20261218-006 SPEC-03 经 BUG-20261219-016 修订：lint 步骤经 npm run
+  // lint 执行，不再直启脚本裸命令）：REQ-20261209-001 两段编排 lint 段先行，记下虚拟子进程 pid
+  // 与退出信号供观测；lint 段在 hang 时挂起不退出（QA05 关停场景观测的当前段）、否则即时通过。
+  // serve 冷启动完成后再登记（与 ui/tasks 适配同装配，避免拦到启动期的命令调用）
+  mgr.t_defineUserCommand('npm', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
       spawned.push(proc.pid);
@@ -217,7 +217,7 @@ async function f_shutdown(f, signal) {
 /**
  * 场景：定时测试静态检查（lint）阶段运行中，看板服务收到 SIGINT（终端里按 Ctrl-C 停止看板走的就是
  * 这条路；REQ-20261209-001 两段编排：首段 lint 挂起即被关停场景观测的当前段）。
- * 输入：【文件】内存项目与注册表；【命令】atb serve 启动看板，栈命令替身 lint 段（eslint）挂起不退出；【界面/API】公开接口
+ * 输入：【文件】内存项目与注册表；【命令】atb serve 启动看板，栈命令替身 lint 段（npm run lint）挂起不退出；【界面/API】公开接口
  * 创建定时任务并手动触发一次运行；【进程】向健康接口返回的服务 PID 发送 SIGINT。
  * 预期：服务退出、端口释放；运行中的定时测试子进程随关停结束，且是以 SIGKILL 被结束（强退口径与 SIGTERM 一致）。
  * 单号：BUG-20261204-006（EXPECT-02）；装配修订依据 REQ-20261209-001（SPEC-01）与 REQ-20261218-006（SPEC-03）
@@ -225,7 +225,7 @@ async function f_shutdown(f, signal) {
 test('SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SIGKILL 结束', async function testSigintShutdownKillsCronChild(t) {
   const f = await f_openBoard(t, { hang: true });
   await f_createAndTrigger(f);
-  await expect.poll(() => f.spawned.length, { timeout: 15_000, message: '定时测试应已拉起首段 lint（eslint .）子进程（REQ-20261209-001 两段编排）' }).toBe(1);
+  await expect.poll(() => f.spawned.length, { timeout: 15_000, message: '定时测试应已拉起首段 lint（npm run lint）子进程（REQ-20261209-001 两段编排）' }).toBe(1);
   const childPid = f.spawned[0];
   assert.equal(f_processExists(childPid), true, '关停前定时测试子进程应存活');
   assert.equal(JSON.parse(liteFs.readFileSync(f_RUNS_FILE, 'utf8')).runs[0].status, 'running', '关停前这一轮定时测试应在运行中');
@@ -240,7 +240,7 @@ test('SC-BUG6-QA05 SIGINT 关停服务时运行中的定时测试子进程以 SI
 /**
  * 场景：首轮失败后进入失败重跑，重跑目标文件里的用例挂住不退出；此刻看板服务收到 SIGTERM（重启 / 停止 /
  * Electron 壳退出）。全量阶段的覆盖率测试进程已经退出，此刻活着的是重跑阶段拉起的 node --test。
- * 输入：【文件】真实临时目录里的挂住用例文件；【命令】栈命令替身 lint 段（eslint）即时通过、覆盖率测试段交付
+ * 输入：【文件】真实临时目录里的挂住用例文件；【命令】栈命令替身 lint 段（npm run lint）即时通过、覆盖率测试段交付
  * 首轮失败 TAP（REQ-20261209-001 两段编排），重跑交给内置虚拟测试运行器
  * 真实执行；【界面/API】创建定时任务并手动触发；【进程】向服务 PID 发送 SIGTERM。
  * 预期：关停前重跑进程在运行、账本 running；关停后挂住的重跑进程被结束，服务退出、端口释放；没有第三层
@@ -267,7 +267,7 @@ test('SC-BUG6-QA06 重跑阶段关停服务时挂住的重跑进程被结束', a
 
 /**
  * 场景：一轮定时测试已经正常落账结束，之后用户停止看板服务——关停清单里没有运行中的定时测试子进程。
- * 输入：【命令】栈命令替身 lint 段（eslint）即时通过、覆盖率测试段交付全通过 TAP 并以退出码 0 结束（REQ-20261209-001
+ * 输入：【命令】栈命令替身 lint 段（npm run lint）即时通过、覆盖率测试段交付全通过 TAP 并以退出码 0 结束（REQ-20261209-001
  * 两段编排，整轮在关停前已落账）；【界面/API】创建定时任务并手动触发，
  * 等账本离开 running；【进程】向服务 PID 发送 SIGTERM。
  * 预期：没有子进程可结束时关停不出错，服务正常退出、端口释放，已落账的运行记录不被改写。
