@@ -10,13 +10,9 @@ import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
-
-// REQ-20261217-001：atb-eslint-plugin 1.3.0 起测试禁止直调全局定时器；持有者探测的排空等待取原生
-// setTimeout 本地别名（规则的本地别名放行口径）——与原 setImmediate 同为「下一宏任务拍」；
-// lite-timer 1.3.0 未提供 setImmediate 门面，且本用例不装配假时钟，故不经 lite-timer。
-const f_nextMacrotask = globalThis.setTimeout;
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
+import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
 import { i_openReqBoard, i_boardData, i_item, i_itemDirectory, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
@@ -451,10 +447,11 @@ test('SC-13 中断后再次复验可完整走完', async function testReverifyAf
   assert.ok(Number.isInteger(holderPid) && holderPid > 0, `收口锁应载明合法持有者 pid：${lockBody}`);
   liteProcess.kill(holderPid, 'SIGKILL');
   // 结束是异步收尾（exit/close 事件落定后才移出进程登记表）：等有限轮宏任务直到持有者探测不到
-  //（ESRCH），不睡固定时长。
+  //（ESRCH），不睡固定时长（REQ-20261217-009：让路统一走 lite-timer 的 setTimeout(…, 0)，
+  // 原裸 setImmediate 写法是 BUG-20261218-018 合入带回的回归，被插件 1.3.0 全局定时器规则拦截）。
   let holderDead = false;
   for (let turn = 0; turn < 50 && !holderDead; turn += 1) {
-    await new Promise((resolve) => f_nextMacrotask(resolve));
+    await new Promise((resolve) => liteTimer.setTimeout(resolve, 0));
     try { liteProcess.kill(holderPid, 0); } catch (error) { holderDead = error.code === 'ESRCH'; }
   }
   assert.ok(holderDead, '第一实例结束后收口锁持有者应探测不到（ESRCH）');

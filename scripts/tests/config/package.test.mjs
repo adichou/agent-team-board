@@ -146,7 +146,7 @@ test('锁文件没有本地链接残留且与清单一致', function testLockfil
     assert.ok(entry, `锁文件里应有 node_modules/${name} 条目`);
     assert.equal(entry.link, undefined, `node_modules/${name} 不得是 link 条目`);
     assert.equal(entry.version, REGISTERED_VERSION, `node_modules/${name} 的版本应是登记表约定的 ${REGISTERED_VERSION}`);
-    assert.match(String(entry.resolved || ''), /^https:\/\//, `node_modules/${name} 的 resolved 应是注册表地址，不是本地目录`);
+    assert.equal(new URL(entry.resolved).pathname, `/${name}/-/${name}-${REGISTERED_VERSION}.tgz`, `node_modules/${name} 应解析至对应版本的 npm 正式包`);
   }
 });
 

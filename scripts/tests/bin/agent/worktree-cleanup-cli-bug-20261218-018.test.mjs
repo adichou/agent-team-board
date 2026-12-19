@@ -14,6 +14,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
+import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
@@ -57,7 +58,7 @@ async function f_runTerminal(agent, args) {
 
 // 私有：暂接进程级 unhandledRejection。缺陷现场漏 await 的孤儿 Promise 拒绝发生在测试进程同一
 // 环境里，node:test 的内置侦听会把它直接判负当前用例，「不崩溃」就没法用断言表达；这里在用例
-// 期间换成本用例自己的侦听收集拒绝，t.after 恢复原侦听。排空等待用 setImmediate 轮次，不睡固定时长。
+// 期间换成本用例自己的侦听收集拒绝，t.after 恢复原侦听。排空等待见 f_settle（lite-timer 让路轮次）。
 function f_captureRejections(t) {
   const captured = [];
   const f_handler = (reason) => captured.push(String(reason && reason.message ? reason.message : reason));
@@ -71,14 +72,14 @@ function f_captureRejections(t) {
   return captured;
 }
 
-// REQ-20261217-001：atb-eslint-plugin 1.3.0 起测试禁止直调全局定时器；排空等待取原生 setTimeout
-// 本地别名（规则的本地别名放行口径）——与原 setImmediate 同为「下一宏任务拍」，不睡固定时长；
-// lite-timer 1.3.0 未提供 setImmediate 门面，且本用例不装配假时钟，故不经 lite-timer。
-const f_nextMacrotask = globalThis.setTimeout;
-
-// 私有：等若干轮宏任务，让命令收尾后的孤儿拒绝有机会落到捕获列表（确定性等待，不睡固定时长）。
-async function f_settle(turns = 8) {
-  for (let round = 0; round < turns; round++) await new Promise((resolve) => f_nextMacrotask(resolve));
+// 私有：等若干轮事件循环让路，让命令收尾后的孤儿拒绝有机会落到捕获列表（确定性等待，不睡固定时长）。
+// 让路统一走 lite-timer 的定时器（REQ-20261217-009：原裸 setImmediate 是 BUG-20261218-018 合入带回
+// 的回归，被插件 1.3.0 全局定时器规则拦截）；按 lite 门面装配纪律先 t_mock 冻结时钟并在用例收尾还原，
+// 推进用 t_advanceMs(0)——tickAsync 口径下回调间会让真实事件循环沉滴，孤儿拒绝照常落定。
+async function f_settle(t, turns = 8) {
+  liteTimer.t_mock();
+  t.after(() => { liteTimer.t_unmock(); });
+  for (let round = 0; round < turns; round++) await liteTimer.t_advanceMs(0);
 }
 
 // 私有：装配一个独立项目：内存卷里的看板目录、一条已计划的条目、lint 脚本，以及 dev 上的一笔基线提交。
@@ -195,7 +196,7 @@ test('SC-01 无清理记录时如实拒绝并提示，不伪报成功', async fu
   const { agent } = f_world(t);
   const captured = f_captureRejections(t);
   const outcome = await f_runTerminal(agent, ['worktree-cleanup', f_ID]);
-  await f_settle();
+  await f_settle(t);
   assert.deepEqual(captured, [], `命令不应以未处理 Promise 拒绝崩溃收场：${captured.join('；')}`);
   assert.equal(outcome.code, 1, `无清理记录时命令应以非 0 退出：out=${outcome.out} err=${outcome.err}`);
   assert.match(outcome.err, /该条目没有待重试的合回清理/, `stderr 应说明没有清理记录：${outcome.out}${outcome.err}`);
@@ -212,7 +213,7 @@ test('SC-02 无清理记录时 --json 不输出空成功对象', async function 
   const { agent } = f_world(t);
   const captured = f_captureRejections(t);
   const outcome = await f_runTerminal(agent, ['worktree-cleanup', f_ID, '--json']);
-  await f_settle();
+  await f_settle(t);
   assert.deepEqual(captured, [], `命令不应以未处理 Promise 拒绝崩溃收场：${captured.join('；')}`);
   assert.equal(outcome.code, 1, `--json 拒绝时应以非 0 退出：out=${outcome.out} err=${outcome.err}`);
   assert.equal(outcome.out.trim(), '', `--json 拒绝时 stdout 不应输出伪成功结果：${outcome.out}`);

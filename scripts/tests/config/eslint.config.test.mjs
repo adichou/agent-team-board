@@ -602,24 +602,24 @@ test('REQ-20261202-002 SC-02 辅助函数内调用 waitForTimeout 被报为 erro
   assert.ok(f_sleepClockRuleCount() > 0, '根配置应以 error 启用睡眠 / 时钟类测试规则（真实配置证据）');
 });
 
-/** 场景：测试代码直接用真实定时器安排场景步骤（500 毫秒后放行回包闸门）时，本仓真实 ESLint 配置应把
- * 建立定时器的那一行报为 error；不靠真实定时器推进场景的等价写法、可控时钟门面提供的定时器、
- * 本地别名定时器（竞赛睡眠与让出）、同步阻塞写法都不报。
- * 输入：【文件】三份不落盘的探针测试文件——违规探针：用例体里 `const timer = setTimeout(() => gate.resolve(), 500);`
- *       推迟放行 /api/board 的回包闸门；合规探针一：推进一拍、等被扣住的请求进账本、再由用例代码按顺序放行；
- *       合规探针二：`liteTimer.setTimeout` 设置定时器、`Promise.race` 超时竞赛里的定时睡眠、
- *       让出一轮事件循环、`Atomics.wait` 同步阻塞。
- * 预期：两份合规探针零诊断；违规探针恰好 1 条 error，落在建立真实定时器的那一行；根配置里有以 error
- *       启用的睡眠 / 时钟类规则。
- * 单号：REQ-20261202-002（SPEC-02 真实定时器禁令；SPEC-03 ESLint 检查）
- * 修订（REQ-20261217-001，2026-12-19）：atb-eslint-plugin 1.3.0 起测试文件禁直调全局定时器
- * （atb/no-blacklist-module-imports，仅 browserDir 豁免、无用例级豁免清单），登记时合规探针二的
- * 「竞赛里直调 setTimeout」「直调 setImmediate 让出」两行各报 1 条 error，旧预期（直调形态零诊断）失效。
- * 新预期语义不变点：本断言守护的仍是「不靠真实定时器推进场景的写法不被误报」——竞赛睡眠与让出改取
- * 原生定时器本地别名（规则的本地别名放行口径，lite-timer 1.3.0 无 setImmediate 门面），可控时钟门面
- * 定时器与 `Atomics.wait` 保持原样，放行面守护语义不变。 */
+/** 场景：测试代码直接用真实定时器安排场景步骤（500 毫秒后放行回包闸门）时，本仓真实 ESLint 配置应报
+ * error；可控时钟门面（lite-timer）提供的定时器、经它改写的超时竞赛与事件循环让路、以及不涉及时间
+ * 长短的同步阻塞零诊断；同场景的裸 setTimeout / 裸 setImmediate 写法（含竞赛与让路角色）由插件 1.3.0
+ * 的全局定时器规则报 error。
+ * 输入：【文件】四份不落盘的探针测试文件——合规探针：推进一拍、等被扣住的请求进账本、再由用例代码
+ *       按顺序放行；边界合规探针：`liteTimer.setTimeout` 定时器、`Promise.race` 里的 liteTimer 定时睡眠、
+ *       liteTimer 零延时让路、`Atomics.wait` 同步阻塞；边界违规探针：`Promise.race` 里的裸 setTimeout、
+ *       裸 `setImmediate` 让出一轮事件循环；红灯探针：用例体里裸 `const timer = setTimeout(...)` 推迟放行
+ *       /api/board 的回包闸门。
+ * 预期：合规与边界合规探针零诊断；边界违规探针恰好 2 条 error，各落在裸 setTimeout / 裸 setImmediate
+ *       所在行；红灯探针在建立真实定时器的那一行报 2 条 error（本单的真实定时器禁令 + 插件 1.3.0 全局
+ *       定时器规则）、其 clearTimeout 行另报 1 条；根配置里有以 error 启用的睡眠 / 时钟类规则。
+ * 单号：REQ-20261202-002（SPEC-02 真实定时器禁令；SPEC-03 ESLint 检查）。预期随插件 1.3.0 全局定时器
+ *       规则修订为「测试代码里的裸定时器一律报出」（原「竞赛与让路不报」边界随之退役），修订原因与
+ *       人工授权记录见 REQ-20261217-009 test-cases.md。 */
 test('REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被报为 error', async function testRealTimerInTestReported() {
-  // 输入：合规探针一（只等可观察条件）、合规探针二（可控时钟门面定时器 / 超时竞赛 / 让出与阻塞）、真实定时器探针
+  // 输入：合规探针（只等可观察条件）、边界合规探针（可控时钟门面定时器 / 竞赛 / 让路与阻塞的 lite-timer 写法）、
+  // 边界违规探针（竞赛与让路的裸定时器写法）、真实定时器探针
   const compliant = f_probeTest({
     imports: [...f_PROBE_IMPORTS, "import { expect } from '@playwright/test';"],
     body: [
@@ -645,27 +645,35 @@ test('REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被
       '  const handle = liteTimer.setTimeout(() => gate.resolve(), 500);',
       '  t.after(() => liteTimer.clearTimeout(handle));',
       '  await liteTimer.t_advanceMs(500);',
-      // 超时竞赛（Promise.race）里的定时睡眠：取原生 setTimeout 本地别名（1.3.0 起测试禁直调全局定时器，
-      // 本地别名是规则的放行口径）——睡眠仍是真实定时器、不用来推进场景，竞赛边界语义不变
-      '  const raceSleep = globalThis.setTimeout;',
-      '  await Promise.race([f.environment.timers.i_tickIntervals(), new Promise(resolve => raceSleep(resolve, 5000))]);',
-      // 让出一轮事件循环：同样取本地别名（lite-timer 无 setImmediate 门面，让出不涉及时间长短）
-      '  const nextMacrotask = globalThis.setTimeout;',
-      '  await new Promise(resolve => nextMacrotask(resolve));',
+      // 超时竞赛（Promise.race）里的定时睡眠：竞赛侧同样走可控时钟门面（REQ-20261217-009：插件 1.3.0
+      // 起竞赛里的裸 setTimeout 被全局定时器规则拦截，见下方边界违规探针）
+      '  await Promise.race([f.environment.timers.i_tickIntervals(), new Promise(resolve => liteTimer.setTimeout(resolve, 5000))]);',
+      // 让出一轮事件循环：同样改走 lite-timer 的零延时定时器（裸 setImmediate 已被全局定时器规则拦截）
+      '  await new Promise(resolve => liteTimer.setTimeout(resolve, 0));',
+      // 不涉及时间长短的同步阻塞：不属于要拦的写法
       '  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);',
       f_PROBE_ASSERT,
     ],
   });
+  // 边界违规探针（REQ-20261217-009 修订新增）：竞赛与让路角色的裸定时器，1.3.0 起一律报出
+  const raceLine = '  await Promise.race([f.environment.timers.i_tickIntervals(), new Promise(resolve => setTimeout(resolve, 5000))]);';
+  const yieldLine = '  await new Promise(resolve => setImmediate(resolve));';
+  const bannedBoundaries = f_probeTest({
+    body: [
+      f_PROBE_OPEN,
+      raceLine,
+      yieldLine,
+      f_PROBE_ASSERT,
+    ],
+  });
   const timerLine = '  const timer = setTimeout(() => gate.resolve(), 500);';
-  // 清理用的 clearTimeout 取本地别名（1.3.0 起直调全局 clearTimeout 同样被禁）：违规探针只考
-  // 察「定时放行闸门」这一处写法，清理写法不掺入额外诊断。
+  const clearLine = '  t.after(() => clearTimeout(timer));';
   const viaTimer = f_probeTest({
     body: [
       f_PROBE_OPEN,
       '  const gate = Promise.withResolvers();',
       timerLine,
-      '  const clearTimer = globalThis.clearTimeout;',
-      '  t.after(() => clearTimer(timer));',
+      clearLine,
       "  const remove = f.environment.http.injectFault({ method: 'GET', path: '/api/board', phase: 'response', wait: gate.promise });",
       '  t.after(remove);',
       '  await f.environment.timers.i_tickIntervals();',
@@ -677,15 +685,21 @@ test('REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被
   const compliantSummary = await f_lintProbeTest(compliant.source);
   assert.deepEqual([compliantSummary.errorCount, compliantSummary.warningCount, compliantSummary.messages], [0, 0, []],
     `只等可观察条件的写法不应有任何诊断（实际错误 ${compliantSummary.errorCount}、警告 ${compliantSummary.warningCount}：${JSON.stringify(compliantSummary.messages)}）`);
-  // 预期 2（不应发生的变化）：可控时钟门面的定时器、超时竞赛、让出一轮事件循环与同步阻塞都不报
+  // 预期 2（不应发生的变化）：可控时钟门面的定时器、经门面改写的竞赛与让路、同步阻塞都不报
   const boundarySummary = await f_lintProbeTest(boundaries.source);
   assert.deepEqual([boundarySummary.errorCount, boundarySummary.warningCount, boundarySummary.messages], [0, 0, []],
-    `可控时钟门面定时器、超时竞赛、让出事件循环与同步阻塞不应有任何诊断（实际错误 ${boundarySummary.errorCount}、警告 ${boundarySummary.warningCount}：${JSON.stringify(boundarySummary.messages)}）`);
-  // 预期 3（红灯所在）：闸门行恰好 2 条 error、别无其他诊断——1.3.0 起该行的 setTimeout 同时被
-  // 固定睡眠规则与「测试禁直调全局定时器」检查上报（修订记录见本用例头注释）
+    `可控时钟门面定时器、经门面改写的竞赛与让路、同步阻塞不应有任何诊断（实际错误 ${boundarySummary.errorCount}、警告 ${boundarySummary.warningCount}：${JSON.stringify(boundarySummary.messages)}）`);
+  // 预期 3（REQ-20261217-009 修订后的新行为）：竞赛里的裸 setTimeout 与裸 setImmediate 让路各报 1 条 error，
+  // 落在各自所在行（插件 1.3.0 全局定时器规则把「裸定时器一律报出」定为正确行为）
+  const bannedSummary = await f_lintProbeTest(bannedBoundaries.source);
+  assert.deepEqual(bannedSummary.messages, [[bannedBoundaries.lineOf(raceLine), 2], [bannedBoundaries.lineOf(yieldLine), 2]],
+    `竞赛与让路角色的裸定时器应恰好各报 1 条 error 并落在各自所在行（实际 ${JSON.stringify(bannedSummary.messages)}）`);
+  // 预期 4（红灯所在）：建立真实定时器的那一行报 2 条 error（真实定时器禁令 + 插件 1.3.0 全局定时器
+  // 规则），其 clearTimeout 行另报 1 条全局定时器 error
   const timerSummary = await f_lintProbeTest(viaTimer.source);
-  assert.deepEqual(timerSummary.messages, [[viaTimer.lineOf(timerLine), 2], [viaTimer.lineOf(timerLine), 2]],
-    `测试代码直接用真实定时器推进场景应在闸门行恰好报 2 条 error、别无其他诊断（预期第 ${viaTimer.lineOf(timerLine)} 行两条，实际 ${JSON.stringify(timerSummary.messages)}）`);
+  assert.deepEqual(timerSummary.messages,
+    [[viaTimer.lineOf(timerLine), 2], [viaTimer.lineOf(timerLine), 2], [viaTimer.lineOf(clearLine), 2]],
+    `测试代码直接用真实定时器推进场景应在该行报 2 条 error（真实定时器禁令 + 全局定时器规则）、其 clearTimeout 行另报 1 条（实际 ${JSON.stringify(timerSummary.messages)}）`);
   // 配置证据：根配置里确有以 error 启用的睡眠 / 时钟类规则——以上行为核验以真实配置为依据
   assert.ok(f_sleepClockRuleCount() > 0, '根配置应以 error 启用睡眠 / 时钟类测试规则（真实配置证据）');
 });
