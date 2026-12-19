@@ -29,7 +29,7 @@ import { i_getLanguage, i_getLanguages, i_stackOf } from './stack-support/lang-r
 import { i_createRun, i_directoryInfo, i_listRuns, i_readConfig, i_readRun, i_releaseTargetOf, i_runDir, i_updateRun } from './build-publish-store.mjs';
 import { i_isReleased, i_readVersion, i_recordReleaseConfirm, i_rollbackReleaseConfirm } from './build-store.mjs';
 import { i_changedDeps, i_specKind } from './build-dep-versions.mjs';
-import { i_removeWorktree, i_runMainTest } from './build-main-test.mjs';
+import { i_installIsolatedDeps, i_removeWorktree, i_runMainTest } from './build-main-test.mjs';
 import { i_ensureMainTestBug } from './cron-tasks.mjs';
 import { i_assertDevClean, i_mergedScope } from './release-stability.mjs';
 import { i_parseTapFailures } from './tap-parse.mjs';
@@ -756,7 +756,9 @@ async function f_mainPackStep(dataDir, root, run) {
   if (fs.existsSync(worktree)) i_removeWorktree(root, worktree);
   f_git(root, 'worktree', 'add', worktree, mainSha, '--detach');
   let packed;
-  try { packed = await f_packToRunDir(dataDir, worktree, run); }
+  // BUG-20261219-014：打包前先在隔离工作树里安装依赖（与第⑧步 main 全量测试同一实现口径），
+  // 否则 prepack 等生命周期脚本依赖的命令不在 PATH 上，npm pack 以 127 失败；失败照常清理工作树。
+  try { await i_installIsolatedDeps(worktree, '打包'); packed = await f_packToRunDir(dataDir, worktree, run); }
   finally {
     const notes = i_removeWorktree(root, worktree);
     if (notes.length) console.warn(`main 打包隔离目录清理有问题（不改变打包结果）：${notes.join('；')}`);

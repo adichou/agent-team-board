@@ -106,6 +106,15 @@ export function i_removeWorktree(root, worktree) {
 // REQ-20261216-012 SPEC-08：main 引用上检出 Package.swift 的项目走 Swift 通路——按隔离工作树
 // 实际检出的清单判定模式（i_swiftModeOf）执行对应全量命令，不做 npm 依赖安装；结果带 mode /
 // command（与 modeNote，清单无法解析时注明）作判定与执行证据。非 SwiftPM 项目维持 npm test 路径。
+// 内部：包内协作（build-publish.f_mainPackStep 复用，BUG-20261219-014）——在隔离工作树里安装
+// npm 依赖：有 lock 文件用 npm ci（严格按锁文件装），否则 npm install；时限单独计（不占测试 /
+// 打包时限）；失败与超时按环境错误抛 i_AtbError，what 说明用途（全量测试 / 打包）用于超时文案。
+export async function i_installIsolatedDeps(worktree, what) {
+  const install = await f_npm(worktree, [fs.existsSync(path.join(worktree, 'package-lock.json')) ? 'ci' : 'install', '--no-audit', '--no-fund'], f_INSTALL_TIMEOUT_MS);
+  if (install.timedOut) throw new i_AtbError(`main 隔离目录安装依赖超时（10 分钟），未执行${what}`);
+  if (install.status !== 0) throw new i_AtbError(`main 隔离目录安装依赖失败：${f_npmReason(install.stderr)}`);
+}
+
 export async function i_runMainTest({ root, runId, version, timeoutMs, onProgress = () => {} }) {
   const ref = f_mainRef(root);
   const hasSwiftManifest = f_mainHasSwiftManifest(root, ref);
@@ -149,9 +158,7 @@ export async function i_runMainTest({ root, runId, version, timeoutMs, onProgres
       return { ...base, status: 'passed', failures: [] };
     }
     // 有 lock 文件用 npm ci（严格按锁文件装），否则 npm install；安装失败按环境错误抛出
-    const install = await f_npm(worktree, [fs.existsSync(path.join(worktree, 'package-lock.json')) ? 'ci' : 'install', '--no-audit', '--no-fund'], f_INSTALL_TIMEOUT_MS);
-    if (install.timedOut) throw new i_AtbError('main 隔离目录安装依赖超时（10 分钟），未执行全量测试');
-    if (install.status !== 0) throw new i_AtbError(`main 隔离目录安装依赖失败：${f_npmReason(install.stderr)}`);
+    await i_installIsolatedDeps(worktree, '全量测试');
     const startedAt = new Date().toISOString();
     const startedMs = Date.now();
     onProgress({ startedAt, worktree, mainSha });
