@@ -25,7 +25,7 @@ litenvi-node 1.2.0 缺 t_pendingCount 导致定时器停表用例抛 TypeError�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-19T01:16:00.333Z · /Users/adichou/Documents/src/agent-team-board · 8db92a4333ccef1e090b9781f4eff274de1b3676 · `npm install` · 通过（退出码 0）
 
 关联用例尚未运行。
 
