@@ -34,8 +34,16 @@ ok 4 - SC-04 存量目标与npm配置不同时第⑬步以设置页显示值为�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-19T01:20:20.233Z · /Users/adichou/Documents/src/agent-team-board · a1efd496ab83e6d2839a05688463e0f632256568 · `node --test --test-name-pattern ^(?:SC-01 npm配置有效时发布第⑬步显示NPM|SC-02 存量AppStore目标时发布第⑬步显示AppStore|SC-03 未配置目标时发布第⑬步显示不涉及|SC-04 存量目标与npm配置不同时第⑬步以设置页显示值为准)$ scripts/tests/ui/build/release-step-target-label-bug-20261219-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 npm配置有效时发布第⑬步显示NPM
+ok 2 - SC-02 存量AppStore目标时发布第⑬步显示AppStore
+ok 3 - SC-03 未配置目标时发布第⑬步显示不涉及
+ok 4 - SC-04 存量目标与npm配置不同时第⑬步以设置页显示值为准
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-006/1797643089070-6fc5f6fc`。
