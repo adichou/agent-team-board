@@ -32,8 +32,14 @@ ok 2 - SC-02 拒绝后条目保持 accepted 且运行可原 RUN-ID 重试
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-19T16:41:41.326Z · /Users/adichou/Documents/src/agent-team-board · b31300c603318126f0254c82d8c4377fe4c38fad · `node --test --test-name-pattern ^(?:SC-01 TS 项目登记 mjs 用例 refine done 检测不一致并拒绝|SC-02 拒绝后条目保持 accepted 且运行可原 RUN-ID 重试)$ scripts/tests/bin/tasks/refine-stack-mismatch-bug-2026121717.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 TS 项目登记 mjs 用例 refine done 检测不一致并拒绝
+ok 2 - SC-02 拒绝后条目保持 accepted 且运行可原 RUN-ID 重试
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261217-017/1797698408702-1322f638`。
