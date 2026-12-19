@@ -46,8 +46,28 @@ ok 1 - testBoardPerfGlobalExposedAsReadOnlySnapshot
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-19T05:50:00.541Z · /Users/adichou/Documents/src/agent-team-board · 2b6531feafb3ce2ac7ae6306366d6221d98ad362 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-19T05:50:01.150Z · /Users/adichou/Documents/src/agent-team-board · 2b6531feafb3ce2ac7ae6306366d6221d98ad362 · `node --test --test-name-pattern ^(?:REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plugin 版本)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plugin 版本
+````
+
+- 2026-12-19T05:50:01.246Z · /Users/adichou/Documents/src/agent-team-board · 2b6531feafb3ce2ac7ae6306366d6221d98ad362 · `node --test --test-name-pattern ^(?:REQ-20261217-001 SC-01 浏览器全局导出规则以 error 接线并透传登记清单|REQ-20261217-001 SC-02 页面全局实际写入全部落在登记清单内|REQ-20261217-001 SC-03 actions 域模块间不经页面全局互调|REQ-20261217-001 SC-05 未登记调试全局被拒绝且登记入口放行)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261217-001 SC-01 浏览器全局导出规则以 error 接线并透传登记清单
+ok 2 - REQ-20261217-001 SC-02 页面全局实际写入全部落在登记清单内
+ok 3 - REQ-20261217-001 SC-03 actions 域模块间不经页面全局互调
+ok 4 - REQ-20261217-001 SC-05 未登记调试全局被拒绝且登记入口放行
+````
+
+- 2026-12-19T05:50:03.163Z · /Users/adichou/Documents/src/agent-team-board · 2b6531feafb3ce2ac7ae6306366d6221d98ad362 · `node --test --test-name-pattern ^(?:testBoardPerfGlobalExposedAsReadOnlySnapshot)$ scripts/tests/ui/tasks/board-perf-readonly-req-20261217-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testBoardPerfGlobalExposedAsReadOnlySnapshot
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261217-001/1797659266062-f9b61cc4`。
