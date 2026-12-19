@@ -60,6 +60,11 @@ function f_ensureHookFixture() {
     'scripts/lib/task-settings.mjs',
     'scripts/lib/core-base.mjs',
     'scripts/lib/publish-flow.mjs',
+    // commit-store 的 stack-support 单一事实源导入（BUG-20261217-019）及其间接依赖：
+    // js/lintest-info 内部再相对导入 ./package-info.mjs，三项都要拷贝。
+    'scripts/lib/stack-support/js/lintest-info.mjs',
+    'scripts/lib/stack-support/swift/lintest-info.mjs',
+    'scripts/lib/stack-support/js/package-info.mjs',
   ];
   for (const rel of MODULE_COPIES) {
     const dest = path.join(pluginRoot, rel);
