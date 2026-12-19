@@ -2,8 +2,18 @@
 
 // View 的输入与显示能力集中传入，业务域之间的装配归 application action。
 let applicationActionsInstance;
+let classicViewsWired = false;
 function f_applicationActions() {
-  if (!applicationActionsInstance) applicationActionsInstance = window.ATBActions.application.createApplicationActions({
+  if (!applicationActionsInstance) {
+    // REQ-20261217-001：经典脚本模块句柄装配期注入——actions ES 模块（app.mjs / board.mjs）
+    // 不再直读 window.pkg_ATB* 全局（页面全局写入检查口径），首次装配时把本页已挂载的
+    // 构建 / 命令模块句柄传给 action 层，此后模块内按注入句柄联动，行为不变。
+    if (!classicViewsWired) {
+      classicViewsWired = true;
+      window.ATBActions.app.wireClassicViews({ buildView: window.pkg_ATBBuild, commandsView: window.pkg_ATBCommands });
+      window.ATBActions.board.wireBuildView?.(window.pkg_ATBBuild);
+    }
+    applicationActionsInstance = window.ATBActions.application.createApplicationActions({
     state,
     projPanel,
     editSide,
@@ -124,6 +134,7 @@ function f_applicationActions() {
     paintSettingsView: () => f_paintSettingsView(f_$('#settingsView')),
     hideBoard: () => f_$('#board').classList.add('hidden')
   });
+  }
   return applicationActionsInstance;
 }
 

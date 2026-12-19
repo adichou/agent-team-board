@@ -4,6 +4,18 @@
 // 组件引用全部由调用方传入；API 通道由 action 层自带（actions/http.mjs），无须外部提供。
 
 import { i_fetchApi } from './http.mjs';
+// REQ-20261217-001 SPEC-03：模块间互调改具名导入，不再经 window.ATBActions 全局。
+import { i_itemsActions } from './items.mjs';
+import { i_tasksActions } from './tasks.mjs';
+
+// REQ-20261217-001 SPEC-03：经典脚本构建模块（build.js 挂载的 window.pkg_ATBBuild）句柄改为
+// 装配期注入——ES 模块不能 import 经典脚本，也不允许再经页面全局消费。build.js 挂载完成后，
+// View 装配层（app.js）调用 wireBuildView 注入句柄；注入前后的 optional chaining 行为与原先
+// 直读 window.pkg_ATBBuild 等价（未注入即 undefined，跳过构建模块联动）。
+let buildView = null;
+function f_wireBuildView(handle) {
+  buildView = handle || null;
+}
 
 // ---------- 看板域常量与档位派生（REQ-20260906-013 / REQ-20260908-010 / BUG-20260907-016） ----------
 
@@ -239,7 +251,7 @@ function f_buildViewSnapshot(components) {
     globalKind: state.global.kindFilter,
     globalQ: state.global.q || '',
     // REQ-20260913-001：构建模块浏览态（子页签 / 选中版本 / 当前分支）
-    build: window.pkg_ATBBuild?.snapshot?.() || null,
+    build: buildView?.snapshot?.() || null,
   };
 }
 
@@ -338,8 +350,8 @@ function f_createBoardInteractionActions(components) {
     s.panelSuppressed = false; // REQ-20261207-002：清词后面板关闭且解除全局面板互斥抑制
     clearSearchInput();
     syncSearchClearBtn();
-    window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：清空后的空关键词进入快照
-    if (state.view === 'build') window.pkg_ATBBuild?.setQuery(''); // 构建模块命中源复位（列表本就不随搜索收窄）
+    i_boardActions.saveViewSnapshot({ state }); // REQ-20260910-001：清空后的空关键词进入快照
+    if (state.view === 'build') buildView?.setQuery(''); // 构建模块命中源复位（列表本就不随搜索收窄）
     renderSearchHits();
     renderBoard();
   }
@@ -351,10 +363,10 @@ function f_createBoardInteractionActions(components) {
     s.error = null; // 新一轮搜索开始：上一次失败说明不再保留（重试成功的口径一致）
     s.panelSuppressed = false; // REQ-20261207-002：新一轮搜索即打开结果面板并解除全局面板互斥抑制
     syncSearchClearBtn();
-    window.ATBActions.board.saveViewSnapshot({ state }); // REQ-20260910-001：关键词落定即进入快照（结果不进快照，恢复后按模块重新解释）
+    i_boardActions.saveViewSnapshot({ state }); // REQ-20260910-001：关键词落定即进入快照（结果不进快照，恢复后按模块重新解释）
     // REQ-20261207-002：任务 / 构建为前端命中（不发 API），命中只进右侧结果面板，模块列表保持全量
     if (state.view === 'build') {
-      window.pkg_ATBBuild?.setQuery(q);
+      buildView?.setQuery(q);
       renderSearchHits();
       return;
     }
@@ -377,7 +389,7 @@ function f_createBoardInteractionActions(components) {
     renderSearchHits(); // 反馈条先进入「正在搜索」，旧结果保留并标注为旧结果
     try {
       // 搜索请求归 action（三路命中载荷收敛归 View 状态）；失败文案两种通道同口径
-      const res = await window.ATBActions.items.searchItems({ state }, q);
+      const res = await i_itemsActions.searchItems({ state }, q);
       if (s.seq !== seq) return; // 竞态防护：旧响应不覆盖新输入
       s.res = res;
       s.resQ = q; // 结果对应的关键词：加载 / 切模块期间据此判断是否为旧结果
@@ -398,7 +410,7 @@ function f_createBoardInteractionActions(components) {
     const project = state.project;
     try {
       // 拉取委托 action（fetchBoard）：连接标记 / 签名比对（generatedAt 除外）/ 渲染回调由 action 驱动
-      const result = await window.ATBActions.board.fetchBoard({
+      const result = await i_boardActions.fetchBoard({
         state,
         onConnection: markConnection,
         renderBoard,
@@ -462,7 +474,7 @@ function f_createBoardInteractionActions(components) {
   // 提交状态与徽标仍按各自节拍恢复；拉取返回前列表继续显示离开前的数据（无空白、无加载提示）。
   // 失败由 f_fetchBoard 按既有离线口径处理（圆点空心，下一拍重试）。
   function refreshBoardOnStatusEnter() {
-    return window.ATBActions.board.fetchBoard({
+    return i_boardActions.fetchBoard({
       state,
       onConnection: markConnection,
       renderBoard,
@@ -473,11 +485,11 @@ function f_createBoardInteractionActions(components) {
 
   async function applyViewSnapshot(snap) {
     if (!snap) return { view: 'status', search: false };
-    if (window.ATBActions.board.reqFilterValid(snap.reqFilter)) {
+    if (i_boardActions.reqFilterValid(snap.reqFilter)) {
       state.reqFilter = snap.reqFilter;
       if (state.board?.initialized) renderBoard(); // 首轮 poll 已按默认档渲染，此处按恢复档重绘 chips 与列表
     }
-    const searchQ = window.ATBActions.board.snapshotSearchQ(snap);
+    const searchQ = i_boardActions.snapshotSearchQ(snap);
     if (searchQ) {
       state.search.q = searchQ;
       restoreSearchInput(searchQ);
@@ -490,8 +502,8 @@ function f_createBoardInteractionActions(components) {
     if (TASK_PANES.some((p) => p.key === snap.batchPane)) state.batch.pane = snap.batchPane;
     if (TASK_PANES.some((p) => p.key === snap.refinePane)) state.refine.pane = snap.refinePane;
     // REQ-20260910-003：全局总览筛选档恢复（非法值回落「全部」）
-    if (window.ATBActions.tasks.GLOBAL_STATUS_FILTERS.some((f) => f.key === snap.globalStatus)) state.global.statusFilter = snap.globalStatus;
-    if (window.ATBActions.tasks.GLOBAL_KIND_FILTERS.some((f) => f.key === snap.globalKind)) state.global.kindFilter = snap.globalKind;
+    if (i_tasksActions.GLOBAL_STATUS_FILTERS.some((f) => f.key === snap.globalStatus)) state.global.statusFilter = snap.globalStatus;
+    if (i_tasksActions.GLOBAL_KIND_FILTERS.some((f) => f.key === snap.globalKind)) state.global.kindFilter = snap.globalKind;
     // BUG-20260910-004：面板独立搜索词恢复（面板不自动打开；重开面板时词与筛选档就位）
     if (typeof snap.globalQ === 'string') {
       state.global.q = snap.globalQ;
@@ -519,4 +531,4 @@ function f_createBoardInteractionActions(components) {
 function f_normalizeSearchQuery(value) { return String(value || '').trim(); }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_boardActions = { LANES: f_LANES, LANE_LABEL: f_LANE_LABEL, LANE_HINT: f_LANE_HINT, REQ_FILTERS: f_REQ_FILTERS, REQ_FILTER_DEFAULT: i_REQ_FILTER_DEFAULT, COMMIT_LANES: f_COMMIT_LANES, laneOf: f_laneOf, filterBoardItems: f_filterBoardItems, laneCounts: f_laneCounts, setReqFilter: f_setReqFilter, reqFilterValid: f_reqFilterValid, snapshotSearchQ: f_snapshotSearchQ, REQ_SORTS: f_REQ_SORTS, REQ_SORT_DEFAULT: f_REQ_SORT_DEFAULT, isReqSortKey: f_isReqSortKey, setReqSort: f_setReqSort, loadReqSort: f_loadReqSort, loadBoard: f_loadBoard, fetchBoard: f_fetchBoard, registerItemBaseline: f_registerItemBaseline, VIEW_SNAPSHOT_VERSION: f_VIEW_SNAPSHOT_VERSION, viewSnapshotStorageKey: f_viewSnapshotStorageKey, readViewSnapshot: f_readViewSnapshot, writeViewSnapshot: f_writeViewSnapshot, saveViewSnapshot: i_saveViewSnapshot, buildViewSnapshot: f_buildViewSnapshot, createBoardInteractionActions: f_createBoardInteractionActions, normalizeSearchQuery: f_normalizeSearchQuery };
+export const i_boardActions = { LANES: f_LANES, LANE_LABEL: f_LANE_LABEL, LANE_HINT: f_LANE_HINT, REQ_FILTERS: f_REQ_FILTERS, REQ_FILTER_DEFAULT: i_REQ_FILTER_DEFAULT, COMMIT_LANES: f_COMMIT_LANES, laneOf: f_laneOf, filterBoardItems: f_filterBoardItems, laneCounts: f_laneCounts, setReqFilter: f_setReqFilter, reqFilterValid: f_reqFilterValid, snapshotSearchQ: f_snapshotSearchQ, REQ_SORTS: f_REQ_SORTS, REQ_SORT_DEFAULT: f_REQ_SORT_DEFAULT, isReqSortKey: f_isReqSortKey, setReqSort: f_setReqSort, loadReqSort: f_loadReqSort, loadBoard: f_loadBoard, fetchBoard: f_fetchBoard, registerItemBaseline: f_registerItemBaseline, VIEW_SNAPSHOT_VERSION: f_VIEW_SNAPSHOT_VERSION, viewSnapshotStorageKey: f_viewSnapshotStorageKey, readViewSnapshot: f_readViewSnapshot, writeViewSnapshot: f_writeViewSnapshot, saveViewSnapshot: i_saveViewSnapshot, buildViewSnapshot: f_buildViewSnapshot, createBoardInteractionActions: f_createBoardInteractionActions, normalizeSearchQuery: f_normalizeSearchQuery, wireBuildView: f_wireBuildView };

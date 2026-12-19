@@ -500,7 +500,7 @@ function f_createTaskInteractionActions(components) {
         if (isRefine) {
           // REQ-20260909-011：去 Agent 化——重建只带条目（提示词单一通用版，mode 不再提交）；
           // REQ-20260910-027：开发人员设置已移除，请求不再携带该值
-          const res = await window.ATBActions.tasks.createRefineForItems({ state }, [rec.itemId]);
+          const res = await i_tasksActions.createRefineForItems({ state }, [rec.itemId]);
           const copied = await copyDispatchText(res.prompt);
           toast(copied
             ? `任务已创建、提示词已复制，请在对应项目会话粘贴发送（条目 ${rec.itemId}；状态：待启动）`
@@ -512,7 +512,7 @@ function f_createTaskInteractionActions(components) {
           // 不满足续接条件时由后端指示回退：fallback=none（在途防线）直接给指引；
           // fallback=rebuild（人工已处理 / 身份变化）维持既有重建路径与报错口径。
           if (rec.result === 'blocked') {
-            const c = await window.ATBActions.tasks.continueBlockedBatch({ state }, runId);
+            const c = await i_tasksActions.continueBlockedBatch({ state }, runId);
             if (c.ok) {
               state.batchContinue = { runId: c.runId, itemId: c.itemId, title: c.title, owner: c.owner, prompt: c.prompt };
               const copied = await copyDispatchText(c.prompt);
@@ -529,8 +529,8 @@ function f_createTaskInteractionActions(components) {
         return;
       }
       const r = await (isRefine
-        ? window.ATBActions.tasks.retryRefineRun({ state }, runId)
-        : window.ATBActions.tasks.retryDevelopRun({ state }, runId));
+        ? i_tasksActions.retryRefineRun({ state }, runId)
+        : i_tasksActions.retryDevelopRun({ state }, runId));
       toast(`✓ ${r.notice || '已加入本轮重试队列'}`);
     } catch (e) {
       toast(e.message, true); // 不可重试：后端给出具体原因与人工处理指引
@@ -546,7 +546,7 @@ function f_createTaskInteractionActions(components) {
     const fromLane = opts.fromLane === true;
     try {
       // 建轮委托 action（幂等返回与复制归 View）
-      const res = await window.ATBActions.tasks.createRefineBatchFlow({ state });
+      const res = await i_tasksActions.createRefineBatchFlow({ state });
       if (res.created === false) {
         const copied = await copyDispatchText(res.prompt);
         toast(`未新建完善任务：已有未结束的完善任务（幂等返回）${copied ? '，已复制其提示词' : ''}`, true);
@@ -606,7 +606,7 @@ function f_createTaskInteractionActions(components) {
     const ids = (opts.ids && opts.ids.length) ? [...opts.ids] : null;
     try {
       // 建轮请求归 action（缺省即已计划队列全量候选）；复制提示词 / toast / 面板刷新归 View
-      const res = await window.ATBActions.tasks.createBatchFlow({ state }, ids);
+      const res = await i_tasksActions.createBatchFlow({ state }, ids);
       if (res.created === false) {
         // 幂等返回旧轮（并发窗口）：如实说明未新建，不宣称「已创建」（REQ-20260906-022）
         const copied0 = await copyDispatchText(res.prompt);
@@ -632,7 +632,7 @@ function f_createTaskInteractionActions(components) {
 
   async function copyBatchPrompt(okMsg) {
     try {
-      const res = await window.ATBActions.tasks.fetchDevelopPrompt({ state }); // 重复获取同一轮任务提示词，不新建任务
+      const res = await i_tasksActions.fetchDevelopPrompt({ state }); // 重复获取同一轮任务提示词，不新建任务
       const copied = await copyDispatchText(res.prompt);
       if (copied) toast(`✓ ${okMsg}`);
       else toast('复制失败：请手动选中提示词文本复制', true);
@@ -649,7 +649,7 @@ function f_createTaskInteractionActions(components) {
     if (!b) return;
     try {
       // REQ-20260913-003：缺省解析队首账本，前端不再传批次号
-      await window.ATBActions.tasks.pauseRefineFlow({ state }, !b.pauseRequested);
+      await i_tasksActions.pauseRefineFlow({ state }, !b.pauseRequested);
       state.refine.sig = '';
       await refreshRefine();
     } catch (e) {
@@ -662,7 +662,7 @@ function f_createTaskInteractionActions(components) {
     if (!b) return;
     try {
       // REQ-20260913-003：缺省解析队首账本，前端不再传批次号
-      await window.ATBActions.tasks.pauseBatchFlow({ state }, !b.pauseRequested);
+      await i_tasksActions.pauseBatchFlow({ state }, !b.pauseRequested);
       state.batchSig = '';
       await refreshBatch();
     } catch (e) {
@@ -682,7 +682,7 @@ function f_createTaskInteractionActions(components) {
     if (!ok) return;
     try {
       // 终止委托 action（确认框归 View）
-      const r = await window.ATBActions.tasks.abortRefineFlow({ state });
+      const r = await i_tasksActions.abortRefineFlow({ state });
       toast(`✓ 已终止完善任务：${r.notice || ''}`);
       state.refine.sig = '';
       await refreshRefine();
@@ -703,7 +703,7 @@ function f_createTaskInteractionActions(components) {
     if (!ok) return;
     try {
       // 终止委托 action（确认框归 View）
-      const r = await window.ATBActions.tasks.abortBatchFlow({ state });
+      const r = await i_tasksActions.abortBatchFlow({ state });
       toast(`✓ 已终止开发任务：${r.notice || ''}`);
       state.batchSig = '';
       await refreshBatch();
@@ -723,7 +723,7 @@ function f_createTaskInteractionActions(components) {
     });
     if (!ok) return;
     try {
-      const r = await window.ATBActions.tasks.abortDocsSummaryRun({ state }, run.runId);
+      const r = await i_tasksActions.abortDocsSummaryRun({ state }, run.runId);
       toast(`✓ 已终止 AI 总结任务：${r.notice || ''}`);
       state.summary.sig = '';
       await refreshSummary();
@@ -743,7 +743,7 @@ function f_createTaskInteractionActions(components) {
     });
     if (!ok) return;
     try {
-      const r = await window.ATBActions.tasks.abortDocsTranslateRun({ state }, run.runId);
+      const r = await i_tasksActions.abortDocsTranslateRun({ state }, run.runId);
       toast(`✓ 已终止 AI 翻译任务：${r.notice || ''}`);
       state.translate.sig = '';
       await refreshTranslate();
@@ -759,7 +759,7 @@ function f_createTaskInteractionActions(components) {
       renderGlobalView();
     }
     try {
-      const data = await window.ATBActions.tasks.fetchGlobalBatchOverview({ state });
+      const data = await i_tasksActions.fetchGlobalBatchOverview({ state });
       state.global.loading = false;
       state.global.error = null;
       state.global.data = data;
@@ -781,7 +781,7 @@ function f_createTaskInteractionActions(components) {
         prompt = state.refine.data?.batch?.prompt || null;
       } else {
         try {
-          const res = await window.ATBActions.tasks.fetchDevelopPrompt({ state }); // 同「重新复制」：重复获取同一批次提示词，不新建批次
+          const res = await i_tasksActions.fetchDevelopPrompt({ state }); // 同「重新复制」：重复获取同一批次提示词，不新建批次
           prompt = res?.prompt || null;
         } catch (e) {
           fetchErr = e;

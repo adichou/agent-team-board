@@ -23,6 +23,56 @@ export function createConfig() {
       // REQ-20261208-005：浏览器环境代码目录——scripts/web 整目录声明浏览器内置全局 + 语言内置，
       // 不混 Node 全局；no-undef 检查由工厂默认启用（error）。
       browserDir: 'scripts/web',
+      // REQ-20261217-001：页面全局正式接线登记（atb/no-unregistered-browser-global-export）——
+      // scripts/web 受管源码对 window/globalThis 写自定义接口仅限本清单，登记入口仅在其登记
+      // 文件内放行写入；用途说明含消费方，详见条目 README「背景」盘点表。
+      browserGlobalEntries: [
+        {
+          file: 'scripts/web/i18n.js',
+          property: 'ATBI18N',
+          description: 'i18n 文案与翻译入口（window 与 globalThis 双通道，后者供 Node 测试直测）；消费方：build.js、md-rich.js、case-ref.js、actions/build.mjs',
+        },
+        {
+          file: 'scripts/web/md-rich.js',
+          property: 'ATBMdRich',
+          description: 'Markdown 富文本渲染入口（双通道）；消费方：app.js（globalThis 可选链调用 enhance）',
+        },
+        {
+          file: 'scripts/web/case-ref.js',
+          property: 'ATBCaseRef',
+          description: '用例引用渲染入口（双通道）；消费方：app.js（globalThis 可选链调用）',
+        },
+        {
+          file: 'scripts/web/diff-view.js',
+          property: 'ATBDiffView',
+          description: '差异视图渲染入口（双通道）；消费方：app.js、build.js',
+        },
+        {
+          file: 'scripts/web/doc-view.js',
+          property: 'ATBDocView',
+          description: '文档视图入口（双通道）；消费方：app.js',
+        },
+        {
+          file: 'scripts/web/build.js',
+          property: 'pkg_ATBBuild',
+          description: '构建页逻辑入口（经典脚本，无法 import）；消费方：app.js、actions/board.mjs、actions/app.mjs',
+        },
+        {
+          file: 'scripts/web/commands.js',
+          property: 'pkg_ATBCommands',
+          description: '命令页逻辑入口（经典脚本，无法 import）；消费方：app.js、actions/app.mjs',
+        },
+        {
+          file: 'scripts/web/actions/bridge.mjs',
+          property: 'ATBActions',
+          description: '业务 action 桥接入口：bridge.mjs 以对象字面量聚合各域 action 挂到 window 供经典脚本委托；消费方：app.js、commands.js、build.js、doc-view.js（actions/*.mjs 模块间互调已改具名导入，不经此全局）',
+        },
+        {
+          file: 'scripts/web/actions/http.mjs',
+          property: 'boardPerf',
+          description: 'devtools 诊断只读出口：暴露详情耗时记录的冻结快照（getter 访问器，无 setter）；消费方：浏览器测试 perf-cmd-log-bug-20261203-005 与人工 devtools 排障（只读不写）',
+        },
+      ],
     }),
     // REQ-20261214-014：atb-eslint-plugin 1.2.0 新增的 bin 覆盖守护暂不启用。它要求用例命名为
     // <入口名>-<后缀>-tests.mjs 且经静态调用图确认调用入口；本仓库 bin 用例按

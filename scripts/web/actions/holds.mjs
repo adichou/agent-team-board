@@ -109,7 +109,7 @@ function f_createHoldInteractionActions(components) {
     holdSide.busy = true;
     setHoldSaveBusy(true);
     try {
-      const result = await window.ATBActions.holds.saveHoldAnswers({ state }, id, answers, project);
+      const result = await i_holdsActions.saveHoldAnswers({ state }, id, answers, project);
       if (mine()) {
         if (result.unanswered > 0) {
           holdPanelMsg(`草稿已保存，尚缺 ${result.unanswered} 项（${(result.missing || []).join('、')}），复工保持禁用`);
@@ -129,7 +129,7 @@ function f_createHoldInteractionActions(components) {
     if (disabled) return;
     setBusy(true);
     try {
-      await window.ATBActions.holds.resumeHoldItem({ state }, id);
+      await i_holdsActions.resumeHoldItem({ state }, id);
       toast(`已复工 ${id}：回到已计划队列，可被 AI 开发重新取单`);
       await refreshAfterTransition();
     } catch (e) { toast(`复工失败：${e.message}`, true); await refreshHolds(); }
@@ -159,7 +159,7 @@ function f_createHoldInteractionActions(components) {
     if (btn) btn.disabled = true;
     if (saveBtn) saveBtn.disabled = true;
     try {
-      const r = await window.ATBActions.holds.fetchHoldAnswersFile({ state }, d.itemId, holdSide.project);
+      const r = await i_holdsActions.fetchHoldAnswersFile({ state }, d.itemId, holdSide.project);
       if (!mine()) return;
       const answers = r.answers || {};
       let filled = 0;

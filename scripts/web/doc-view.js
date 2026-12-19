@@ -90,5 +90,9 @@ function i_linkupDocImages(components, view, itemId) {
 }
 
 
-  global.ATBDocView = { linkupDocDemo: i_linkupDocDemo, linkupDocImages: i_linkupDocImages };
+  // REQ-20261217-001：挂载改为显式 window/globalThis 写入（原 IIFE 形参别名 global.ATBDocView
+  // 规则不可静态追踪）；双通道与其他经典脚本入口同款——window 供页面消费，globalThis 供 Node 测试直测。
+  const ATBDocView = { linkupDocDemo: i_linkupDocDemo, linkupDocImages: i_linkupDocImages };
+  if (typeof window !== 'undefined') window.ATBDocView = ATBDocView;
+  globalThis.ATBDocView = ATBDocView;
 })(typeof window !== 'undefined' ? window : globalThis);

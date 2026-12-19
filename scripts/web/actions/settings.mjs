@@ -4,6 +4,8 @@
 // 设置加载 / 保存收敛与布局检测收敛。REQ-20261210-006 起「官网配置」分区随页面下线移除，
 // 本域不再持有官网读取/保存接线（历史配置数据与后端接口不动）。
 import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
+// REQ-20261217-001 SPEC-03：模块间互调改具名导入，不再经 window.ATBActions 全局。
+import { i_dispatchActions } from './dispatch.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
   i_fetchApiResponse(pathname, opts, components.state.project);
@@ -159,7 +161,7 @@ function f_createSettingsInteractionActions(components) {
   async function loadDispatchSettings() {
     state.codex.settingsError = null;
     try {
-      if (!state.codex.settings) state.codex.settings = (await window.ATBActions.dispatch.fetchDispatchSettings({ state })).settings;
+      if (!state.codex.settings) state.codex.settings = (await i_dispatchActions.fetchDispatchSettings({ state })).settings;
     } catch (e) {
       state.codex.settingsError = e.message;
     }
