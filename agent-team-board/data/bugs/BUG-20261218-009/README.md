@@ -1,29 +1,26 @@
-# BUG-20261218-009 合回后 4 处红灯：lint 配置被归入配置变更、白名单路径断言过期、技能文档残留条目编号
+# BUG-20261218-009 发布清单误归类与随包技能文档残留编号
 
-- 状态：submitted（待人工接受）
-- 归属：独立 Bug（引入来源见 design.md）
-- 创建：2026-12-18T01:29:18.384Z
+## 问题现象
 
-## 现象
+历史 fix-timer 合回后的测试记录有四处失败。共享配置扩展名规则把未声明 atb-lintest 项目的 .atb-lintest.yml 和 .swiftlint.yml 列入「配置变更」。旧路径白名单用例仍把两个 JSON 配置文件当作未归类。发布技能文档守护还发现文档中留有完整条目编号。历史失败对应的具体提交待确认。
 
-## 现象
-dev 合回 fix-timer 后全量测试有 4 处红灯，修复已在主工作区完成并验证，但没有条目收纳，一直处于未提交状态：
-1. release-diff-rules-req-20261216-018 SC-07：未声明 atb-lintest 的项目，.atb-lintest.yml / .swiftlint.yml 被归入配置变更。原因是 BUG-20261217-024 的共享扩展名清单把这两个文件无条件归为配置，违背 REQ-20261216-018 SPEC-04。
-2. release-diff-rules-req-20261216-018 SC-13：仍断言 hooks/hooks.json、.claude-plugin/plugin.json 等旧白名单路径不归配置；按 BUG-20261217-023 / 024 已确认的口径（配置按扩展名判定、与目录无关），.json 文件进入配置分组是正确行为。
-3. stack-support-doc-packaging-bug-20261217-006 SC-01 与 SC-PACK-01：随包技能文档正文含完整条目编号（atb-dev/core.md、atb-req/SKILL.md、atb-req/closeout.md）。
-
-## 期望行为
-1. release-inspect.mjs：共享扩展名规则为两个 lint 配置文件保留 SPEC-04 例外（项目声明 atb-lintest 时仍由 Swift 精确规则计入）。
-2. SC-13 断言按已确认口径校准：.json 两个文件进配置分组；其余非配置扩展名路径不归类的主断言保留。
-3. 三份技能文档去掉正文里的完整单号，改为不带单号的表述。
-
-## 验收
-- 上述 4 条用例转绿，npm run lint 0 错 0 警。
-- 不改 lint 规则与 eslint 配置；除第 2 条外不改其他用例。
-- 现场已在主工作区 fix-timer 上（release-inspect.mjs、release-diff-rules-req-20261216-018.test.mjs、三份技能文档），认领后可直接复用。
+当前基线已有 BUG-20261218-007 的相关实现、测试和文档提交，复跑没有再出现上述失败。
 
 ## 复现步骤
 
-1.
+1. 在发生问题的历史 fix-timer 合回版本的独立检出目录执行 `npm ci`。
+2. 用含变更的 JS 与 Swift 项目夹具运行 `scripts/tests/ui/build/release-diff-rules-req-20261216-018.test.mjs` 中 SC-07 与 SC-13。用例启动真实看板服务，打开发布计划的「清单对比」页签。历史记录显示两个 lint 文件被误归类，两个 JSON 文件的旧断言与已确认规则冲突。
+3. 运行 `scripts/tests/bin/commands/stack-support-doc-packaging-bug-20261217-006.test.mjs` 的 SC-01 和 `scripts/tests/config/package.test.mjs` 的 SC-PACK-01。历史报告显示有技能文件残留完整单号；子用例的原始诊断待确认。
 
-## 期望行为
+## 预期行为
+
+- 配置扩展名规则应将 hooks/hooks.json 和 .claude-plugin/plugin.json 归入「配置变更」，其他不匹配任何规则的旧白名单路径仍保留为未归类。
+- Swift 项目声明 atb-lintest 时，两个 lint 配置仍按精确文件规则归类。未声明时，这两个文件均不可因通用 YAML 扩展名被归入配置变更。
+- 随包技能文档保留原操作规则，使用通用描述替换完整条目编号。
+- 验收时复跑四条关联用例，确保全绿且 lint 零错误零警告。沿用现有 lint 规则和 ESLint 配置；受影响的旧预期为 SC-13。
+
+### 界面展示
+
+[打开清单对比交互演示](./ui-demo.html)
+
+「清单对比」页签左侧继续显示配置变更和未归类候选，右侧点击文件行查看差异。演示可切换历史分类与修复后的分类，也可切换项目是否声明 atb-lintest。加载中显示进度提示，空列表显示空态，失败时提供重试。
