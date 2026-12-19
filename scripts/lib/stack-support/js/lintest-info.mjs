@@ -172,11 +172,14 @@ export function i_jsTestRunnerOf(root, settings = {}) {
   return { command: 'node', args: ['--test'] };
 }
 
-// 内部导出：只跑静态检查。清单没有 lint 脚本时返回 unavailable（本栈此项目无 lint 可跑）。
+// 内部导出：只跑静态检查。清单没有 lint 脚本时返回 unavailable（本栈此项目无 lint 可跑）；
+// 有 lint 脚本时返回 `npm run lint` 形态（BUG-20261219-016：脚本行拆出的裸命令如 eslint 只装在
+// 项目本地 node_modules/.bin，直启会 spawn ENOENT；经 npm 执行由 npm 把 node_modules/.bin 加进
+// 子进程 PATH，与开发者手跑 `npm run lint` 同一口径）。
 export function i_lint({ root } = {}) {
   const step = f_lintStepOf(root);
   if (!step) return { unavailable: true, reason: '项目清单（package.json scripts）没有声明 lint 脚本，本栈此项目不执行静态检查；需要 lint 时请在清单声明 lint 脚本' };
-  return step;
+  return { command: 'npm', args: ['run', 'lint'] };
 }
 
 // 内部导出：跑单条用例（README SPEC-07 JS 形态）。方法名转义正则元字符后以 ^…$ 锚定；

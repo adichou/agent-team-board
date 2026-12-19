@@ -10,8 +10,9 @@
 // 测试段；两段不拼在一条命令里，阶段分界按进程边界（「静态检查」取自检查进程、「全量测试」
 // 取自测试进程），不依赖输出文字特征判定。
 // REQ-20261218-006 SPEC-03 / SPEC-07：两段命令改取语言路由栈对象（不再读 package.json 的
-// lint / test:coverage 脚本名）——静态检查段执行栈对象 lint 方法返回的脚本步骤（清单未声明
-// lint 时该段不执行、不判失败）；覆盖率测试段逐栈执行覆盖率运行方法（全项目范围，node 系栈
+// lint / test:coverage 脚本名）——静态检查段执行栈对象 lint 方法返回的步骤（BUG-20261219-016
+// 修订：`npm run lint` 形态，不经 npm 直启脚本裸命令会 spawn ENOENT；清单未声明 lint 时该段
+// 不执行、不判失败）；覆盖率测试段逐栈执行覆盖率运行方法（全项目范围，node 系栈
 // 为 node --test --experimental-test-coverage，TS 加 --import tsx）；SwiftPM 项目沿用 Swift
 // 通路（静态检查 V1 swift build、V2 插件一次完成，覆盖率命令经栈对象取得）。能识别出栈的
 // 项目不再因缺 npm 脚本失败提 Bug；无法识别栈的项目按 SPEC-06 记「不适用」失败收尾（不伪造
@@ -2253,9 +2254,11 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
     return;
   }
 
-  // ── 静态检查段（REQ-20261218-006 SPEC-03）：执行栈对象 lint 方法返回的脚本步骤（同一脚本、
-  // 不经 npm 包一层）；多栈命中同一脚本时去重只执行一次；全部栈都未声明 lint 脚本时该段不执行
-  //（记 not-run、不判失败，SPEC-07：缺 lint 脚本不再是失败），覆盖率测试照常进行。
+  // ── 静态检查段（REQ-20261218-006 SPEC-03，BUG-20261219-016 修订）：执行栈对象 lint 方法返回
+  // 的步骤——现为 `npm run lint` 形态（直启脚本拆出的裸命令如 eslint 只装在项目本地会 spawn
+  // ENOENT，经 npm 执行由 npm 把 node_modules/.bin 加进子进程 PATH）；多栈命中同一 lint 脚本时
+  //（同一 npm run 形态）去重只执行一次；全部栈都未声明 lint 脚本时该段不执行（记 not-run、
+  // 不判失败，SPEC-07：缺 lint 脚本不再是失败），覆盖率测试照常进行。
   const lintSteps = [];
   {
     const seen = new Set();

@@ -86,11 +86,13 @@ function f_manifestScripts(root) {
   }
 }
 
-// 内部导出：只跑静态检查（README SPEC-05 / SPEC-07）：清单有 lint 脚本才有，没有 unavailable。
+// 内部导出：只跑静态检查（README SPEC-05 / SPEC-07）：清单有 lint 脚本才有，没有 unavailable；
+// 有 lint 脚本时返回 `npm run lint` 形态（BUG-20261219-016：与 JS 栈同口径——eslint 这类只装在
+// 项目本地的命令直启会 spawn ENOENT，经 npm 执行由 npm 把 node_modules/.bin 加进子进程 PATH）。
 export function i_lint({ root } = {}) {
   const step = f_scriptStep(f_manifestScripts(root).lint);
   if (!step) return { unavailable: true, reason: '项目清单（package.json scripts）没有声明 lint 脚本，本栈此项目不执行静态检查；需要 lint 时请在清单声明 lint 脚本' };
-  return step;
+  return { command: 'npm', args: ['run', 'lint'] };
 }
 
 // 内部导出：跑单条用例（README SPEC-07 TS）：运行器按声明优先推导，保留精确 --test-name-pattern

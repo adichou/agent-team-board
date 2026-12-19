@@ -14,7 +14,8 @@ import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
 // 同一加载器，否则裸 node --test），合回前验证 / 合回后复验与 npm test 口径一致。
 import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
 // REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
-import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
+// BUG-20261219-016：收口 lint 命令经 i_stackOf 路由栈对象取用（调 lint 方法），不再写死
+import { i_stackLanguagePattern, i_stackOf } from './stack-support/lang-router.mjs';
 
 const GIT_TIMEOUT_MS = 60_000;
 // 合回验证命令的缺省时限（BUG-20261213-004）：固定 300 秒会误杀能完成但耗时较长的项目 lint
@@ -218,6 +219,15 @@ export function i_hasCloseoutLint(root) {
   return Boolean(JSON.parse(fs.readFileSync(filename, 'utf8')).scripts?.lint);
 }
 
+// 私有（BUG-20261219-016）：收口 lint 步骤经语言路由栈对象取用——i_stackOf 取 js 栈实例后调
+// lint 方法拿可执行步骤（`npm run lint` 形态），与定时任务静态检查段同一口径；清单没有 lint
+// 脚本时 lint 方法返回 unavailable，返回 null，调用方沿用「清单有 lint 脚本才跑」的判断。
+function f_closeoutLintStepOf(root) {
+  const stack = i_stackOf('js')?.['lintest-info'] ?? null;
+  const step = stack && typeof stack.lint === 'function' ? stack.lint({ root }) : null;
+  return step && !step.unavailable ? step : null;
+}
+
 // 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例（Node 用例按 JS 栈推导的
 // 运行器执行（BUG-20261218-011：项目口径声明加载器时前置同一加载器，否则裸 node --test）、
 // TypeScript 用例按收集时推导的运行器执行（REQ-20261216-009，与单条运行同一命令形态：
@@ -231,8 +241,10 @@ export function i_hasCloseoutLint(root) {
 // TS 运行器同样在收集时已定（tsRunner）：推导不可用的登记 .ts 用例在收集时即失败，不会进入本函数。
 export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false } = {}) {
   const results = [];
-  if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
-    const lint = i_closeoutCommand(logDir, step, root, revision, 'npm', ['run', 'lint']);
+  // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint
+  const lintStep = f_closeoutLintStepOf(root);
+  if ((step === '合回前验证' || withLint) && lintStep) {
+    const lint = i_closeoutCommand(logDir, step, root, revision, lintStep.command, lintStep.args);
     results.push(lint);
     if (lint.exitCode !== 0) return results;
   }
@@ -304,9 +316,11 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
 // REQ-20261216-012 SPEC-05；过滤实参逐方法字面量，BUG-20261215-015）。
 export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage } = {}) {
   const results = [];
-  if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
+  // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint
+  const lintStep = f_closeoutLintStepOf(root);
+  if ((step === '合回前验证' || withLint) && lintStep) {
     onStage?.('lint');
-    const lint = await f_closeoutCommandAsync(logDir, step, root, revision, 'npm', ['run', 'lint']);
+    const lint = await f_closeoutCommandAsync(logDir, step, root, revision, lintStep.command, lintStep.args);
     results.push(lint);
     if (lint.exitCode !== 0) return results;
   }
