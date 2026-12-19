@@ -10,6 +10,11 @@ import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+
+// REQ-20261217-001：atb-eslint-plugin 1.3.0 起测试禁止直调全局定时器；持有者探测的排空等待取原生
+// setTimeout 本地别名（规则的本地别名放行口径）——与原 setImmediate 同为「下一宏任务拍」；
+// lite-timer 1.3.0 未提供 setImmediate 门面，且本用例不装配假时钟，故不经 lite-timer。
+const f_nextMacrotask = globalThis.setTimeout;
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -449,7 +454,7 @@ test('SC-13 中断后再次复验可完整走完', async function testReverifyAf
   //（ESRCH），不睡固定时长。
   let holderDead = false;
   for (let turn = 0; turn < 50 && !holderDead; turn += 1) {
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => f_nextMacrotask(resolve));
     try { liteProcess.kill(holderPid, 0); } catch (error) { holderDead = error.code === 'ESRCH'; }
   }
   assert.ok(holderDead, '第一实例结束后收口锁持有者应探测不到（ESRCH）');

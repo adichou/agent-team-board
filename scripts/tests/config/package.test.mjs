@@ -68,7 +68,7 @@ test('SC-06-01 清单不声明 exports 入口面', function testManifestDeclares
 // 登记条目一行一条，形如「devDependencies.atb-eslint-plugin=<精确正式版本>」；其余行是给人看的说明。
 const DEP_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const ECOSYSTEM_PACKAGES = ['atb-eslint-plugin', 'litenvi-node'];
-const REGISTERED_VERSION = '1.2.0'; // 本仓登记表约定的精确正式版本（package.json「//」键）；REQ-20261214-014 升级依赖时随登记表一起修订
+const REGISTERED_VERSION = '1.3.0'; // 本仓登记表约定的精确正式版本（package.json「//」键）；REQ-20261214-014 升级依赖时随登记表一起修订，REQ-20261217-001 升级 atb-eslint-plugin 时同步（litenvi-node 已先随 dev 升至 1.3.0）
 const LOCAL_SPEC = /^(?:file|link):/;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const REGISTRY_ENTRY = /^(\w+)\.([\w-]+)=(\S+)$/;
@@ -352,5 +352,21 @@ test('SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单'
     }
     assert.ok(scanned >= 22, `预期 2 前置：扫描应覆盖打包清单的全部 skills 文件（登记时为 22 个），实际 ${scanned} 个`);
     assert.deepEqual(failures, [], `预期 2：打包 skills 文档不应出现完整单号，命中 ${failures.length} 个文件：\n${failures.join('\n')}`);
+  } finally { fs.t_unmock(); }
+});
+
+/** 场景：页面全局写入检查的依赖接入——atb-eslint-plugin 升级到含
+ * atb/no-unregistered-browser-global-export 的精确正式版本，依赖写法登记同步。
+ * 输入：【文件】仓库 package.json（devDependencies 与顶部「依赖写法登记」键）。
+ * 预期：devDependencies.atb-eslint-plugin 为 1.3.0；「依赖写法登记」行
+ *       devDependencies.atb-eslint-plugin=1.3.0 与真实依赖逐字一致。
+ * 单号：REQ-20261217-001（SPEC-01） */
+test('REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plugin 版本', function test_依赖接入含页面全局写入检查的插件版本() {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    const manifest = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+    assert.equal(manifest.devDependencies['atb-eslint-plugin'], '1.3.0', 'atb-eslint-plugin 应精确升级到含规则的 1.3.0');
+    assert.equal(typeof manifest['//'] === 'string' && manifest['//'].includes('devDependencies.atb-eslint-plugin=1.3.0'), true,
+      'package.json 依赖写法登记应与真实依赖版本逐字同步');
   } finally { fs.t_unmock(); }
 });

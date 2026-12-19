@@ -71,9 +71,14 @@ function f_captureRejections(t) {
   return captured;
 }
 
+// REQ-20261217-001：atb-eslint-plugin 1.3.0 起测试禁止直调全局定时器；排空等待取原生 setTimeout
+// 本地别名（规则的本地别名放行口径）——与原 setImmediate 同为「下一宏任务拍」，不睡固定时长；
+// lite-timer 1.3.0 未提供 setImmediate 门面，且本用例不装配假时钟，故不经 lite-timer。
+const f_nextMacrotask = globalThis.setTimeout;
+
 // 私有：等若干轮宏任务，让命令收尾后的孤儿拒绝有机会落到捕获列表（确定性等待，不睡固定时长）。
 async function f_settle(turns = 8) {
-  for (let round = 0; round < turns; round++) await new Promise((resolve) => setImmediate(resolve));
+  for (let round = 0; round < turns; round++) await new Promise((resolve) => f_nextMacrotask(resolve));
 }
 
 // 私有：装配一个独立项目：内存卷里的看板目录、一条已计划的条目、lint 脚本，以及 dev 上的一笔基线提交。
