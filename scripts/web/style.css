@@ -3204,9 +3204,10 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
    标题栏（SPEC-01），元信息行撤出标题栏（SPEC-02 改由基本信息正文展示）；h3 收窄为内容宽让
    页签落在名称右侧同一行，窄屏由 flex-wrap 换行、页签保持可见可操作 */
 .rel-detail-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.rel-detail-head .bld-detail-head-main { flex: 1 1 auto; min-width: 0; }
+.rel-detail-head .bld-detail-head-main { flex: 0 0 auto; min-width: 0; }
 .rel-detail-head h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: fit-content; }
 .rel-detail-head .bld-step-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rel-detail-head .bld-plan-acts { margin-left: auto; }
 .rel-stages { display: flex; flex-direction: column; gap: 2px; margin: 10px 0; }
 .rel-stage { font-size: 13px; padding: 3px 6px; border-radius: 6px; }
 .rel-stage .ic { display: inline-block; width: 1.2em; text-align: center; }

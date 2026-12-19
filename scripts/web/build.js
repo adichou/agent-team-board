@@ -921,7 +921,7 @@ const ATBBuild = (() => {
       <div class="rel-detail">
         <header class="rel-detail-head">
           <div class="bld-detail-head-main">
-            <h3><strong class="bld-name">${i_esc(versionNumber ? `${v.id} · ${versionNumber}` : v.id)}</strong> ${statusChipFor(v)}</h3>
+            <h3><strong class="bld-name">${i_esc(versionNumber ? `${v.id} · ${versionNumber}` : v.id)}</strong></h3>
           </div>
           ${renderStepNav()}
           <div class="bld-plan-acts">${delBtn}</div>
