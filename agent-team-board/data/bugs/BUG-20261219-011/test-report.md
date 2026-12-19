@@ -32,8 +32,14 @@ ok 2 - SC-13 指南引用的清单解析函数为改名后的现名
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-19T16:40:05.927Z · /Users/adichou/Documents/src/agent-team-board · 79cdff35b16b8a2a356cb171ceb00c2be8a01f5d · `node --test --test-name-pattern ^(?:SC-13 指南引用的清单解析函数为改名后的现名|SC-12 指南引用的源码路径与函数名真实存在)$ scripts/tests/bin/commands/stack-support-doc-req-20261216-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-12 指南引用的源码路径与函数名真实存在
+ok 2 - SC-13 指南引用的清单解析函数为改名后的现名
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-011/1797698313528-81616765`。
