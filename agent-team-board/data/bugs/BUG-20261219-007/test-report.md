@@ -38,8 +38,20 @@ ok 2 - 状态文件未播种时新建状态文件被拦截且不落盘
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-19T01:18:07.011Z · /Users/adichou/Documents/src/agent-team-board · 48e418475dee403aca9061574579315a5a0180f5 · `node --test --test-name-pattern ^(?:守卫夹具按拷贝清单装配后可加载并拦截状态直写)$ scripts/tests/bin/agent/guard-fixture-closure-bug-20261204-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 守卫夹具按拷贝清单装配后可加载并拦截状态直写
+````
+
+- 2026-12-19T01:18:07.169Z · /Users/adichou/Documents/src/agent-team-board · 48e418475dee403aca9061574579315a5a0180f5 · `node --test --test-name-pattern ^(?:夹具副本内的相对导入含动态import都能在插件根解析到文件|状态文件未播种时新建状态文件被拦截且不落盘)$ scripts/tests/bin/agent/guard-fixture-closure-branches-bug-20261204-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 夹具副本内的相对导入含动态import都能在插件根解析到文件
+ok 2 - 状态文件未播种时新建状态文件被拦截且不落盘
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-007/1797642962260-7c0998c2`。
