@@ -14,7 +14,7 @@ import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lin
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
-import { i_stackLanguagePattern, i_languageOfFilePath } from './stack-support/lang-router.mjs';
+import { i_stackLanguagePattern, i_languageOfFilePath, i_getLanguages } from './stack-support/lang-router.mjs';
 // BUG-20261218-011：JS 用例的红灯核验运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器
 // 时前置同一加载器，否则裸 node --test），红灯核验与 npm test 口径一致。
 import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
@@ -96,6 +96,10 @@ function f_resolveSwiftBlock(root, block, index) {
 // 按文件归组的用例名集合（filename → Set）；swift 是 Swift 引用清单（file\u0000method 去重）。
 function f_references(root, blocks, existingRaw = new Set()) {
   const files = new Map(), swift = new Map(), errors = [];
+  // BUG-20261217-017：项目识别为 TypeScript（清单声明 typescript，与领取回执生成约定同源）时，
+  // 本轮新登记的 JS 围栏引用指向 JS 系扩展名（.js/.mjs/.cjs）测试文件即判定技术栈不一致，
+  // 并入引用解析错误一次反馈；检测在解析之后、lint 与红灯执行之前，拒绝不落完成账本。
+  const tsProject = i_getLanguages(root).includes('ts');
   blocks.forEach((block, index) => {
     try {
       if (existingRaw.has(block.body)) return; // 领取时已有的登记：只解析不核验
@@ -105,6 +109,9 @@ function f_references(root, blocks, existingRaw = new Set()) {
         if (!swift.has(key)) swift.set(key, ref);
       } else {
         const ref = f_resolveBlock(root, block, index);
+        if (tsProject && i_languageOfFilePath(ref.file) === 'js') {
+          throw new Error(`测试文件 ${ref.file} 与项目源码技术栈不一致：项目识别为 TypeScript，测试用例应使用 .ts 扩展名（.test.ts 命名）`);
+        }
         if (!files.has(ref.filename)) files.set(ref.filename, new Set());
         files.get(ref.filename).add(ref.caseName);
       }
