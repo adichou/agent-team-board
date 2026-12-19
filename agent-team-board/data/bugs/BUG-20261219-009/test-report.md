@@ -35,8 +35,8 @@ ok 3 - SC-6 状态流转接口在稳定性判定等待 Git 期间即可返回且
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-19T07:13:13.143Z · /Users/adichou/Documents/src/agent-team-board · 611cb6cdf79200a18fbb18889c85f126338504c5 · `npm run lint` · 通过（退出码 0）
-- 2026-12-19T07:15:01.641Z · /Users/adichou/Documents/src/agent-team-board · 611cb6cdf79200a18fbb18889c85f126338504c5 · `node --test --test-name-pattern ^(?:SC-1 读取版本清单的合入判定 Git 查询次数有界且不随版本与条目数增长|SC-6 新建条目接口在稳定性判定等待 Git 期间即可返回，条目详情同时可读|SC-6 状态流转接口在稳定性判定等待 Git 期间即可返回且判定口径保持)$ scripts/tests/ui/build/release-stability-blocking-bug-20261219-009.test.mjs` · 通过（退出码 0）
+- 2026-12-19T07:20:38.666Z · /Users/adichou/Documents/src/agent-team-board · dee34c06ac2d4f4c87f2da3734e15daa2164be92 · `npm run lint` · 通过（退出码 0）
+- 2026-12-19T07:22:15.654Z · /Users/adichou/Documents/src/agent-team-board · dee34c06ac2d4f4c87f2da3734e15daa2164be92 · `node --test --test-name-pattern ^(?:SC-1 读取版本清单的合入判定 Git 查询次数有界且不随版本与条目数增长|SC-6 新建条目接口在稳定性判定等待 Git 期间即可返回，条目详情同时可读|SC-6 状态流转接口在稳定性判定等待 Git 期间即可返回且判定口径保持)$ scripts/tests/ui/build/release-stability-blocking-bug-20261219-009.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-1 读取版本清单的合入判定 Git 查询次数有界且不随版本与条目数增长
@@ -44,7 +44,5 @@ ok 2 - SC-6 新建条目接口在稳定性判定等待 Git 期间即可返回，
 ok 3 - SC-6 状态流转接口在稳定性判定等待 Git 期间即可返回且判定口径保持
 ````
 
-
-已合回，代码检视失败：复验期间 dev 已前进（本次选定 611cb6cdf79200a18fbb18889c85f126338504c5，现为 87bbf39e52fddd74b9bb4e9d1932ed2489f61b9a），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261219-009/1797662637986-24fe9fd7`。
