@@ -1759,25 +1759,44 @@ export function i_autoAssociationIndex(dataDir, projectRoot) {
 
 // REQ-20261210-003 发布候选「已合入」判定（只读）：条目关联提交（自动关联集 = 合回账本
 // phase=committed 核验 ∪ 主题末尾单号归属，与 REQ-20261210-002 已合入徽标同源，不另造口径）
-// 逐一 git merge-base --is-ancestor 核对其已包含在 dev 分支历史中——全部包含才算已合入；
-// 无关联提交（自动集为空）视为未合入。merge-base 命令失败视为未合入（安全侧不静默放行，
-// 与 build-publish 条目包含性核验同口径）。返回 Map<itemId, boolean>（未出现在索引里的
-// 条目按未合入处理，读取方 get() === true 才算已合入）。
-export function i_itemMergedIntoDev(dataDir, projectRoot) {
-  const assoc = i_autoAssociationIndex(dataDir, projectRoot);
+// 核对其已包含在 dev 分支历史中——全部包含才算已合入；无关联提交（自动集为空）视为未合入。
+// BUG-20261219-009 起批量判定：一次 git rev-list refs/heads/dev 取得 dev 可达提交集合后在内存
+// 比对（判定只需要「哪些提交在 dev 上」这个集合），Git 查询次数从逐提交一次收敛为常数 1 次，
+// 不再随关联提交数线性增长、不再以同步子进程阻塞看板请求。rev-list 命令失败视为全部未合入
+// （安全侧不静默放行，与原逐提交 merge-base 失败口径一致；build-publish 条目包含性核验同口径）。
+// 返回 Map<itemId, boolean>（未出现在索引里的条目按未合入处理，读取方 get() === true 才算已合入）。
+// 可选项 { assoc, devSet } 供同一次请求内多版本共用已算好的关联索引与可达集合（release-stability
+// 的项目级判定上下文传入），避免同一请求内重复执行 Git 查询。
+export function i_itemMergedIntoDev(dataDir, projectRoot, { assoc, devSet } = {}) {
+  const index = assoc || i_autoAssociationIndex(dataDir, projectRoot);
+  const set = devSet !== undefined ? devSet : f_devReachableSet(projectRoot);
   const merged = new Map();
-  for (const [itemId, rec] of assoc) {
+  for (const [itemId, rec] of index) {
     const hashes = (rec.auto || []).map((x) => x.hash).filter(Boolean);
-    merged.set(itemId, hashes.length > 0 && hashes.every((h) => f_commitReachableFromDev(projectRoot, h)));
+    merged.set(itemId, hashes.length > 0 && hashes.every((h) => f_commitReachableFromDev(h, set)));
   }
   return merged;
 }
 
-// 私有：commit 是否可从 refs/heads/dev 可达（merge-base --is-ancestor）；命令失败一律不可达。
-function f_commitReachableFromDev(projectRoot, hash) {
+// 私有：一次 rev-list 取 refs/heads/dev 可达提交集合（BUG-20261219-009 批量判定）；
+// 命令失败返回 null（调用方按全部不可达处理，安全侧）。
+function f_devReachableSet(projectRoot) {
+  const r = f_gitRaw(projectRoot, ['rev-list', `refs/heads/${i_DEV_BRANCH}`]);
+  if (r.status !== 0) return null;
+  const set = new Set();
+  for (const line of String(r.stdout || '').split('\n')) {
+    const h = line.trim().toLowerCase();
+    if (/^[0-9a-f]{40}$/.test(h)) set.add(h);
+  }
+  return set;
+}
+
+// 私有：commit 是否可从 refs/heads/dev 可达——在批量取得的可达集合里比对（BUG-20261219-009
+// 起不再逐提交起 merge-base 子进程）；集合缺失（rev-list 失败）或 hash 非法一律不可达。
+function f_commitReachableFromDev(hash, devSet) {
   const h = String(hash || '').trim().toLowerCase();
-  if (!/^[0-9a-f]{4,40}$/.test(h)) return false;
-  return f_gitRaw(projectRoot, ['merge-base', '--is-ancestor', h, `refs/heads/${i_DEV_BRANCH}`]).status === 0;
+  if (!/^[0-9a-f]{4,40}$/.test(h) || !devSet) return false;
+  return devSet.has(h);
 }
 
 // 提交变更路径的条目归属（BUG-20260926-003 归因证据 c）：diff-tree 列出该提交变更文件，

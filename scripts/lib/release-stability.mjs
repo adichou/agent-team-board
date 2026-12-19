@@ -26,15 +26,26 @@ import { i_autoAssociationIndex, i_commitItemCreation, i_itemMergedIntoDev } fro
 
 /* ---------- 版本范围（SPEC-03 / SPEC-24：未发布版本自动为当前已合入条目） ---------- */
 
+// 内部：项目级判定上下文（BUG-20261219-009）：一次请求 / 一次清扫内共用的合入判定输入——
+// 自动关联索引（一次 git log）与 dev 可达提交集合（一次 rev-list，藏在 i_itemMergedIntoDev 内）。
+// 版本状态读取会对多个版本各做一次兜底判定与范围装配，不共用时同一批 Git 查询按版本重复执行；
+// 收敛为项目级一份后，项目级 Git 查询次数不随版本数、条目数、关联提交数增长（README SC-1 / SC-5）。
+export function i_mergedContext(dataDir, root) {
+  const assoc = i_autoAssociationIndex(dataDir, root);
+  const merged = i_itemMergedIntoDev(dataDir, root, { assoc });
+  return { assoc, merged };
+}
+
 // 内部：当前已合入条目清单：关联提交（自动关联集）已全部合回 dev，且条目处于「已合入」形态
 // ——状态 merged（REQ-20261215-003 起合回即置独立状态），或存量 / 种子数据的旧形态
 //（开发中且已上报；本需求 README 依赖节口径：REQ-20261215-003 未上线前沿用该判定，上线后
 // 旧形态只来自尚未迁移的存量数据，两者同时接受保证过渡期一致）。每条带编号、标题与全部
 // 关联提交（旧→新）。返回 [{ itemId, title, commits }]——创建版本计划、发布运行冻结与
-// 「需求和 Bug」页签共用。
-export function i_mergedScope(dataDir, root) {
-  const merged = i_itemMergedIntoDev(dataDir, root);
-  const assoc = i_autoAssociationIndex(dataDir, root);
+// 「需求和 Bug」页签共用。ctx（BUG-20261219-009）为可选的 i_mergedContext 结果，传入则复用
+// 同一请求内已算好的关联索引与合入判定，不再重复执行 Git 查询。
+export function i_mergedScope(dataDir, root, ctx) {
+  const merged = (ctx && ctx.merged) || i_itemMergedIntoDev(dataDir, root);
+  const assoc = (ctx && ctx.assoc) || i_autoAssociationIndex(dataDir, root);
   return i_listItems(dataDir)
     .filter((it) => it && merged.get(it.id) === true
       && (it.status === 'merged' || (it.status === 'in-progress' && it.agentCompletedAt)))
@@ -58,9 +69,10 @@ function f_isCheckReqTitle(title) {
 
 // 私有：判定当前看板的未稳定原因。返回 { stable, reasons }——reasons 为进行中条目编号清单
 //（含在途形态说明），空即稳定。已合入（待测试且关联提交已合回 dev）与待接受、已完成不计入；
-// 发布检查需求（标题识别）不计入且与状态无关（REQ-20261218-013）。
-function f_unstableReasons(dataDir, root) {
-  const merged = i_itemMergedIntoDev(dataDir, root);
+// 发布检查需求（标题识别）不计入且与状态无关（REQ-20261218-013）。ctx（BUG-20261219-009）
+// 为可选的 i_mergedContext 结果，传入则复用同一请求内已算好的合入判定，不重复执行 Git 查询。
+function f_unstableReasons(dataDir, root, ctx) {
+  const merged = (ctx && ctx.merged) || i_itemMergedIntoDev(dataDir, root);
   const reasons = [];
   for (const it of i_listItems(dataDir)) {
     if (!it || !it.status) continue;
@@ -124,8 +136,8 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
 
 // 私有：收集第二次及以后的依据 Bug（SPEC-14）：创建时间晚于上一条发布检查需求创建时点的
 // Bug 单（按条目创建时间判断）。first 为真时返回当前已合入条目（SPEC-13）。
-function f_checkBasisRows(dataDir, root, { first, sinceIso }) {
-  if (first) return i_mergedScope(dataDir, root);
+function f_checkBasisRows(dataDir, root, { first, sinceIso }, ctx) {
+  if (first) return i_mergedScope(dataDir, root, ctx);
   return i_listItems(dataDir)
     .filter((it) => it && it.type === 'bug' && it.createdAt && (!sinceIso || String(it.createdAt) > String(sinceIso)))
     .map((it) => ({ itemId: it.id, title: it.title || '' }));
@@ -135,10 +147,10 @@ function f_checkBasisRows(dataDir, root, { first, sinceIso }) {
 //「创建并接受」同口径——history 追加 submitted → accepted、备注「创建并接受」、操作者为
 // release-check；accept 环节失败回滚整单）并把创建事实记进版本计划 checkReqs 留痕。
 // 任何一步失败抛 AtbError（调用方兜住留警告，不影响条目状态变化本身）。
-function f_createCheckRequirement(dataDir, root, v, seq) {
+function f_createCheckRequirement(dataDir, root, v, seq, ctx) {
   const prev = Array.isArray(v.checkReqs) ? v.checkReqs[v.checkReqs.length - 1] : null;
   const first = seq === 1;
-  const basisRows = f_checkBasisRows(dataDir, root, { first, sinceIso: prev?.at || null });
+  const basisRows = f_checkBasisRows(dataDir, root, { first, sinceIso: prev?.at || null }, ctx);
   const description = f_checkRequirementText({
     version: v.version, bldId: v.id, seq, first, basisRows, sinceIso: prev?.at || null,
   });
@@ -169,17 +181,17 @@ function f_createCheckRequirement(dataDir, root, v, seq) {
 // 状态流转、新建条目、新建版本计划、服务启动后首次读取。返回更新后的版本记录（未发布才判定）。
 // 落盘形态 version.json stability = { stable, reasons, at }。从不稳定变为稳定（含创建时就
 // 稳定的首次观察）自动创建下一条发布检查需求（SPEC-11 / SPEC-12）。
-export function i_evaluateVersionStability(dataDir, root, versionOrId, { atCreate = false } = {}) {
+export function i_evaluateVersionStability(dataDir, root, versionOrId, { atCreate = false, ctx } = {}) {
   const v = typeof versionOrId === 'string' ? i_readVersion(dataDir, versionOrId) : versionOrId;
   if (!v || i_isReleased(v, dataDir)) return v; // 已发布版本不再判定（状态已固化 items.json）
   const prevStable = v.stability && typeof v.stability.stable === 'boolean' ? v.stability.stable : null;
-  const { stable, reasons } = f_unstableReasons(dataDir, root);
+  const { stable, reasons } = f_unstableReasons(dataDir, root, ctx);
   const next = i_mutateVersion(dataDir, v.id, (cur) => {
     cur.stability = { stable, reasons, at: new Date().toISOString() };
   });
   if (stable && (atCreate || prevStable === false)) {
     const seq = f_lastCheckSeq(dataDir, next.version) + 1;
-    f_createCheckRequirement(dataDir, root, next, seq);
+    f_createCheckRequirement(dataDir, root, next, seq, ctx);
   }
   return next;
 }
@@ -190,9 +202,9 @@ export function i_evaluateVersionStability(dataDir, root, versionOrId, { atCreat
 // 版本记录 updatedAt 保持原值，/api/build/state 是高频读取，一致路径不产生额外业务写入）。
 // 缺失视为首次观察（稳定触发第 1 次发布检查需求，与「版本计划创建时就已稳定」同口径，atCreate）；
 // 陈旧纠正走普通重判（从不稳定变为稳定时触发下一条发布检查需求，SPEC-11 / SPEC-12）。
-export function i_backfillVersionStability(dataDir, root, v) {
+export function i_backfillVersionStability(dataDir, root, v, { ctx } = {}) {
   if (!v) return v;
-  const { stable, reasons } = f_unstableReasons(dataDir, root);
+  const { stable, reasons } = f_unstableReasons(dataDir, root, ctx);
   const cur = v.stability;
   const fresh = cur && typeof cur.stable === 'boolean' && cur.stable === stable
     && Array.isArray(cur.reasons) && cur.reasons.length === reasons.length
@@ -202,13 +214,15 @@ export function i_backfillVersionStability(dataDir, root, v) {
 }
 
 // 内部：对全部未发布版本计划重新判定（条目状态变化事件 / 新建版本计划 / 定时发布创建后调用）。
-// 单个版本失败不阻断其余版本（留警告）。返回处理数。
+// 单个版本失败不阻断其余版本（留警告）。返回处理数。多个版本共用同一份项目级判定上下文
+//（BUG-20261219-009：关联索引与 dev 可达集合各查一次，判定结论项目级唯一，不按版本重复执行 Git 查询）。
 export function i_sweepVersionStability(dataDir, root) {
   let n = 0;
+  const ctx = i_mergedContext(dataDir, root);
   for (const v of i_listVersions(dataDir)) {
     try {
       if (i_isReleased(v, dataDir)) continue;
-      i_evaluateVersionStability(dataDir, root, v);
+      i_evaluateVersionStability(dataDir, root, v, { ctx });
       n += 1;
     } catch (error) {
       console.warn(`版本 ${v && v.id} 稳定性判定失败（不阻断其余版本）：${error && error.message ? error.message : error}`);

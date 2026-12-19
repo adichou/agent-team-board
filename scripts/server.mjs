@@ -42,7 +42,7 @@ import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_c
 // 下发，与 CLI 侧同源同口径（调度执行入口的同源校验以 health.build.root 为服务侧对照面）。
 import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
-import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedScope, i_registerMergeStabilityRefreshOnMerged, i_sweepVersionStability } from './lib/release-stability.mjs';
+import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedContext, i_mergedScope, i_registerMergeStabilityRefreshOnMerged, i_sweepVersionStability } from './lib/release-stability.mjs';
 import { i_changelogSection, i_declareFiles, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
@@ -162,6 +162,22 @@ const MIME = {
 function f_sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
+}
+
+// BUG-20261219-009：版本稳定性重判定挪到响应返回之后执行——新建条目、条目状态流转两个接口
+// 此前同步等全部版本的合入判定跑完才回包（逐提交 Git 检查年代曾达 30 秒级，判定期间看板单进程
+// 全部请求排队）。setTimeout(…, 0) 把清扫排到当前请求处理完、响应已写回之后的下一轮事件循环
+// 执行（lite-timer 门面不提供 setImmediate，0ms 延时等效；lint 禁直接调全局定时器），接口在
+// 判定完成前即可返回（README SC-6 / SC-8）；判定不被取消，结果照常落盘，失败留日志、
+// 由下一次读取的兜底判定自愈（BUG-20261219-001 口径不变）。
+function f_sweepStabilityAfterResponse(dataDir, root, why) {
+  setTimeout(() => {
+    try {
+      i_sweepVersionStability(dataDir, root);
+    } catch (error) {
+      console.error(`版本稳定性重判定失败（${why}，不阻断，待读取兜底）：${error && error.message ? error.message : error}`);
+    }
+  });
 }
 
 // REQ-20261218-001 SPEC-03：项目技术栈识别（每次现算、不落盘，沿用既有口径）——项目根有
@@ -1375,15 +1391,17 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     // CLI 合回落账遗留的旧未稳定判定）时重新判定并落盘；判定一致时零写入（stability.at 与版本
     // 记录 updatedAt 保持原值），单版本失败不阻塞读取。（SPEC-03 / SPEC-24）未发布版本的范围
     // 自动为当前已合入条目（动态装配）；已发布版本读版本计划目录 items.json 固化结果（缺失回退
-    // 版本记录自带清单）。
+    // 版本记录自带清单）。BUG-20261219-009：整次读取共用一份项目级判定上下文（关联索引与
+    // dev 可达集合各查一次，合入判定为项目级结论），项目级 Git 查询次数不随版本数增长。
+    const ctx = i_mergedContext(dataDir, root);
     const versions = [];
     for (const v0 of i_listVersions(dataDir)) {
       let v = v0;
-      try { v = i_backfillVersionStability(dataDir, root, v0) || v0; } catch (error) { console.error(`版本 ${v0 && v0.id} 稳定性兜底判定失败（不阻塞读取）：${error && error.message ? error.message : error}`); }
+      try { v = i_backfillVersionStability(dataDir, root, v0, { ctx }) || v0; } catch (error) { console.error(`版本 ${v0 && v0.id} 稳定性兜底判定失败（不阻塞读取）：${error && error.message ? error.message : error}`); }
       const released = i_isReleased(v, dataDir);
       let items = v.items;
       if (!released) {
-        try { items = i_mergedScope(dataDir, root); } catch (error) { console.error(`版本 ${v.id} 范围装配失败（保留计划清单）：${error && error.message ? error.message : error}`); }
+        try { items = i_mergedScope(dataDir, root, ctx); } catch (error) { console.error(`版本 ${v.id} 范围装配失败（保留计划清单）：${error && error.message ? error.message : error}`); }
       } else {
         const fixed = f_readVersionItemsJson(dataDir, v.id);
         if (fixed) items = fixed;
@@ -3980,8 +3998,9 @@ async function f_handleApi(req, res, u, pathname) {
     // 只 commit 不 push、路径限定不卷入其他改动；失败不阻断创建，201 照常返回，reason 随响应下发）
     const gc = i_commitItemCreation({ projectRoot: root, itemId: st.id, itemDir: i_resolveItemDir(dataDir, st.id).dir });
     // REQ-20261215-004（SPEC-10）：新建条目（待接受，不影响稳定）同样触发一次稳定性重判定
-    //（事件驱动口径的创建事件；判定失败不阻断创建，留日志）。
-    try { i_sweepVersionStability(dataDir, root); } catch (error) { console.error(`版本稳定性重判定失败（不阻断创建）：${error && error.message ? error.message : error}`); }
+    //（事件驱动口径的创建事件；判定失败不阻断创建，留日志）。BUG-20261219-009 起判定挪到
+    // 响应返回之后执行，新建接口不再等判定跑完才回包。
+    f_sweepStabilityAfterResponse(dataDir, root, '新建条目后');
     return f_sendJson(res, 201, {
       ...st,
       gitCommit: gc.status === 'committed'
@@ -4126,7 +4145,8 @@ async function f_handleApi(req, res, u, pathname) {
       // REQ-20261215-004（SPEC-10 / SPEC-11 / SPEC-12）：条目状态变化驱动版本稳定性重判定——
       // 对全部未发布版本重新判定并落盘 version.json；从不稳定变为稳定时自动创建下一条发布
       // 检查需求（待接受）。判定失败不阻断状态流转（留日志，下一次状态变化或读取兜底）。
-      try { i_sweepVersionStability(dataDir, root); } catch (error) { console.error(`版本稳定性重判定失败（不阻断状态流转）：${error && error.message ? error.message : error}`); }
+      // BUG-20261219-009 起判定挪到响应返回之后执行，状态流转接口不再等判定跑完才回包。
+      f_sweepStabilityAfterResponse(dataDir, root, '状态流转后');
       return f_sendJson(res, 200, st);
     }
 
