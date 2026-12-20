@@ -46,8 +46,28 @@ ok 1 - SC-02 TS项目提示语言显示名与配置按栈取值
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T08:02:25.300Z · /Users/adichou/Documents/src/agent-team-board · 843441745110a16aa392291a7b2ef8e1a207873d · `node --test --test-name-pattern ^(?:SC-01 TS项目分析领取提示标注TypeScript并写明生成约定|SC-02 TS项目开发调度提示词写明同一生成约定|SC-03 混合栈项目技术栈标注并存且生成约定并存)$ scripts/tests/bin/loop/stack-aware-prompts-req-20261216-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 TS项目分析领取提示标注TypeScript并写明生成约定
+ok 2 - SC-02 TS项目开发调度提示词写明同一生成约定
+ok 3 - SC-03 混合栈项目技术栈标注并存且生成约定并存
+````
+
+- 2026-12-20T08:02:25.659Z · /Users/adichou/Documents/src/agent-team-board · 843441745110a16aa392291a7b2ef8e1a207873d · `node --test --test-name-pattern ^(?:SC-02-01 TS项目命中js与ts且主栈为ts|SC-02-03 混合项目全部命中且主栈为swift)$ scripts/tests/bin/loop/lang-router-req-20261218-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02-01 TS项目命中js与ts且主栈为ts
+ok 2 - SC-02-03 混合项目全部命中且主栈为swift
+````
+
+- 2026-12-20T08:02:25.987Z · /Users/adichou/Documents/src/agent-team-board · 843441745110a16aa392291a7b2ef8e1a207873d · `node --test --test-name-pattern ^(?:SC-02 TS项目提示语言显示名与配置按栈取值)$ scripts/tests/bin/loop/lint-hint-stack-req-20261218-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 TS项目提示语言显示名与配置按栈取值
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-002/1797753644978-e954a2c7`。
