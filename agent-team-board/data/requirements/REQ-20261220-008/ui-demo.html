@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261220-008 删除后：构建模块只有「版本计划」页签</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background: #f5f6f8; margin: 0; padding: 24px; color: #1f2328; }
+  h1 { font-size: 18px; } p.note { color: #57606a; font-size: 13px; }
+  .mock { max-width: 760px; background: #fff; border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; }
+  .rail { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #d0d7de; background: #fafbfc; }
+  .chip { border: 1px solid #d0d7de; background: #fff; border-radius: 999px; padding: 4px 14px; font-size: 13px; cursor: pointer; }
+  .chip.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+  .content { padding: 16px; min-height: 180px; }
+  .removed { border: 1px dashed #d0d7de; border-radius: 6px; padding: 12px; color: #57606a; font-size: 13px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<h1>REQ-20261220-008：删除后形态演示</h1>
+<p class="note">构建模块内导航只剩「版本计划」一个页签；分支列表、提交树、搜索、同步 / 推送区域整体移除。点击页签可切换，仅一个可选项。</p>
+<div class="mock">
+  <div class="rail" aria-label="发布模块导航">
+    <button type="button" class="chip active" id="chipVersions">版本计划</button>
+    <!-- 已删除：分支浏览 chip（data-bld-tab="branches"）不再存在 -->
+  </div>
+  <div class="content" id="paneVersions">
+    <strong>版本计划页签（保持现状）</strong>
+    <p class="note">版本创建 / 删除 / 发布 / 发布总览行为不变；/api/build/state 仍返回 isRepo、currentBranch 等仓库信息。</p>
+    <div class="removed">此区域演示的是「删除后」：不存在分支列表（当前 / 本地 / 远端）、提交树（gitgraph）、提交搜索（双模式）、「⟳ 和远端同步」与「推送」等任何分支浏览内容。</div>
+  </div>
+</div>
+<script>
+  document.getElementById('chipVersions').addEventListener('click', function () {
+    this.classList.add('active');
+    document.getElementById('paneVersions').style.display = '';
+  });
+</script>
+</body>
+</html>
