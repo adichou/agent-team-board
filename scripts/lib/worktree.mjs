@@ -614,8 +614,12 @@ export function i_saveWorktreeScene({ dataDir, projectRoot, itemId }) {
 
 // ---------- 合回（SPEC-03、SPEC-05） ----------
 
-// 仓库根第一层文档判定（与 git-flow 收口同口径）：相对仓库根无目录分隔且 .md 结尾。
-const f_isRootLevelDoc = (p) => String(p || '') !== '' && !p.includes('/') && p.toLowerCase().endsWith('.md');
+// 仓库根第一层文档判定（与 git-flow 收口同口径）：相对仓库根无目录分隔且 .md 结尾；
+// REQ-20261220-007 起无扩展名的根目录 LICENSE 同口径视为根第一层文档。
+const f_isRootLevelDoc = (p) => {
+  const rel = String(p || '');
+  return rel !== '' && !rel.includes('/') && (rel.toLowerCase().endsWith('.md') || rel === 'LICENSE');
+};
 
 // REQ-20261216-001：产品文档名单原为仓库根第一层七类标准键及其语言变体（与守卫
 // scripts/state-guard.mjs 的产品文档豁免同一份形态，SPEC-01）。

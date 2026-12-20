@@ -591,14 +591,15 @@ const TRACE_DOC_BASENAMES = new Set(['confirmations.md', 'decisions.md']);
 
 // REQ-20260923-002 根第一层文档判定：相对仓库根不含目录分隔符且以 .md 结尾的文档文件
 //（AGENTS.md / README.md / CHANGELOG.md / FEATURES.md / DESIGN.md 及根目录其他 .md，含
-// 语言变体 <KEY>_<lang>.md 与 LICENSE.md——根第一层文档一律由人工 / 发布文档流程管理；
+// 语言变体 <KEY>_<lang>.md——根第一层文档一律由人工 / 发布文档流程管理；
 // 根目录非 .md 文件不在此列，走常规归因）。git status --porcelain 路径恒相对仓库根
 //（与 cwd 无关），「无分隔符」即根第一层。收口归因与人工确认候选范围对根文档一律忽略：
 // 不进任何提交分组（doc / test / 业务均不含）、不触发 pendingManual 暂扣、不做确认候选；
 // 差异保留在工作区（不提交、不还原）。未跟踪（??）的根 .md 同样忽略（新写的根文档也是根文档）。
+// REQ-20261220-007：许可证文件恒为根第一层无扩展名的 LICENSE（唯一例外，同口径忽略）。
 const f_isRootLevelDoc = (p) => {
   const rel = String(p || '');
-  return rel !== '' && !rel.includes('/') && rel.toLowerCase().endsWith('.md');
+  return rel !== '' && !rel.includes('/') && (rel.toLowerCase().endsWith('.md') || rel === 'LICENSE');
 };
 
 function f_owningItemIdOf(boardRel, p) {

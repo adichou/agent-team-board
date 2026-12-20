@@ -1845,7 +1845,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
 
   // GET /api/build/doc-licenses：REQ-20260922-005 主流开源协议目录（元数据 + SPDX 标准文本）。
   // 静态内置数据，不依赖看板 / 版本状态与网络（弹框「选择开源协议」打开时拉取一次）；
-  // 写入不设新接口——前端确认后走既有 /api/build/docs/save 白名单通道（file=LICENSE.md）。
+  // 写入不设新接口——前端确认后走既有 /api/build/docs/save 白名单通道（file=LICENSE，单文件类恒无扩展名）。
   if (req.method === 'GET' && pathname === '/api/build/doc-licenses') {
     return f_sendJson(res, 200, { licenses: i_licenseCatalogView() });
   }

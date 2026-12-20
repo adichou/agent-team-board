@@ -4426,7 +4426,7 @@ dl.bld-beta-facts dd { margin: 0; }
   0%, 100% { box-shadow: none; }
   50% { box-shadow: 0 0 0 2px var(--accent, #2563eb); }
 }
-/* REQ-20260922-005 选择开源协议弹框（AI 总结时 LICENSE.md 未编写触发）：宽 modal + 五列
+/* REQ-20260922-005 选择开源协议弹框（AI 总结时 LICENSE 未编写触发）：宽 modal + 五列
    对比表格（协议 / 定义 / 官网 / 优势 / 劣势），窄屏横向滚动不挤压；行选中高亮 + 单选 */
 .bld-license-wrap { z-index: 70; padding: 16px; }
 .bld-license-modal {

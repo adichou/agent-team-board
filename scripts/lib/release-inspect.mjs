@@ -36,9 +36,10 @@ function f_refExists(root, ref) {
 
 /* ---------- 清单对比（SPEC-17 / SPEC-18；REQ-20261216-018 识别规则） ---------- */
 
-// 私有：现行七类根目录文档名（README / GUIDE / FEATURES / CHANGELOG / AGENTS / DESIGN /
-// LICENSE 及其语言变体）。只作 JS 项目产品文档的兜底回退之一（REQ-20261216-018 SPEC-03）。
-const f_isSevenDocName = (p) => /^(README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN|LICENSE)(?:_[A-Za-z]{2,5}(?:-[A-Za-z]{2,4})?)?\.md$/.test(p);
+// 私有：现行七类根目录文档名（README / GUIDE / FEATURES / CHANGELOG / AGENTS / DESIGN
+// 及其语言变体 .md，外加单文件类无扩展名的 LICENSE，REQ-20261220-007 口径）。
+// 只作 JS 项目产品文档的兜底回退之一（REQ-20261216-018 SPEC-03）。
+const f_isSevenDocName = (p) => /^(README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN)(?:_[A-Za-z]{2,5}(?:-[A-Za-z]{2,4})?)?\.md$/.test(p) || p === 'LICENSE';
 
 // 私有：路径归一（去掉前导 ./ 与首尾空白；清单里写的是仓库根相对路径）。
 const f_normRel = (v) => String(v || '').trim().replace(/^\.\//, '').replace(/\/+$/, '');
@@ -154,7 +155,8 @@ function f_jsRules(root, notices) {
     for (const entry of pkg.files) {
       if (typeof entry !== 'string' || entry.startsWith('!')) continue;
       const rel = f_normRel(entry);
-      if (/\.md$/i.test(rel)) docsExact.add(rel);
+      // REQ-20261220-007：无扩展名的 LICENSE 也是产品文档（随 files 清单精确命中）
+      if (/\.md$/i.test(rel) || rel === 'LICENSE') docsExact.add(rel);
     }
   }
   const docsMatchers = docsExact.size

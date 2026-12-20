@@ -230,7 +230,7 @@ const EN = {
   '版本「': 'Version "',
   '」当前状态：': '" — current status: ',
   '发布成功：': 'Released: ',
-  '把语言集内文档与 LICENSE.md 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）': 'Commit the docs in the language set and LICENSE.md to the local dev branch (pathspec-limited; no business source code included)',
+  '把语言集内文档与 LICENSE 提交到本地 dev 分支（pathspec 限定，不夹带业务源码）': 'Commit the docs in the language set and LICENSE to the local dev branch (pathspec-limited; no business source code included)',
   '合并入 main 确认': 'Merge into main confirmation',
   '将把以下提交逐条合并入 ': 'The following commits will be merged into ',
   '（--no-ff，在临时工作树执行，不影响当前分支与未提交改动）：': ' (--no-ff, executed in a temporary worktree; the current branch and uncommitted changes are not affected): ',
@@ -1624,15 +1624,16 @@ const EN = {
   '复制 AI 总结提示词到剪贴板，交给 AI Agent 逐文件总结默认语言文档（标准 4 类 + 自定义文档；已审核文件跳过；也可不经 AI 总结直接审查）': 'Copy the AI summary prompt to the clipboard and hand it to an AI Agent to summarize the default-language files (4 standard types + custom documents; reviewed files are skipped; you can also review directly without AI summarization)',
   // BUG-20260925-006：审查对话框去编辑化——title 收敛为只读核对 + 通过审核（编辑走②二次编辑）
   '打开审查对话框：按文档类型页签（四类 + LICENSE + 自定义）、全语言栏同步滚动对比，逐文件通过审核（只读核对，编辑走「② 二次编辑」）': 'Open the review dialog: doc-type tabs (four types + LICENSE + custom), one pane per language with synced scrolling, per-file approve (read-only checking; edit in "2) Secondary edit")',
-  '把语言集内文档、LICENSE.md 与自定义文档提交到本地 dev 分支（pathspec 限定，不夹带业务源码）': 'Commit the docs in the language set plus LICENSE.md and custom documents to the local dev branch (pathspec-limited, no business source code included)',
+  '把语言集内文档、LICENSE 与自定义文档提交到本地 dev 分支（pathspec 限定，不夹带业务源码）': 'Commit the docs in the language set plus LICENSE and custom documents to the local dev branch (pathspec-limited, no business source code included)',
   // REQ-20260924-003 弹窗清单精简：「LICENSE 文件与项目实际开源口径一致（许可证类型由人工确认，
   // 本单不做自动校验）」随静态占位行移除，词条已清理
-  // REQ-20260922-005 选择开源协议弹框（「AI 总结」时 LICENSE.md 未编写触发；表格罗列主流协议
+  // REQ-20260922-005 选择开源协议弹框（「AI 总结」时 LICENSE 未编写触发；表格罗列主流协议
   // 的定义 / 官网 / 优劣）。协议名 / SPDX 标识 / 官网 URL 是标识，随 data-i18n-skip 豁免；
   // 目录 11 项 definition / pros / cons 逐句登记（键 = license-catalog.mjs 中文原文全文）。
-  '选择开源协议（LICENSE.md 尚未编写）': 'Choose an open-source license (LICENSE.md not written yet)',
+  // REQ-20261220-007：许可证文件名统一为无扩展名的 LICENSE。
+  '选择开源协议（LICENSE 尚未编写）': 'Choose an open-source license (LICENSE not written yet)',
   '选择开源协议': 'Choose an open-source license',
-  'AI 总结不覆盖 LICENSE.md：请选择开源协议，确认后写入该协议的标准文本（含占位符如 <year> <copyright holders>，审查时人工确认填写）；写入后 LICENSE.md 转为「待审核」，由人工在「审查」中通过审核。协议口径以官网为准。': 'AI summary does not cover LICENSE.md: choose an open-source license and confirm to write its standard text (placeholders such as <year> <copyright holders> are kept for you to fill in during review); after writing, LICENSE.md becomes "awaiting review" and is approved manually in "Review". The license terms are defined by the official site.',
+  'AI 总结不覆盖 LICENSE：请选择开源协议，确认后写入该协议的标准文本（含占位符如 <year> <copyright holders>，审查时人工确认填写）；写入后 LICENSE 转为「待审核」，由人工在「审查」中通过审核。协议口径以官网为准。': 'AI summary does not cover LICENSE: choose an open-source license and confirm to write its standard text (placeholders such as <year> <copyright holders> are kept for you to fill in during review); after writing, LICENSE becomes "awaiting review" and is approved manually in "Review". The license terms are defined by the official site.',
   '选择协议即写入标准文本；也可暂不选择，稍后在「审查」中人工编写。': 'Picking a license writes its standard text; you can also skip for now and write it manually later in "Review".',
   '协议': 'License',
   '定义': 'Definition',
@@ -1642,7 +1643,7 @@ const EN = {
   '宽松': 'Permissive',
   '弱著佐权': 'Weak copyleft',
   '强著佐权': 'Strong copyleft',
-  '写入 LICENSE.md 并继续总结': 'Write LICENSE.md and continue summarizing',
+  '写入 LICENSE 并继续总结': 'Write LICENSE and continue summarizing',
   '暂不选择，继续 AI 总结': 'Skip for now, continue AI summary',
   '写入中…': 'Writing…',
   '正在加载协议目录…': 'Loading the license catalog…',
@@ -2716,8 +2717,8 @@ const EN_DYNAMIC = {
   '✕ 语言集未应用：◇': '✕ Language set not applied: $1',
   // REQ-20261201-008：语言集应用反馈按计划区分——存量计划沿用 4 类词条；带教程计划为
   // 五类标准文档（README / GUIDE / CHANGELOG / FEATURES / AGENTS），如实反映包含教程（SPEC-07）
-  '✓ 语言集已应用：◇（文档清单 4 类 × ◇ 语言 + LICENSE 单文件）': '✓ Language set applied: $1 (doc list: 4 types × $2 languages + single LICENSE.md)',
-  '✓ 语言集已应用：◇（文档清单 5 类 × ◇ 语言 + LICENSE 单文件）': '✓ Language set applied: $1 (doc list: 5 types × $2 languages + single LICENSE.md)',
+  '✓ 语言集已应用：◇（文档清单 4 类 × ◇ 语言 + LICENSE 单文件）': '✓ Language set applied: $1 (doc list: 4 types × $2 languages + single LICENSE)',
+  '✓ 语言集已应用：◇（文档清单 5 类 × ◇ 语言 + LICENSE 单文件）': '✓ Language set applied: $1 (doc list: 5 types × $2 languages + single LICENSE)',
   '✕ 语言集保存失败：◇': '✕ Failed to save the language set: $1',
   // REQ-20260921-014 概况页签编辑保存失败 toast（沿用 saveInfo 失败口径）
   '✕ 保存失败：◇': '✕ Save failed: $1',
@@ -2737,9 +2738,9 @@ const EN_DYNAMIC = {
   '◇ 内容已修改：回到「已总结待审核」，需重新审查': '$1 modified: back to "summarized, awaiting review" — needs review again',
   '◇ 内容已修改：回到「待审核」，需重新审查': '$1 modified: back to "awaiting review" — needs review again',
   // REQ-20260922-005 选择开源协议弹框：写入成功 / 写入失败 / 目录读取失败（◇ = 协议名 / 错误信息）
-  '✓ LICENSE.md 已写入（◇ 标准文本）：转为「待审核」，请在「审查」中人工确认': '✓ LICENSE.md written ($1 standard text): now "awaiting review" — confirm it manually in "Review"',
-  '✕ 写入 LICENSE.md 失败：◇（弹框保留，可重试或暂不选择）': '✕ Failed to write LICENSE.md: $1 (the dialog stays open — retry or skip for now)',
-  '协议目录读取失败：◇（可重试，或「暂不选择」直接总结，LICENSE.md 稍后在「审查」中人工编写）': 'Failed to load the license catalog: $1 (retry, or "Skip for now" to continue summarizing and write LICENSE.md manually later in "Review")',
+  '✓ LICENSE 已写入（◇ 标准文本）：转为「待审核」，请在「审查」中人工确认': '✓ LICENSE written ($1 standard text): now "awaiting review" — confirm it manually in "Review"',
+  '✕ 写入 LICENSE 失败：◇（弹框保留，可重试或暂不选择）': '✕ Failed to write LICENSE: $1 (the dialog stays open — retry or skip for now)',
+  '协议目录读取失败：◇（可重试，或「暂不选择」直接总结，LICENSE 稍后在「审查」中人工编写）': 'Failed to load the license catalog: $1 (retry, or "Skip for now" to continue summarizing and write LICENSE manually later in "Review")',
   // REQ-20260922-003 自定义文档：校验错误与添加 / 移除反馈（◇ = KEY / 文件名 / 错误信息）；
   // BUG-20260922-002 起随语言集展开——展开重名报错、整份移除反馈与添加成功反馈更新
   //（旧「✓ 已添加 ◇（初始状态：未总结）」「已移除自定义文档 ◇」随文案变更清理）；
@@ -2859,8 +2860,8 @@ const EN_DYNAMIC = {
   '发布范围已变化（◇），文档需重新核对 / 编写后重新提交': 'Release scope changed ($1): review / rewrite the docs and commit them again',
   '◇ 有未提交修改（内部编辑或外部 IDE 修改后未提交）': '$1 has uncommitted changes (edited in the panel or an external IDE without committing)',
   '◇ 缺失（提交后被删除，需重新编写）': '$1 is missing (deleted after commit; write it again)',
-  '尚未编写发布文档（◇ × 语言集 ◇ + LICENSE.md 共 ◇ 个文件）': 'No release docs written yet ($1 × language set $2 + LICENSE.md, $3 files in total)',
-  '尚未编写发布文档（◇ × 语言集 ◇ + ◇ 个自定义文档 + LICENSE.md 共 ◇ 个文件）': 'No release docs written yet ($1 × language set $2 + $3 custom document(s) + LICENSE.md, $4 files in total)',
+  '尚未编写发布文档（◇ × 语言集 ◇ + LICENSE 共 ◇ 个文件）': 'No release docs written yet ($1 × language set $2 + LICENSE, $3 files in total)',
+  '尚未编写发布文档（◇ × 语言集 ◇ + ◇ 个自定义文档 + LICENSE 共 ◇ 个文件）': 'No release docs written yet ($1 × language set $2 + $3 custom document(s) + LICENSE, $4 files in total)',
   '合并完成：主分支头 ': 'Merge done: main head ',
   '；重放证据 ◇ 条。': '; $1 replay record(s).',
   '（合并时间 ◇）；重放证据 ◇ 条。': '(merged at $1); $2 replay record(s).',

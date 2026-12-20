@@ -55,7 +55,8 @@ export function i_hasGuideOf(v) {
 function f_publishDocKeysOf(guide = false) {
   return guide ? ['README', 'GUIDE', ...i_PUBLISH_DOC_KEYS.slice(1)] : [...i_PUBLISH_DOC_KEYS];
 }
-// REQ-20260922-002 单文件类（A1 口径）：LICENSE 恒单文件 LICENSE.md，不随语言集展开
+// REQ-20260922-002 单文件类（A1 口径）：LICENSE 恒单文件 LICENSE（无扩展名，REQ-20261220-007
+// 起文件名统一为不带扩展名的 LICENSE，不兼容旧带 .md 后缀的文件名），不随语言集展开
 //（无 LICENSE_<lang>.md，许可证文本不翻译）；仅人工在审查对话框编写（口径 B：不进 AI
 // 总结 / AI 翻译），参与状态机与门禁计数（口径 C：必选）。
 const f_PUBLISH_DOC_SINGLE_KEYS = ['LICENSE'];
@@ -193,7 +194,8 @@ export function i_docLangsOf(v) {
 
 // 文档清单 = 标准类 × 语言集全部语言 + 单文件类（REQ-20260922-002）：第一个语言（默认语言）
 // 不带后缀，其余 <KEY>_<lang>.md（REQ-20260921-010 需求原文命名；存量 <KEY>.en.md 点号命名
-// 不迁移、不并存识别）；单文件类（LICENSE）恒 <KEY>.md、lang=null、single=true，追加在末尾。
+// 不迁移、不并存识别）；单文件类（LICENSE）恒 <KEY>（无扩展名，REQ-20261220-007 起许可证
+// 文件名改为 LICENSE）、lang=null、single=true，追加在末尾。
 // REQ-20261201-008：guide=true 时标准类键序列在 README 后插入 GUIDE（第五类，随语言集展开）；
 // 缺省 / false 时输出与既有口径逐字节一致（不回归，存量计划零变化）。
 // BUG-20260922-002：自定义文档（customDocs = 大写 KEY 数组）随语言集自动展开（与标准类
@@ -208,7 +210,7 @@ export function i_publishDocFiles(langs = f_DEFAULT_DOC_LANGS, customDocs = [], 
     });
   }
   for (const key of f_PUBLISH_DOC_SINGLE_KEYS) {
-    out.push({ key, lang: null, file: `${key}.md`, single: true });
+    out.push({ key, lang: null, file: key, single: true }); // REQ-20261220-007：单文件类恒无扩展名（LICENSE）
   }
   for (const key of i_customDocsOf({ customDocs })) {
     out.push(...i_customDocFilesOf(key, ls));
@@ -863,7 +865,7 @@ export function i_evaluateDocsState(v, readFile) {
     const keyList = f_publishDocKeysOf(guide).join(' / ');
     reasons.push(written
       ? `已编写 ${written}/${files.length} 个文档，尚未提交到 Git（提交后才能合并）`
-      : `尚未编写发布文档（${keyList} × 语言集 ${langs.join(',')}${customKeyCount ? ` + ${customKeyCount} 个自定义文档` : ''} + LICENSE.md 共 ${files.length} 个文件）`);
+      : `尚未编写发布文档（${keyList} × 语言集 ${langs.join(',')}${customKeyCount ? ` + ${customKeyCount} 个自定义文档` : ''} + LICENSE 共 ${files.length} 个文件）`);
   } else {
     if (record.scopeStale) reasons.push(`发布范围已变化（${record.staleReason || '条目或提交变化'}），文档需重新核对 / 编写后重新提交`);
     for (const f of files) {

@@ -93,7 +93,8 @@ const CLAIM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 // 保守口径——四类语言变体不豁免的边界不变）。
 // 边界保守口径（README「待确认」1/2 落定前不弱化既有拦截）：语言变体 <KEY>_<lang>.md
 // 与点号命名（README_en.md / README.en.md / MIGRATION_en.md）不豁免（GUIDE 见上除外）；
-// LICENSE.md（单文件类，保留名不可能进 customDocs）与不在清单内的文件不豁免。文件名
+// LICENSE（单文件类恒无扩展名，保留名不可能进 customDocs；REQ-20261220-007 起许可证文件名
+// 为不带扩展名的 LICENSE，旧带 .md 后缀的名字不豁免）与不在清单内的文件不豁免。文件名
 // 大小写敏感（customDocsOf 归一为大写 KEY，publishDocFiles 恒输出大写文件名；小写变体
 // 不匹配不豁免，与既有 README 口径一致）。
 // REQ-20261216-001：产品文档全集并入豁免——七类标准键（README / GUIDE / FEATURES / CHANGELOG /
@@ -133,7 +134,9 @@ function f_exemptRootDocNames() {
 // REQ-20261216-001：产品文档全集（七类标准键及其语言变体 <KEY>_<lang>.md，SPEC-01 名单）
 // 整体并入同一豁免——修改侧主仓与工作区无锁可改、提交侧主仓通道②同口径扩展；GUIDE 形态
 // 只是产品文档名单的既有子集，判定合一。
-const PRODUCT_ROOT_DOC_RE = /^(?:README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN|LICENSE)(?:_[A-Za-z]{2,3})?\.md$/;
+// REQ-20261220-007：许可证文件名恒为无扩展名的 LICENSE（旧带 .md 后缀的名字不再是产品
+// 文档、不豁免，无兼容回退）。
+const PRODUCT_ROOT_DOC_RE = /^(?:README|GUIDE|FEATURES|CHANGELOG|AGENTS|DESIGN)(?:_[A-Za-z]{2,3})?\.md$|^LICENSE$/;
 
 function f_isExemptRootDocName(name) {
   return typeof name === 'string'
