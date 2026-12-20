@@ -25,3 +25,9 @@
 1.
 
 ## 期望行为
+
+## 追加出现记录 2026-12-20T18:01:35.606Z
+
+- 运行：fulltest-2026-12-20T18-01-31-914Z.log
+- 转通过轮次：第 1 轮
+- 首轮错误：locator.click: Error: strict mode violation: getByRole('button', { name: '发布', exact: true }) resolved to 2 elements:
