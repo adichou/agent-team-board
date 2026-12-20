@@ -16,13 +16,13 @@ For first-time use, see the [Getting Started Guide](./GUIDE_en.md). To develop t
 
 ## Release Notes
 
-The current version is 2.0.1, focused on straightening out the stretch from "In test" to release completion:
+The current version is 2.0.2, focused on straightening out the stretch after code is merged back:
 
-- **Merged means releasable**: items In test are marked "Merged" or "Not merged"; items whose code has been merged back to dev go straight into the release candidates, with no need to manually confirm each one as done.
-- **Release means done**: once a version is released successfully, its items are automatically marked Done. To back out, use "Cancel merge" or "Cancel publish"; the system creates new rollback and duplicate items.
-- **Two-step verification for npm publishing**: when your npm account has two-step verification enabled, you can complete web verification or enter a verification code in the board, and see npm's actual error message if verification fails.
+- **"Merged" is a standalone status**: the moment code is merged back to dev, the item is automatically marked Merged, and the board columns become "In dev | Merged | Done" — no more "In test" column mixing two kinds of entries; merged items are the release candidates.
+- **Releases are organized by "version number + stability"**: a version plan only asks for the version number, and its scope is automatically the set of currently merged items; whenever a version turns from unstable to stable, the board automatically creates a release-check requirement, and AI development writes the version number into the project ahead of time and reviews the release docs; clicking Release runs a thirteen-step action checklist that stops on the first failing step and retries from there.
+- **Unified stack support**: TypeScript and Swift projects share one stack mechanism for test discovery, execution, coverage, and release packaging; the concurrency of AI analysis and AI development is configurable in Settings.
 
-The previous version, 2.0.0, made "AI analysis → AI development → wrap-up and merge back" more reliable: each item is developed in an isolated workspace, test cases are protected, tests run on a schedule, code review is available from item details, plus support for Apple TestFlight and App Store submission.
+The previous version, 2.0.1, clarified the path from "In test" to release completion: items were marked Merged or Not merged, entries completed automatically when a release succeeded, and publishing to npm supported two-step verification. 2.0.0 made "AI analysis → AI development → wrap-up and merge back" more reliable: each item is developed in an isolated workspace, test cases are protected, tests run on a schedule, and code review is available from item details.
 
 See the [Changelog](./CHANGELOG_en.md) for details.
 
@@ -67,16 +67,16 @@ flowchart TB
 
     subgraph P4["④ Requirement Development"]
         H["Agent: claim → develop in an isolated workspace<br/>test → implement → report"] --> I["System: auto-verify and merge back to dev"]
-        I --> J["In test · marked Merged / Not merged<br/>self-test report visible in item details"]
+        I --> J["Merged · set automatically the moment code lands in dev<br/>self-test report visible in item details"]
         H -.->|"needs decision / merge back failed"| HOLD["Items awaiting human confirmation on the board"]
         HOLD -.->|"decisions supplied · work resumed"| H
     end
 
     subgraph P5["⑤ Version Release"]
-        L["Human: create a version plan<br/>select merged items that are In test"] --> M["Selective merge: chosen commits are merged into main"]
-        M --> N["Documentation: AI summary → human review<br/>→ AI translation → file-by-file review"]
-        N --> O["Docs merged into main<br/>Release: after checks and confirmation, complete in order<br/>full test on main → push → mark Published → npm"]
-        O --> P["Items of this version automatically marked Done"]
+        L["Human: create a version plan (version number only)<br/>scope automatically covers all currently merged items"] --> M["When the version turns stable, a release check is created automatically<br/>AI development: version number written to dev · release docs reviewed"]
+        M --> N["Manifest diff: preview the files this release will ship"]
+        N --> O["Human clicks Release: the thirteen-step checklist runs in order<br/>checks → tests → merge to main → tag → push → released → release target"]
+        O --> P["Merged items of this version automatically marked Done"]
     end
 
     A --> B
@@ -91,4 +91,4 @@ flowchart TB
 
 ## License
 
-This project is open source under the [MIT License](./LICENSE.md).
+This project is open source under the [MIT License](./LICENSE).
