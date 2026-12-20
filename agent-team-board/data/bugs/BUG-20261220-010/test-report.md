@@ -31,8 +31,13 @@ ok 1 - SC-01 复制分析提示词按钮在添加文件按钮左边
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T19:08:38.476Z · /Users/adichou/Documents/src/agent-team-board · e983bdeac07416efc69cd14a0f85267606761f8c · `node --test --test-name-pattern ^(?:SC-01 复制分析提示词按钮在添加文件按钮左边)$ scripts/tests/ui/build/release-diff-prompt-order-bug-20261220-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 复制分析提示词按钮在添加文件按钮左边
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-010/1797793597046-8a30b202`。
