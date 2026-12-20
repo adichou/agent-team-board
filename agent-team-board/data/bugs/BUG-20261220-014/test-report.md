@@ -32,8 +32,14 @@ ok 2 - SC-02 移出补充文件成功后左栏不跳顶
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T19:46:33.159Z · /Users/adichou/Documents/src/agent-team-board · 1c96d189cb87a92a90500115ff177d17825f2e86 · `node --test --test-name-pattern ^(?:SC-01 添加文件成功后左栏不跳顶|SC-02 移出补充文件成功后左栏不跳顶)$ scripts/tests/ui/build/release-diff-scroll-bug-20261220-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 添加文件成功后左栏不跳顶
+ok 2 - SC-02 移出补充文件成功后左栏不跳顶
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-014/1797795883647-351ed8ed`。
