@@ -1846,15 +1846,15 @@ const EN = {
   '该项目没有命令执行记录（服务可能已重启；此前在途执行的结果未知）': 'No command run record for this project (the service may have restarted; the outcome of the previous in-flight run is unknown)',
   // BUG-20260925-002 已应用建议再次接受：非失败口径（区别于过期误报）
   '✓ 该建议此前已应用：当前内容已是建议后的文本，无需重复操作': '✓ This suggestion was already applied: the current text already matches the suggestion — no action needed',
-  // REQ-20260929-004 Apple 系应用内测（TestFlight）与上架（ASC）：设置「上架目标」分区、
-  // 版本计划六步（内测）、内测页签（任务卡 / 版本信息表单 / 链接区）、发布页上架区域与
-  // 「ASC 上架状态」检测项。动态拼接句见 EN_DYNAMIC。（「上架目标」分区键现位于文件头 REQ-20261031-001 设置区块）
-  // BUG-20261220-016：旧六步 / 五步句的无前缀变体词条随界面原文一并移除（当前为十三步动作清单口径）。
-  '当前项目的上架目标位置（按项目保存，保存后版本计划页签与发布检查即时按新目标生效）。': 'The release target of the current project (saved per project; version plan tabs and publish checks take effect immediately per the new target).',
+  // REQ-20260929-004 Apple 系应用内测（TestFlight）与上架（ASC）：设置「上架目标」分区。
+  // 旧六步流程、内测页签、发布页上架区域与「ASC 上架状态」检测项已随 REQ-20261215-004 删除；
+  // 分区说明词条现取 BUG-20261220-016 的十三步动作清单口径（键见文件头 REQ-20261031-001 设置区块），
+  // 保存成功提示按 BUG-20261220-017 整键替换（见下「已保存。发布上传环节按新目标处理。」），
+  // 死词条（「当前项目的上架目标位置…」无界面引用）一并清理。动态拼接句见 EN_DYNAMIC。
   '正在读取上架目标…': 'Loading release target…',
   '不涉及': 'Not involved',
   '⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。': '⚠ No ASC credentials detected (~/.appstoreconnect/config.json): with the App Store target, configure them before beta and store release (credential contents never enter board data or logs).',
-  '已保存。版本计划页签与发布检查按新目标即时生效。': 'Saved. Version plan tabs and publish checks take effect immediately per the new target.',
+  '已保存。发布上传环节按新目标处理。': 'Saved. The publish upload step follows the new target.',
   // REQ-20261210-009 上架目标增加 NPM：锁定信息条、NPM 选项描述、代创建需求条目提示与入口
   //（创建 / 暂不 / 创建中）、折叠区 NPM 说明（带单号与原因的拼接句见 EN_DYNAMIC）
   '已检测到 package.json 配置了 npm 发布：上架目标锁定为 NPM（移除该配置后可改选）。': 'npm publishing detected in package.json: the release target is locked to NPM (remove that configuration to choose again).',

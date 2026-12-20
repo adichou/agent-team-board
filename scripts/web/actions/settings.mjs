@@ -275,7 +275,7 @@ function f_createSettingsInteractionActions(components) {
       if (!mine()) return;
       rt.npmConfigured = r.npmPublishConfigured === true;
       rt.value = displayTargetOf(r, rt.npmConfigured); rt.ascConfigured = !!r.ascConfigured;
-      rt.message = '已保存。版本计划页签与发布检查按新目标即时生效。';
+      rt.message = '已保存。发布上传环节按新目标处理。';
     } catch (e) { if (mine()) rt.error = `保存失败：${e.message}`; }
     finally { if (rt.seq === seq) { rt.busy = false; paintSettingsView(); } }
   }
