@@ -2,8 +2,9 @@
 // REQ-20261215-004 发布模块整体流程改造：版本计划按版本号创建（不再填名称、不再手选条目），
 // 版本计划内为四个页签（基本信息 / 清单对比 / 发布 / 需求和 Bug）；点「发布」直接执行十三步
 // 动作清单（from-build 创建运行 + start 启动，不再有预检与二次确认）；稳定性 / 变更记录 /
-// 清单对比数据由服务端装配，前端只读展示。分支浏览与同步（分支列表 / 提交记录 / 拓扑图 /
-// 同步与推送）沿用既有口径不变。
+// 清单对比数据由服务端装配，前端只读展示。
+// REQ-20261220-008：分支浏览与同步（分支列表 / 提交记录 / 拓扑图 / 同步与推送）随页签退役，
+// 模块页签只剩「版本计划」；旧快照里的 branches 页签值按未知值口径回落版本计划。
 // REQ-20261216-017 清单对比新增「复制分析提示词」动作：请求服务端按版本计划生成提示词，
 // 经剪贴板域直写入口写入（与确认面板等既有复制同通道，无 execCommand 降级——降级会绕开
 // 可注入的失败语义），成功 / 失败反馈由视图层固定显示在按钮右侧。
@@ -31,14 +32,6 @@ function f_createBuildState() { return {
   // 新建版本面板：{ version, busy, error }——只填版本号（SPEC-01），候选清单机制已删除
   createPanel: null,
   deleteConfirm: null, deleteBusy: false,
-  // 分支浏览状态（沿用既有口径）
-  branches: null, branchesPhase: 'idle', branchesError: null,
-  logBranch: null, branchLog: null, logPhase: 'idle', logError: null,
-  logPage: 1, logPageSize: 50, logRetryTarget: null,
-  logQuery: '', logQueryInput: '', logSearchMode: 'filter',
-  logSelected: null,
-  syncBusy: false, pushBusy: false, pushConfirm: null,
-  remoteSynced: false, lastSync: null,
   // 发布页签数据（以 verId 归属隔离）：{ verId, seq, phase, error, runs, config }
   rel: null,
   // 变更记录 / 清单对比缓存（以 verId 归属）：{ verId, phase, error, section | groups,
@@ -63,11 +56,9 @@ function f_createBuildActions(components) {
     MAIN_TEST_TICK_MS = f_BUILD_RULES.MAIN_TEST_TICK_MS,
     OTP_POLL_MS = f_BUILD_RULES.OTP_POLL_MS,
     STEP_KEYS = f_BUILD_RULES.STEP_KEYS,
-    TABS = [['versions'], ['branches']],
+    TABS = [['versions']],
     LEGACY_STEP_KEY = { link: 'info', plan: 'info', merge: 'release', docs: 'release', docmerge: 'release', beta: 'release' },
-    readPushRemote,
     render: renderView,
-    short = (hash) => String(hash || '').slice(0, 8),
     state,
     toast,
     notifyState = () => {},
@@ -139,12 +130,6 @@ function f_createBuildActions(components) {
         selVerId: null, versExpanded: false, step: 'info',
         createPanel: null, rel: null, changelog: null, diff: null,
         deleteConfirm: null, deleteBusy: false,
-        branches: null, branchesPhase: 'idle', branchesError: null,
-        logBranch: null, branchLog: null, logPhase: 'idle', logError: null,
-        logPage: 1, logPageSize: 50, logRetryTarget: null,
-        logQuery: '', logQueryInput: '', logSelected: null,
-        syncBusy: false, pushBusy: false, pushConfirm: null,
-        remoteSynced: false, lastSync: null,
         rendered: false, pendingRestore: state.pendingRestore,
       });
       stopReleasePoll();
@@ -210,7 +195,7 @@ function f_createBuildActions(components) {
   }
 
   function snapshot() {
-    return { tab: state.tab, selVerId: state.selVerId, logBranch: state.logBranch, step: STEP_KEYS.includes(state.step) ? state.step : 'info' };
+    return { tab: state.tab, selVerId: state.selVerId, step: STEP_KEYS.includes(state.step) ? state.step : 'info' };
   }
   function restoreView(snap) {
     state.pendingRestore = snap && typeof snap === 'object' ? snap : null;
@@ -225,15 +210,11 @@ function f_createBuildActions(components) {
     state.changelog = null;
     state.diff = null;
     state.step = STEP_KEYS.includes(snap.step) ? snap.step : (snap.step && LEGACY_STEP_KEY[snap.step]) || 'info';
-    state.logBranch = typeof snap.logBranch === 'string' ? snap.logBranch : null;
     state.pendingRestore = null;
     notifyState?.();
-    if (state.tab === 'branches' && !state.branches) loadBranches();
-    if (state.logBranch) selectBranch(state.logBranch);
   }
   function setTab(t) {
     state.tab = TABS.some(([k]) => k === t) ? t : 'versions';
-    if (state.tab === 'branches' && !state.branches && state.data?.isRepo) loadBranches();
     render();
     notifyState?.();
   }
@@ -328,9 +309,7 @@ function f_createBuildActions(components) {
   }
   function closeConfirmation(kind) {
     if (kind === 'delete' && state.deleteBusy) return;
-    if (kind === 'push' && state.pushBusy) return;
     if (kind === 'delete') state.deleteConfirm = null;
-    if (kind === 'push') state.pushConfirm = null;
     render();
   }
 
@@ -962,181 +941,6 @@ function f_createBuildActions(components) {
     render();
   }
 
-  /* ---------- 分支浏览（沿用既有口径） ---------- */
-
-  async function loadBranches() {
-    state.branchesPhase = 'loading';
-    state.branchesError = null;
-    render();
-    try {
-      const r = await api('/branches');
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      state.branches = data;
-      state.branchesPhase = 'idle';
-    } catch (e) {
-      state.branchesPhase = 'error';
-      state.branchesError = e.message;
-    }
-    render();
-  }
-
-  async function loadLog(page = 1) {
-    const branch = state.logBranch;
-    if (!branch) return;
-    const prev = { page: state.logPage, data: state.branchLog, branch: state.branchLog?.branch };
-    state.logPage = Math.max(1, Math.floor(page) || 1);
-    state.logPhase = 'loading';
-    state.logError = null;
-    render();
-    try {
-      const size = state.logPageSize;
-      const q = state.logQuery ? `&q=${encodeURIComponent(state.logQuery)}&mode=${state.logSearchMode}` : '';
-      const r = await api(`/branch-log?branch=${encodeURIComponent(branch)}&limit=${size}&offset=${(state.logPage - 1) * size}${q}`);
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      state.branchLog = data;
-      state.logPhase = 'idle';
-      state.logRetryTarget = null;
-    } catch (e) {
-      state.logError = e.message;
-      if (prev.data && prev.branch === branch) {
-        state.logPage = prev.page;
-        state.logPhase = 'idle';
-        state.logRetryTarget = Math.max(1, Math.floor(page) || 1);
-      } else {
-        state.branchLog = null;
-        state.logPhase = 'error';
-      }
-    }
-    render();
-  }
-
-  function selectBranch(branch, page = 1) {
-    if (branch !== state.logBranch) {
-      state.logQuery = '';
-      state.logQueryInput = '';
-      state.logSelected = null;
-    }
-    state.logBranch = branch;
-    return loadLog(page);
-  }
-
-  function setLogSearchMode(mode) {
-    const m = mode === 'filter' ? 'filter' : 'highlight';
-    if (m === state.logSearchMode) return;
-    state.logSearchMode = m;
-    if (state.logQuery) return loadLog(1);
-    render();
-  }
-
-  function submitLogSearch() {
-    if (state.logPhase === 'loading') return;
-    state.logQuery = String(state.logQueryInput || '').trim();
-    return loadLog(1);
-  }
-
-  function clearLogSearch() {
-    if (state.logPhase === 'loading') return;
-    state.logQuery = '';
-    state.logQueryInput = '';
-    return loadLog(1);
-  }
-
-  function gotoLogPage(page) {
-    if (!state.logBranch) return;
-    const total = Number(state.branchLog?.total ?? 0);
-    const pages = Math.max(1, Math.ceil(total / state.logPageSize));
-    const p = Math.max(1, Math.min(pages, Math.floor(page) || 1));
-    if (p === state.logPage && state.logPhase === 'idle' && !state.logError) return;
-    loadLog(p);
-  }
-
-  function retryLogPage() {
-    const target = state.logRetryTarget;
-    state.logRetryTarget = null;
-    loadLog(target ?? state.logPage);
-  }
-
-  function setLogPageSize(size) {
-    const n = [20, 50, 100].includes(Number(size)) ? Number(size) : 50;
-    if (n === state.logPageSize && !state.logError) return;
-    state.logPageSize = n;
-    if (state.logBranch) loadLog(1);
-  }
-
-  function selectLogRow(hash, { toggle = false } = {}) {
-    if (toggle && state.logSelected === hash) { state.logSelected = null; render(); return false; }
-    if (state.logSelected === hash) return false;
-    state.logSelected = hash;
-    render();
-    return true;
-  }
-
-  function branchHasUpstream(branch) {
-    const local = (state.branches?.local || []).find((b) => (b.name || b) === branch);
-    return !!local?.upstream;
-  }
-
-  function openPushConfirm(branch) {
-    if (state.pushBusy) return;
-    state.pushConfirm = { branch };
-    render();
-  }
-
-  async function doSync() {
-    if (state.syncBusy) return;
-    state.syncBusy = true;
-    render();
-    try {
-      const r = await post('/sync', {});
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `同步失败（${r.status}）`);
-      const pushed = data.pushed || [];
-      const failed = data.failed || [];
-      state.remoteSynced = true;
-      state.lastSync = { pushed, failed, skipped: data.skipped || [], remote: data.remote || 'origin' };
-      const mainNote = state.lastSync.skipped.includes('main') ? '；main 已跳过，请通过发布流程推送' : '';
-      if (failed.length) {
-        toast(`✕ 同步完成但部分推送失败：${failed.map((f) => f.branch).join('、')}（${failed[0].error || '未知原因'}）${mainNote}`, true);
-      } else if (pushed.length) {
-        toast(`✓ 已同步远端：fetch 完成，已推送 ${pushed.map((p) => p.branch).join('、')} → ${state.lastSync.remote}${mainNote}`);
-      } else if (mainNote) {
-        toast('✓ 已同步远端：fetch 完成，没有可推送的开发分支；main 必须通过发布流程推送');
-      } else {
-        toast('✓ 已同步远端：fetch 完成，无可推送的开发分支');
-      }
-      await loadBranches();
-      if (state.logBranch) await selectBranch(state.logBranch);
-    } catch (e) {
-      toast(`✕ 同步远端失败：${e.message}`);
-    } finally {
-      state.syncBusy = false;
-      render();
-    }
-  }
-
-  async function doPush() {
-    const p = state.pushConfirm;
-    if (!p || state.pushBusy) return;
-    state.pushConfirm = null;
-    state.pushBusy = true;
-    render();
-    try {
-      const remote = readPushRemote() || 'origin';
-      const r = await post('/push', { remote, branch: p.branch });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `推送失败（${r.status}）`);
-      toast(`✓ 已推送 ${p.branch} → ${data.remoteBranch || remote}${data.setUpstream ? '（已建立上游跟踪）' : ''}`);
-      await loadBranches();
-    } catch (e) {
-      toast(`✕ 推送失败：${e.message}`);
-    } finally {
-      state.pushBusy = false;
-      render();
-    }
-  }
-
   /* ---------- 版本搜索（沿用既有口径） ---------- */
 
   function filteredVersions() {
@@ -1182,10 +986,6 @@ function f_createBuildActions(components) {
     stopMainTestTick, ensureMainTestTick,
     stopOtpPoll, ensureOtpPoll, otpTargetRun,
     doNpmQuery, doNpmUpload, doNpmOtpSubmit, doNpmWebAuth, doNpmWebAuthCancel,
-    // 分支浏览
-    loadBranches, loadLog, selectBranch, setLogSearchMode, submitLogSearch, clearLogSearch,
-    gotoLogPage, retryLogPage, setLogPageSize, selectLogRow, branchHasUpstream,
-    openPushConfirm, doSync, doPush,
   };
 }
 

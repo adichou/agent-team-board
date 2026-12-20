@@ -196,10 +196,8 @@ const EN = {
   '智能体团队看板': 'Agent Team Board',
   // REQ-20260913-001 构建模块（顶栏页签 + 模块副标题 + 搜索 + 高频标签）
   '构建': 'Build',
-  '版本计划与分支，集中在这里': 'Version plans and branches, all in one place',
   '搜版本 / 单号 / 分支…': 'Search versions / items / branches…',
   '版本计划': 'Version plans',
-  '分支浏览': 'Branches',
   // REQ-20261207-004 布局迁移：左缘竖向导航（aria-label）与版本页签行（aria-label /「更多」
   // 按钮及悬停提示、零版本详情引导文案改「上方页签」）；「显示其余 ◇ 个版本计划」插值句见 EN_DYNAMIC
   '发布模块导航': 'Release module navigation',
@@ -343,21 +341,12 @@ const EN = {
   '解析并预览': 'Parse & preview',
   // BUG-20260914-005：分支浏览同步按钮更名「和远端同步」。⟳ 前缀与文案同处一个文本节点，
   // 全文命中需键含前缀；旧键「同步远端」（原值 Sync remote）随更名清理。
-  '⟳ 和远端同步': '⟳ Sync with remote',
-  '推送': 'Push',
   // BUG-20260914-006：分支浏览远端空态区分；BUG-20260914-011 同步改 fetch+push 后，
   // 未同步空态说明随之更新（同步后仍空 = 推送未成功或远端为空），并新增按推送结果细分的
   // 两条空态解释（推送失败 / 无可推分支——main 由发布模块管理不在此推送）。
-  '本地无远端跟踪分支：尚未与远端同步，可点上方「⟳ 和远端同步」拉取并推送；若同步后仍为空，说明推送未成功或远端仓库尚无任何分支（从未推送），可在上方「本地」分组推送分支。': 'No remote-tracking branches yet: the list is not synced with the remote — click "⟳ Sync with remote" above to fetch and push; if it is still empty after syncing, the push did not succeed or the remote repository has no branches (never pushed), and you can push branches in the "Local" group above.',
-  '远端仓库尚无任何分支（从未推送）。': 'The remote repository has no branches yet (never pushed).',
-  '刚才的同步已成功——列表仍为空说明远端仓库本身就是空的。可在上方「本地」分组对分支点「推送」，首推将建立上游跟踪。': 'The sync just succeeded — an empty list means the remote repository itself is empty. Click "Push" on a branch in the "Local" group above; the first push will set up upstream tracking.',
-  '同步拉取已完成，但推送失败。': 'Fetch completed, but the push failed.',
-  '本次推送未能完成：失败分支与原因见上方提示。可在上方「本地」分组对分支点「推送」重试，或再次点击「⟳ 和远端同步」。': 'The push did not complete: see the toast above for the failed branches and reasons. Click "Push" on a branch in the "Local" group above to retry, or click "⟳ Sync with remote" again.',
-  '本次同步未推送任何分支：没有可推送的开发分支；main 必须通过发布流程推送。': 'No branch was pushed in this sync: there is no development branch to push; main must be pushed through the release process.',
   // BUG-20260914-017：同步范围（排除 main）常驻说明 + 悬停提示补译（title 原为
   // 词典缺口，英文界面悬停仍为中文）；toast 拼接句见 EN_DYNAMIC。
   // BUG-20260914-018：main 行「通过发布流程推送」徽标与 title 详释两条词条随界面删除一并清理。
-  '同步仅推送 main 以外的本地分支；main 必须通过发布流程推送。': 'Sync pushes local branches other than main only; main must be pushed through the release process.',
   // REQ-20260927-002 选择条目和提交面板整组自动关联：来源徽标（颜色+文字双重区分的文案
   // 部分）与缺省主题占位（静态词条）；区块头 / 折叠行 / 计数等插值句见 EN_DYNAMIC。
   '自动·账本': 'Auto · ledger',
@@ -384,9 +373,6 @@ const EN = {
   // 编号为插值，见 EN_DYNAMIC 的「强制删除 ◇？」；取消按钮与成功提示沿用既有词条）
   '强制删除': 'Force delete',
   '将丢弃工作区里的全部未提交改动，以及工作分支、书签分支上尚未合入目标分支的提交；整个工作区目录连同条目一并删除，不可恢复。': 'This discards all uncommitted changes in the workspace and the commits on the work and bookmark branches that are not merged into the target branch; the entire workspace folder is deleted together with the item. This cannot be undone.',
-  'fetch --all --prune 拉取远端，再推送本地开发分支（main 除外）：确保本地与远端一致': 'fetch --all --prune to pull from the remote, then push local development branches (main excluded): keep local and remote consistent',
-  '✓ 已同步远端：fetch 完成，没有可推送的开发分支；main 必须通过发布流程推送': '✓ Remote synced: fetch done; no development branch to push; main must be pushed through the release process',
-  '✓ 已同步远端：fetch 完成，无可推送的开发分支': '✓ Remote synced: fetch done; no branch to push',
   '计划中': 'Planning',
   '合并中': 'Merging',
   '已合并': 'Merged',
@@ -397,29 +383,15 @@ const EN = {
   // REQ-20260914-002 分支浏览提交记录搜索（搜索行静态文案；计数 / 空态 / 末页动态拼接见 EN_DYNAMIC）
   // REQ-20260921-002：搜索范围扩展 message / 分支名 / tag（忽略大小写）+ 双模式 radio；
   // 旧键「搜提交说明 / 作者 / hash…」随 placeholder 更新清理
-  '搜 message / 分支 / tag / 作者 / hash…': 'Search message / branch / tag / author / hash…',
-  '搜索': 'Search',
-  '清除': 'Clear',
-  '搜索中…': 'Searching commits…',
-  // REQ-20260921-002 分支浏览提交树双模式搜索（模式 radio 静态文案；计数动态拼接见 EN_DYNAMIC）
-  '高亮定位': 'Highlight',
-  '过滤（保留祖先）': 'Filter (keep ancestors)',
-  '搜索模式': 'Search mode',
+      // REQ-20260921-002 分支浏览提交树双模式搜索（模式 radio 静态文案；计数动态拼接见 EN_DYNAMIC）
   // REQ-20260920-001 分支浏览历史拓扑图（详情区「父提交：」为独立文本节点后接父 hash code 列表，
   // 故为静态键；REQ-20260921-002 树化后详情口径保留，旧键「搜索已隐藏中间提交…」随虚线语义清理）
-  '父提交：': 'Parents: ',
-  '无父提交（根提交）': 'No parents (root commit)',
-  '父提交在后续页，轨道继续；此处不是历史起点。': 'Parent commits continue on the next page; the track continues — this is not the start of history.',
   // BUG-20260920-002 分支浏览双支并集（merge-base 悬停提示与详情区标注；并集提示行见 EN_DYNAMIC）
-  'main 与 dev 的汇聚点（merge-base）': 'Convergence point of main and dev (merge-base)',
-  'main ∩ dev 汇聚点': 'main ∩ dev convergence',
   // REQ-20260915-003 构建模块：产品发布入口迁入版本卡片 + 关联条目联合列表搜索分页 +
   // 新建版本上移页签工具行（计数 / 页码 / 无匹配空态动态拼接见 EN_DYNAMIC；
   // 「清空」值不用 Clear/Clear search——与「清除」「清除搜索」的受检唯一值口径错开）
   '清空': 'Reset',
-  '上一页': 'Previous page',
-  '下一页': 'Next page',
-  '关联条目与 commit': 'Linked items & commits',
+      '关联条目与 commit': 'Linked items & commits',
   '搜索关联条目与 commit': 'Search linked items & commits',
   '搜单号 / 标题 / commit…': 'Search item id / title / commit…',
   '关联条目分页': 'Linked items pagination',
@@ -1567,7 +1539,6 @@ const EN = {
   '隔离分析': 'Isolation analysis',
   // BUG-20261215-006 版本详情合并警告区块标题（警告正文为服务端动态文本，原样展示不翻译）
   '合并警告': 'Merge warnings',
-  '目标远端': 'Target remote',
   '（空文档）': '(empty document)',
   // BUG-20260923-002 预览富媒体增强层（md-rich.js 插入时经 t() 自译——容器整体 data-i18n-skip，
   // MutationObserver 接不住，动态插值句见 EN_DYNAMIC）
@@ -2783,15 +2754,9 @@ const EN_DYNAMIC = {
   // REQ-20260914-002 分支浏览提交记录搜索：无匹配空态 / 搜索态末页反馈（动态拼接）；
   // REQ-20260921-002：命中计数升级双模式（highlight 命中处数 / filter 匹配数 + 保留集与全量数），
   // 旧键「共 ◇ 条匹配（关键词：◇）」随计数行升级清理
-  '没有匹配的提交（关键词：◇）': 'No matching commits (keyword: $1)',
-  '已到末尾 · 共 ◇ 条匹配': 'End of results · $1 matches in total',
-  '高亮 ◇ 处匹配（message / 分支名 / tag）': '$1 matches highlighted (message / branch / tag)',
-  '匹配 ◇ 条 · 保留 ◇/◇ 条（含祖先，泳道连通）': '$1 matched · $2/$3 kept (with ancestors, lanes connected)',
   // REQ-20260920-001 分支浏览历史拓扑图：合并标签（动态拼接；REQ-20260921-002 树化后
   // 详情区沿用；旧键「◇ 个父提交未显示（虚线延续）」随虚线语义清理）
-  '合并 · ◇ 父提交': 'Merge · $1 parent commits',
   // BUG-20260920-002 分支浏览双支并集：并集视图提示（真实分支名插值，master 回退仓库如实显示）
-  '并集视图：同时显示 ◇ 与 ◇ 的提交（含未合并提交）': 'Union view: commits from both $1 and $2 (unmerged commits included)',
   // REQ-20260915-003 构建模块关联条目联合列表：搜索计数 / 页码 / 无匹配空态（动态拼接）
   '匹配 ◇ / 共 ◇ 条': '$1 of $2 matched',
   '第 ◇ / ◇ 页': 'Page $1 of $2',
@@ -3028,10 +2993,6 @@ const EN_DYNAMIC = {
   '续接提示词（条目 ◇ · 沿用原认领身份 ◇）：在原项目会话粘贴发送，先确认旧子代理已停止': 'Continue prompt (item $1 · original owner $2): paste and send it in an Agent session of the original project; confirm the old subagent has stopped first',
   // BUG-20260914-017：分支同步 toast 拼接句（成功 / 部分失败 × 有无 main 跳过注记四种形态；
   // main 注记按服务端 skipped 数据拼接，本地无 main 时不带注记维持原口径）
-  '✓ 已同步远端：fetch 完成，已推送 ◇ → ◇；main 已跳过，请通过发布流程推送': '✓ Remote synced: fetch done, pushed $1 → $2; main skipped — push it through the release process',
-  '✓ 已同步远端：fetch 完成，已推送 ◇ → ◇': '✓ Remote synced: fetch done, pushed $1 → $2',
-  '✕ 同步完成但部分推送失败：◇（◇）；main 已跳过，请通过发布流程推送': '✕ Sync finished with push failures: $1 ($2); main skipped — push it through the release process',
-  '✕ 同步完成但部分推送失败：◇（◇）': '✕ Sync finished with push failures: $1 ($2)',
   // REQ-20260911-009 Git 工作流：状态/失败就近反馈（动态拼接）
   'Git 状态加载失败：◇': 'Failed to load Git status: $1',
   // REQ-20260920-002 失败提示改切换导向口径：真实原因 + 可重试 + 不丢弃工作区修改

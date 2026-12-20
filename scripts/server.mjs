@@ -38,7 +38,7 @@ import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopB
 import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndexAsync, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_assertUnpublished, i_createVersion, i_deleteVersion, i_isReleased, i_listVersions, i_mutateVersion, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_saveDocLangs } from './lib/build-store.mjs';
-import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
+import { i_assertOnDev, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog } from './lib/build-git.mjs';
 // BUG-20261218-013：构建身份（构建根 + git 提交 / 脏标记 + package.json 真实版本）经 /api/health
 // 下发，与 CLI 侧同源同口径（调度执行入口的同源校验以 health.build.root 为服务侧对照面）。
 import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
@@ -1339,26 +1339,13 @@ const refineRunners = new Map(); // 项目根 → runner
 //   GET  /api/build/feature-flags     REQ-20261211-007 特性开关登记清单（只读）：登记文件缺失按
 //                                    空清单（{ flags: [] }）；损坏返回 200 + { error }（面板
 //                                    失败态，不阻断版本计划创建）
-//   GET  /api/build/branches          分支列表：current / local[] / remote[]（origin/xxx 短名）
-//   GET  /api/build/branch-log        指定分支提交记录（BUG-20260914-009 分页：?limit= 默认 50 上限 500、
-//                                    ?offset= 偏移默认 0；返回 hash/short/subject/author/date + total 总数；
-//                                    REQ-20260914-002：可选 ?q= 关键词 → 搜索模式，subject/author/hash
-//                                    大小写不敏感子串匹配，服务端全量过滤后分页，total 为命中总数；
-//                                    REQ-20260920-001：每条 commit 附 parents 父提交 hash 数组，供前端
-//                                    按真实父子关系绘制历史拓扑图；
-//                                    BUG-20260921-008：所有分支（含主分支 main / master 回退）一律
-//                                    单支口径——只显示所选分支可达提交（等价 git log <branch>），
-//                                    回退 BUG-20260920-002 为主分支引入的 main∪dev 双支并集
-//                                    （heads / mergeBase / side 载荷字段随之不再下发；
-//                                    BUG-20260921-006 起 dev 侧已是单支口径））
 //   POST /api/build/version           创建版本计划（REQ-20261215-004 SPEC-01 ～ SPEC-03：只填版本号；
 //                                    范围自动为当前已合入条目；创建即判定稳定性并落盘，稳定触发
 //                                    第 1 次发布检查需求）
 //   POST /api/build/version/delete    删除版本（REQ-20260913-004 显式确认后调用；draft/failed/merged 可删，
 //                                    merging 409 拒绝；整目录移除，前端删除后统一刷新）
-//   POST /api/build/sync             与远端同步（BUG-20260914-011：fetch --all --prune 后推送
-//                                    除 main 外的本地分支，main 归发布模块不在此推送）
-//   POST /api/build/push              推送本地分支（未建立上游时首推 -u 建立跟踪）
+//   （REQ-20261220-008：/api/build/branches、/api/build/branch-log、/api/build/sync、
+//    /api/build/push 四个分支浏览专属端点随页签退役，未命中走静态资源未命中 404 口径）
 async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
   const notFound = () => f_sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
   // 冲突类（409）：合并重入 / 锁定态操作
@@ -1442,32 +1429,6 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     const registry = i_readFeatureFlagRegistry(board);
     if (registry.state === 'broken') return f_sendJson(res, 200, { error: registry.reason });
     return f_sendJson(res, 200, { flags: registry.flags });
-  }
-  if (req.method === 'GET' && pathname === '/api/build/branches') {
-    return f_sendJson(res, 200, i_listBranches(root));
-  }
-  if (req.method === 'GET' && pathname === '/api/build/branch-log') {
-    const branch = u.searchParams.get('branch') || '';
-    // BUG-20260914-009：limit/offset 分页参数（缺省/非法由数据层归一：默认 50/0，负数 clamp）
-    // REQ-20260914-002：可选 q 关键词 → 搜索模式（subject/author/hash/tags/分支名大小写不敏感
-    // 子串匹配，服务端全量匹配后分页；q 空白走默认分页，只读口径不变）
-    // REQ-20260921-002：可选 mode 双模式——filter（默认：保留集 = 匹配 ∪ 祖先闭包）/
-    // highlight（数据集不变 + 全量命中清单 matchedHashes）；非法值由数据层归一为 filter
-    const q = (u.searchParams.get('q') || '').trim();
-    if (q) {
-      const modeRaw = u.searchParams.get('mode') || '';
-      const mode = modeRaw === 'highlight' ? 'highlight' : 'filter';
-      return f_sendJson(res, 200, i_branchSearchLog(root, branch, {
-        q,
-        mode,
-        limit: u.searchParams.get('limit'),
-        offset: u.searchParams.get('offset'),
-      }));
-    }
-    return f_sendJson(res, 200, i_branchLog(root, branch, {
-      limit: u.searchParams.get('limit'),
-      offset: u.searchParams.get('offset'),
-    }));
   }
   // REQ-20261215-004（SPEC-01 ～ SPEC-03）：创建版本计划只填版本号——不再填名称、不再手选
   // 条目；范围自动为当前已合入条目（待测试中已合入，含全部关联提交）。创建即判定稳定性并
@@ -1690,14 +1651,6 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       const storefront = await i_runStorefront({ dataDir: board, verId: v.id, adapter: i_createBetaAdapter() });
       return f_sendJson(res, 200, { ok: true, storefront });
     });
-  }
-
-  // BUG-20260914-011：同步 = 先 fetch 再 push（旧 /api/build/fetch 仅拉取、语义名不副实，随本单移除）
-  if (req.method === 'POST' && pathname === '/api/build/sync') {
-    return runPost(() => f_sendJson(res, 200, i_syncRemote(root)));
-  }
-  if (req.method === 'POST' && pathname === '/api/build/push') {
-    return runPost((body) => f_sendJson(res, 200, i_pushBranch(root, { remote: body.remote, branch: body.branch })));
   }
 
   /* ---------- REQ-20260920-003 发布流程：计划总览 / 文档 / 正式发布 ---------- */

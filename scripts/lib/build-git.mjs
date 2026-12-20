@@ -1,12 +1,12 @@
 // REQ-20260913-001 构建模块 Git 执行层（build-git）—— server.mjs 使用，git 一律经 lite-child_process 门面
 //（默认原样本机 spawnSync，测试可 mock 后由 lite-cmd-git 命令集接管）。
-// 只提供 design.md 落定的六类操作：分支列表（只读）、分支提交记录（只读）、同步远端
-//（受限写：BUG-20260914-011 起 = fetch --all --prune 后推送除主分支外的本地开发分支，
-// 使本地与远端记录一致；主分支归发布模块，不在此推送）、推送分支 push（受限写，首推建立
-// 上游）、发布文档提交重放入主分支（受限写：临时工作树隔离 cherry-pick -x 重放 + 冲突即 abort，
-// 不触碰当前工作树）。除此外不提供任何 git 写操作（无 pull / rebase / 删分支 / 改历史 / --force）。
-// REQ-20260916-005：主分支统一解析（优先 main，本地仅 master 时回退 master）——同步跳过
-// 名单与合并目标均按解析结果取用。
+// 提供的操作：分支列表（只读，/api/build/state 与发布总览在用）、发布文档提交重放入主分支
+//（受限写：临时工作树隔离 cherry-pick -x 重放 + 冲突即 abort，不触碰当前工作树）、
+// 主分支受控推送（正式发布步）与官网提交读取。REQ-20261220-008：分支提交记录读取与搜索、
+// 同步远端（fetch --all --prune + 推送开发分支）、单分支 push（i_branchLog / i_branchSearchLog /
+// i_syncRemote / i_pushBranch 及其专属私有函数）随分支浏览页签退役删除。除上述写操作外
+// 不提供任何 git 写操作（无 pull / rebase / 删分支 / 改历史 / --force）。
+// REQ-20260916-005：主分支统一解析（优先 main，本地仅 master 时回退 master）。
 
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import crypto from 'node:crypto';
@@ -48,19 +48,10 @@ export function i_isGitRepo(root) {
   return r.status === 0 && String(r.stdout).trim() === 'true';
 }
 
-function f_assertRefName(branch) {
-  const name = String(branch || '').trim();
-  if (!name || !REF_RE.test(name) || name.includes('..') || name.endsWith('.lock') || name.includes('//')) {
-    throw new i_AtbError(`分支名不合法：${branch || '（空）'}`);
-  }
-  return name;
-}
-
 // 只读：当前分支 + 本地分支 + 远端分支（origin/xxx 短名；排除 origin/HEAD 指针）+ 已配置远端名。
-// BUG-20260914-006：remotes（git remote，本地配置读、非网络）供前端区分
-// 「未配置远端」/「已配置但本地无跟踪引用」/「同步成功后仍为空 = 远端仓库为空」三种空态。
+// BUG-20260914-006：remotes（git remote，本地配置读、非网络）。
 // REQ-20260916-005：mainBranch = 主分支解析结果（优先 main，本地仅有 master 时回退
-// master，两者皆无为 null）——前端 main 缺失提示与主分支行推送豁免以此为准。
+// master，两者皆无为 null）——/api/build/state 与发布总览以它取仓库信息与合并目标。
 export function i_listBranches(root) {
   if (!i_isGitRepo(root)) return { isRepo: false, current: null, local: [], remote: [], remotes: [], mainBranch: null };
   const current = String(f_gitRaw(root, ['branch', '--show-current']).stdout || '').trim() || null;
@@ -72,210 +63,9 @@ export function i_listBranches(root) {
   return { isRepo: true, current, local, remote, remotes: f_remoteNames(root), mainBranch: i_resolveMainBranch(root) };
 }
 
-// 只读：指定分支提交记录（分页，新→旧）。BUG-20260914-009：放开原「默认 50 / 上限 200 且无翻页」
-// 截断——limit 缺省 50、归一 clamp [1,500]；offset 缺省 0、负数归 0（git log -n + --skip 偏移）；
-// 附 rev-list --count 总数 total，响应 { branch, commits, total, limit, offset }，
-// offset ≥ total 时返回空页（前端按 total 计算页码不会请求，接口层保持宽容不报错）。
-// REQ-20260920-001：每条 commit 附 parents（%P 父提交 hash 数组，根提交为 []）——前端拓扑图
-// 连线以真实父子关系为据，不得从主题文本 / 行序推测。
-// REQ-20260921-002：每条 commit 附 tags（指向该提交的标签名数组；无标签为 []）——提交树
-// tag 标签与「message / 分支名 / tag」搜索以此为准。
-// BUG-20260921-006：dev 单支口径——浏览 dev 只显示 dev 可达提交（等价 git log dev），
-// 不再混入 main 独有提交（含「合并入 main」产生的版本合并提交），也不附并集专属字段。
-// BUG-20260921-008：main（含 master 回退）也改回单支口径——回退 BUG-20260920-002 为主分支
-// 引入的 main∪dev 双支并集（dualBranchScope / branchUnionLog 随之移除），所有分支一律
-// 单支可达集合，响应不再附 heads / mergeBase / side；已并入 main 的 dev 提交经合并提交
-// 自然可达，仍会出现在 main 视图。
-export function i_branchLog(root, branch, { limit = 50, offset = 0 } = {}) {
-  const ref = f_assertRefName(branch);
-  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库，无法读取提交记录');
-  const n = Math.max(1, Math.min(500, Math.floor(Number(limit) || 50)));
-  const skip = Math.max(0, Math.floor(Number(offset) || 0));
-  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '分支不存在');
-  const total = Number(f_gitOk(root, ['rev-list', '--count', ref], '统计提交总数').trim()) || 0;
-  const out = f_gitOk(root, ['log', ref, '-n', String(n), '--skip', String(skip), '--format=%H%x09%h%x09%an%x09%aI%x09%P%x09%s'], '读取提交记录');
-  const tagMap = f_readCommitTags(root);
-  const commits = [];
-  for (const line of out.split('\n')) {
-    if (!line.trim()) continue;
-    const row = f_parseLogLine(line);
-    commits.push({ ...row, tags: tagMap.get(row.hash) || [] });
-  }
-  return { branch: ref, commits, total, limit: n, offset: skip };
-}
-
-// REQ-20260921-002：log --format 行解析（%H %h %an %aI %P %s，制表符分隔；subject 含余下制表符）。
-function f_parseLogLine(line) {
-  const [hash, short, author, date, parentsRaw, ...rest] = line.split('\t');
-  return { hash, short, author, date, parents: parentsRaw ? parentsRaw.split(' ') : [], subject: rest.join('\t') };
-}
-
-// REQ-20260921-002：commit → 标签名数组映射（一次 for-each-ref 只读；annotated tag 以解引用
-// %(*objectname) 取实际 commit，lightweight tag 的 objectname 即 commit hash）。
-function f_readCommitTags(root) {
-  const out = f_gitOk(root, ['for-each-ref', 'refs/tags',
-    '--format=%(refname:short)%09%(objectname)%09%(*objectname)'], '读取标签');
-  const map = new Map();
-  for (const line of out.split('\n')) {
-    if (!line.trim()) continue;
-    const [name, obj, deref] = line.split('\t');
-    const hash = String(deref || obj || '').trim();
-    if (!name || !/^[0-9a-f]{7,40}$/i.test(hash)) continue;
-    if (!map.has(hash)) map.set(hash, []);
-    map.get(hash).push(name.trim());
-  }
-  return map;
-}
-
-// 只读：指定分支提交记录关键词搜索，双模式（REQ-20260914-002 搜索能力，REQ-20260921-002 升级）。
-// 匹配字段（大小写不敏感固定子串，非正则）：提交说明 subject / 作者 author / 短 hash / 完整 hash
-// / 标签名 tags（REQ-20260921-002）/ 分支名（选中分支名命中 ⇒ 数据集全部提交）。关键词不进
-// git 参数（无注入面），一次读全量提交元数据在 Node 侧匹配。
-// BUG-20260921-008：随 main 单支口径回退 BUG-20260920-002 的双支并集搜索语义——数据集恒为
-// 所选分支单支可达集合（等价 git log <branch>），不再按双支 heads 名命中 side，响应不附
-// heads / mergeBase / side（BUG-20260920-002 引入、BUG-20260921-006 起 dev 侧已无）。
-// - mode=filter（默认）：保留集 = 匹配 ∪ 祖先闭包（沿 parents 回溯到根），在保留集上分页；
-//   响应 { branch, query, mode, commits, total=保留集数, matchedTotal=匹配数, allTotal=全量数,
-//   limit, offset }——泳道连通不断线。
-// - mode=highlight：数据集与默认分页一致（不过滤），附全量命中清单 matchedHashes（数据集顺序）
-//   与 matchedTotal，前端渲染后高亮定位；total 为全量数（分页条口径不变）。
-// q 空白（trim 后空）走 branchLog 默认分页；mode 非法值归一为 filter。校验口径与 branchLog
-// 一致（assertRefName / 非仓库 / refs/heads/<ref> 存在性），纯只读。
-export function i_branchSearchLog(root, branch, { q, mode = 'filter', limit = 50, offset = 0 } = {}) {
-  const ref = f_assertRefName(branch);
-  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库，无法读取提交记录');
-  const kw = String(q || '').trim().slice(0, 200);
-  if (!kw) return i_branchLog(root, ref, { limit, offset });
-  const n = Math.max(1, Math.min(500, Math.floor(Number(limit) || 50)));
-  const skip = Math.max(0, Math.floor(Number(offset) || 0));
-  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '分支不存在');
-  // 全量读取（含 parents / tags），匹配与闭包在 Node 侧完成
-  const tagMap = f_readCommitTags(root);
-  const out = f_gitOk(root, ['log', ref, '--format=%H%x09%h%x09%an%x09%aI%x09%P%x09%s'], '搜索提交记录');
-  const all = [];
-  for (const line of out.split('\n')) {
-    if (!line.trim()) continue;
-    const row = f_parseLogLine(line);
-    all.push({ ...row, tags: tagMap.get(row.hash) || [] });
-  }
-  // 匹配集（六字段 + 选中分支名语义）
-  const lower = kw.toLowerCase();
-  const branchHit = ref.toLowerCase().includes(lower);
-  const matched = all.filter((c) => {
-    if (branchHit) return true;
-    return c.subject.toLowerCase().includes(lower)
-      || c.author.toLowerCase().includes(lower)
-      || c.short.toLowerCase().includes(lower)
-      || c.hash.toLowerCase().includes(lower)
-      || (c.tags || []).some((tg) => tg.toLowerCase().includes(lower));
-  });
-  const matchedHashes = matched.map((c) => c.hash);
-  const modeN = mode === 'highlight' ? 'highlight' : 'filter';
-  const payload = {
-    branch: ref,
-    query: kw,
-    mode: modeN,
-    matchedTotal: matchedHashes.length,
-    allTotal: all.length,
-    limit: n,
-    offset: skip,
-  };
-  if (modeN === 'highlight') {
-    payload.commits = all.slice(skip, skip + n);
-    payload.total = all.length;
-    payload.matchedHashes = matchedHashes;
-    return payload;
-  }
-  // filter：保留集 = 匹配 ∪ 祖先闭包（沿全量 parents，含不在匹配集内的中间提交）
-  const byHash = new Map(all.map((c) => [c.hash, c]));
-  const kept = new Set(matchedHashes);
-  const stack = [...matchedHashes];
-  while (stack.length) {
-    const cur = byHash.get(stack.pop());
-    if (!cur) continue;
-    for (const p of cur.parents) {
-      if (!kept.has(p)) { kept.add(p); stack.push(p); }
-    }
-  }
-  const keptList = all.filter((c) => kept.has(c.hash));
-  payload.commits = keptList.slice(skip, skip + n);
-  payload.total = keptList.length;
-  return payload;
-}
-
-// （BUG-20260920-002 引入的 main∪dev 双支并集读取——dualBranchScope / branchUnionLog
-//  ——已随 BUG-20260921-008「main 单支口径」整段移除：所有分支一律单支可达集合。）
-
-// 受限写：同步远端（fetch --all --prune；附带清理失效远端分支引用——design.md 落定口径）。
-function f_fetchRemote(root) {
-  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再同步远端');
-  const r = f_gitRaw(root, ['fetch', '--all', '--prune']);
-  const output = String(r.stderr || r.stdout || '').trim();
-  if (r.status !== 0) throw new i_AtbError(`同步远端失败：${output.split('\n').filter(Boolean).slice(0, 4).join('；')}`.slice(0, 400));
-  return { ok: true, output: output.slice(0, 800) };
-}
-
-// 受限写：与远端同步（BUG-20260914-011 design.md 落定口径）——先 fetch --all --prune（失败即
-// 整体抛错，不进推送），再推送除主分支外的全部本地分支（主分支归发布模块管理，不在此推送；
-// 未建上游的首推 -u 建立跟踪），使本地与远端记录一致。单分支推送失败不中断其他分支，逐条
-// 收集结果（failed 含原因）；不用 --force、不强推——远端领先（非快进被拒）时该分支计入
-// failed 并携带 git 原因，不自动改写本地历史。远端未显式指定时 origin 优先、否则取已配置
-// 远端第一个（与分支行推送确认框默认一致）。
-// REQ-20260916-005：受控推送跳过名单与主分支解析结果一致——本地仅有 master 的历史仓库
-// 跳过 master（dev 等其余分支照常推送）；main 与 master 并存仍只跳 main（无回归）。
-export function i_syncRemote(root, { remote } = {}) {
-  f_fetchRemote(root); // 前置校验（非 git 仓库）+ fetch 失败整体报错口径复用
-  const remotes = f_remoteNames(root);
-  if (!remotes.length) throw new i_AtbError('尚未配置远端（git remote add origin <url>），无法与远端同步');
-  const rm = String(remote || '').trim();
-  const target = rm && remotes.includes(rm) ? rm : (remotes.includes('origin') ? 'origin' : remotes[0]);
-  const mainBranch = i_resolveMainBranch(root);
-  const pushed = [];
-  const failed = [];
-  const skipped = [];
-  for (const branch of i_listBranches(root).local) {
-    if (mainBranch && branch === mainBranch) { skipped.push(branch); continue; } // 主分支：发布模块受控推送
-    try {
-      pushed.push({ branch, ...i_pushBranch(root, { remote: target, branch }) });
-    } catch (e) {
-      failed.push({ branch, error: String(e && e.message ? e.message : e).slice(0, 300) });
-    }
-  }
-  return { ok: failed.length === 0, remote: target, fetch: { ok: true }, pushed, failed, skipped };
-}
-
+// 只读：已配置远端名清单（git remote，本地配置读、非网络）。
 function f_remoteNames(root) {
   return String(f_gitRaw(root, ['remote']).stdout || '').split('\n').map((s) => s.trim()).filter(Boolean);
-}
-
-// 本地分支是否已建立上游跟踪；返回 { remote, merge } 或 null。
-function f_upstreamOf(root, branch) {
-  const r = f_gitRaw(root, ['rev-parse', '--abbrev-ref', `${branch}@{upstream}`]);
-  if (r.status !== 0) return null;
-  const full = String(r.stdout || '').trim(); // 形如 origin/dev
-  const i = full.indexOf('/');
-  if (i <= 0) return null;
-  return { remote: full.slice(0, i), merge: full.slice(i + 1) };
-}
-
-// 受限写：推送本地分支到远端。未建立上游跟踪的分支首推加 -u 建立跟踪（design.md 落定口径）。
-export function i_pushBranch(root, { remote, branch } = {}) {
-  if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再推送分支');
-  const ref = f_assertRefName(branch);
-  const rm = String(remote || '').trim();
-  if (!REF_RE.test(rm)) throw new i_AtbError(`远端名不合法：${rm || '（空）'}`);
-  if (!f_remoteNames(root).includes(rm)) throw new i_AtbError(`远端 ${rm} 未配置（git remote add ${rm} <url>）`);
-  f_gitOk(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], '本地分支不存在');
-  const hadUpstream = f_upstreamOf(root, ref);
-  const args = hadUpstream && hadUpstream.remote === rm
-    ? ['push', rm, ref]
-    : ['push', '-u', rm, ref];
-  const r = f_gitRaw(root, args);
-  if (r.status !== 0) {
-    const detail = String(r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(0, 4).join('；');
-    throw new i_AtbError(`推送 ${ref} 到 ${rm} 失败：${detail}`.slice(0, 400));
-  }
-  return { ok: true, setUpstream: !(hadUpstream && hadUpstream.remote === rm), remoteBranch: `${rm}/${ref}`, hadUpstream: !!hadUpstream };
 }
 
 /* ---------- REQ-20260920-003 发布流程：dev 前置 / 主分支推送 / 官网读取 ---------- */

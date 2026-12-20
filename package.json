@@ -3,7 +3,30 @@
   "productName": "Agent Team Board",
   "version": "2.0.2",
   "atb": {
-    "language": "js"
+    "language": "js",
+    "envVars": [
+      "ATB_AGENT_NAME",
+      "ATB_BODY_LIMIT_BYTES",
+      "ATB_BUILD_PUBLISH_CONFIG",
+      "ATB_CANCEL_GRACE_MS",
+      "ATB_CRON_TICK_MS",
+      "ATB_DIR",
+      "ATB_HOST",
+      "ATB_PERF_THRESHOLD_MS",
+      "ATB_PORT",
+      "ATB_REGISTRY",
+      "ATB_SERVICE_LOG",
+      "ATB_SETTLE_MS",
+      "ATB_SHUTDOWN_FORCE_MS",
+      "ATB_TICK_MS",
+      "CLAUDE_SESSION_ID",
+      "GIT_DIR",
+      "GIT_INDEX_FILE",
+      "HOME",
+      "PATH",
+      "TZ",
+      "ZCODE_SESSION_ID"
+    ]
   },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
