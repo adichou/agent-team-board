@@ -32,8 +32,14 @@ ok 2 - SC-02 冲突文件很多时列出前若干个并写明总数
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T19:14:56.308Z · /Users/adichou/Documents/src/agent-team-board · af01489af38163818ce76bcdea18909827618eb3 · `node --test --test-name-pattern ^(?:SC-01 合并冲突时错误信息列出冲突文件且 main 不动|SC-02 冲突文件很多时列出前若干个并写明总数)$ scripts/tests/ui/build/release-merge-conflict-bug-20261221-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 合并冲突时错误信息列出冲突文件且 main 不动
+ok 2 - SC-02 冲突文件很多时列出前若干个并写明总数
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-002/1797793977268-f7951d12`。
