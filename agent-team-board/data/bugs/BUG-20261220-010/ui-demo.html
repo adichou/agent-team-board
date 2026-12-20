@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261220-010 清单对比页首按钮顺序演示</title>
+<style>
+  :root { --border:#d4d4d8; --muted:#71717a; --text:#18181b; --bg:#fafafa; --ok-bg:#ecfdf5; --ok-text:#047857; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", sans-serif; color:var(--text); background:var(--bg); margin:0; padding:24px; font-size:14px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  .note { color:var(--muted); margin:0 0 20px; }
+  .panel { background:#fff; border:1px solid var(--border); border-radius:10px; padding:16px; margin-bottom:24px; }
+  .panel h2 { font-size:14px; margin:0 0 12px; }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:999px; margin-left:8px; }
+  .bad { background:#fef2f2; color:#b91c1c; }
+  .good { background:var(--ok-bg); color:var(--ok-text); }
+  .bld-diff-head { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+  .bld-diff-head p { margin:0; min-width:0; flex:1 1 auto; color:var(--muted); font-size:12.5px; }
+  .btn { flex:none; border:1px solid var(--border); background:#fff; border-radius:8px; padding:4px 12px; font-size:13px; cursor:pointer; }
+  .btn:hover { border-color:#a1a1aa; }
+  .bld-diff-prompt { display:flex; align-items:center; gap:8px; flex:none; flex-wrap:wrap; }
+  .fb-ok { background:var(--ok-bg); color:var(--ok-text); border-radius:999px; padding:2px 10px; font-size:12.5px; }
+  .fb-err { color:#b91c1c; font-size:12.5px; }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .hint { color:var(--muted); font-size:12.5px; margin-top:10px; }
+</style>
+</head>
+<body>
+<h1>BUG-20261220-010 清单对比页首按钮顺序</h1>
+<p class="note">下面两块是同一页首行的修复前 / 修复后对照。按钮可点击：点「复制分析提示词」看反馈出现的位置（反馈在提示词按钮右边、两按钮之间）；点「切换禁用态」看三类全空时的禁用与悬停说明。样式沿用看板现有 .btn.small 风格。</p>
+
+<div class="panel">
+  <h2>修复前（现状）<span class="tag bad">按钮主次颠倒</span></h2>
+  <div class="bld-diff-head">
+    <p>以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件……</p>
+    <button class="btn" type="button">添加文件</button>
+    <div class="bld-diff-prompt">
+      <button class="btn" type="button" onclick="demoCopy(this)">复制分析提示词</button>
+    </div>
+  </div>
+  <p class="hint">问题：高频的「复制分析提示词」被挤到低频的「添加文件」右边，视线要先越过添加文件，两按钮挨着容易点错。</p>
+</div>
+
+<div class="panel">
+  <h2>修复后（期望）<span class="tag good">提示词在左</span></h2>
+  <div class="bld-diff-head">
+    <p>以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件……</p>
+    <div class="bld-diff-prompt">
+      <button class="btn" type="button" id="btnNew" onclick="demoCopy(this)">复制分析提示词</button>
+    </div>
+    <button class="btn" type="button">添加文件</button>
+  </div>
+  <p class="hint">从左到右：说明文字 → 复制分析提示词（含反馈）→ 添加文件。点击复制后反馈出现在两按钮之间；悬停「复制分析提示词」可看可用 / 禁用说明。</p>
+  <p style="margin-top:8px"><button class="btn" type="button" onclick="toggleDisabled()">切换禁用态（模拟三类全空）</button></p>
+</div>
+
+<script>
+function demoCopy(btn) {
+  if (btn.disabled) return;
+  const fbOld = btn.parentElement.querySelector('.fb-ok, .fb-err');
+  if (fbOld) fbOld.remove();
+  const span = document.createElement('span');
+  span.className = 'fb-ok';
+  span.setAttribute('role', 'status');
+  span.textContent = '✓ 已复制分析提示词：粘贴到 AI Agent 会话即可开始分析';
+  btn.insertAdjacentElement('afterend', span);
+}
+function toggleDisabled() {
+  const btn = document.getElementById('btnNew');
+  btn.disabled = !btn.disabled;
+  btn.title = btn.disabled ? '无变更，无需分析' : '生成并发送一段提示词给 AI Agent：分析本版变更详情、用户影响与来源需求';
+}
+document.getElementById('btnNew').title = '生成并发送一段提示词给 AI Agent：分析本版变更详情、用户影响与来源需求';
+</script>
+</body>
+</html>
