@@ -57,8 +57,8 @@ ok 4 - SC-04 英文界面说明同步更新不出现旧机制表述
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-20T15:17:53.609Z · /Users/adichou/Documents/src/agent-team-board · 4768204d3c27a9a1a7c9628b5e6e7f83f72a1bef · `npm run lint` · 通过（退出码 0）
-- 2026-12-20T15:19:35.028Z · /Users/adichou/Documents/src/agent-team-board · 4768204d3c27a9a1a7c9628b5e6e7f83f72a1bef · `node --test --test-name-pattern ^(?:SC-01 各目标影响说明不再引用已删除机制|SC-02 单选项描述非空且不含五步内测表述|SC-03 保存成功提示不再声称页签与检查按目标变化|SC-04 英文界面说明同步更新不出现旧机制表述)$ scripts/tests/ui/setting/release-target-desc-stale-bug-20261220-017.test.mjs` · 通过（退出码 0）
+- 2026-12-20T15:20:55.859Z · /Users/adichou/Documents/src/agent-team-board · 764cbcd84bee7087c393f551d847cf7e048d5438 · `npm run lint` · 通过（退出码 0）
+- 2026-12-20T15:22:36.716Z · /Users/adichou/Documents/src/agent-team-board · 764cbcd84bee7087c393f551d847cf7e048d5438 · `node --test --test-name-pattern ^(?:SC-01 各目标影响说明不再引用已删除机制|SC-02 单选项描述非空且不含五步内测表述|SC-03 保存成功提示不再声称页签与检查按目标变化|SC-04 英文界面说明同步更新不出现旧机制表述)$ scripts/tests/ui/setting/release-target-desc-stale-bug-20261220-017.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 各目标影响说明不再引用已删除机制
@@ -67,7 +67,5 @@ ok 3 - SC-03 保存成功提示不再声称页签与检查按目标变化
 ok 4 - SC-04 英文界面说明同步更新不出现旧机制表述
 ````
 
-
-已合回，代码检视失败：复验期间 dev 已前进（本次选定 4768204d3c27a9a1a7c9628b5e6e7f83f72a1bef，现为 efcb66035b4384e9d92e8de12a5979269f144ad7），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-017/1797777033841-5f6a1fe0`。
