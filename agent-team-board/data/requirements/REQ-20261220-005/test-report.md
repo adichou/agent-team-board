@@ -25,7 +25,7 @@
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-20T11:51:56.939Z · /Users/adichou/Documents/src/agent-team-board · 6c8a32226f14422951c785b0734b7450c29f99f5 · `npm install` · 通过（退出码 0）
 
 关联用例尚未运行。
 
