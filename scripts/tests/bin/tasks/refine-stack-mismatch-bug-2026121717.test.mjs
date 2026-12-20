@@ -119,7 +119,11 @@ async function f_refineWorld(t, refs) {
   fs.mkdirSync(`${f_ROOT}/hooks`, { recursive: true });
   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/tasks`, { recursive: true });
   for (const name of ['hooks.json', 'codex.json']) fs.copyFileSync(`${f_REPOSITORY}hooks/${name}`, `${f_ROOT}/hooks/${name}`);
-  fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n');
+  // 本仓清单自 REQ-20261218-014 起显式声明 atb.language=js——夹具前提是「清单声明 typescript、按
+  // 依赖自动识别为 TS」的项目，不继承宿主仓的显式声明（夹具修订登记于 BUG-20261220-001）
+  const manifest = { ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } };
+  delete manifest.atb;
+  fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify(manifest, null, 2) + '\n');
   fs.writeFileSync(`${f_ROOT}/eslint.config.mjs`, fs.readFileSync(`${f_REPOSITORY}eslint.config.mjs`, 'utf8'));
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT}/scripts/state-guard.mjs`, fs.readFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, 'utf8'));
