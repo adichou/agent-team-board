@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261220-014 交互演示：清单增删后左栏保持滚动位置</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; margin: 24px; color: #1f2328; max-width: 860px; }
+  h1 { font-size: 20px; } p { line-height: 1.7; }
+  .demo { display: flex; gap: 16px; align-items: flex-start; margin-top: 16px; }
+  .list { width: 320px; height: 280px; overflow-y: auto; border: 1px solid #d0d7de; border-radius: 6px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-bottom: 1px solid #eaeef2; font-size: 13px; }
+  .row .ops button { font-size: 12px; margin-left: 6px; cursor: pointer; }
+  .panel { border: 1px solid #d0d7de; border-radius: 6px; padding: 12px 16px; font-size: 13px; width: 380px; }
+  .panel input { width: 200px; }
+  .badge { color: #0969da; font-size: 12px; margin-right: 6px; }
+  .pos { margin-top: 8px; font-size: 13px; color: #57606a; }
+  .hint { background: #fff8c5; border: 1px solid #d4a72c66; border-radius: 6px; padding: 8px 12px; font-size: 13px; }
+  code { background: #f6f8fa; padding: 1px 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<h1>BUG-20261220-014 交互演示：清单对比左栏在增删操作后保持滚动位置</h1>
+<p>左侧模拟清单对比页签的左栏文件列表（55 个文件，可滚动）。操作前先把列表滚到中段，再点行上的「移出」或用右侧面板「添加文件」。修复后：列表更新，视口停在原地；修复前：列表刷新后跳回顶部。</p>
+<p class="hint">本页演示目标行为（修复后口径）。实际修复落在发布模块「清单对比」页签，本页用纯静态列表复刻同样的滚动行为，便于人工确认预期。</p>
+<div class="demo">
+  <div>
+    <div class="list" id="list"></div>
+    <div class="pos">当前滚动位置：<span id="pos">0</span> px</div>
+  </div>
+  <div class="panel">
+    <strong>添加文件到清单</strong>
+    <p>手填路径：<input id="path" placeholder="如 docs/guide/index.md"> <button id="add">添加</button></p>
+    <p>添加后该文件进「产品文档变更」分组并带「补充」标记，可随时「移出」。</p>
+    <p id="msg"></p>
+  </div>
+</div>
+<script>
+(function () {
+  var list = document.getElementById('list');
+  var pos = document.getElementById('pos');
+  var msg = document.getElementById('msg');
+  var added = [];
+  function rows() {
+    var html = '';
+    for (var i = 1; i <= 55; i++) {
+      var n = (i < 10 ? '0' : '') + i;
+      html += '<div class="row"><span>Sources/App/File' + n + '.swift</span></div>';
+    }
+    added.forEach(function (p, idx) {
+      html += '<div class="row"><span><span class="badge">补充</span>' + p +
+        '</span><span class="ops"><button data-rm="' + idx + '">移出</button></span></div>';
+    });
+    return html;
+  }
+  function render(keepScroll) {
+    var top = list.scrollTop;
+    list.innerHTML = rows();
+    list.scrollTop = keepScroll ? top : 0;
+    list.querySelectorAll('[data-rm]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var i = Number(b.dataset.rm);
+        render(true); // 修复后：移出后保持滚动位置
+        added.splice(i, 1);
+        render(true);
+      });
+    });
+  }
+  list.addEventListener('scroll', function () { pos.textContent = Math.round(list.scrollTop); });
+  document.getElementById('add').addEventListener('click', function () {
+    var p = document.getElementById('path').value.trim();
+    if (!p) { msg.textContent = '请先填写路径'; return; }
+    added.push(p);
+    document.getElementById('path').value = '';
+    render(true); // 修复后：添加后保持滚动位置
+    msg.textContent = '✓ 已添加到清单对比（视口保持原位）';
+  });
+  render(false);
+})();
+</script>
+</body>
+</html>
