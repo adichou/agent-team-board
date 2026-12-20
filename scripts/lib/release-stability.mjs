@@ -23,6 +23,7 @@ import { i_projectRootOfBoard } from './core-base.mjs';
 import { i_registerPostMergeHook } from './merged-status.mjs';
 import { i_isReleased, i_listVersions, i_mutateVersion, i_readVersion } from './build-store.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_itemMergedIntoDev } from './git-flow.mjs';
+import { i_releaseDiffOfVersion } from './release-inspect.mjs';
 
 /* ---------- 版本范围（SPEC-03 / SPEC-24：未发布版本自动为当前已合入条目） ---------- */
 
@@ -100,9 +101,50 @@ function f_lastCheckSeq(dataDir, version) {
   return max;
 }
 
+// 私有：发布检查需求说明里的「本次发布变更清单（清单对比）」节（BUG-20261220-015）。
+// diff 为 i_releaseDiffOfVersion 返回；状态 A / M / D 用「新增 / 修改 / 删除」文案，与清单
+// 对比页一致。三组均空时写「三类均无变更，按既有清单复查」并保持零条目（不虚构变更行）；
+// 带提示（锚点无法还原等）时照搬提示口径，不声称无变更。每类写明检查维度：公开接口与
+// 配置变更核路径可达性，产品文档变更核描述准确性。
+function f_diffSectionText(diff, targetBranch) {
+  const base = targetBranch || 'main';
+  const head = [
+    '### 二、本次发布变更清单（清单对比）',
+    '',
+    `- 以下变更清单与清单对比页同源（未发布版本以 ${base} 为基准比较 dev），按配置变更 / 公开接口变更 / 产品文档变更三组逐项列出，每个变更项都要检查到。`,
+    '- 公开接口与配置变更逐项核对路径可达性：文件在仓库里真实存在，package.json（bin、exports 等声明入口）等清单声明能找到它。',
+    '- 产品文档变更逐项核对描述准确性：文档内容与这一版实际行为一致。',
+  ];
+  const groups = diff && diff.groups ? diff.groups : { config: [], api: [], docs: [] };
+  const notices = (diff && diff.stack && Array.isArray(diff.stack.notices)) ? diff.stack.notices : [];
+  const total = groups.config.length + groups.api.length + groups.docs.length;
+  if (total === 0) {
+    if (notices.length) {
+      head.push(`- ${notices.join(' ')}按既有发布文档清单复查，不虚构变更项。`);
+    } else {
+      head.push('- 三类均无变更，按既有发布文档清单复查，不虚构变更项。');
+    }
+    return head.join('\n');
+  }
+  const f_statusText = (s) => (s === 'A' ? '新增' : s === 'D' ? '删除' : '修改');
+  const rows = [];
+  const f_group = (title, list) => {
+    if (!list.length) return;
+    rows.push(`#### ${title}`, '');
+    for (const row of list) rows.push(`- ${f_statusText(row.status)} ${row.path}`);
+    rows.push('');
+  };
+  f_group('配置变更', groups.config);
+  f_group('公开接口变更', groups.api);
+  f_group('产品文档变更', groups.docs);
+  return [...head, ...rows.slice(0, -1)].join('\n');
+}
+
 // 私有：发布检查需求说明（SPEC-13 / SPEC-14 / SPEC-15 / SPEC-16 留痕要素全在正文）。
 // first 为真依据当前已合入条目；否则依据上一条发布检查需求之后新建的 Bug。
-function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIso }) {
+// diff（BUG-20261220-015）为清单对比同源结果（i_releaseDiffOfVersion 返回）：三组变更逐项
+// 进正文并写明检查维度与留痕要求；取不到时按提示口径如实表述，不放空清单误导。
+function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIso, diff, targetBranch }) {
   const basis = first
     ? `依据当前已合入条目（${basisRows.length} 个）：${basisRows.length ? basisRows.map((r) => `${r.itemId}${r.title ? `（${r.title}）` : ''}`).join('、') : '（当前没有已合入条目）'}`
     : `依据上一条发布检查（${sinceIso || '时间未知'}）之后新建的 Bug（${basisRows.length} 个）：${basisRows.length ? basisRows.map((r) => `${r.itemId}${r.title ? `（${r.title}）` : ''}`).join('、') : '本次之后没有新建 Bug，按无新增缺陷复查'}`;
@@ -119,7 +161,9 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
     '',
     `- 把版本号 ${version} 写入项目里所有带版本字段的位置（package.json、package-lock.json、存在的插件清单等），并提交到 dev 分支。其中 package.json 的顶层 version 字段按栈目录 package-info 的定点写回口径（setVersion：只替换 version 字符串值、保留文件原格式与其余内容）写入；写回失败（清单读不到、没有可写回的 version 字段等）即停在这里如实说明，不得跳过或伪造，后续发布动作不再执行。`,
     '',
-    '### 二、逐份核对发布文档是否需要优化',
+    f_diffSectionText(diff, targetBranch),
+    '',
+    '### 三、逐份核对发布文档是否需要优化',
     '',
     '- 逐份核对以下发布文档是否需要随本版内容优化（不存在的自动创建）：README.md、GUIDE.md、CHANGELOG.md、FEATURES.md、AGENTS.md、DESIGN.md 及其语言变体。',
     `- CHANGELOG.md 需要有版本 ${version} 对应的变更记录段落。`,
@@ -128,9 +172,9 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
     '- 完全没有许可证文件时才准备一份：沿用项目清单已声明的许可协议；项目未声明时默认按 MIT 协议准备。',
     '- 需要优化的文档随本需求的 AI 开发完成修改，并完成各语言翻译；翻译沿用「文档与翻译」页签的翻译流程。',
     '',
-    '### 三、处理结论留痕',
+    '### 四、处理结论留痕',
     '',
-    '- 开发完成后在本需求 test-report.md 写明：本次是第几次、依据了哪些条目或 Bug、每份文档的处理结论。',
+    '- 开发完成后在本需求 test-report.md 写明：本次是第几次、依据了哪些条目或 Bug、每份文档的处理结论，以及本次发布变更清单里每个变更项的检查结论（路径可达性 / 描述准确性，按变更项逐项留痕；三类均无变更时写明已按既有清单复查）。',
   ].join('\n');
 }
 
@@ -151,8 +195,16 @@ function f_createCheckRequirement(dataDir, root, v, seq, ctx) {
   const prev = Array.isArray(v.checkReqs) ? v.checkReqs[v.checkReqs.length - 1] : null;
   const first = seq === 1;
   const basisRows = f_checkBasisRows(dataDir, root, { first, sinceIso: prev?.at || null }, ctx);
+  // 清单对比同源变更（BUG-20261220-015）：仅在本节点执行一次（内部含 git diff / ls-tree），
+  // 失败不阻断需求创建，按提示口径如实进正文。
+  let diff = null;
+  try {
+    diff = i_releaseDiffOfVersion(dataDir, root, v.id);
+  } catch (error) {
+    diff = { groups: { config: [], api: [], docs: [] }, stack: { notices: [`清单对比获取失败：${error && error.message ? error.message : error}。`] } };
+  }
   const description = f_checkRequirementText({
-    version: v.version, bldId: v.id, seq, first, basisRows, sinceIso: prev?.at || null,
+    version: v.version, bldId: v.id, seq, first, basisRows, sinceIso: prev?.at || null, diff, targetBranch: v.targetBranch,
   });
   const st = i_createItem(dataDir, {
     type: 'requirement',
