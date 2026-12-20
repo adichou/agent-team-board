@@ -49,8 +49,18 @@ ok 3 - SC-03 英文界面词条与当前流程同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T13:39:51.830Z · /Users/adichou/Documents/src/agent-team-board · a7859be4381e024550872dff8662f47ffaef287e · `npm run lint` · 通过（退出码 0）
+- 2026-12-20T13:42:58.511Z · /Users/adichou/Documents/src/agent-team-board · a7859be4381e024550872dff8662f47ffaef287e · `node --test --test-name-pattern ^(?:SC-01 折叠区 App Store 行描述十三步清单与本地版本包口径|SC-02 NPM 与不涉及行不再引用退役五步流程|SC-03 英文界面词条与当前流程同步)$ scripts/tests/ui/setting/release-target-copy-bug-20261220-016.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 折叠区 App Store 行描述十三步清单与本地版本包口径
+ok 2 - SC-02 NPM 与不涉及行不再引用退役五步流程
+ok 3 - SC-03 英文界面词条与当前流程同步
+````
+
+
+已合回，代码检视失败：复验期间 dev 已前进（本次选定 a7859be4381e024550872dff8662f47ffaef287e，现为 7fc6e24c228ed72fa1dba2c838d8a82dd69b2266），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-016/1797771302834-0c6c9266`。
