@@ -33,8 +33,15 @@ ok 3 - SC-03 无变更时说明如实表述
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T19:12:53.458Z · /Users/adichou/Documents/src/agent-team-board · 4965aa484affe7bf218442588e6066e44bb23c7d · `node --test --test-name-pattern ^(?:SC-01 说明正文列出清单对比的全部变更项|SC-02 说明要求逐项核对可达性与准确性并留痕|SC-03 无变更时说明如实表述)$ scripts/tests/ui/build/release-check-diff-coverage-bug-20261220-015.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 说明正文列出清单对比的全部变更项
+ok 2 - SC-02 说明要求逐项核对可达性与准确性并留痕
+ok 3 - SC-03 无变更时说明如实表述
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-015/1797793852707-5dfb6277`。
