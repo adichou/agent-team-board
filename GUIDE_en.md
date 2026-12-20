@@ -86,24 +86,24 @@ A few things worth knowing about this step:
 - **Test cases are protected**: if the agent modified or deleted confirmed test cases when reporting, it is blocked; a mismatch between the specifications and the test cases is also sent back.
 - **It stops when it hits a problem**: when a decision is yours to make, the item enters the pending-manual-confirmation area and resumes after you answer; if the merge back fails, the scene is preserved and no changes are lost.
 
-When development finishes, the item enters "Pending test" carrying a badge: **Merged** (the code has already been merged back into dev) or **Not merged** (not merged yet, merging in progress, or the merge failed).
+After the agent reports, the system merges back automatically: **the moment the code lands on dev, the item is set to "Merged"** and becomes a release candidate right away. While it has reported but not yet merged, is still merging, or the merge failed, the item stays "In development".
 
 ### 4. Accept the work
 
-Open the detail of the pending-test item and review in order:
+Open the detail of the merged item and review in order:
 
 1. **Self-test report**: the agent's own test results and the verification before and after the merge back.
 2. **Test cases**: cases are shown as cards; click "Run" on a single case or "Run all", and results appear right next to the cards.
 3. **Code review**: in the basic info, click "Code review" to generate a report showing coverage, the source code of uncovered lines, and per-commit listings of test, documentation, and configuration changes.
 
-Starting with this version, pending-test items have no "Confirm completion" button: the system marks items as completed automatically once the release containing them succeeds. Handle acceptance depending on the situation:
+There is no "Confirm completion" button: merged items are marked completed automatically by the system once the release containing them succeeds. Handle acceptance depending on the situation:
 
-- **No problems**: do nothing. Merged items appear automatically among the release candidates; just let them ship with a release (see "Publish a release" below).
-- **There is a problem, and the item is "Not merged"**: click "Return to planned" to develop it again, or click "Return to accepted (return for analysis)" to analyze it again.
-- **There is a problem, and the item is "Merged"**: it cannot be returned (the code is already on dev; returning it would leave the board and the code out of sync). Click "Cancel merge", pick a reason (unreasonable requirement / unreasonable implementation / insufficient quality), and the system creates two new pending-acceptance requirements: one to revert all commits of this item, and one that duplicates the original item's content with the reason noted. The original item stays unchanged.
-- **Only the test cases themselves are wrong**: while the item is not merged, click "Return to accepted (return for analysis)" to have this item analyzed again.
+- **No problems**: do nothing. Merged items are included in the version scope automatically; just let them ship with a release (see "Publish a release" below).
+- **There is a problem, and the item has not merged yet (still in development)**: click "Return to planned" to develop it again, or click "Return to accepted (return for analysis)" to analyze it again.
+- **There is a problem, and the item is merged**: it cannot be returned (the code is already on dev; returning it would leave the board and the code out of sync). Click "Cancel merge", pick a reason (unreasonable requirement / unreasonable implementation / insufficient quality), and the system creates two new pending-acceptance requirements: one to revert all commits of this item, and one that duplicates the original item's content with the reason noted. The original item stays unchanged.
+- **Only the test cases themselves are wrong**: while the item has not merged yet, click "Return to accepted (return for analysis)" to have this item analyzed again.
 
-In a terminal, `atb status <编号> done` is likewise rejected for pending-test items, with a hint pointing to the approaches above.
+In a terminal, `atb status <编号> done` is rejected for both in-development and merged items, with a hint pointing to the approaches above.
 
 ## Common tasks
 
@@ -119,24 +119,21 @@ The "Pending manual confirmation" area of the Tasks module collects two kinds of
 
 ### Publish a release
 
-1. In the Release module, create a new release plan: fill in the version number and check the items to ship in this release. There is only one kind of candidate: items that are **pending test and merged** and not yet claimed by another release plan; checking one automatically associates its commits. When the list comes up empty, the panel explains whether there are "no merged items yet" or "all items are already in release plans".
-2. "Cherry-pick merge": the selected commits are merged into the main branch one by one (main, or master if the project only has master). Conflicts list the specific files; you can continue after resolving them.
-3. "Documentation and translation": release documents are generated from what actually merged into this release. The default language is summarized by AI first, and you review the files one by one; the other languages are then translated by AI and reviewed one by one.
-4. "Documentation merge": the approved documents are merged into the main branch separately.
-5. "Publish": clicking "Publish" first runs automatic checks (for example, whether all release documents have been reviewed and merged into the main branch). Once they pass, an action checklist pops up; after you confirm, the system executes in order:
-   1. if the project has a `package.json`, write the version number back into the manifest and run `npm pack` to build the installable package;
-   2. run the full test suite on main (only when the project has a test script configured; a failure automatically files a bug and stops the release);
-   3. push main to the remote, then push dev (both are plain pushes; they are rejected and the release stops if the remote has new commits);
-   4. mark the release plan as "Published" — **once this step completes, the items still pending test in this release are automatically marked completed**;
-   5. publish to npm (when the project has an npm registry configured, the package built in step 1 is uploaded; without one, only a local package is built).
+The Release module is organized around "version number + stability": each release plan is named only by its version number, and its detail pane has four tabs — Overview, Manifest diff, Release, and Items.
 
-If a release fails partway through, the page shows which step failed and why; clicking "Retry" skips the steps that already succeeded and continues from there. If the npm step failed but you have already published the same version yourself in a terminal, click "Query version": the board only checks against the npm registry and does not upload again, and records this run as successful once it finds the version.
+1. In the Release module, click "＋ New version" and fill in only the version number. The scope is taken automatically from all currently merged items, so you do not pick items by hand; the "Items" tab shows which items this version contains.
+2. On the "Manifest diff" tab, review what this release will change: differences are grouped into config changes / public API changes / product-document changes; click a file on the left to see its diff on the right. Files the rules miss can be added manually, and you can click "Copy analysis prompt" to send an AI agent a prompt for analyzing this release's changes.
+3. When a version turns from unstable to stable, the board automatically creates a "release check" requirement (accepted on creation): AI development writes the version number into the project and reviews the release documents checklist by checklist, recording the conclusions in that requirement's test report for you to verify. Having the version number on dev in advance is the first gate the release checks.
+4. On the "Release" tab, click "Publish", and the system runs the 13-step action checklist right away: first four checks (version number written into dev, dependency versions published, version number consistent with the remote, dev clean), then full tests on dev → local package on dev → merge dev into main → full tests on main → local package on main → tag main with the version → push dev, main, and the tag → mark the release plan as "Published" (merged items in this release are marked completed automatically) → publish to the release target. There is no confirmation dialog; versions that should not ship are stopped by the checks.
+5. Any failing step stops the run and keeps the later steps unexecuted; after fixing the cause, click "Retry from the failed step" — the steps that already succeeded are not redone.
 
-If your project is an iOS / macOS app, you can select App Store first under "Settings → Release target": the release plan gains an extra "Beta testing" step that pushes the build to App Store Connect (TestFlight); publishing happens after beta testing completes, and the release check confirms the app is on the store. For details, see the [Feature overview](./FEATURES_en.md).
+If the npm step failed but you have already published the same version yourself in a terminal, click "Query version": the board only checks against the npm registry and does not upload again, and records this run as successful once it finds the version; if the registry is confirmed to lack the version, you can also re-upload the original run's package with "Re-upload npm package".
+
+**If the release target is App Store**: the 13-step checklist has the same structure for every release target; the difference is only in the last step, "Release to release targets" — App Store completes with the local version package, while the actual App Store upload is verified separately in the matching Apple project; if App Store Connect credentials are not detected, configure them first under "Settings → Release target". For details, see the [Feature overview](./FEATURES_en.md).
 
 ### What to do when npm requires two-step verification
 
-When your npm account has two-step verification enabled, step 5 is rejected by npm and an "npm requires two-step verification" panel appears on the release page. At that point, all the earlier steps are done and the version is already "Published"; you only need to complete the npm step. Pick either of these ways:
+When your npm account has two-step verification enabled, the final step — "Release to release targets" — is rejected by npm and an "npm requires two-step verification" panel appears on the release page. At that point, all the earlier steps are done and the version is already "Published"; you only need to complete the npm step. Pick either of these ways:
 
 - **Web verification**: click "Web verification", and the panel shows an npm verification link. Open it in your browser and complete verification with your security key; once npm verifies you, the upload continues automatically. While waiting, you can click "Cancel waiting"; the default wait is up to 10 minutes.
 - **One-time code**: enter the code from your authenticator app into the input box and submit; the board re-runs the npm upload with that code. If the code is wrong or expired, the panel says so — just enter a fresh one and submit again.
@@ -145,7 +142,7 @@ Both ways re-run only the npm step; tests, pushes, and packaging are never repea
 
 ### Cancel items that are merged or completed
 
-- **A pending-test, merged** item has a problem: click "Cancel merge" in the detail view.
+- **A merged** item has a problem: click "Cancel merge" in the detail view.
 - **A completed** item has a problem: click "Cancel publish" in the detail view. Completed items can no longer have "Reject completion" applied, because their code has already shipped with a release.
 
 Both buttons work the same way: pick a reason (unreasonable requirement / unreasonable implementation / insufficient quality) and confirm; the system then creates a "revert requirement" (to revert all commits of that item) and a "duplicate requirement" (carrying the original item's content and the reason). Both appear in the pending-acceptance list — just process them through the normal flow. The original item keeps its original status.
@@ -161,6 +158,6 @@ The Commands module turns common `atb` commands into buttons: pick a command, fi
 ## Next steps
 
 - For the full set of features, see the [Feature overview](./FEATURES_en.md); for what changed in each version, see the [Changelog](./CHANGELOG_en.md).
-- For the data conventions and workflow rules that apply when the agent manages other projects, see [skills/agent-team-board/SKILL.md](./skills/agent-team-board/SKILL.md) in the repository.
+- For the data conventions and workflow rules that apply when the agent manages other projects, see [skills/atb-req/SKILL.md](./skills/atb-req/SKILL.md) in the repository.
 
 [Back to README](./README_en.md)

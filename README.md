@@ -12,7 +12,7 @@ Agent Team Board（ATB，智能体团队看板）把需求、Bug、AI 分析与�
 
 项目开源，欢迎提问、报告缺陷（Issues）、提交代码（Pull Request）和新功能建议。
 
-第一次使用请看[上手教程](./GUIDE.md)。使用 Agent 开发本产品，先读 [AGENTS.md](./AGENTS.md)；使用本产品管理其他项目，先读 [任务管理 skill](./skills/agent-team-board/SKILL.md)。
+第一次使用请看[上手教程](./GUIDE.md)。使用 Agent 开发本产品，先读 [AGENTS.md](./AGENTS.md)；使用本产品管理其他项目，先读 [任务管理 skill](./skills/atb-req/SKILL.md)。
 
 ## 版本说明
 

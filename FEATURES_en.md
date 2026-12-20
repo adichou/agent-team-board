@@ -2,25 +2,25 @@
 
 [中文](./FEATURES.md) | [English](./FEATURES_en.md)
 
-Applies to version: 2.0.1
+Applies to version: 2.0.2
 
 ## Requirements and bugs
 
-Register issues in the Requirements module, fill in the description and acceptance criteria, and optionally attach screenshots; you can also use "Create and accept" to finish in one step. Creating or deleting an entry is committed to Git in sync for traceability. The creation panel shows the target project throughout, so entries never land in the wrong place when you switch between multiple projects. After a human accepts an entry and moves it into Planned (the system commits the entry documents automatically at that point), an Agent claims it for implementation; once reported, the entry enters Pending testing and is completed automatically when the release succeeds. Lists support search, sorting, and batch operations where the status allows, with the search and sorting tools at the lower left; the completed list shows the 100 most recent entries by default, and earlier entries can be located through search. When an in-development entry needs a human decision, the entry point for supplying that decision appears in real time as the board polls.
+Register issues in the Requirements module, fill in the description and acceptance criteria, and optionally attach screenshots; you can also use "Create and accept" to finish in one step. Creating or deleting an entry is committed to Git in sync for traceability. The creation panel shows the target project throughout, so entries never land in the wrong place when you switch between multiple projects. After a human accepts an entry and moves it into Planned (the system commits the entry documents automatically at that point), an Agent claims it for implementation; after the report, the system merges back automatically, and the moment the code lands on dev the entry is set to "Merged", then completed automatically when the release succeeds. Lists support search, sorting, and batch operations where the status allows, with the search and sorting tools at the lower left; the completed list shows the 100 most recent entries by default, and earlier entries can be located through search. When an in-development entry needs a human decision, the entry point for supplying that decision appears in real time as the board polls.
 
-### Pending testing: Merged and Not merged
+### Merged: release candidates
 
-Entries pending testing carry a Merged or Not merged badge, refreshed with polling. Merged means the code has been merged back into dev; Not merged means it has been reported but is not yet merged back, is being merged, or the merge-back failed.
+"Merged" is a standalone status and a system-exclusive one: only the system can set it, automatically the moment code is merged back into dev, recording "merged back to dev, automatically set to merged" in the entry history — neither humans nor agents can set it directly; merged entries are the release candidates. The board columns are "In development | Merged | Completed".
 
-- **Not merged**: you can send it back to Planned or back to Accepted (return for analysis) to redo analysis and development.
+- **In development (not merged)**: entries that have been reported but are not yet merged back, are being merged, or whose merge-back failed stay in the in-development column; you can send them back to Planned or back to Accepted (return for analysis) to redo analysis and development.
 - **Merged**: cannot be sent back. To abandon this merge, click Cancel merge and pick a reason (unreasonable requirement / unreasonable implementation / insufficient quality); the system then creates two requirements pending acceptance — one reverts all commits of this entry, and the other copies the original entry content and states the reason. The original entry stays unchanged.
-- **No more "Confirm completion"**: the board button, the terminal command `atb status <ID> done`, and the status API all block the Pending testing → Completed transition; completion is handled only automatically by the release flow.
+- **No "Confirm completion"**: the board button, the terminal command `atb status <ID> done`, and the status API all block the action; completion is handled only automatically by the release flow.
 
 ### Completed
 
 For completed entries the code has been merged back into dev and shipped with a release, so completion cannot be overturned (the terminal command `atb status <ID> in-progress` is rejected as well). To roll back, click Cancel publish, which works the same way as Cancel merge: after choosing a reason, the system creates one revert requirement and one copied requirement, and the original entry stays completed.
 
-When you delete an entry, its dedicated worktree and its dedicated test files are cleaned up along with it; if the worktree still has uncommitted changes or unmerged commits, the deletion is blocked and the reason is explained.
+When you delete an entry, its dedicated worktree and its dedicated test files are cleaned up along with it; if the worktree still has uncommitted changes or unmerged commits, the deletion is blocked and the reason is explained, and you can force-delete after acknowledging the risk.
 
 The detail tabs sit above the title, where you can read the description, design, test cases, code review, and reports, switch between adjacent entries, and copy the entry ID. "To be confirmed" content in the description and design documents is highlighted; commit status is collapsed by default, and Git data is read only when you expand it; when the entry directory contains `ui-demo.html`, a "UI demo" tab appears and you can operate the demo right inside the detail view. Bugs are registered separately; when fixing one, the introduction source is recorded in the description and design for easy traceability.
 
@@ -30,11 +30,11 @@ The test case document (`test-cases.md`) is rendered as Markdown. Cases register
 
 ### Code review
 
-Click "Code review" in the basic info area: the system runs the test files referenced by the test cases tab and generates a report divided into three sections — "Case statistics → Coverage → Standard error output" — committed automatically for traceability. In the uncovered list, you can view the corresponding source code and its context in place. The report lists changes to tests, requirement documents, configuration, and public interfaces commit by commit; the "Test case changes" and "Configuration changes" details show case specifics and code changes in separate panes, with the differences compared by location. A summary of the code review report appears in the same spot in the basic info area.
+Click "Code review" in the basic info area: the system runs the test files referenced by the test cases tab and generates a report divided into three sections — "Case statistics → Coverage → Standard error output" — committed automatically for traceability. In the uncovered list, you can view the corresponding source code and its context in place. The report lists changes to tests, requirement documents, configuration, product documents, and public interfaces commit by commit; the summary reports code lines added / modified / deleted (source code only, excluding config and tests) together with product-document change statistics; the "Test case changes" and "Configuration changes" details show case specifics and code changes in separate panes, with the differences compared by location. A summary of the code review report appears in the same spot in the basic info area.
 
 ## AI analysis and AI development
 
-"AI analysis" completes the description and acceptance criteria for accepted entries and, when UI is involved, generates an interactive UI demo; up to 3 subagents can analyze in parallel. "AI development" picks entries from the planned queue and performs claiming, testing, implementation, and reporting. On the requirements page, the "▶ AI analysis" and "▶ AI development" buttons copy the main orchestration prompt with one click — paste it directly into your project's Agent session to start; the board provides execution records and task control entries. During a batch run, an entry that needs human confirmation is suspended on its own while the remaining entries keep being dispatched.
+"AI analysis" completes the description and acceptance criteria for accepted entries and, when UI is involved, generates an interactive UI demo; "AI development" picks entries from the planned queue and performs claiming, testing, implementation, and reporting. The concurrency of both pipelines is configurable in settings (default 3, minimum 1, maximum 10). On the requirements page, the "▶ AI analysis" and "▶ AI development" buttons copy the main orchestration prompt with one click — paste it directly into your project's Agent session to start; the board provides execution records and task control entries. During a batch run, an entry that needs human confirmation is suspended on its own while the remaining entries keep being dispatched.
 
 At the analysis stage, the specifications are numbered item by item first, and test cases are then derived from them. When AI analysis reports "refinement complete", the system automatically checks case registration, lint, and the red-light results; when either analysis or development reports, it verifies that every specification item has a corresponding test case, and mismatches are sent back with the missing item numbers called out. When AI development reports, modifying or deleting confirmed cases is blocked; new cases introduced during development must be registered back into the case document.
 
@@ -54,45 +54,55 @@ The automatic merge-back after development completes goes only into the local de
 
 ## Scheduled tasks
 
-The "Scheduled tasks" tab in the Tasks module lets you configure multiple cron rules for a project (five fields "minute hour day month weekday", interpreted in the time zone of the machine running the board service). When the time arrives and the project is idle, the background first runs static checks (`npm run lint`), then runs the full test suite with coverage; if the project has in-flight AI tasks, entries pending human confirmation, or manually claimed entries, the run is deferred until the project is idle. Failing cases are rerun automatically; if they still fail or lint fails, a Bug is filed automatically, and the same case is never filed twice. Claiming is paused during a run; you can stop it manually, or click "Run now" to execute once immediately.
+The "Scheduled tasks" tab in the Tasks module lets you configure multiple cron rules for a project (five fields "minute hour day month weekday", interpreted in the time zone of the machine running the board service). When the time arrives and the project is idle, the background first runs static checks (`npm run lint`), then runs the full test suite with coverage; if the project has in-flight AI tasks, entries pending human confirmation, or manually claimed entries, the run is deferred until the project is idle. Failing cases are rerun automatically; cases that still fail, that fail the static check, or that fail on the first run and pass on rerun all get a Bug filed automatically, and the same case is never filed twice. Claiming is paused during a run; you can stop it manually, or click "Run now" to execute once immediately.
 
 The full test run also tracks branch coverage and case execution time: an alert fires when branch coverage is lower than the project's most recent successful run that collected coverage, and when any case takes over 2 seconds. Earlier mutation testing records remain viewable read-only; new runs no longer perform mutation testing. Results can be viewed in the "Scheduled test results" area of the "Global" panel in the top bar.
 
 ## Release
 
-In the Release module, you create a release plan whose candidates include only requirements or bugs that are **merged while pending testing** and not yet part of another release plan; checking an entry automatically associates all of its commits. When the candidates are empty, the panel explains whether no entries are merged yet or all of them are already in release plans. Version numbers follow the x.y.z format and are assigned by you. The detail "Overview" tab supports AI refinement of the version information with in-place editing, and versions no longer in use can be deleted.
+The Release module is organized around "version number + stability". Version tabs show the release plan ID and version number directly (for example, BLD-20261211-001 · 2.0.2); "＋ New version" only asks for the version number, and the scope is taken automatically from all currently merged entries. Each release plan's detail has four tabs:
 
-The basic release flow has five steps: select entries and commits → pick merges → documents and translation → document merge → publish.
+- **Overview**: creation time, plan status, and version stability, plus the changelog excerpt referenced from the project's CHANGELOG (rendered as Markdown and switching language with the interface language; when the CHANGELOG has no section for that version yet, it shows "changelog entry not generated yet").
+- **Manifest diff**: against main as the baseline, this release's changes are grouped into config changes / public API changes / product-document changes, with a file list on the left and the diff on the right. Recognition rules come from the project's stack defaults; files the rules miss can be added manually into a category (manual additions persist across versions and can be removed); one click copies a prompt you can send to an AI agent to analyze this release's changes, their user impact, and the requirements they came from.
+- **Release**: one click runs the 13-step action checklist (see below).
+- **Items**: unpublished versions list the currently merged entries automatically; published versions read the scope frozen at release time.
 
-- **Pick merges**: the selected commits are deduplicated by hash and merged into the main branch one by one in Git history order, replaying only the changes carried by the selected commits themselves; the main branch is resolved from the project's actual state (main preferred, falling back to master when only master exists). Commits that would have no effect on the merge are clearly marked; on conflicts, the specific files and reasons are shown, and you can continue once they are resolved.
-- **Documents and translation**: after the features are merged, documents are written based on what was actually merged into this release. The default-language documents (README, CHANGELOG, FEATURES, AGENTS, and GUIDE, with custom documents added as needed) go through AI summarization → manual file-by-file review (optionally assisted by AI proofreading) → AI translation into the remaining languages of the language set → manual file-by-file review; when the default language is modified, the corresponding translations automatically return to pending translation. Commits are unlocked once every file has passed review.
-- **Document merge**: the approved release documents are committed separately and merged into the main branch.
-- **Publish**: clicking "Publish" first runs automatic checks (such as whether all release documents are reviewed and merged into the main branch); once they pass, the second confirmation lists the action checklist, and confirming runs the steps in order:
-  1. When the project has a `package.json`, write back the version number and run `npm pack` to produce the package file;
-  2. Full test run on main — runs when the project has a test script configured; on failure a Bug is filed automatically and the release stops;
-  3. Push main to the remote, then push dev — both are plain pushes; they are rejected and the release stops when the remote has new commits;
-  4. Mark the release plan as "Released" — entries of this release still pending testing are automatically set to Completed at this point, recorded in entry history as "auto-completed on successful release";
-  5. Publish to npm — the package file is uploaded when the project has an npm registry configured (`publishConfig.registry`); otherwise only the local package file is kept.
+### Release check
 
-If the release fails midway, the page shows the failed step and the reason; clicking "Retry" continues from the failed step, and steps that already succeeded are not repeated. If the npm step fails and the same version has already been published manually outside the board, click "Query version" to check against the npm registry: finding that version marks this run as successful, and the check never uploads twice.
+When a version turns from unstable to stable, the board automatically creates a "release check" requirement (accepted on creation) for AI development to handle three things from the checklist: write the version number into every version-bearing location in the project (package.json, the lockfile, and the existing host plugin manifests) and commit it to dev; review the release documents one by one (README, GUIDE, CHANGELOG, FEATURES, AGENTS, DESIGN, and their language variants, with CHANGELOG gaining the section for this version and exactly one license text kept at the root); and record the conclusions in the requirement's test report for traceability. The version number therefore sits on dev in advance, and the release actions no longer write it back.
+
+### One-click publish: the 13-step action checklist
+
+On the "Release" tab, clicking "Publish" runs the thirteen steps in order, with no pre-check or confirmation dialogs; any failing step stops the run and keeps the later steps unexecuted, retries resume from the failed step, and succeeded / skipped steps are never redone.
+
+1. Check the version number is written into dev;
+2. Check the dependency versions are published to the package registry;
+3. Check the project version number conflicts with nothing on the remote;
+4. Check dev is clean (no in-flight AI tasks and no accepted, planned, or in-development entries);
+5. Full test run on dev (failing cases are rerun once automatically);
+6. Local package build on dev (artifacts are deleted on success);
+7. Merge dev into main (dev cleanliness is re-checked before merging);
+8. Full test run on main (failing cases are rerun once automatically);
+9. Local package build on main (artifacts are kept);
+10. Tag main with `v<version>`;
+11. Push dev, main, and the tag;
+12. Mark the release plan as "Released" (the scope is frozen into the version record; merged entries in this release are set to Completed automatically, recorded as "auto-completed on successful release");
+13. Publish the artifact kept by step 9 to the release target.
+
+Pushed and published steps show the remote address as a clickable link. The failed step and its reason are shown on the page; when the npm step fails, "invalid login credentials" (not logged in, or an expired token) is called out separately from "package / version not found", with guidance to log in from a terminal and click "Retry"; if the same version has already been published manually outside the board, click "Query version" to check against the npm registry (query only, no upload) — finding that version marks this run as successful; when the registry is confirmed to lack the version, you can re-upload the original run's package with "Re-upload npm package".
 
 ### npm two-factor authentication
 
-When two-factor authentication is enabled on the npm account, the upload is rejected by npm and an "npm requires two-factor authentication" panel appears on the release page. At that point the release plan is already "Released"; only the npm step remains to be completed:
+When two-factor authentication is enabled on the npm account, the step-13 upload is rejected by npm and an "npm requires two-factor authentication" panel appears on the release page. At that point all earlier steps are done and the release plan is already "Released"; only the npm step remains to be completed:
 
 - **Web verification**: the board provides npm's verification link; complete the verification in the browser with a security key, and npm automatically continues the upload. While waiting you can "Cancel waiting"; the wait defaults to 10 minutes, and after a timeout you can retry or switch to a one-time code.
 - **One-time code**: enter the code from your authenticator app and submit; the board re-uploads with the code attached. When the code is wrong or expired the panel says so, and you can retry with a different code.
 
 Both options re-run only the npm step. The verification link and the one-time code stay in memory only and are never written to run records or logs.
 
-### Apple beta testing and App Store listing
+### Release targets
 
-After you set the project's release target to App Store in "Settings → Release target", the release plan becomes six steps, with "Beta testing" inserted after "Document merge", and a listing area appears on the release page.
-
-- **Beta testing**: the beta testing tab pushes builds to App Store Connect (TestFlight). When `ExportOptions.plist` is missing, a default file is generated automatically (an existing one at the project root takes precedence); a signing capability precheck runs before the build, and signing errors come with handling guidance; the version number is locked to the release plan's version number, and What's New is taken automatically from the project CHANGELOG; after a successful upload, the next step is suggested, and you can upload again with a new build number. Once TestFlight finishes processing the build, click "Finish beta testing" to end the beta testing task.
-- **App Store listing**: the listing area on the release page automatically configures the automatable version information through the App Store Connect API and provides related links; the release checks add an "ASC listing status" check that passes only when the app is live.
-
-When the release target is "Not applicable", there is no beta testing task and the release stays at five steps.
+Under "Settings → Release target" you choose where the project ships: App Store, NPM, or "Not applicable". Publishing runs the same 13-step checklist for every release target — choosing App Store does not change the checklist structure; the difference is at step 13, where App Store completes with the local version package while the actual App Store upload is verified separately in the matching Apple project; if App Store Connect credentials are not detected, configure them first (credential contents never enter board data or logs). With the NPM target, step 13 uploads to the npm registry per the project's npm publish configuration, and completes with the local version package without uploading when no registry is configured; with "Not applicable", step 13 skips publishing and every other step runs as usual.
 
 The "Branch browse" tab shows branch lists and commit records; the commit history is visualized as a tree and supports search, and you can sync the remote and push branches.
 
@@ -106,7 +116,7 @@ When managing non-ATB projects in default mode, the Feedback button in the top b
 
 ## Multi-project management and settings
 
-One local service manages multiple projects: you can add, switch, and remove projects, and nonexistent directories are detected. The board is used mainly through the browser (port 8888 by default); it supports Chinese and English interfaces, keyboard shortcuts, and view restoration after refresh, and interface times are shown in the browser's local time zone. Settings come in four categories: Task workflow, Release target, Git workflow, and Data layout. The "Whether to introduce the litenvi dependency" switch in Settings is saved per project: when enabled, AI analysis and AI development run only lint and the tests this entry involves, and drive the full production logic through an in-memory environment. A beta board started from source shows "beta" in the tab title to distinguish it from the production board.
+One local service manages multiple projects: you can add, switch, and remove projects, and nonexistent directories are detected. The board is used mainly through the browser (port 8888 by default); it supports Chinese and English interfaces, keyboard shortcuts, and view restoration after refresh, interface times are shown in the browser's local time zone, and the browser tab title shows only the current project name. Settings come in four categories: Task workflow, Release target, Git workflow, and Data layout. Task workflow holds the AI analysis / AI development concurrency (1–10 each, default 3), the V1 / V2 mode, the test runner, and the dependency local-debug mode. The V1 / V2 mode defaults to "follow project dependencies": when the project manifest declares a litenvi-family dependency, V2 applies — AI analysis produces executable failing tests and AI development implements against the confirmed cases, verified by lint plus this entry's related tests only; without the declaration, V1 applies — analysis fills in the entry documents and development writes failing tests first and then implements. The dependency local-debug mode links a project's dependencies to local development directories per project (Node via `npm install --no-save`, SwiftPM via `swift package edit`); links are restored automatically after dependency installs during merge-back and release.
 
 ## Installation and upgrades
 

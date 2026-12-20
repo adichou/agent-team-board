@@ -12,7 +12,7 @@ Anyone doing real development with AI agents. The moment you find that work "cha
 
 The project is open source; questions, bug reports (Issues), code contributions (Pull Requests), and new feature suggestions are all welcome.
 
-For first-time use, see the [Getting Started Guide](./GUIDE_en.md). To develop this product with agents, read [AGENTS.md](./AGENTS_en.md) first; to manage other projects with this product, read the [task management skill](./skills/agent-team-board/SKILL.md) first.
+For first-time use, see the [Getting Started Guide](./GUIDE_en.md). To develop this product with agents, read [AGENTS.md](./AGENTS_en.md) first; to manage other projects with this product, read the [task management skill](./skills/atb-req/SKILL.md) first.
 
 ## Release Notes
 
