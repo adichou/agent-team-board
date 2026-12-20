@@ -149,7 +149,13 @@ test('SC-LITENVI-04 未引入时保持原提示词并指向项目配置', async 
   // 输入：两种未引入形态——清单无 litenvi 依赖、无清单文件。
   for (const withManifest of [true, false]) {
     const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { id: 'BUG-20261001-002', type: 'bug', status: 'planned' })], seed(fs) {
-      if (withManifest) fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ express: '^4.0.0' }));
+      if (withManifest) {
+        fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, f_nodeManifest({ express: '^4.0.0' }));
+        // 修订依据 REQ-20261218-008 SPEC-01/04：lint 指路行改为按栈取项目实际 lint 配置文件，
+        // 项目里没有任何 eslint.config.* 时不再注入。本用例要验证「未引入时指向项目自身配置」，
+        // 故补种 eslint.config.mjs 让 JS 栈取得到配置（行为预期不变，REQ-20261218-008 影响修订）。
+        fs.writeFileSync(`${i_PROJECT_ROOT}/eslint.config.mjs`, 'export default [];\n');
+      }
     } }));
     const analysis = await f_createRefine(f);
     const development = await f_createDev(f);

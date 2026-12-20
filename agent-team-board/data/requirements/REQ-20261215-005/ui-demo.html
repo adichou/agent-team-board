@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261215-005 检视报告产品文档变更演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e3e6ea; --text: #24292f; --muted: #6a737d;
+    --accent: #1f6feb; --add: #1a7f37; --del: #cf222e; --warn: #9a6700;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; line-height: 1.6; max-width: 860px; }
+  .scenario { margin-bottom: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .scenario button { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  .scenario button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; max-width: 860px; }
+  .block-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+  .report-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; font-size: 13px; }
+  .report-row .label b { font-weight: 600; }
+  .count { color: var(--muted); margin-left: 6px; }
+  .btn { border: 1px solid var(--line); background: #fafbfc; border-radius: 5px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.7; }
+  .note .fix { color: var(--add); }
+  .note code { background: #f0f2f4; border-radius: 4px; padding: 1px 5px; font-size: 12px; }
+  /* 弹层（与其余分类「详情」弹层同构：左栏提交时间线 + 右栏行级差异） */
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(9, 14, 20, 0.45); z-index: 10; }
+  .overlay.open { display: block; }
+  .dialog { position: fixed; z-index: 11; top: 8vh; left: 50%; transform: translateX(-50%); width: min(880px, 94vw); max-height: 82vh; background: var(--card); border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,0.25); display: none; flex-direction: column; }
+  .dialog.open { display: flex; }
+  .dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .dialog-head h2 { font-size: 15px; }
+  .dialog-head .actions { display: flex; gap: 8px; align-items: center; }
+  .dialog-head .icon-btn { border: none; background: none; cursor: pointer; color: var(--muted); font-size: 16px; }
+  .split { display: grid; grid-template-columns: 1fr 1.4fr; gap: 0; overflow: hidden; flex: 1; min-height: 0; }
+  .split-left { border-right: 1px solid var(--line); overflow: auto; max-height: 64vh; padding: 10px 12px; }
+  .split-right { overflow: auto; max-height: 64vh; padding: 10px 14px; }
+  .sort-note { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .commit-block { margin-bottom: 10px; }
+  .commit-head { font-size: 12px; color: var(--muted); margin: 6px 0; }
+  .commit-head code { background: #f0f2f4; border-radius: 4px; padding: 1px 5px; margin-right: 6px; }
+  .dir-title { font-size: 12px; font-weight: 600; margin: 8px 0 4px; }
+  .file-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; font-size: 12px; cursor: pointer; border: 1px solid transparent; }
+  .file-item:hover { background: #f6f8fa; }
+  .file-item.active { background: #eaf2ff; border-color: #b6d4ff; }
+  .file-item .path { word-break: break-all; }
+  .file-item .sub { font-size: 11px; color: var(--muted); margin: 0; }
+  .badge { flex: none; font-size: 11px; border-radius: 4px; padding: 1px 6px; }
+  .badge.A { background: #dafbe1; color: var(--add); }
+  .badge.M { background: #fff8c5; color: var(--warn); }
+  .badge.D { background: #ffebe9; color: var(--del); }
+  .detail-title { font-size: 13px; font-weight: 600; margin-bottom: 6px; word-break: break-all; }
+  .diff .plus { color: var(--add); }
+  .diff .minus { color: var(--del); }
+  .diff .row { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 1px 0 1px 14px; text-indent: -14px; white-space: pre-wrap; word-break: break-all; }
+  .toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); background: #24292f; color: #fff; font-size: 13px; border-radius: 6px; padding: 8px 14px; opacity: 0; transition: opacity .2s; z-index: 20; pointer-events: none; }
+  .toast.show { opacity: .95; }
+</style>
+</head>
+<body>
+  <h1>REQ-20261215-005 检视报告：产品文档变更统计与详情</h1>
+  <p class="sub">演示条目详情「代码检视」摘要区。同一笔关联提交（<code>doc: 更新发布文档与技能说明</code>）改动了根目录文档（CHANGELOG.md 新增、README.md 修改）与 SKILL 文档（skills/atb-req/SKILL.md 修改、skills/atb-refine/v2.md 删除），切换「现状 / 期望」对照「产品文档变更」行的有无；期望形态可点「详情」查看逐笔弹层。</p>
+
+  <div class="scenario">
+    <span style="font-size:13px;color:var(--muted)">形态：</span>
+    <button id="btnBefore" type="button">现状（产品文档不进任何检视分类）</button>
+    <button id="btnAfter" type="button" class="active">期望（新增产品文档变更行）</button>
+  </div>
+
+  <div class="card">
+    <div class="block-title">关键代码变更（摘要区）</div>
+    <div id="rows"></div>
+    <p class="note" id="explain"></p>
+  </div>
+
+  <div class="overlay" id="overlay"></div>
+  <div class="dialog" id="dialog" role="dialog" aria-label="产品文档变更详情">
+    <div class="dialog-head">
+      <h2>产品文档变更 · 变更明细</h2>
+      <div class="actions">
+        <button class="icon-btn" id="copyBtn" type="button" title="复制当前文件变更">⧉</button>
+        <button class="icon-btn" id="dialogClose" type="button" aria-label="关闭">✕</button>
+      </div>
+    </div>
+    <div class="split">
+      <div class="split-left" id="left"></div>
+      <div class="split-right" id="right"></div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// 演示数据：一笔提交 × 四份产品文档（每文件带该笔相对父版本的行级差异）。
+var FILES = [
+  { path: 'CHANGELOG.md', dir: '根目录', status: 'A',
+    sub: '行 +2 −0',
+    diff: [
+      { k: 'ctx', t: '# 更新记录' },
+      { k: 'add', t: '- 2.0.2：检视报告新增产品文档变更统计和详情（REQ-20261215-005）。' },
+      { k: 'add', t: '- 2.0.1：发布流程收口与状态机修订。' },
+    ] },
+  { path: 'README.md', dir: '根目录', status: 'M',
+    sub: '行 +1 −1',
+    diff: [
+      { k: 'ctx', t: '# agent-team-board' },
+      { k: 'del', t: 'AI 看板：登记、分析、开发、发布一条龙。' },
+      { k: 'add', t: 'AI 看板：登记、分析、开发、检视、发布一条龙。' },
+    ] },
+  { path: 'skills/atb-req/SKILL.md', dir: 'skills/atb-req', status: 'M',
+    sub: '行 +2 −1',
+    diff: [
+      { k: 'del', t: '- 上报前跑全量测试。' },
+      { k: 'add', t: '- 上报前跑 lint 与本单关联用例（v2 口径）。' },
+      { k: 'add', t: '- 根第一层文档不随收口提交。' },
+    ] },
+  { path: 'skills/atb-refine/v2.md', dir: 'skills/atb-refine', status: 'D',
+    sub: '行 +0 −3',
+    diff: [
+      { k: 'del', t: '# v2：已引入 litenvi 的分析做法' },
+      { k: 'del', t: '（本文件已并入 SKILL.md，原文移除。）' },
+      { k: 'del', t: '- 产出并登记红灯用例。' },
+    ] },
+];
+var ROWS_BASE = [
+  { label: '配置变更', count: 'OK' },
+  { label: '测试用例变更', count: 'OK' },
+  { label: '公开接口变更', count: 'OK' },
+  { label: '需求说明文档变更', count: '无变更' },
+];
+var STATUS_TEXT = { A: '新增', M: '修改', D: '删除' };
+
+var el = function (id) { return document.getElementById(id); };
+var current = null;
+
+function renderRows(mode) {
+  var rows = ROWS_BASE.slice();
+  if (mode === 'after') rows.push({ label: '产品文档变更', count: '新增 1 · 修改 2 · 删除 1', tips: true });
+  el('rows').innerHTML = rows.map(function (r) {
+    return '<div class="report-row"><span class="label"><b>' + r.label + '</b><span class="count">· ' + r.count + '</span></span>'
+      + '<button class="btn" type="button" ' + (r.tips ? 'id="tipsBtn"' : 'disabled style="opacity:.45;cursor:default"') + '>详情</button></div>';
+  }).join('');
+  el('explain').innerHTML = mode === 'after'
+    ? '<span class="fix">修复后：</span>根目录第一层 .md 与 skills/ 下的 .md 变更进「产品文档变更」行——计数与弹层逐笔同源（每笔提交里的每个文件各算一次）；本单无产品文档变更时该行显示「无变更」（对齐需求说明文档变更行口径，不显示 OK）。'
+    : '现状：这四份产品文档落在「其它代码变更」——只计入概览「开发变更文件」总数，摘要区任何一行都看不到；评审发现不了发布文档与 SKILL 文档被改动。';
+  if (mode === 'after') el('tipsBtn').addEventListener('click', openDialog);
+}
+
+function fileRow(f, i) {
+  return '<div class="file-item' + (current === i ? ' active' : '') + '" data-i="' + i + '">'
+    + '<span><div class="path">' + f.path + '</div><div class="sub">' + f.sub + '</div></span>'
+    + '<span class="badge ' + f.status + '">' + STATUS_TEXT[f.status] + '</span></div>';
+}
+
+function renderDialog() {
+  el('left').innerHTML = '<div class="sort-note">按提交时间从旧到新排列</div>'
+    + '<div class="commit-block"><div class="commit-head"><code>8f3a1c2</code>doc: 更新发布文档与技能说明</div>'
+    + ['根目录', 'skills/atb-req', 'skills/atb-refine'].map(function (dir) {
+      var list = FILES.map(function (f, i) { return { f: f, i: i }; }).filter(function (x) { return x.f.dir === dir; });
+      if (!list.length) return '';
+      return '<div class="dir-title">' + dir + '</div>' + list.map(function (x) { return fileRow(x.f, x.i); }).join('');
+    }).join('') + '</div>';
+  var f = FILES[current];
+  el('right').innerHTML = f
+    ? '<div class="detail-title">' + f.path + ' <span class="badge ' + f.status + '">' + STATUS_TEXT[f.status] + '</span></div>'
+      + '<div class="diff">' + f.diff.map(function (r) {
+        var sign = r.k === 'add' ? '+' : (r.k === 'del' ? '−' : ' ');
+        var cls = r.k === 'add' ? 'plus' : (r.k === 'del' ? 'minus' : '');
+        return '<div class="row ' + cls + '">' + sign + ' ' + r.t + '</div>';
+      }).join('') + '</div>'
+    : '<div class="sort-note">左侧选择文件后在此显示该笔的行级差异</div>';
+  Array.prototype.forEach.call(document.querySelectorAll('.file-item'), function (node) {
+    node.addEventListener('click', function () {
+      current = Number(node.getAttribute('data-i'));
+      renderDialog();
+    });
+  });
+}
+
+function openDialog() {
+  if (current == null) current = 0;
+  renderDialog();
+  el('overlay').classList.add('open');
+  el('dialog').classList.add('open');
+}
+
+function closeDialog() {
+  el('overlay').classList.remove('open');
+  el('dialog').classList.remove('open');
+}
+
+function showToast(text) {
+  var t = el('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  setTimeout(function () { t.classList.remove('show'); }, 1600);
+}
+
+el('btnBefore').addEventListener('click', function () {
+  el('btnBefore').classList.add('active');
+  el('btnAfter').classList.remove('active');
+  closeDialog();
+  renderRows('before');
+});
+el('btnAfter').addEventListener('click', function () {
+  el('btnAfter').classList.add('active');
+  el('btnBefore').classList.remove('active');
+  renderRows('after');
+});
+el('dialogClose').addEventListener('click', closeDialog);
+el('overlay').addEventListener('click', closeDialog);
+el('copyBtn').addEventListener('click', function () {
+  showToast(current != null ? '已复制【产品文档变更】' + FILES[current].path + ' 的变更（演示）' : '先在左侧选择文件');
+});
+
+renderRows('after');
+</script>
+</body>
+</html>

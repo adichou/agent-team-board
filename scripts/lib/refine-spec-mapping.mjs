@@ -5,7 +5,8 @@
 //     没有编号规格的文档（无规格节、节内无编号项）没有映射要求，直接通过——存量无编号 README
 //     在规格形成时补齐编号后才纳入核对（SPEC-06）。
 //   · 用例文档侧：`### <编号> <规格标题>` 条目，标题后的正文（到下一个标题为止，不含代码围栏）
-//     是规格文字的落点；该条目范围内（含 #### 子用例小节）至少要有一个 code-ref-js 用例引用。
+//     是规格文字的落点；该条目范围内（含 #### 子用例小节）至少要有一个用例引用（code-ref-js /
+//     code-ref-swift，REQ-20261215-002）。
 //   · 一致性：每项 README 规格在用例文档要有同编号条目、完整规格文字被原文包含、至少一个用例
 //     引用；缺项、多项、重复编号、文字不一致、没有用例引用都算问题，逐条反馈。
 // REQ-20260916-008 增加第四项判定「没有专用用例」：条目下有引用块、但条目范围内没有任何
@@ -13,10 +14,15 @@
 // 「豁免专用用例：理由」（全角冒号、理由非空）才算显式豁免，放行并在结果里报告豁免编号。
 // 父项/子项共用同一条用例不算问题——判定逐条目独立进行，只看各条目自己的范围内有没有说明块。
 
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录（registry），不再各写一份
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
+
 // 规格编号：字母开头、连字符后接数字，允许子编号段（SPEC-01、SPEC-01-1、SPEC-01a）。
 const SPEC_ID_RE = /^([A-Za-z][A-Za-z0-9]*-\d[\w.-]*)\s*(.*)$/;
-// 用例文档里 code-ref-js 引用围栏的开栏行。
-const CODE_REF_FENCE_RE = /^\s*```code-ref-js\s*$/;
+// 用例文档里 code-ref 引用围栏的开栏行（REQ-20261215-002 起含 Swift；REQ-20261218-004 SPEC-02
+// 起语言清单取自栈目录：code-ref-<语言> 同样计为用例引用，按各自语言校验）。
+const CODE_REF_FENCE_RE = new RegExp('^\\s*```code-ref-(' + i_stackLanguagePattern() + ')\\s*$');
 // 任意围栏开栏/闭栏行。
 const FENCE_RE = /^\s*```/;
 // 用例说明块：`##### SC-数字` 开头的五级标题（SC- 后紧跟数字，后面可带用例名）——REQ-20260916-008。
@@ -200,7 +206,7 @@ export function i_verifySpecMapping({ readme, cases } = {}) {
       problems.push(`规格 ${item.id} 的完整规格文字与用例文档不一致`);
     }
     if (!entry.refs) {
-      problems.push(`规格 ${item.id} 没有用例引用（code-ref-js）`);
+      problems.push(`规格 ${item.id} 没有用例引用（code-ref-js / code-ref-swift）`);
     } else if (!entry.scBlocks) {
       // REQ-20260916-008：有引用而没有自己的用例说明块 = 没有专用用例；有效豁免行放行并记录编号。
       if (entry.exempt) exempted.push(item.id);

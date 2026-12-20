@@ -1,14 +1,12 @@
 // REQ-20261126-006 覆盖率报告的运行输出后面去掉执行日期（REQ-20261110-001 的精确反向）：真实页面
-// 与生产前后端，外部 Node 命令经 t_onRun 提供原始 TAP / 覆盖率表 / 退出码；时钟边界经
-// node:module register hook 向 scripts/lib/case-coverage.mjs 注入 litenvi-node/lite-timer.mjs 的
-// Date 遮蔽绑定（未 mock 时透传原生，与 dispatch-world 同型装配），时区边界经 process.env.TZ
-// 显式钉住东八区并在收尾恢复——两者都只控制环境，不替换报告生成、解析、留痕提交或页面逻辑。
-// 时钟装配保留的原因：规格要求报告不再含任何时间信息，跨过本地零点重复生成时内容仍逐字节相同；
-// 只要报告生成还读取日期，虚拟时钟就会让它在断言上暴露。
+// 与生产前后端，外部 Node 命令经 t_onRun 提供原始 TAP / 覆盖率表 / 退出码；时钟边界：
+// scripts/lib/case-coverage.mjs 的 Date 绑定显式导入自 litenvi-node/lite-timer.mjs
+//（未 t_mock 时透传原生），时区边界经 process.env.TZ 显式钉住东八区并在收尾恢复——两者都只控制
+// 环境，不替换报告生成、解析、留痕提交或页面逻辑。时钟装配保留的原因：规格要求报告不再含任何
+// 时间信息，跨过本地零点重复生成时内容仍逐字节相同；只要报告生成还读取日期，虚拟时钟就会让它在断言上暴露。
 // 文件名与四个测试回调的方法名沿用 REQ-20261110-001 登记时的名称，保证该条目 test-cases.md 的
 // 既有 code-ref-js 引用仍可解析；用例标题、注释与断言已按 REQ-20261126-006 的规格改写。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -17,19 +15,6 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
 import { i_openItem, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
-
-// 时钟遮蔽注入：仅 case-coverage.mjs 的 Date 绑定落在 lite-timer 门面（进程级幂等注册，
-// 须先于服务端动态导入链执行——模块体即执行）。不注入定时器绑定：覆盖率运行的真实
-// setTimeout 超时保护不受虚拟时钟影响。
-const f_COVERAGE_MODULE = new URL('../../../lib/case-coverage.mjs', import.meta.url).href;
-const f_timerModule = import.meta.resolve('litenvi-node/lite-timer.mjs');
-const f_timerPrepend = `import { Date } from ${JSON.stringify(f_timerModule)};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_COVERAGE_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_PROJECT_ROOT = '/mock/coverage-date-project';
 const f_DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
@@ -117,13 +102,14 @@ const f_FENCE_TO_STDERR = /## 覆盖率\n+(?:- 本单新增行覆盖：[^\n]*\n+
 test('SC-01 覆盖率报告不再带执行日期', async function testCoverageReportCarriesLocalExecutionDate(t) {
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': f_casesMd() } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
+    fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'coverage-date-project', version: '1.0.0', private: true })); // REQ-20261218-006 SPEC-06：栈识别按清单存在性
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
   f.commandOutputs.coverage = { status: 0, stderr: '', stdout: f_coverageStdout() };
   f_freezeClockAt(t, '2026-11-24T17:30:00.000Z'); // 东八区本地 2026-11-25 01:30（UTC 仍为 11-24）
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 操作：基本信息「代码检视」按钮一键生成——完成后留在基本信息（BUG-20261202-005：代码检视页签已去掉）
   await f.page.locator(i_drawerTab('info')).click();
@@ -169,6 +155,7 @@ test('SC-02 命令失败的报告同样不带执行日期', async function testF
   ].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': dualCasesMd } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
+    fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'coverage-date-project', version: '1.0.0', private: true })); // REQ-20261218-006 SPEC-06：栈识别按清单存在性
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
   const failingStdout = f_coverageStdout()
@@ -179,7 +166,7 @@ test('SC-02 命令失败的报告同样不带执行日期', async function testF
   f_freezeClockAt(t, '2026-11-24T18:00:00.000Z'); // 东八区本地 2026-11-25 02:00
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 操作：仍从基本信息「代码检视」按钮生成
   await f.page.locator(i_drawerTab('info')).click();
@@ -210,6 +197,7 @@ test('SC-02 命令失败的报告同样不带执行日期', async function testF
 test('SC-03 跨日重复生成内容不变且不再重新留痕', async function testSameDaySkipAndCrossDayRecommit(t) {
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': f_casesMd() } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
+    fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'coverage-date-project', version: '1.0.0', private: true })); // REQ-20261218-006 SPEC-06：栈识别按清单存在性
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
   f.commandOutputs.coverage = { status: 0, stderr: '', stdout: f_coverageStdout() };
@@ -225,7 +213,7 @@ test('SC-03 跨日重复生成内容不变且不再重新留痕', async function
   };
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
   assert.equal(f_coverageCommits().length, 0, '生成前不应有覆盖率留痕提交');
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 第一轮（本地 2026-11-25 17:00）：报告不带执行日期并留痕一次
   await f_generate();
@@ -272,13 +260,14 @@ test('SC-03 跨日重复生成内容不变且不再重新留痕', async function
 test('SC-04 无覆盖率表的报告同样不带执行日期', async function testCoverageReportWithoutTableStillCarriesDate(t) {
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': f_casesMd() } });
   const f = await f_openBoard(t, f_boardData({ items: [a], seed(fs) {
+    fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'coverage-date-project', version: '1.0.0', private: true })); // REQ-20261218-006 SPEC-06：栈识别按清单存在性
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   } }));
   f.commandOutputs.coverage = { status: 1, stdout: 'TAP version 13\n# tests 0\n# fail 0\n', stderr: '覆盖率执行没有产出表格\n' };
   f_freezeClockAt(t, '2026-11-24T18:00:00.000Z');
   const reportPath = `${f_itemDirectory(a)}/coverage-report.md`;
   assert.equal(f.environment.fs.exists(reportPath), false, '生成前不应已有覆盖率报告');
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator(i_drawerTab('info')).click();
   await f.page.locator('#drawer [data-report-gen]').click();

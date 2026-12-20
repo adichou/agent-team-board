@@ -258,7 +258,7 @@ test('SC-39 英文界面显示对应的英文文案', async function testEnglish
 /**
  * 场景：SC-33 查看期间工作区被合回删除，分支引用清理失败后可在页面重试。
  * 输入：【界面】挂起页面周期定时；打开在途条目并切到工作区；【命令】模拟另一个会话收口（atb report），首次删除分支引用失败；【界面】刷新后从页面重试。
- * 预期：自动切回看板目录并提示清理待处理，切换按钮消失；点击重试后清理完成。
+ * 预期：自动切回看板目录并提示清理待处理，切换按钮消失；基本信息「工作区状态」行按工作区记录显示完整路径与复制入口（REQ-20261218-012 修订口径）；点击重试后清理完成。
  * 单号：REQ-20261125-005。
  */
 test('SC-33 查看期间工作区被合回删除，自动切回并提示', async function testWorktreeMergedWhileViewingSwitchesBack(t) {
@@ -279,15 +279,24 @@ test('SC-33 查看期间工作区被合回删除，自动切回并提示', async
   await f_mockAgent.call(['report', a.id, '--summary', '完成', '--by', f_OWNER]);
   await i_runPollCycle(f);
   // 预期：自动切回看板目录的数据并提示，按钮消失
-  await expect(f.page.getByText('已合回，清理待处理', { exact: true }).last(), '目录已删除但分支引用清理失败时须明确提示').toBeVisible();
+  // REQ-20261218-012 起清理待处理在基本信息也有同词状态行徽标（落在隐藏页签会成为同词文本的
+  // last() 匹配），提示条断言按 .wt-notice 定位提示条本身，不再对同词文本取 last()。
+  const cleanupNotice = f.page.locator('#drawer .wt-notice');
+  await expect(cleanupNotice, '目录已删除但分支引用清理失败时须明确提示').toContainText('已合回，清理待处理');
   await expect(f.page.getByRole('button', { name: '重试清理' }), '已合回的条目应提供单独重试入口').toBeVisible();
   await expect(f_switchButton(f), '工作区被合回删除后切换按钮应消失').toHaveCount(0);
   await expect(f_docView(f), '工作区被合回删除后说明应显示看板目录的内容').toContainText(worktreeText);
-  // 预期：磁盘目录已删除时，基本信息隐藏路径和复制入口（BUG-20261126-004）。
+  // 预期：磁盘目录已删除时，「工作区状态」行仍按工作区记录显示完整路径与复制入口（REQ-20261218-012
+  // SPEC-01/03 取代 BUG-20261126-004 对警示工作区状态隐藏基本信息路径的口径；路径来自记录，
+  // 不依赖目录存在）。
   assert.equal(liteFs.existsSync(worktree.path), false, '合回后磁盘目录应已删除');
   await f.page.locator(i_drawerTab('info')).click();
   await expect(f.page.locator('#drawer [data-pane="info"]'), '基本信息应已打开').toBeVisible();
-  assert.equal(await f.page.locator('#drawer [data-wt-path], #drawer [data-copy-wt]').count(), 0, '待清理分支不应让基本信息显示已删除目录的路径或复制入口');
+  const statusRow = f.page.locator('#drawer [data-pane="info"] [data-wt-status]');
+  await expect(statusRow, '清理待处理条目的基本信息应出现「工作区状态」行').toBeVisible();
+  await expect(statusRow, '状态行应显示与卡片一致的状态词').toContainText('已合回，清理待处理');
+  await expect(statusRow.locator('[data-wt-path]'), '目录已删除时状态行仍应显示工作区记录里的完整路径').toHaveText(worktree.path);
+  await expect(statusRow.locator('[data-copy-wt]'), '状态行应保留「复制完整路径」入口').toHaveCount(1);
   // 输入：首次故障已消耗，从页面重试清理。
   await f.page.getByRole('button', { name: '重试清理' }).click();
   await expect(f.page.getByRole('button', { name: '重试清理' }), '遗留分支已移除后，重试入口应消失').toHaveCount(0);
@@ -433,7 +442,7 @@ test('SC-37 卡片按工作区状态标注「已停放」「合回失败」，�
   await expect(flagB, '停放的标注应带上回执里的原因').toContainText('等待口径确认');
   assert.equal((await flagB.getAttribute('title'))?.includes(runB.worktree.path), true, '停放标注的悬停提示应有工作区路径');
   // 输入：切到「待测试」档读丙的标注（丙已上报，合回失败）
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   // 预期 2：丙标注合回失败
   await expect(f.page.locator(`[data-wt-flag="${c.id}"]`), '合回失败的条目应标注合回失败').toContainText('合回失败');
   // 输入：切到「已计划」档读丁的卡片

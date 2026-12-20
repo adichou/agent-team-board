@@ -92,18 +92,17 @@ test('SC-REQ-LIST-02 未初始化项目可通过页面初始化', async function
 /** 场景：六档筛选与计数，Bug 与需求统一展示。单号 REQ-20261021-001。 单号 BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 单号 REQ-20260906-013（来源 confirm-lane.test.mjs）。 单号 BUG-20260907-016（来源 req-filter-removed.test.mjs）。 单号 REQ-20261031-004（来源 app-controls-completion.mjs#itemVisibilityRulesRetainStatusAndTypeMeaning）。 */
 test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async function test_SC_REQ_LIST_03_六档状态与_Bug_统一展示(t) {
   // 输入：七个条目覆盖全部档位——待接受（含一条 BUG-20261001-007）、已接受、已计划、开发中
-  //（in-progress 未认领）、待测试（in-progress + agentCompletedAt，即「已上报」）、已完成各一条；
-  // 待测试档由 in-progress 派生，不是独立持久状态
+  //（in-progress 未认领）、已合入（status merged，REQ-20261215-003 起为独立状态）、已完成各一条
   const items = [i_item(1), i_item(2, { status: 'accepted' }), i_item(3, { status: 'planned' }),
     i_item(4, { status: 'in-progress', owner: 'codex' }),
-    i_item(5, { status: 'in-progress', agentCompletedAt: '2026-10-07T10:00:00.000Z' }),
+    i_item(5, { status: 'merged', agentCompletedAt: '2026-10-07T10:00:00.000Z' }),
     i_item(6, { status: 'done' }), i_item(7, { id: 'BUG-20261001-007', type: 'bug' })];
   const f = await i_openReqBoard(t, i_boardData({ items }));
   // 预期 1：六档计数 [2,1,1,1,1,1]
   await expect(f.page.locator(i_SEL.laneCounts), "六档计数 [2,1,1,1,1,1]：f.page.locator(t_SEL.laneCounts)").toHaveText(['2', '1', '1', '1', '1', '1']);
   // 输入：依次切换六个档位，收集每档列表行的条目 id
   for (const [key, ids] of [['submitted', [items[0].id, items[6].id]], ['accepted', [items[1].id]],
-    ['planned', [items[2].id]], ['developing', [items[3].id]], ['confirming', [items[4].id]], ['done', [items[5].id]]]) {
+    ['planned', [items[2].id]], ['developing', [items[3].id]], ['merged', [items[4].id]], ['done', [items[5].id]]]) {
     await i_lane(f, key);
     // 预期 2：每档只显示该档条目
     assert.deepEqual((await f.page.locator(i_SEL.reqRows).evaluateAll(nodes => nodes.map(n => n.dataset.id))).sort(), ids.sort(), '每档只显示该档条目');
@@ -121,7 +120,7 @@ test('SC-REQ-LIST-03 六档状态与 Bug 统一展示', async function test_SC_R
   await expect(i_row(f, items[2].id).locator('.commit-badge'), "提交标记按状态出现——待接受/已接受/已计划行无提交徽标（含 Bug 行），：t_row(f, items[2].id).locator('.commit-badge')").toHaveCount(0);
   await i_lane(f, 'developing');
   await expect(i_row(f, items[3].id).locator('.commit-badge'), "提交标记按状态出现——待接受/已接受/已计划行无提交徽标（含 Bug 行），：t_row(f, items[3].id).locator('.commit-badge')").toHaveCount(0);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged');
   await expect(i_row(f, items[4].id).locator('.commit-badge'), "提交标记按状态出现——待接受/已接受/已计划行无提交徽标（含 Bug 行），：t_row(f, items[4].id).locator('.commit-badge')").toHaveText('未提交');
   await i_lane(f, 'done');
   await expect(i_row(f, items[5].id).locator('.commit-badge'), "提交标记按状态出现——待接受/已接受/已计划行无提交徽标（含 Bug 行），：t_row(f, items[5].id).locator('.commit-badge')").toHaveText('未提交');
@@ -280,7 +279,7 @@ test('SC-REQ-VISUAL-01 行徽章去重与图标操作', async function test_SC_R
   const actBox = await rowA.locator('.row-acts .icon-act').first().boundingBox();
   assert.ok(Math.abs(cidBox.y - actBox.y) < 8, `操作按钮应与单号同排：y ${cidBox.y} vs ${actBox.y}`);
   // 预期 3：六档任意档位的列表行均无状态/类型徽章（单号前缀已区分类型、档位自身已表达状态）
-  for (const key of ['submitted', 'accepted', 'planned', 'developing', 'confirming', 'done']) {
+  for (const key of ['submitted', 'accepted', 'planned', 'developing', 'merged', 'done']) {
     await i_lane(f, key);
     await expect(f.page.locator('#reqList .req-row .chip'), "六档任意档位的列表行均无状态/类型徽章（单号前缀已区分类型、档位自身已表达状态）：f.page.locator('#reqList .req-row .chip')").toHaveCount(0, { message: `档位 ${key} 行内不得有 chip 徽章` });
   }

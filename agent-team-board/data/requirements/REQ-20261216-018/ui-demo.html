@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261216-018 清单对比识别规则与手动补充 界面演示</title>
+<style>
+  /* 可调参数：沿用看板 style.css 的同名变量（深浅色跟随系统） */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --primary: #2563eb; --accent: #4f46e5; --accent-soft: rgba(79, 70, 229, 0.1);
+    --done: #16a34a; --warn: #dc2626; --planned: #0891b2; --inprogress: #d97706;
+    --ok-bg: #ecfdf5; --ok-text: #047857;
+    --add-t: #15803d; --del-t: #b91c1c; --mod-t: #9a4206; --line-no: #5b6880;
+    --dv-add-bg: #e6ffec; --dv-add-ch: #abf2bc; --dv-del-bg: #ffebe9; --dv-del-ch: #ffc0ba; --dv-hunk-bg: #ddf4ff;
+    --info-text: #1d4ed8;
+    --list-w: clamp(200px, 24%, 320px); --radius: 10px; --fs: 13px; --fs-s: 12px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+      --primary: #3b82f6; --accent: #818cf8; --accent-soft: rgba(129, 140, 248, 0.16);
+      --done: #4ade80; --warn: #f87171; --planned: #22d3ee; --inprogress: #fbbf24;
+      --ok-bg: #052e1c; --ok-text: #6ee7b7;
+      --dv-add-bg: rgba(46, 160, 67, 0.18); --dv-add-ch: rgba(63, 185, 80, 0.45);
+      --dv-del-bg: rgba(248, 81, 73, 0.16); --dv-del-ch: rgba(248, 81, 73, 0.45); --dv-hunk-bg: rgba(56, 139, 253, 0.16);
+      --info-text: #93c5fd;
+      --add-t: #4ade80; --del-t: #f87171; --mod-t: #fbbf24; --line-no: #8b98ad;
+      color-scheme: dark;
+    }
+  }
+  html[data-theme="light"] { color-scheme: light; --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef; --primary: #2563eb; --accent: #4f46e5; --accent-soft: rgba(79, 70, 229, 0.1); --done: #16a34a; --warn: #dc2626; --planned: #0891b2; --inprogress: #d97706; --ok-bg: #ecfdf5; --ok-text: #047857; --dv-add-bg: #e6ffec; --dv-add-ch: #abf2bc; --dv-del-bg: #ffebe9; --dv-del-ch: #ffc0ba; --dv-hunk-bg: #ddf4ff; --info-text: #1d4ed8; --add-t: #15803d; --del-t: #b91c1c; --mod-t: #9a4206; --line-no: #5b6880; }
+  html[data-theme="dark"] { color-scheme: dark; --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041; --primary: #3b82f6; --accent: #818cf8; --accent-soft: rgba(129, 140, 248, 0.16); --done: #4ade80; --warn: #f87171; --planned: #22d3ee; --inprogress: #fbbf24; --ok-bg: #052e1c; --ok-text: #6ee7b7; --dv-add-bg: rgba(46, 160, 67, 0.18); --dv-add-ch: rgba(63, 185, 80, 0.45); --dv-del-bg: rgba(248, 81, 73, 0.16); --dv-del-ch: rgba(248, 81, 73, 0.45); --dv-hunk-bg: rgba(56, 139, 253, 0.16); --info-text: #93c5fd; --add-t: #4ade80; --del-t: #f87171; --mod-t: #fbbf24; --line-no: #8b98ad; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs)/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  button { font: inherit; color: inherit; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 16px 20px 40px; }
+
+  /* 演示控制条（非设计内容） */
+  .ctl { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; font-size: var(--fs-s); color: var(--muted); border: 1px dashed var(--border); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 16px; }
+  .ctl fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 10px; align-items: center; }
+  .ctl legend { float: left; margin-right: 6px; color: var(--text); }
+  .ctl label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; color: var(--text); }
+  .ctl .narrow { margin-left: auto; }
+  .ctl .narrow input { width: 80px; }
+
+  /* 版本页签行（沿用现有外观，仅作上下文） */
+  .ver-tabs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--border); padding: 0 0 8px; margin: 0 0 14px; }
+  .ver-tab { border: 1px solid var(--border); background: transparent; color: var(--text); border-radius: 8px; padding: 4px 10px; font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; }
+  .ver-tab.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .st { font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--ok-bg); color: var(--ok-text); }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 1px 3px rgba(20, 30, 50, 0.06); padding: 14px 18px 18px; }
+  .card h2 { font-size: 16px; margin: 0; display: flex; align-items: center; gap: 10px; }
+  .meta { color: var(--muted); font-size: var(--fs-s); margin: 4px 0 10px; }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin: 0 -18px 12px; padding: 0 12px; }
+  .tab { border: 0; background: none; padding: 8px 12px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+  .hint { color: var(--muted); font-size: var(--fs-s); margin: 0; min-width: 0; }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 10px; }
+  .btn { flex: none; border: 1px solid var(--primary); background: var(--primary); color: #fff; border-radius: 6px; padding: 4px 12px; font-size: var(--fs-s); cursor: pointer; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.quiet { background: var(--panel); color: var(--text); border-color: var(--border); }
+  .btn:focus-visible, .grp-add:focus-visible, .file-main:focus-visible, .file-rm:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .tag { flex: none; font: 500 12px/1.5 inherit; font-family: inherit; font-size: 12px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 7px; }
+
+  /* 页签顶部识别提示条（SPEC-08 与解析失败异常流程） */
+  .stack-msg { margin: 0 0 10px; padding: 7px 12px; border-left: 3px solid var(--warn); border-radius: 6px; background: var(--dv-del-bg); color: var(--warn); font-size: var(--fs-s); }
+  .stack-msg + .stack-msg { margin-top: -4px; }
+
+  /* ===== 设计主体：清单对比左右分栏 ===== */
+  .diff { display: grid; grid-template-columns: minmax(0, var(--list-w)) minmax(0, 1fr); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; min-height: 520px; }
+  html.narrow .diff { grid-template-columns: minmax(0, 1fr); }
+  html.narrow .diff-list { max-height: 260px; }
+  html.narrow .file-rm { opacity: 1; }
+
+  /* 左：文件列表 */
+  .diff-list { min-width: 0; border-right: 1px solid var(--border); overflow: auto; max-height: 640px; padding: 6px 0; background: var(--panel); }
+  html.narrow .diff-list { border-right: 0; border-bottom: 1px solid var(--border); }
+  .grp-head { display: flex; align-items: center; padding-right: 6px; }
+  .grp-h { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 8px 0 4px 12px; cursor: pointer; text-align: left; font-weight: 600; font-size: var(--fs); }
+  .grp-add { flex: none; width: 22px; height: 22px; display: inline-grid; place-items: center; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
+  .grp-add:focus-visible { opacity: 1; }
+  @media (hover: hover) { .grp-head:hover .grp-add { opacity: 1; } }
+  .grp-add:hover { color: var(--primary); background: var(--accent-soft); }
+  .grp-h:hover { color: var(--primary); }
+  .grp-h .chev { transition: transform .15s ease; color: var(--muted); flex: none; }
+  .grp[aria-expanded="false"] .chev { transform: rotate(-90deg); }
+  .grp-h .cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+  .grp-body { padding: 2px 0 6px; }
+  .grp[aria-expanded="false"] .grp-body { display: none; }
+  .grp-empty { color: var(--muted); font-size: var(--fs-s); padding: 2px 12px 6px 38px; }
+  .file { width: 100%; min-width: 0; display: flex; align-items: center; padding-right: 6px; position: relative; }
+  .file:hover { background: var(--accent-soft); }
+  .file-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: none; text-align: left; padding: 6px 0 6px 12px; cursor: pointer; color: inherit; }
+  .file[aria-selected="true"] { background: var(--accent-soft); }
+  .file[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+  .file:focus-visible, .grp-h:focus-visible, .tab:focus-visible, .retry:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .badge { flex: none; width: 20px; height: 20px; border-radius: 5px; display: inline-grid; place-items: center; font: 600 12px/1 var(--mono); }
+  .badge.A { color: var(--add-t); background: var(--dv-add-bg); }
+  .badge.M { color: var(--mod-t); background: rgba(217, 119, 6, .14); }
+  .badge.D { color: var(--del-t); background: var(--dv-del-bg); }
+  .path { font-family: var(--mono); font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; line-height: 1.4; }
+  .path.dir { color: var(--muted); }
+  .path.dir + .path { overflow-wrap: normal; }
+  .file-rm { flex: none; border: 0; background: none; color: var(--muted); font-size: 12px; padding: 2px 6px; border-radius: 4px; cursor: pointer; opacity: 0; }
+  .file-rm:hover { color: var(--del-t); background: var(--dv-del-bg); opacity: 1; }
+  .file-rm:focus-visible { opacity: 1; }
+  @media (hover: hover) { .file:hover .file-rm { opacity: 1; } }
+
+  /* 添加文件面板（点「添加文件」或分组旁「＋」打开） */
+  .mask { position: fixed; inset: 0; background: rgba(10, 15, 25, .5); display: grid; place-items: center; padding: 16px; z-index: 10; }
+  .dlg { width: min(560px, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(0, 0, 0, .3); padding: 16px 18px; }
+  .dlg h3 { margin: 0 0 12px; font-size: 15px; }
+  .dlg fieldset { border: 0; margin: 0 0 12px; padding: 0; display: flex; gap: 14px; flex-wrap: wrap; }
+  .dlg legend { font-size: var(--fs-s); color: var(--muted); margin-bottom: 4px; float: left; width: 100%; }
+  .dlg label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+  .dlg .sec { font-size: var(--fs-s); color: var(--muted); margin: 10px 0 4px; }
+  .pick { border: 1px solid var(--border); border-radius: 8px; max-height: 180px; overflow: auto; }
+  .pick label { display: flex; padding: 6px 10px; font-family: var(--mono); font-size: 12px; }
+  .pick label + label { border-top: 1px solid var(--border); }
+  .pick label:hover { background: var(--accent-soft); }
+  .pick .none { color: var(--muted); font-size: var(--fs-s); padding: 8px 10px; }
+  .dlg input[type="text"] { width: 100%; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); padding: 6px 10px; font: 12px var(--mono); }
+  .dlg .note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
+  .dlg .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .dlg .err { color: var(--del-t); font-size: 12px; margin: 6px 0 0; min-height: 1em; }
+  /* 面板历史：已添加（跨版本沿用）；不在仓库的路径如实标注 */
+  .hist { border: 1px dashed var(--border); border-radius: 8px; padding: 6px 10px; margin-top: 10px; }
+  .hist p { margin: 0 0 4px; }
+  .hist-row { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 12px; }
+  .hist-row + .hist-row { border-top: 1px solid var(--border); }
+  .hist-row code { font: 12px var(--mono); overflow-wrap: anywhere; }
+  .hist-row .miss { color: var(--warn); }
+
+  /* 右：差异详情 */
+  .diff-detail { display: flex; flex-direction: column; min-width: 0; background: var(--panel); }
+  .dd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .dd-path { font-family: var(--mono); font-size: var(--fs); overflow-wrap: anywhere; min-width: 0; }
+  .dd-stat { margin-left: auto; font: 12px/1 var(--mono); display: inline-flex; gap: 8px; flex: none; }
+  .dd-add { color: var(--add-t); }
+  .dd-del { color: var(--del-t); }
+  .dd-body { flex: 1; overflow: auto; max-height: 600px; font-family: var(--mono); font-size: 12px; line-height: 1.6; }
+  .row { display: grid; grid-template-columns: 3.2em 3.2em 1.2em minmax(max-content, 1fr); width: max-content; min-width: 100%; }
+  .no { color: var(--line-no); font-variant-numeric: tabular-nums; text-align: right; padding-right: 6px; user-select: none; }
+  .sign { text-align: center; user-select: none; }
+  .code { white-space: pre; padding-right: 12px; }
+  .row.add { background: var(--dv-add-bg); } .row.add .sign { color: var(--add-t); font-weight: 600; }
+  .row.del { background: var(--dv-del-bg); } .row.del .sign { color: var(--del-t); font-weight: 600; }
+  .row.hunk { background: var(--dv-hunk-bg); } .row.hunk .code { color: var(--info-text); }
+  .row.meta { color: var(--muted); }
+  .ch { background: var(--dv-add-ch); border-radius: 2px; } .ch.d { background: var(--dv-del-ch); }
+  .dd-empty { flex: 1; display: grid; place-content: center; text-align: center; color: var(--muted); gap: 8px; padding: 24px; }
+  .dd-empty svg { color: var(--muted); opacity: .7; justify-self: center; }
+  .dd-empty strong { color: var(--text); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="ctl">
+    <fieldset><legend>主题</legend>
+      <label><input type="radio" name="theme" value="" checked>跟随系统</label>
+      <label><input type="radio" name="theme" value="light">浅色</label>
+      <label><input type="radio" name="theme" value="dark">深色</label>
+    </fieldset>
+    <fieldset><legend>技术栈识别（演示）</legend>
+      <label><input type="radio" name="stack" value="normal" checked>正常（识别到 package.json）</label>
+      <label><input type="radio" name="stack" value="nostack">未识别到配置文件</label>
+      <label><input type="radio" name="stack" value="broken">清单解析失败</label>
+    </fieldset>
+    <label class="narrow"><input type="checkbox" id="narrow">窄屏（上下堆叠）</label>
+  </div>
+
+  <div class="ver-tabs">
+    <span class="ver-tab active"><span>BLD-20261216-001 · 2.0.2</span><span class="st">计划中</span></span>
+    <span class="ver-tab"><span>BLD-20261211-001 · 2.0.1</span><span class="st">已发布</span></span>
+  </div>
+
+  <section class="card">
+    <h2>BLD-20261216-001 · 2.0.2 <span class="st">计划中</span></h2>
+    <p class="meta">更新 2026-12-16 19:30 · 82 个关联单</p>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="false">基本信息</button>
+      <button class="tab" role="tab" aria-selected="true">清单对比</button>
+      <button class="tab" role="tab" aria-selected="false">发布</button>
+      <button class="tab" role="tab" aria-selected="false">需求和 Bug</button>
+    </div>
+    <div class="bar">
+      <p class="hint">以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入三组。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。</p>
+      <button type="button" class="btn" id="addBtn">添加文件</button>
+    </div>
+    <div id="stackMsgs"></div>
+
+    <div class="diff">
+      <nav class="diff-list" id="list" aria-label="发布文件清单"></nav>
+      <div class="diff-detail" id="detail"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // 演示数据（非真实差异）。def = 技术栈默认规则（读 package.json：bin / files / 配置候选名单）
+  // 归的类；manual = 用户手动补充（带「补充」标记，跨版本沿用，SPEC-06 / SPEC-07）。
+  // 两者都没有的文件是未归类候选，进「添加文件」面板（SPEC-05）；旧白名单路径（commands/、
+  // 插件清单等）不再默认归类，ATB 自己的路径由用户手动添加一次（SPEC-09）。
+  var CHANGED = [
+    // 默认规则命中（正常识别时出现在对应分组）
+    { path: 'package.json', status: 'M', def: 'config', diff: [
+      ['meta', '@@ -1,7 +1,7 @@'],
+      ['ctx', '1', '1', ' ', '{'],
+      ['ctx', '2', '2', ' ', '  "name": "agent-team-board",'],
+      ['del', '3', '', '-', '  "version": "2.0.0",', '2.0.0'],
+      ['add', '', '3', '+', '  "version": "2.0.2",', '2.0.2'],
+      ['ctx', '4', '4', ' ', '  "bin": { "atb": "scripts/atb.mjs" }'],
+      ['ctx', '5', '5', ' ', '}']
+    ] },
+    { path: 'package-lock.json', status: 'M', def: 'config' },
+    { path: 'eslint.config.mjs', status: 'M', def: 'config' },
+    { path: 'bin/cli', status: 'M', def: 'api', diff: [
+      ['meta', '@@ -1,3 +1,3 @@'],
+      ['ctx', '1', '1', ' ', '#!/usr/bin/env node'],
+      ['del', '2', '', '-', 'console.log("atb v2.0.1");', 'v2.0.1'],
+      ['add', '', '2', '+', 'console.log("atb v2.0.2");', 'v2.0.2']
+    ] },
+    { path: 'dist/index.js', status: 'M', def: 'api' },
+    { path: 'README.md', status: 'M', def: 'docs', diff: [
+      ['meta', '@@ -12,6 +12,8 @@'],
+      ['ctx', '12', '12', ' ', '## 本版变化'],
+      ['add', '', '13', '+', '', null],
+      ['add', '', '14', '+', '- 清单对比按项目配置识别三类文件，支持手动补充。', '清单对比'],
+      ['ctx', '13', '15', ' ', '', null]
+    ] },
+    { path: 'CHANGELOG.md', status: 'M', def: 'docs' },
+    // 手动补充（默认规则不认识；跨版本沿用，直到在页面上移出）
+    { path: '.codex-plugin/plugin.json', status: 'M', manual: 'config' },
+    { path: 'hooks/hooks.json', status: 'M', manual: 'config' },
+    { path: 'commands/req.md', status: 'M', manual: 'api' },
+    { path: 'docs/guide/index.md', status: 'A', manual: 'docs', diff: [
+      ['meta', '@@ -0,0 +1,3 @@'],
+      ['add', '', '1', '+', '# 指南', null],
+      ['add', '', '2', '+', '', null],
+      ['add', '', '3', '+', '从安装到第一次发布。', null]
+    ] },
+    // 未归类（「添加文件」面板候选）
+    { path: '.github/workflows/publish.yml', status: 'A' },
+    { path: 'scripts/lib/release-inspect.mjs', status: 'M' },
+    { path: 'scripts/tests/ui/build/release-diff.test.mjs', status: 'M' }
+  ];
+  // 手动补充过、但本次不在仓库里的路径：只在面板历史里出现，标「仓库中暂无此路径」
+  var DECLARED_MISSING = [
+    { path: 'docs/zh/README.md', category: 'docs' }
+  ];
+  var TITLES = { config: '配置变更', api: '公开接口变更', docs: '产品文档变更' };
+  var stackMode = 'normal'; // normal | nostack | broken（演示技术栈识别的三种状态）
+  var panel = null; // 打开中的添加面板：{ cat, picks: {路径: true}, manual: '' }
+  var collapsed = {};
+  var selected = 'package.json';
+  var SVG_CHEV = '<svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var SVG_FILES = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function splitPath(p) { var i = p.lastIndexOf('/'); return i < 0 ? ['', p] : [p.slice(0, i + 1), p.slice(i + 1)]; }
+  function hl(text, word) {
+    if (!word) return esc(text);
+    var i = text.indexOf(word); if (i < 0) return esc(text);
+    return esc(text.slice(0, i)) + '<span class="ch">' + esc(word) + '</span>' + esc(text.slice(i + word.length));
+  }
+
+  // 当前识别状态下每个文件的有效归类：手动补充优先（SPEC-01）；未识别 / 解析失败时默认规则整体不生效
+  function kindOf(f) { return f.manual || (stackMode === 'normal' ? f.def : null); }
+  function effectiveGroups() {
+    var g = { config: [], api: [], docs: [] };
+    CHANGED.forEach(function (f) { var k = kindOf(f); if (k) g[k].push(f); });
+    Object.keys(g).forEach(function (k) { g[k].sort(function (a, b) { return a.path.localeCompare(b.path); }); });
+    return g;
+  }
+  function candidates() {
+    var g = effectiveGroups(), used = {};
+    Object.keys(g).forEach(function (k) { g[k].forEach(function (f) { used[f.path] = 1; }); });
+    return CHANGED.filter(function (f) { return !used[f.path]; });
+  }
+  function stackMessages() {
+    if (stackMode === 'nostack') return { hint: '未识别到项目配置文件，三类只列出你手动添加的文件。', notices: [] };
+    if (stackMode === 'broken') return { hint: '', notices: ['读取 package.json 失败，默认规则未应用。', '读取 Package.swift 失败，默认规则未应用。'] };
+    return { hint: '', notices: [] };
+  }
+  function findFile(p) { var f = CHANGED.filter(function (x) { return x.path === p; })[0]; return f && kindOf(f) ? f : null; }
+
+  function renderStackMsgs() {
+    var m = stackMessages(), html = '';
+    if (m.hint) html += '<p class="stack-msg" role="status">! ' + esc(m.hint) + '</p>';
+    m.notices.forEach(function (n) { html += '<p class="stack-msg" role="note">! ' + esc(n) + '</p>'; });
+    document.getElementById('stackMsgs').innerHTML = html;
+  }
+
+  function renderList() {
+    var g = effectiveGroups(), html = '';
+    Object.keys(TITLES).forEach(function (key) {
+      var files = g[key], open = !collapsed[key];
+      html += '<div class="grp" role="group" aria-expanded="' + open + '">';
+      html += '<div class="grp-head"><button type="button" class="grp-h" data-grp="' + key + '" aria-expanded="' + open + '">' + SVG_CHEV + esc(TITLES[key]) + ' <span class="cnt">（' + files.length + '）</span></button>';
+      html += '<button type="button" class="grp-add" data-add="' + key + '" aria-label="向' + esc(TITLES[key]) + '添加文件" title="添加文件到这一类"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2v8M2 6h8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>';
+      if (!files.length) html += '<div class="grp-body"><p class="grp-empty">无变更</p></div>';
+      else html += '<div class="grp-body">' + files.map(function (f) {
+        var sp = splitPath(f.path);
+        var label = f.status === 'A' ? '新增' : f.status === 'M' ? '修改' : '删除';
+        var tip = f.manual ? '手动添加 · ' + esc(TITLES[f.manual]) : label;
+        return '<div class="file" data-path="' + esc(f.path) + '" role="treeitem" aria-selected="' + (f.path === selected) + '">' +
+          '<button type="button" class="file-main" title="' + tip + '">' +
+          '<span class="badge ' + f.status + '" aria-label="' + label + '">' + f.status + '</span>' +
+          '<span class="path">' + (sp[0] ? '<span class="path dir">' + esc(sp[0]) + '</span>' : '') + esc(sp[1]) + '</span>' +
+          (f.manual ? '<span class="tag">补充</span>' : '') + '</button>' +
+          (f.manual ? '<button type="button" class="file-rm" data-rm="' + esc(f.path) + '" aria-label="把 ' + esc(f.path) + ' 移出补充清单" title="移出：从补充清单删除，回到默认规则归类（通常不再列出）">移出</button>' : '') + '</div>';
+      }).join('') + '</div>';
+      html += '</div>';
+    });
+    document.getElementById('list').innerHTML = html;
+  }
+
+  function renderDetail() {
+    var f = findFile(selected), el = document.getElementById('detail'), html = '';
+    if (!f) { el.innerHTML = '<div class="dd-empty">' + SVG_FILES + '<strong>选择左侧文件查看差异</strong><span>点一个文件，这里显示它相对 main 的具体改动</span></div>'; return; }
+    html += '<div class="dd-head"><span class="badge ' + f.status + '" aria-label="' + (f.status === 'A' ? '新增' : '修改') + '">' + f.status + '</span><span class="dd-path">' + esc(f.path) + '</span>' + (f.manual ? '<span class="tag">补充 · ' + esc(TITLES[f.manual]) + '</span>' : '');
+    if (f.diff) {
+      var add = 0, del = 0;
+      f.diff.forEach(function (r) { if (r[0] === 'add') add++; if (r[0] === 'del') del++; });
+      if (add || del) html += '<span class="dd-stat"><span class="dd-add">+' + add + '</span><span class="dd-del">−' + del + '</span></span>';
+    }
+    html += '</div>';
+    if (!f.diff) {
+      html += '<div class="dd-body"><p style="color:var(--muted);padding:12px 14px;margin:0">' + esc(f.path) + '：演示未附差异内容</p></div>';
+    } else {
+      html += '<div class="dd-body" tabindex="0" aria-label="' + esc(f.path) + ' 的差异"><table style="border-collapse:collapse">' + f.diff.map(function (r) {
+        var cls = r[0] === 'ctx' ? '' : r[0];
+        if (r[0] === 'meta') return '<tr class="row meta"><td class="code" colspan="4" style="padding-left:8px">' + esc(r[1]) + '</td></tr>';
+        var code = r[0] === 'del' ? hl(r[4], r[5]).replace('class="ch"', 'class="ch d"') : hl(r[4], r[5]);
+        return '<tr class="row ' + cls + '"><td class="no">' + esc(r[1]) + '</td><td class="no">' + esc(r[2]) + '</td><td class="sign">' + esc(r[3]) + '</td><td class="code">' + code + '</td></tr>';
+      }).join('') + '</table></div>';
+    }
+    el.innerHTML = html;
+  }
+
+  function render() { renderStackMsgs(); renderList(); renderDetail(); }
+
+  document.getElementById('list').addEventListener('click', function (e) {
+    var add = e.target.closest('.grp-add');
+    if (add) { openPanel(add.dataset.add); return; }
+    var rm = e.target.closest('.file-rm');
+    if (rm) { removeManual(rm.dataset.rm); return; }
+    var h = e.target.closest('.grp-h');
+    if (h) { collapsed[h.dataset.grp] = h.getAttribute('aria-expanded') === 'true'; renderList(); return; }
+    var f = e.target.closest('.file-main');
+    if (f) { selected = f.closest('.file').dataset.path; render(); }
+  });
+  document.getElementById('addBtn').addEventListener('click', function () { openPanel(null); });
+
+  /* ---- 添加文件面板（SPEC-05 ～ SPEC-07）：选分类 → 勾选候选 / 手填路径 → 添加；跨版本沿用 ---- */
+  function manualHistory() {
+    var rows = CHANGED.filter(function (f) { return f.manual; })
+      .map(function (f) { return { path: f.path, category: f.manual, exists: true }; });
+    return rows.concat(DECLARED_MISSING);
+  }
+  function openPanel(cat) {
+    panel = { cat: cat || 'config', picks: {}, manual: '' };
+    renderPanel();
+  }
+  function closePanel() { panel = null; renderPanel(); }
+  function renderPanel() {
+    var old = document.getElementById('dlgWrap'); if (old) old.remove();
+    if (!panel) return;
+    var rest = candidates();
+    var hist = manualHistory();
+    var wrap = document.createElement('div'); wrap.className = 'mask'; wrap.id = 'dlgWrap';
+    wrap.innerHTML = '<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"><form id="dlgForm" novalidate>' +
+      '<h3 id="dlgTitle">添加文件到清单</h3>' +
+      '<fieldset><legend>归入分类</legend>' + Object.keys(TITLES).map(function (k) {
+        return '<label><input type="radio" name="dlgCat" value="' + k + '"' + (panel.cat === k ? ' checked' : '') + '>' + esc(TITLES[k]) + '</label>';
+      }).join('') + '</fieldset>' +
+      '<p class="sec">本次有变更但未归类的文件</p>' +
+      '<div class="pick">' + (rest.length ? rest.map(function (u) {
+        return '<label><input type="checkbox" name="dlgPick" value="' + esc(u.path) + '"' + (panel.picks[u.path] ? ' checked' : '') + '><span class="badge ' + u.status + '" aria-hidden="true">' + u.status + '</span>' + esc(u.path) + '</label>';
+      }).join('') : '<p class="none">本次变更的文件都已归类</p>') + '</div>' +
+      '<label class="sec" for="dlgManual">没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）</label>' +
+      '<input type="text" id="dlgManual" value="' + esc(panel.manual) + '" placeholder="如 docs/guide/index.md" autocomplete="off">' +
+      (hist.length ? '<div class="hist"><p class="sec" style="margin:0">已添加（跨版本沿用）：</p>' + hist.map(function (x) {
+        return '<div class="hist-row"><code>' + esc(x.path) + '</code><span class="sec" style="margin:0">' + esc(TITLES[x.category]) + (x.exists ? '' : ' · <span class="miss">仓库中暂无此路径</span>') + '</span></div>';
+      }).join('') + '</div>' : '') +
+      '<p class="err" id="dlgErr" role="alert"></p>' +
+      '<p class="note">添加过的文件在之后的版本里都会带上；在列表里点「移出」才删除。同一文件默认规则和手动补充都命中时，按补充时指定的分类展示。</p>' +
+      '<div class="acts"><button type="button" class="btn quiet" id="dlgCancel">取消</button><button type="submit" class="btn" id="dlgOk">添加</button></div>' +
+      '</form></div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) closePanel(); });
+    wrap.querySelector('#dlgCancel').addEventListener('click', closePanel);
+    wrap.querySelectorAll('input[name="dlgCat"]').forEach(function (r) { r.addEventListener('change', function () { panel.cat = r.value; }); });
+    wrap.querySelectorAll('input[name="dlgPick"]').forEach(function (c) { c.addEventListener('change', function () { panel.picks[c.value] = c.checked; }); });
+    wrap.querySelector('#dlgManual').addEventListener('input', function (e) { panel.manual = e.target.value; });
+    document.addEventListener('keydown', escKey);
+    wrap.querySelector('#dlgForm').addEventListener('submit', function (e) { e.preventDefault(); submitPanel(); });
+    (rest.length ? wrap.querySelector('input[name="dlgPick"]') : wrap.querySelector('#dlgManual')).focus();
+  }
+  function escKey(e) { if (e.key === 'Escape' && panel) closePanel(); }
+  function submitPanel() {
+    var manual = panel.manual.trim(), paths = Object.keys(panel.picks).filter(function (p) { return panel.picks[p]; }), err = '';
+    // 手填支持逗号 / 换行分隔多个路径（与实现一致）；绝对路径与 .. 段在写入前拒绝
+    manual.split(/[\n,，]/).forEach(function (s) { s = s.trim(); if (s && paths.indexOf(s) < 0) paths.push(s); });
+    for (var i = 0; i < paths.length; i++) {
+      var p = paths[i];
+      if (/^\//.test(p) || /^[A-Za-z]:/.test(p) || p.split('/').indexOf('..') >= 0) { err = '只能填仓库根相对路径，不能用绝对路径或 ..：' + p; break; }
+    }
+    if (!err && !paths.length) err = '先勾选文件，或手填一个路径';
+    if (err) { document.getElementById('dlgErr').textContent = err; return; }
+    paths.forEach(function (p) {
+      var f = CHANGED.filter(function (x) { return x.path === p; })[0];
+      if (f) { f.manual = panel.cat; selected = p; } // 已在某一类里重新添加到另一类 = 改分类（SPEC-05）
+      else {
+        // 本次没有变更的路径：允许添加（后续版本才出现），只在面板历史里标注
+        var k = DECLARED_MISSING.filter(function (x) { return x.path === p; })[0];
+        if (!k) DECLARED_MISSING.push({ path: p, category: panel.cat });
+        else k.category = panel.cat;
+      }
+    });
+    closePanel(); render();
+  }
+  function removeManual(p) {
+    var f = CHANGED.filter(function (x) { return x.path === p; })[0];
+    if (f) { f.manual = null; if (selected === p && !findFile(p)) selected = 'package.json'; render(); }
+  }
+  document.getElementById('list').addEventListener('keydown', function (e) {
+    var files = [].slice.call(document.querySelectorAll('.file-main'));
+    var i = files.indexOf(document.activeElement);
+    if (i < 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); files[Math.min(files.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus(); }
+  });
+  document.querySelectorAll('input[name="theme"]').forEach(function (r) { r.addEventListener('change', function () { document.documentElement.dataset.theme = r.value; }); });
+  document.querySelectorAll('input[name="stack"]').forEach(function (r) { r.addEventListener('change', function () { stackMode = r.value; render(); }); });
+  // 打开时地址带 #add 则直接展开添加面板（便于直接看这个状态）
+  if (location.hash === '#add') openPanel('docs');
+  document.getElementById('narrow').addEventListener('change', function (e) { document.documentElement.classList.toggle('narrow', e.target.checked); });
+  render();
+</script>
+</body>
+</html>

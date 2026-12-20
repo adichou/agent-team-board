@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>添加文件到发布清单</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f8;color:#1b2941;font:16px system-ui,sans-serif}
+main{max-width:850px;margin:42px auto;padding:0 18px}h1{font-size:29px}h2{font-size:19px}
+section{background:white;border:1px solid #d4ddeb;border-radius:12px;padding:22px;margin:14px 0}
+fieldset{border:0;border-bottom:1px solid #d4ddeb;padding:0 0 18px;margin:0 0 18px}legend{font-weight:650;margin-bottom:10px}
+label{display:inline-block;margin-right:12px}input[type=text],select,button{font:inherit;padding:9px 12px;border:1px solid #9caec8;border-radius:6px}
+input[type=text]{width:min(100%,335px)}button{cursor:pointer;background:#fff}button.primary{background:#234ca5;color:white;border-color:#234ca5}
+button:disabled{opacity:.48;cursor:default}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 16px}
+.preview{background:#f2f7ff;border-radius:8px;padding:12px 16px}ul:empty{display:none}li{margin:8px 0;overflow-wrap:anywhere}
+</style>
+<main>
+<h1>添加文件到清单</h1>
+<section aria-label="添加文件到清单">
+<fieldset><legend>归入分类</legend>
+<label><input type="radio" name="category" value="配置变更"> 配置变更</label>
+<label><input type="radio" name="category" value="公开接口"> 公开接口</label>
+<label><input type="radio" name="category" value="产品文档变更" checked> 产品文档变更</label>
+</fieldset>
+<h2>本次有变更但未归类的文件</h2>
+<label><input id="candidate" type="checkbox"> tools/extra.mjs</label>
+<div class="row"><label for="manual">手填文件路径</label><input id="manual" type="text" placeholder="docs/manual.md"><button id="add">添加文件</button></div>
+<div class="row"><label for="directory">目录路径</label><input id="directory" type="text" value="docs/guide"><button id="preview">预览目录</button></div>
+<div class="row"><label for="scenario">演示状态</label>
+<select id="scenario"><option value="normal">正常</option><option value="empty">没有变更</option><option value="loading">加载中</option><option value="error">读取失败</option></select></div>
+<div class="preview" role="region" aria-label="目录预览">
+<p id="status" role="status">输入目录并预览。</p><ul id="files"></ul>
+<div class="row"><button id="cancel">取消预览</button><button id="confirm" class="primary" disabled>确认添加</button></div>
+</div>
+</section>
+<section aria-label="已添加"><h2>已添加（跨版本沿用）</h2><p id="history-empty">尚未添加文件。</p><ul id="history"></ul></section>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const changes = [
+  ['docs/guide/index.md','修改'],
+  ['docs/guide/ref/options.md','新增'],
+  ['docs/guide/legacy.md','删除'],
+  ['tools/extra.mjs','修改'],
+  ['agent-team-board/data/requirements/README.md','新增']
+];
+const excluded = path => path === 'agent-team-board/data' || path.startsWith('agent-team-board/data/');
+const invalid = path => !path || path.startsWith('/') || path.includes('\\') || path.split('/').includes('..');
+const saved = new Map();
+let pending = [];
+function show(message, entries = []) {
+  pending = entries;
+  el('status').textContent = message;
+  el('files').replaceChildren(...entries.map(([path,state]) => {
+    const row = document.createElement('li');
+    row.textContent = path + ' · ' + state;
+    return row;
+  }));
+  el('confirm').disabled = entries.length === 0;
+}
+function save(paths) {
+  const category = document.querySelector('input[name=category]:checked').value;
+  for (const path of paths) saved.set(path, category);
+  el('history-empty').hidden = saved.size > 0;
+  el('history').replaceChildren(...Array.from(saved, ([path,group]) => {
+    const row = document.createElement('li');
+    row.textContent = path + ' · ' + group;
+    return row;
+  }));
+}
+function preview() {
+  const dir = el('directory').value.trim().replace(/^\.\//,'').replace(/\/$/,'');
+  if (invalid(dir)) return show('请输入仓库相对路径，例如 docs/guide。');
+  if (excluded(dir)) return show('该目录存放看板条目文档。请选择其他目录。');
+  switch (el('scenario').value) {
+    case 'empty': return show('没有符合条件的变更。可选择其他目录。');
+    case 'loading': return show('正在读取目录变更…');
+    case 'error': return show('读取失败。请再次点击「预览目录」重试。');
+  }
+  if (!['.', 'docs', 'docs/guide', 'docs/guide/ref', 'tools', 'agent-team-board'].includes(dir)) {
+    return show('目录不存在。请核对路径后重试。');
+  }
+  const matches = changes.filter(([path]) => !excluded(path) && (dir === '.' || path.startsWith(dir + '/')));
+  show(matches.length ? matches.length + ' 个文件' : '没有符合条件的变更。可选择其他目录。', matches);
+}
+el('preview').onclick = preview;
+el('scenario').onchange = preview;
+el('directory').oninput = () => show('路径已修改，请重新预览。');
+el('cancel').onclick = () => show('已取消预览。');
+el('confirm').onclick = () => {
+  const total = pending.length;
+  save(pending.map(([path]) => path));
+  show('已添加 ' + total + ' 个文件。');
+};
+el('add').onclick = () => {
+  const typed = el('manual').value.split(/[,\n]/).map(path => path.trim()).filter(Boolean);
+  const paths = el('candidate').checked ? [...typed, 'tools/extra.mjs'] : typed;
+  if (paths.some(excluded)) return show('看板条目文档无法添加。请移除该路径。');
+  if (paths.length === 0 || paths.some(invalid)) return show('请选择文件，或填写有效的仓库相对路径。');
+  save(paths);
+  el('candidate').checked = false;
+  el('manual').value = '';
+  show('文件已添加。');
+};
+</script>
+</html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261215-020 Swift 项目关键代码变更演示</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #e3e6ea; --text: #1f2328; --muted: #6a737d;
+    --warn: #cf222e; --accent: #0969da; --ok: #1a7f37;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); cursor: pointer; }
+  .toolbar button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .note { background: #fff8c6; border: 1px solid #d4a72c66; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; max-width: 760px; }
+  .summary { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; max-width: 760px; }
+  .meta { color: var(--muted); font-size: 12px; margin: 2px 0 8px; }
+  .block-title { font-weight: 600; margin: 10px 0 6px; font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-top: 1px solid var(--line); }
+  .row .label { min-width: 130px; }
+  .row .count { color: var(--muted); }
+  .row .count.ok-text { color: var(--ok); }
+  .row .count.empty { color: var(--warn); }
+  .btn { font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fafbfc; cursor: pointer; margin-left: auto; }
+  .overview { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 8px; color: var(--muted); font-size: 13px; }
+  .legend { color: var(--muted); font-size: 12px; margin-top: 14px; max-width: 760px; }
+  .legend b { color: var(--text); }
+  /* 详情弹层示意 */
+  .overlay { position: fixed; inset: 0; background: #1f232866; display: none; align-items: center; justify-content: center; }
+  .overlay.show { display: flex; }
+  .dialog { background: var(--card); border-radius: 10px; padding: 16px 18px; width: min(620px, 92vw); max-height: 70vh; overflow: auto; }
+  .dialog h2 { font-size: 15px; margin: 0 0 10px; }
+  .dialog .commit { color: var(--muted); font-size: 12px; margin: 8px 0 4px; }
+  .dialog .file { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; margin: 6px 0 2px; }
+  .dialog .diff { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: pre-wrap; background: #f6f7f9; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
+  .dialog .diff .add { color: var(--ok); }
+  .dialog .diff .del { color: var(--warn); }
+  .dialog .close { margin-top: 12px; }
+  .dialog .api-line { color: var(--accent); font-size: 13px; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+  <h1>Swift 项目「关键代码变更」块 — 有数据演示（BUG-20261215-020）</h1>
+  <p class="sub">单文件演示，无外网依赖。点「修复前 / 修复后」切换，对照 SwiftPM 项目条目（一笔提交更新 Package.swift、Package.resolved、Sources/Check/Check.swift、Tests/CheckTests/CheckTests.swift）生成检视报告后的摘要区表现；「详情」可打开弹层示意。界面控件与布局不变，变化只是分类行里有没有数据。</p>
+
+  <div class="toolbar">
+    <button id="btnFixed" class="on" type="button">修复后（本单预期）</button>
+    <button id="btnBefore" type="button">修复前（现状缺陷）</button>
+  </div>
+  <div class="note" id="scenarioNote"></div>
+
+  <div class="summary">
+    <p class="meta">检视报告生成时间：12-15 23:40</p>
+    <div class="block-title">关键代码变更</div>
+    <div id="rows"></div>
+    <div class="overview" id="overview"></div>
+  </div>
+
+  <p class="legend"><b>对应预期：</b>EXPECT-01 Swift 清单（Package.swift / Package.resolved）进「配置变更」、Tests 下的 Swift 测试进「测试用例变更」、Sources 下的 Swift 源码按 public 声明面进「公开接口变更」——落盘报告、汇总与逐笔载荷、摘要区分类行一致；EXPECT-02 Swift 测试用例（@Test 或 test 前缀方法）的净增减进用例明细，无用例变化的文件按行级兜底展示；EXPECT-03 边界保持——公开声明面无净变化只计概览数、内容异常不阻塞、非 SwiftPM 项目行为不变。演示里「测试用例变更」按既有单笔免检口径显示 OK，数据以详情弹层与落盘报告为准。</p>
+
+<div class="overlay" id="overlay">
+  <div class="dialog">
+    <h2 id="dialogTitle">详情</h2>
+    <div id="dialogBody"></div>
+    <button class="btn close" id="dialogClose" type="button">关闭</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var fixed = true;
+  var rowsHost = document.getElementById('rows');
+  var note = document.getElementById('scenarioNote');
+  var overview = document.getElementById('overview');
+  var overlay = document.getElementById('overlay');
+  var dialogTitle = document.getElementById('dialogTitle');
+  var dialogBody = document.getElementById('dialogBody');
+
+  // 弹层内容（修复后口径）：每类给出该笔提交的文件与差异示意。
+  var DETAILS = {
+    config: {
+      title: '配置变更详情',
+      html: '<p class="commit">a1b2c3d feat: 补齐 Swift 检视分类</p>'
+        + '<p class="file">Package.swift（修改文件：行 +4 −1）</p>'
+        + '<div class="diff"><span class="del">-    name: "Check",</span>\n<span class="add">+    name: "Check",</span>\n<span class="add">+    dependencies: [</span>\n<span class="add">+        .package(url: "https://example.com/CheckKit.git", from: "1.0.0"),</span>\n<span class="add">+    ],</span></div>'
+        + '<p class="file">Package.resolved（修改文件：行 +9 −0）</p>'
+        + '<div class="diff"><span class="add">+      "identity" : "checkkit",</span>\n<span class="add">+      "state" : {</span>\n<span class="add">+        "revision" : "0f9e8d7c…",</span>\n<span class="add">+        "version" : "1.0.0"</span>\n<span class="add">+      }</span></div>',
+    },
+    tests: {
+      title: '测试用例变更详情',
+      html: '<p class="commit">a1b2c3d feat: 补齐 Swift 检视分类</p>'
+        + '<p class="file">Tests/CheckTests/CheckTests.swift（修改文件：行 +5 −0）</p>'
+        + '<p class="api-line">用例 +1 −0：新增 testValidate</p>'
+        + '<div class="diff"><span class="add">+    @Test func testValidate() {</span>\n<span class="add">+        #expect(Check().validate())</span>\n<span class="add">+    }</span></div>',
+    },
+    api: {
+      title: '公开接口变更详情',
+      html: '<p class="commit">a1b2c3d feat: 补齐 Swift 检视分类</p>'
+        + '<p class="file">Sources/Check/Check.swift：新增接口 validate</p>'
+        + '<div class="diff"><span class="add">+    public func validate() -> Bool {</span>\n<span class="add">+        true</span>\n<span class="add">+    }</span></div>',
+    },
+    empty: {
+      title: '本分类无变更',
+      html: '<div class="diff">该分类下没有可检视的文件。</div>',
+    },
+  };
+
+  function render() {
+    var rows;
+    if (fixed) {
+      note.textContent = '修复后：Package.swift 与 Package.resolved 进「配置变更」，Tests 下的 Swift 测试进「测试用例变更」，Sources 下的 Swift 源码按 public 声明面进「公开接口变更」——摘要区三个分类行都有数据，「详情」能看到 Swift 文件的变更内容。';
+      rows = [
+        { label: '配置变更', count: '新增 0 · 修改 2 · 删除 0', key: 'config' },
+        { label: '测试用例变更', count: 'OK', ok: true, key: 'tests' },
+        { label: '公开接口变更', count: '新增 0 · 修改 1 · 删除 0', key: 'api' },
+        { label: '需求说明文档变更', count: '新增 1 · 修改 0 · 删除 0', key: 'empty' },
+      ];
+      overview.textContent = '概览：关联提交 1 条 · 开发变更文件 4 个。Swift 变更已在三个分类里可检视。';
+    } else {
+      note.textContent = '修复前（现状缺陷）：Swift 文件的变更全部落进「其它代码变更」，不出现在检视报告正文——三个分类行没有数据（免检显示 OK），只有概览的「开发变更文件」计数变大。这就是「swift 项目的关键代码变更没有数据」。';
+      rows = [
+        { label: '配置变更', count: 'OK', ok: true, key: 'empty' },
+        { label: '测试用例变更', count: 'OK', ok: true, key: 'empty' },
+        { label: '公开接口变更', count: 'OK', ok: true, key: 'empty' },
+        { label: '需求说明文档变更', count: '新增 1 · 修改 0 · 删除 0', key: 'empty' },
+      ];
+      overview.textContent = '概览：关联提交 1 条 · 开发变更文件 4 个（Package.swift、Package.resolved、Sources/Check/Check.swift、Tests/CheckTests/CheckTests.swift 都只计在这里，正文看不到改了什么）。';
+    }
+    rowsHost.innerHTML = '';
+    rows.forEach(function (r) {
+      var div = document.createElement('div');
+      div.className = 'row';
+      var cls = r.ok ? 'count ok-text' : (fixed ? 'count' : 'count ok-text');
+      div.innerHTML = '<span class="label">' + r.label + '</span><span class="' + cls + '">· ' + r.count + '</span>';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn';
+      btn.textContent = '详情';
+      btn.addEventListener('click', function () { openDialog(r.key); });
+      div.appendChild(btn);
+      rowsHost.appendChild(div);
+    });
+  }
+
+  function openDialog(key) {
+    var d = DETAILS[key] || DETAILS.empty;
+    dialogTitle.textContent = d.title;
+    dialogBody.innerHTML = d.html;
+    overlay.classList.add('show');
+  }
+
+  document.getElementById('btnFixed').addEventListener('click', function () {
+    fixed = true;
+    this.classList.add('on');
+    document.getElementById('btnBefore').classList.remove('on');
+    render();
+  });
+  document.getElementById('btnBefore').addEventListener('click', function () {
+    fixed = false;
+    this.classList.add('on');
+    document.getElementById('btnFixed').classList.remove('on');
+    render();
+  });
+  document.getElementById('dialogClose').addEventListener('click', function () { overlay.classList.remove('show'); });
+  overlay.addEventListener('click', function (e) { if (e.target === overlay) overlay.classList.remove('show'); });
+
+  render();
+})();
+</script>
+</body>
+</html>

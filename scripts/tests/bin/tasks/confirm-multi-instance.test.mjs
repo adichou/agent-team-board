@@ -418,9 +418,10 @@ test('新实例完成确认后旧测试失败不能回退结果', async function
   assert.equal(i_confirmRecord(f).state, 'resolved', '新实例应完成确认');
   gate.resolve();
   await oldExited.promise;
-  await new Promise(resolve => setImmediate(resolve));
+  // REQ-20261212-004：让路排空改等可观察条件——先等确认记录落定为 resolved（expect.poll 的每轮
+  // 尝试自带真实事件循环推进，旧实例的迟到收尾若存在会在这里落定），再断言两次确认各执行一次测试。
+  await expect.poll(() => i_confirmRecord(f).state, { timeout: 15_000, message: "新实例完成确认后旧测试失败不能回退结果：() => t_confirmRecord(f).state" }).toBe('resolved');
   assert.equal(count, 2, '两次确认应各执行一次测试');
-  await expect.poll(() => i_confirmRecord(f).state, { message: "新实例完成确认后旧测试失败不能回退结果：() => t_confirmRecord(f).state" }).toBe('resolved');
   assert.equal(task().taskId, completedTaskId, '旧任务不得覆盖新任务');
   assert.ok(!i_confirmRecord(f).events.some(event => event.kind === 'confirm-rejected'), '旧失败不得增加拒绝事件');
 });

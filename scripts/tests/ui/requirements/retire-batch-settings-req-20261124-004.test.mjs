@@ -331,6 +331,10 @@ async function f_openPendingTestItem(t, { withStaleReports = false } = {}) {
     volume.mkdirSync(`${i_PROJECT_ROOT}/scripts/tests`, { recursive: true });
     volume.writeFileSync(`${i_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, 'import { test } from "node:test";\nimport assert from "node:assert/strict";\n\ntest("演示用例", () => {\n  assert.ok(true);\n});\n');
     volume.writeFileSync(`${i_PROJECT_ROOT}/scripts/demo.mjs`, f_SOURCE);
+    // 技术栈识别看项目根有没有清单文件：没有 package.json 时覆盖率按「本栈不支持」处理、不运行命令，
+    // 下方挂起覆盖率命令的闸门也就永远不会被走到，「检视中…」只剩点击到请求返回之间的几十毫秒，
+    // 负载高时断言看不到。补一份最小清单，让模拟项目被识别为 JavaScript 栈。
+    volume.writeFileSync(`${i_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0' }));
   } }));
   const outputs = f_installGenerationCommands();
   t.after(() => { outputs.gate?.release(); mgr.command('node').t_onRun(null); });
@@ -345,7 +349,7 @@ async function f_openPendingTestItem(t, { withStaleReports = false } = {}) {
     '# all files                | 90.00  | 80.00    | 70.00   |',
     '# end of coverage report', '',
   ].join('\n'), stderr: '' };
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, item.id);
   return { ...f, item, outputs };
 }

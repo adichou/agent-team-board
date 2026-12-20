@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261216-003 设置页「并发度」配置块交互演示</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --panel: #ffffff; --text: #1f2328; --muted: #656d76;
+    --border: #d0d7de; --primary: #1f6feb; --err-bg: #fff8f0; --err-text: #cf222e;
+    --ok-bg: #f0fff4; --ok-text: #1a7f37;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8b949e;
+      --border: #30363d; --primary: #4493f8; --err-bg: #3a1d1d; --err-text: #f85149;
+      --ok-bg: #12261e; --ok-text: #3fb950;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .note { max-width: 720px; margin: 0 auto 16px; color: var(--muted); }
+  .settings-layout { max-width: 720px; margin: 0 auto; display: flex; gap: 16px; align-items: flex-start; }
+  .settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 108px; }
+  .settings-nav button { text-align: left; padding: 6px 12px; border: 0; background: transparent;
+    color: var(--muted); border-radius: 6px; cursor: pointer; font: inherit; }
+  .settings-nav button[aria-current] { background: var(--panel); color: var(--text); font-weight: 600; }
+  .settings-panel { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 20px; }
+  h4 { margin: 0 0 12px; font-size: 15px; }
+  .ts-block { padding: 4px 0; }
+  .field-inline { display: flex; align-items: center; gap: 8px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .conc-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .conc-title { font-weight: 600; margin-bottom: 8px; }
+  .conc-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; flex-wrap: wrap; }
+  .conc-row label { min-width: 118px; }
+  .conc-row input[type="number"] { width: 88px; padding: 5px 8px; border: 1px solid var(--border);
+    border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  .dep-toolbar { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+  .btn { padding: 6px 16px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); cursor: pointer; font: inherit; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  #tsStatus.ok { color: var(--ok-text); }
+  #tsStatus.err { color: var(--err-text); }
+</style>
+</head>
+<body>
+<p class="note">演示范围：设置页 →「任务流程」面板 →「批量任务设置」区。既有开关下方新增「并发度」配置块（本单新增部分：AI 分析并发度、AI 开发并发度两个数字输入 + 说明文字；保存与状态文字沿既有控件）。改数字后点「保存」可体验成功与非法值两种反馈。</p>
+<div class="settings-layout">
+  <nav class="settings-nav" aria-label="设置分区">
+    <button type="button" aria-current="true">任务流程</button>
+    <button type="button">定时发布</button>
+    <button type="button">上架目标</button>
+    <button type="button">Git 工作流</button>
+    <button type="button">数据布局</button>
+  </nav>
+  <section class="settings-panel" id="settings-flow">
+    <h4>批量任务设置</h4>
+    <div class="ts-block">
+      <label class="field-inline">
+        <input type="checkbox" id="tsAutoPlan" checked> 完善完成后自动转入计划
+      </label>
+      <p class="muted small" style="margin:2px 0 0">开启后完善完成即自动移入计划；默认关闭＝人工移入计划。</p>
+      <div class="conc-block">
+        <div class="conc-title">并发度</div>
+        <div class="conc-row">
+          <label for="concRefine">AI 分析并发度</label>
+          <input type="number" id="concRefine" min="1" max="10" step="1" value="3" aria-label="AI 分析并发度">
+          <span class="muted small">同时在途的分析子代理上限（1～10，默认 3）</span>
+        </div>
+        <div class="conc-row">
+          <label for="concDevelop">AI 开发并发度</label>
+          <input type="number" id="concDevelop" min="1" max="10" step="1" value="3" aria-label="AI 开发并发度">
+          <span class="muted small">同时在途的开发子代理上限（1～10，默认 3）</span>
+        </div>
+      </div>
+    </div>
+    <div class="dep-toolbar">
+      <button type="button" class="btn primary" id="tsSave">保存</button>
+      <span class="muted small" id="tsStatus" role="status">已加载设置</span>
+    </div>
+  </section>
+</div>
+<script>
+  const status = document.getElementById('tsStatus');
+  const show = (text, kind) => { status.textContent = text; status.className = 'small ' + (kind || 'muted'); };
+  const readValue = (id) => {
+    const raw = document.getElementById(id).value.trim();
+    if (!/^-?\d+$/.test(raw)) return NaN; // 小数、字符串、空缺在这里表现为非法
+    return Number(raw);
+  };
+  document.getElementById('tsSave').addEventListener('click', () => {
+    const refine = readValue('concRefine');
+    const develop = readValue('concDevelop');
+    const bad = [['AI 分析并发度', refine], ['AI 开发并发度', develop]]
+      .find(([, v]) => !Number.isInteger(v) || v < 1 || v > 10);
+    if (bad) {
+      show(`保存失败：concurrency.${bad[0] === 'AI 分析并发度' ? 'refine' : 'develop'} 必须是 1～10 的整数（得到：${String(bad[1])}）。已填值保留，可修改后重试；本次未保存。`, 'err');
+      return;
+    }
+    show(`已保存：AI 分析并发度 ${refine}、AI 开发并发度 ${develop}。保存后即按新值生效，切走再切回按已保存值回显。`, 'ok');
+  });
+  for (const id of ['concRefine', 'concDevelop']) {
+    document.getElementById(id).addEventListener('input', () => show('有未保存的更改', 'muted'));
+  }
+</script>
+</body>
+</html>

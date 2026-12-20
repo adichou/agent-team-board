@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // atb —— Agent Team Board 命令行工具。
-// 用法：node atb.mjs <init|new|claim|rename|delete|status|report|list|show|move|prune-locks> [参数]
+// 用法：node atb.mjs <init|new|claim|rename|delete|status|report|list|show|move|prune-locks|deps> [参数]
 // 说明：accepted / planned / done 三个人工专属状态在 Agent 的 Bash 工具里会被
 //       hooks/state-guard.mjs 拦截；本 CLI 面向用户终端与 Status Board。
 
@@ -21,15 +21,26 @@ import { setTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_HUMAN_ONLY_TO, i_STATES, i_actor, i_claim, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_initData, i_listItems, i_moveBug, i_projectRootOfBoard, i_pruneLocks, i_renameItem, i_report, i_requireDataDir, i_resolveItemDir, i_returnItemToAnalysis, i_setStatus } from './lib/core.mjs';
+// REQ-20261215-003：已合入独立状态——命令启动时的存量迁移（SPEC-06）
+import { i_migrateLegacyMergedItems } from './lib/merged-status.mjs';
+import { i_registerMergeStabilityRefreshOnMerged } from './lib/release-stability.mjs';
 // REQ-20261125-005 独立工作区：认领输出 / 详情视图 / 交回分析停放 / 合回后误写提醒
 import { i_cronRunBlock } from './lib/cron-tasks.mjs';
 import { i_parkWorktree, i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanup, i_mainRepoStrayOf, i_strayBoardChangesOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_finishRun, i_loopAbort, i_loopNext, i_loopPrompt, i_checkLoop, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
-import { i_REFINE_PARALLEL_LIMIT, i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_releaseRefineRun } from './lib/refine-store.mjs';
+import { i_finishRun, i_loopAbort, i_loopResume, i_loopNext, i_loopPrompt, i_checkLoopCli, i_releaseReservation, i_retryAutoCommit, i_loopMergeback, i_loopFulltest } from './lib/batch.mjs';
+import { i_abortRefineLoop, i_autoPlanResultText, i_checkRefineLoop, i_declareRefineHold, i_finishRefineRun, i_nextRefineItemLoop, i_refineCommitResultText, i_refineParallelLimit, i_releaseRefineRun } from './lib/refine-store.mjs';
 import { i_effectiveLitenviEnabled } from './lib/litenvi-policy.mjs';
+// 技能统一从 runtime/skills 读取：init / serve / refine next / loop next / loop prompt 先刷新
+// 项目内 agent-team-board/runtime/skills/ 再执行主流程（提示词引用的运行时路径先就位）。
+import { i_refreshRuntimeSkills } from './lib/skills-runtime.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
+// REQ-20261218-011 SPEC-04 / SPEC-07：栈目录静态路由门禁——serve / refine next / loop prompt
+// 等命令入口装配前经语言路由的 i_stackOf 按静态路由表逐项核对内置栈目录，不合规即非 0 退出。
+import { i_stackOf } from './lib/stack-support/lang-router.mjs';
+// REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与设置页共用同一核心与落盘通道）
+import { i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
 import { i_checkCaseRegistration } from './lib/case-registration.mjs';
 // REQ-20261201-003 规格映射核对：report（含 --dry-run）在登记检查之后核对 README 规格与用例文档的逐项对应
@@ -118,6 +129,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb loop check                              主调度最小核对（当前项/计数/nextAction，≤2KiB）
   atb loop prompt [--json]                    输出主调度提示词（复制到 Agent 会话开一轮）
   atb loop abort                              终止本轮（停止派发后续项；在途需人工停止）
+  atb loop resume --reason "核对结论"         人工核对失败遗留改动后解除项目暂停（幂等）
   atb loop mergeback [--by 会话]             串行合回子代理：逐条合回待合回条目（并发 > 1 时上报延迟合回）
   atb loop fulltest --rerun                   显式复测：ATB 在项目根重新发起全量测试并留真实结果
   atb loop fulltest --result pass|fail --summary "摘要"   合回后全量测试按真实结果留痕归档（申报须与真实结果一致；留痕后 loop 回空闲）
@@ -147,6 +159,8 @@ const USAGE = `atb —— 智能体团队看板 CLI
                                                worker 声明分析挂起（待人工确认分析；只挂起当前条目，队列继续）
   atb list [--type req|bug] [--status <状态>]  列出条目（--json 输出 JSON）
   atb show <ID>                                查看条目详情（--json 输出 JSON）
+  atb deps list [--json]                       列出项目依赖清单与各库调试状态（--json 输出 JSON）
+  atb deps debug <库名> --on|--off             打开/关闭依赖库本地调试模式（与设置页同一通道）
   atb move <BUG-ID> [--req <REQ-ID>|--standalone]
                                                移动 Bug 归属
   atb prune-locks [--dry-run]                  清理失效认领锁（条目不在办/不存在/已过期的锁）
@@ -272,6 +286,8 @@ async function f_main() {
 
   if (cmd === 'init') {
     const dir = i_initData(cwd);
+    // 复制时机：init 建好看板目录后立即刷新 runtime/skills（板根此前不存在，只能先建目录再复制）。
+    i_refreshRuntimeSkills(path.resolve(dir, '..'));
     console.log(`✓ 已初始化看板数据目录：${dir}`);
     console.log('  Git 工作流已就绪：当前分支 dev（开发在 dev 分支进行，到待测试自动提交；仅本地操作不 push）');
     console.log('  下一步：atb new req "需求标题"');
@@ -296,6 +312,25 @@ async function f_main() {
     console.log('  变更留在工作区/索引，请随下一次提交入库（本仓库批量/收口提交会自动收纳）');
     if (jsonOut) console.log(JSON.stringify(r, null, 2));
     return;
+  }
+
+  // REQ-20261215-003 SPEC-06 存量迁移：atb 命令启动即执行（幂等、零迁移时零写盘）——
+  // 「开发中 + 已上报 + 合回账本有已提交记录」的存量条目自动置为已合入（历史留痕
+  // 「存量迁移：已合入」），与看板服务启动扫描同一入口。失败不阻断本命令（warn 后照常执行）。
+  // BUG-20261219-001：登记「合回落账置为已合入后刷新版本稳定性」钩子（幂等）——CLI 合回
+  // （上报收口即合回、loop mergeback、run autocommit 重试与确认补交）不经网页状态流转接口，
+  // 旧判定在落账这一刻经此钩子补上首次重判；看板服务侧由 server.mjs 入口各自登记。
+  i_registerMergeStabilityRefreshOnMerged();
+  if (cmd !== 'init' && cmd !== 'migrate') {
+    try {
+      const bootDataDir = i_dataDirFrom(cwd);
+      if (bootDataDir) {
+        const mig = i_migrateLegacyMergedItems(bootDataDir);
+        if (mig.migrated.length) console.log(`✓ 存量迁移：已合入 ${mig.migrated.join('、')}（开发中 + 已上报 + 合回账本 → 已合入）`);
+      }
+    } catch (e) {
+      console.warn(`存量已合入迁移失败（不阻断本命令）：${e.message}`);
+    }
   }
 
   // REQ-20260918-003 clone 后从 git 历史重建看板状态：新机器 runtime/status/ 为空时，
@@ -454,12 +489,17 @@ async function f_main() {
     // 删除为人工清理操作，Agent 侧请遵循「不代替人工处置条目」的看板纪律。
     // BUG-20261124-002：同步清理归属本条目的专属测试文件与登记为独占的夹具；拟清理文件有
     // 未提交改动时阻止删除，清理失败保留条目并恢复已删文件；结果列出处理清单供人工核对。
+    // REQ-20261216-013：--force 强制删除——人工显式声明放弃工作区内容，跳过工作区的
+    // 三类内容级核对（未提交改动 / 未合入独有提交 / 目录无效）一次删净；其余守卫照旧。
     const dataDir = i_requireDataDir(cwd);
-    const { pos } = f_parseOpts(rest, new Set());
+    const { pos, opts } = f_parseOpts(rest, new Set());
     const id = pos[0];
-    if (!id) f_die('用法：atb delete <ID>');
-    const r = i_deleteItem(dataDir, id, { by: i_actor(), projectRoot: cwd });
-    console.log(`✓ 已删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`);
+    if (!id) f_die('用法：atb delete <ID> [--force]');
+    const force = opts.force === true;
+    const r = i_deleteItem(dataDir, id, { by: i_actor(), force, projectRoot: cwd });
+    console.log(force
+      ? `✓ 已强制删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`
+      : `✓ 已删除 ${r.id}「${r.title}」（待接受，条目目录已整体移除，不可恢复）`);
     if (r.worktree) console.log(`  ↳ 已清理关联工作区：${r.worktree.path}`);
     const c = r.cleanup || { removed: [], manual: [] };
     if (c.removed.length) {
@@ -487,7 +527,7 @@ async function f_main() {
     const dataDir = i_requireDataDir(cwd);
     const { pos, opts } = f_parseOpts(rest, new Set(['force']));
     const [id, to] = pos;
-    if (!id || !to) f_die('用法：atb status <ID> <submitted|accepted|in-progress|done>');
+    if (!id || !to) f_die('用法：atb status <ID> <submitted|accepted|in-progress|done>（merged 由系统自动置入，不接受本命令设置）');
     if (i_HUMAN_ONLY_TO.has(to)) {
       console.log(`⚠ ${to} 是人工专属状态；请确认这是用户本人操作（Agent 侧会被钩子拦截）。`);
     }
@@ -541,7 +581,9 @@ async function f_main() {
       }
       return;
     }
-    const result = i_retryWorktreeCleanup({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, atCurrent });
+    // BUG-20261218-013 把收口锁改为异步后本调用返回 Promise：必须 await 拿到真实结果对象，
+    // 否则恒报成功、退出码恒 0、确认闭环不触发，action 抛错还会以未处理拒绝崩溃（BUG-20261218-018）。
+    const result = await i_retryWorktreeCleanup({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: id, atCurrent });
     if (result.verifiedCloseout && !result.reason) i_resolveConfirmAfterMerge(dataDir, id, { commits: result.commits });
     if (jsonOut) console.log(JSON.stringify(result));
     else {
@@ -624,7 +666,7 @@ async function f_main() {
     if (!opts.run) {
       // REQ-20261201-011 MD-4：上报收口前查询定时测试是否运行中——运行中不合回、延后待空闲补做
       //（cronRun 为查询事实，判定与标记落在收口编排内）。
-      closeout = i_closeoutManualReport({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: st.id, cronRun: i_cronRunBlock(dataDir) });
+      closeout = await i_closeoutManualReport({ dataDir, projectRoot: i_projectRootOfBoard(dataDir), itemId: st.id, cronRun: i_cronRunBlock(dataDir) });
       const ac = closeout.autoCommit;
       if (ac.status === 'committed') {
         console.log(`✓ 系统收口提交 ${ac.commits.length} 组（只 commit 不 push，atb commit log ${st.id} 可查）：`);
@@ -754,6 +796,11 @@ async function f_main() {
     return;
   }
 
+  if (cmd === 'deps') {
+    f_depsCmd(rest);
+    return;
+  }
+
   if (cmd === 'list') {
     const dataDir = i_requireDataDir(cwd);
     const { opts } = f_parseOpts(rest, new Set(['type', 'status']));
@@ -858,8 +905,9 @@ async function f_main() {
 // ---------- 需求完善（REQ-20260907-003）：refine 子命令 ----------
 
 const REFINE_USAGE = `用法：
-  atb refine next [--by 会话]                   子 Agent 领取一项（并行 ≤3：不同子代理可同时领取不同条目；
-                                               在途已达 3 时返回「等待回执」提示，退出码 0；领取即开新一轮，无需 create）
+  atb refine next [--by 会话]                   子 Agent 领取一项（并行上限按任务设置「AI 分析并发度」，默认 3：
+                                               不同子代理可同时领取不同条目；在途已达上限时返回「等待回执」提示，
+                                               退出码 0；领取即开新一轮，无需 create）
   atb refine done <RUN-ID> --summary <要点>     完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；
                                                核验通过后系统提交本单文档与登记用例，提交完成才记完善成功）
   atb refine fail <RUN-ID> --reason <短句>      失败回执
@@ -879,6 +927,64 @@ ASCII 线框仅作可选补充）；design/test-cases 留待开发阶段；Bug �
 accepted → planned（回显「已自动转入计划」，属预期系统行为，Agent 不得据此暂停；Agent 自身仍不得改条目状态）；
 仅子代理模式（提示词单一通用版，任意 Agent 会话可执行，不再按执行 Agent 分叉）`;
 
+// REQ-20261218-011 SPEC-04 / SPEC-07：命令入口的栈目录静态核对——atb serve 启动与
+// atb refine next / atb loop prompt 等命令入口在装配前经 i_stackOf 按静态路由表逐语言逐栈文件组
+// 核对 version 为 1、必选方法齐全，任一不合规即非 0 退出并在输出中指出语言、栈文件类型与方法名；
+// 不合规的栈目录不允许带着运行（002 SPEC-09 的「启动即失败」语义）。路由表本身就是那张表：
+// 原按目录的动态校验（登记表形态、目录名大小写、可注入伪造目录）随动态加载取消一并作废。
+
+// 私有：静态路由表的语言清单（与 lang-router 的 i_stackOf case 一一对应，新增语言时随 case
+// 一起追加）；各栈文件类型的必选方法表（承接 002 SPEC-05 的必选方法机制）：version 为 1、
+// 必选方法齐全，lint 可选（swift 栈文件无 lint 不报错）。package-info 已由 REQ-20261218-003
+// 接入：002 SPEC-05 已确认的六个方法 + 003 分析轮新增的 getDependencies（当前契约七方法），
+// 按同一机制在此登记；release-info 已由 REQ-20261218-007 接入（pack / target，js / ts 提供，
+// swift 本单不提供——纯 SwiftPM 项目由发布链路按 SPEC-04 在流程开始前拦阻，组缺失不报错）；
+// code-parser 由 REQ-20261218-004 接入，必选方法（locate / listMethods / extensions）即
+// 004 SPEC-01 的合同方法集；其余新栈文件类型接入时照此补充。
+const f_STACK_ROUTE_LANGUAGES = ['js', 'ts', 'swift'];
+const f_REQUIRED_STACK_METHODS = {
+  'lintest-info': ['testOne', 'testFile', 'testAll', 'lintestAll', 'lintestAllWithCoverage', 'parseResults'],
+  'package-info': ['getName', 'getVersion', 'getDependencies', 'setVersion', 'getLitenviDependency', 'getLintDependency', 'getLintConfigFile'],
+  'release-info': ['pack', 'target'],
+  'code-parser': ['locate', 'listMethods', 'extensions'],
+};
+
+function f_ensureStackSupport() {
+  try {
+    // REQ-20261218-004 SPEC-03：code-parser 扩展名跨语言比对（原动态加载器检查随静态路由改由
+    // 门禁静态核对）——不同栈不得重复声明同一扩展名，重复即报错并指出冲突的两个栈；三个栈的
+    // extensions 都在路由装配的栈对象上，冲突在命令入口即暴露。
+    const parserExtensionOwners = new Map();
+    for (const language of f_STACK_ROUTE_LANGUAGES) {
+      const stack = i_stackOf(language);
+      for (const [fileType, group] of Object.entries(stack)) {
+        if (group.version !== 1) {
+          throw new Error(`栈文件版本不合规：${language}/${fileType}.mjs 的 version 应为 1，实际为 ${JSON.stringify(group.version)}。`);
+        }
+        for (const method of f_REQUIRED_STACK_METHODS[fileType] ?? []) {
+          if (typeof group[method] !== 'function') {
+            throw new Error(`栈文件不合规：${language}/${fileType}.mjs 缺少必选方法 ${method}（${fileType} 必选方法须齐全）。`);
+          }
+        }
+        if (fileType === 'code-parser') {
+          for (const ext of group.extensions()) {
+            const owner = parserExtensionOwners.get(ext);
+            if (owner && owner !== language) {
+              throw new Error(`扩展名冲突：${ext} 同时由栈 ${owner} 与 ${language} 声明（code-parser 扩展名不得重复）。`);
+            }
+            parserExtensionOwners.set(ext, language);
+          }
+        }
+      }
+    }
+    return true;
+  } catch (error) {
+    console.error(`内置栈目录不合规，命令中止：${error.message}`);
+    process.exitCode = 1;
+    return false;
+  }
+}
+
 async function f_refineCmd(rest) {
   const [sub, ...subRest] = rest;
   if (!sub || sub === '--help' || sub === 'help') { console.log(REFINE_USAGE); return; }
@@ -893,13 +999,17 @@ async function f_refineCmd(rest) {
   }
 
   if (sub === 'next') {
+    // REQ-20261218-011 SPEC-04 / SPEC-07：领取装配前先按静态路由表核对内置栈目录，不合规即非 0 退出。
+    if (!f_ensureStackSupport()) return;
     const { opts } = f_parseOpts(subRest, new Set(['by']));
+    // 复制时机：领取回执的技能路径说明引用 runtime/skills，先刷新再领取。
+    i_refreshRuntimeSkills(i_projectRootOfBoard(dataDir));
     const r = i_nextRefineItemLoop(dataDir, { owner: opts.by || undefined });
     if (r.stop) {
       // REQ-20260922-004：满槽 busy 是预期调度态（等待回执），exit 0 明确提示而非报错中断
       if (r.stop === 'busy') {
         if (jsonOut) { console.log(JSON.stringify(r)); return; }
-        console.log(`= 未派发：在途已达并行上限（${i_REFINE_PARALLEL_LIMIT}），等待任一子代理回执并核对后补派`);
+        console.log(`= 未派发：在途已达并行上限（${i_refineParallelLimit(dataDir)}），等待任一子代理回执并核对后补派`);
         if (r.notice) console.log(`  ${r.notice}`);
         console.log(`  计数：${JSON.stringify(r.counts)}`);
         return;
@@ -939,7 +1049,8 @@ async function f_refineCmd(rest) {
       ? (litenviOn
         ? '需求补 README 与测试用例（背景、痛点、规格，含可验证验收条件；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）'
         : '需求只补 README（描述 + 验收标准；涉及 UI 需含界面布局、交互行为、状态反馈与界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）')
-      : 'Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html）';
+      // BUG-20261215-003：指引行写明「不涉及界面改动」保护写法，被启发式误判的条目按提示即可自助放行
+      : 'Bug 补现象/复现步骤/期望行为/验收说明（涉及 UI 的 Bug 同样须界面展示——创建可交互 ui-demo.html 并在界面展示节链接 ./ui-demo.html；如条目实际不涉及界面改动，可在界面展示节写明「不涉及界面改动」放行）';
     const target = litenviOn
       ? `补全文档、引入对应 litenvi 依赖并编写可执行的 Blackbox 测试用例——${docScope}`
       : docScope;
@@ -1030,10 +1141,10 @@ async function f_refineCmd(rest) {
   if (sub === 'check') {
     const r = i_checkRefineLoop(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    // REQ-20260922-004：在途运行列表（并行 ≤3）
+    // REQ-20260922-004：在途运行列表（并行上限随任务设置「AI 分析并发度」生效值，缺省 3）
     const actives = (r.currents && r.currents.length ? r.currents : []);
     console.log(`AI 分析 loop [${r.status}]  nextAction: ${r.nextAction}`);
-    console.log(`  在途执行：${actives.length}/${i_REFINE_PARALLEL_LIMIT}`);
+    console.log(`  在途执行：${actives.length}/${i_refineParallelLimit(dataDir)}`);
     for (const a of actives) {
       console.log(`  - ${a.itemId}（${a.runId}，owner ${a.owner}，${a.phase}）`);
     }
@@ -1630,6 +1741,61 @@ async function f_commitCmd(rest) {
   f_die(`未知子命令：commit ${sub}\n\n${COMMIT_USAGE}`);
 }
 
+// ---------- 依赖库本地调试（REQ-20261216-004）：deps 子命令 ----------
+// Agent 与人工共用的查询与开关通道：list 输出当前项目依赖清单与各库调试状态；debug 打开 /
+// 关闭某库的本地调试模式，与设置页「依赖库调试」开关同一落盘、同一机制命令（npm install
+// --no-save / npm install / swift package edit / end-edit）。识别与机制细节在 lib/dep-debug.mjs。
+
+const DEPS_USAGE = `用法：
+  atb deps list [--json]            列出当前项目依赖清单与各库调试状态（--json 输出与
+                                    GET /api/dep-debug/list 同构的 JSON）
+  atb deps debug <库名> --on|--off  打开 / 关闭该库的本地调试模式（与设置页同一通道；
+                                    成功回显执行结果，失败输出人话原因并以非 0 退出码结束）`;
+
+const f_depStackLabel = (stack) => (stack === 'node' ? 'Node' : 'SwiftPM');
+
+function f_depsCmd(rest) {
+  const dataDir = i_requireDataDir(cwd);
+  const projectRoot = i_projectRootOfBoard(dataDir);
+  const { pos, opts } = f_parseOpts(rest, new Set());
+  const sub = pos.shift();
+
+  // 清单查询：文本形态逐库一行（库名、栈、开发目录、调试开/关）；--json 为机器合同
+  if (sub === 'list') {
+    const view = i_depDebugView(projectRoot, dataDir);
+    if (jsonOut) {
+      console.log(JSON.stringify(view, null, 2));
+      return;
+    }
+    if (view.xcodeOnly) console.log('xcode 项目暂不支持依赖库本地调试（仅检出 .xcodeproj / .xcworkspace 工程）');
+    else if (!view.stacks.length) console.log('未识别到 js/ts/swift 技术栈：项目根没有 package.json 或 Package.swift');
+    if (!view.deps.length) {
+      if (view.stacks.length) console.log('依赖清单为空');
+    } else {
+      for (const d of view.deps) {
+        console.log(`${d.name}  ${f_depStackLabel(d.stack)}  ${d.devDir ? `开发目录 ${d.devDir}` : '未识别到开发目录'}  调试${d.debug ? '开' : '关'}`);
+      }
+    }
+    return;
+  }
+
+  // 开关动作：与设置页同一通道（同一落盘、同一机制命令）；失败经 f_die 以非 0 退出码结束
+  if (sub === 'debug') {
+    const name = pos[0];
+    const on = opts.on && !opts.off ? true : opts.off && !opts.on ? false : null;
+    if (!name || on === null) f_die(DEPS_USAGE);
+    const dep = i_setDepDebug(projectRoot, dataDir, name, on);
+    // 机制名按实际执行如实标注（BUG-20261217-027）：磁盘已是要的状态（如关闭一个本来就没有
+    // 本地链接的库）时零命令直接成功，不虚报执行了 npm install / swift package end-edit
+    const mechanism = dep.stack === 'node' ? (on ? 'npm install --no-save' : 'npm install') : (on ? 'swift package edit' : 'swift package end-edit');
+    const detail = dep.applied === false ? `${f_depStackLabel(dep.stack)} · 磁盘已是要的状态，无需执行命令` : `${f_depStackLabel(dep.stack)} · ${mechanism}`;
+    console.log(`✓ 已${on ? '开启' : '关闭'} ${dep.name} 的调试模式（${detail}）`);
+    return;
+  }
+
+  f_die(`未知子命令：deps ${sub || ''}\n\n${DEPS_USAGE}`);
+}
+
 // ---------- 待人工决策承接（REQ-20260911-007）：hold 子命令 ----------
 // 声明（declare）与查询（list/show）面向 worker 与人工；作答（answer）/ 复工（resume）/
 // 作废（cancel）为人工专属——Agent 的 Bash 调用会被 hooks/state-guard.mjs 拦截（与
@@ -1876,6 +2042,7 @@ const BATCH_USAGE = `用法：
   atb loop check                       主调度最小核对（≤2KiB）
   atb loop prompt [--json]             输出主调度提示词（复制到 Agent 会话开一轮）
   atb loop abort                       终止本轮（停止派发后续项；在途需人工停止）
+  atb loop resume --reason "核对结论"  人工核对失败遗留改动后解除项目暂停（幂等）
   atb loop mergeback [--by 会话]             串行合回子代理：逐条合回待合回条目（并发 > 1 时上报延迟合回）
   atb loop fulltest --rerun                   显式复测：ATB 在项目根重新发起全量测试并留真实结果
   atb loop fulltest --result pass|fail --summary "摘要"   合回后全量测试按真实结果留痕归档（申报须与真实结果一致；留痕后 loop 回空闲）
@@ -1910,6 +2077,8 @@ async function f_loopCmd(rest) {
 
   if (sub === 'next') {
     const { opts } = f_parseOpts(subRest, new Set(['by']));
+    // 复制时机：先刷新 runtime/skills，再执行领取主流程（领取回执引用的技能路径先就位）。
+    i_refreshRuntimeSkills(projectRoot);
     // SPEC-03-4：本轮被人工终止后 loop next 一律返回 stop aborted、不再派发；
     // 终止标记只由面板「开始 / 启动新一轮」（POST /api/batch/create）清除后再开新一轮
     const r = i_loopNext(dataDir, { owner: opts.by || undefined });
@@ -1935,7 +2104,9 @@ async function f_loopCmd(rest) {
   }
 
   if (sub === 'check') {
-    const r = i_checkLoop(dataDir);
+    // BUG-20261217-001：核对输出走裁剪入口（i_checkLoopCli）——数据永远完整，超限只在命令行
+    // 输出层裁剪并注明「另有 N 条」；--json 与文本两种输出取同一份裁剪结果。
+    const r = i_checkLoopCli(dataDir);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log(`AI 开发 loop [${r.status}]  nextAction: ${r.nextAction}`);
     console.log(`  在途执行：${r.currents && r.currents.length ? r.currents.map((c) => `${c.itemId}（${c.runId}，owner ${c.owner}，${c.phase}）`).join('；') : '—'}`);
@@ -1944,11 +2115,16 @@ async function f_loopCmd(rest) {
       console.log('  合回清单：');
       for (const e of r.mergeQueue) console.log(`    · ${e.itemId}（${e.runId}，owner ${e.owner}）${e.state}${e.reason ? `：${e.reason}` : ''}`);
     }
+    if (r.mergeQueueNote) console.log(`  合回清单${r.mergeQueueNote}`);
     if (r.notice) console.log(`  ${r.notice}`);
     return;
   }
 
   if (sub === 'prompt') {
+    // REQ-20261218-011 SPEC-04 / SPEC-07：提示词装配前先按静态路由表核对内置栈目录，不合规即非 0 退出。
+    if (!f_ensureStackSupport()) return;
+    // 复制时机：提示词引用 runtime/skills 路径，路径必须先就位——生成前先刷新。
+    i_refreshRuntimeSkills(projectRoot);
     const prompt = i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot, modelSource: 'follow' }));
     if (jsonOut) { console.log(JSON.stringify({ prompt })); return; }
     console.log('  调度提示词（复制后在当前项目的 Agent 会话发送；领取即开新一轮，无需创建）：');
@@ -1959,18 +2135,29 @@ async function f_loopCmd(rest) {
   }
 
   // REQ-20261212-001 SPEC-06：合回子代理入口——逐条串行合回待合回条目，一条失败不阻塞后续
+  // BUG-20261217-014：合回失败的条目在场而本轮未处理任何条目时，汇总行不再只给
+  // 「成功 0 条 · 失败 0 条」或「合回已完成 / 已处理完」——如实列出未合回条目与处理入口。
   if (sub === 'mergeback') {
     const { opts } = f_parseOpts(subRest, new Set(['by']));
     const r = await i_loopMergeback(dataDir, { owner: opts.by || undefined });
     if (r.stop) {
       if (jsonOut) { console.log(JSON.stringify(r)); return; }
-      console.log(`= 未开始合回：${r.stop === 'fulltest' ? '合回已完成，待全量测试' : '等待在途清零且无活跃分析'}`);
+      const unmergedHead = Array.isArray(r.unmerged) && r.unmerged.length
+        ? `${r.unmerged.length} 条合回失败未处理，待人工处理`
+        : null;
+      console.log(`= 未开始合回：${unmergedHead || (r.stop === 'fulltest' ? '合回已完成，待全量测试' : '等待在途清零且无活跃分析')}`);
       console.log(`  ${r.notice}`);
       return;
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    console.log(`✓ 串行合回已处理完：成功 ${r.merged} 条 · 失败 ${r.failed} 条`);
-    for (const e of r.results) console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+    if (Array.isArray(r.unmerged) && r.unmerged.length) {
+      console.log(`⚠ ${r.unmerged.length} 条合回失败未处理（本轮未合回任何条目，被测 dev 不含这些条目）：`);
+      for (const e of r.unmerged) console.log(`  · ${e.itemId}（${e.runId}）${e.reason ? `：${e.reason}` : ''}`);
+      console.log('  处理入口：atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续');
+    } else {
+      console.log(`✓ 串行合回已处理完：成功 ${r.merged} 条 · 失败 ${r.failed} 条`);
+      for (const e of r.results) console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+    }
     console.log(`  ${r.notice}`);
     return;
   }
@@ -1994,6 +2181,15 @@ async function f_loopCmd(rest) {
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     console.log('✓ 已终止本轮 AI 开发 loop：停止派发后续项。');
     console.log(`  ${r.notice}`);
+    return;
+  }
+
+  // BUG-20261216-004：人工核对失败遗留改动后解除项目暂停占用（幂等，无暂停时同样成功）
+  if (sub === 'resume') {
+    const { opts } = f_parseOpts(subRest, new Set(['reason']));
+    const r = i_loopResume(dataDir, { reason: opts.reason || '' });
+    if (jsonOut) { console.log(JSON.stringify(r)); return; }
+    console.log(`✓ ${r.notice}`);
     return;
   }
 
@@ -2032,7 +2228,7 @@ async function f_runCmd(rest) {
 
   // REQ-20260911-009 自动提交重试：到待测试自动提交失败的运行，人工/流程重试（幂等）
   if (sub === 'autocommit') {
-    const r = i_retryAutoCommit(dataDir, runId);
+    const r = await i_retryAutoCommit(dataDir, runId);
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
     const ac = r.autoCommit;
     if (ac.status === 'committed') {
@@ -2163,6 +2359,10 @@ async function f_serveCmd(rest) {
   const port = Number(opts.port || process.env.ATB_PORT || i_modeDefaultPort(mode));
   const dataDir = i_dataDirFrom(cwd);
   const projectRoot = dataDir ? i_projectRootOfBoard(dataDir) : path.resolve(cwd);
+  // REQ-20261218-011 SPEC-04 / SPEC-07：serve 启动前先按静态路由表核对内置栈目录，不合规即非 0 退出。
+  if (!f_ensureStackSupport()) return;
+  // 复制时机：serve 先刷新 runtime/skills（看板生成的提示词引用项目内运行时技能路径），再探活启动。
+  if (dataDir) i_refreshRuntimeSkills(projectRoot);
   const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 
   // 探活：已运行 → 校验版本（过旧自动重启，否则复用）
@@ -2223,6 +2423,9 @@ async function f_serveCmd(rest) {
       stdio: ['ignore', fs.openSync(logFile, 'a'), fs.openSync(logFile, 'a')],
     });
     child.unref();
+    // 启动轮询：每 200 毫秒探测一次健康接口，最多 25 次，25 次耗尽即按下方口径报「服务启动失败」
+    // （REQ-20261217-008 回退 BUG-20261217-005 留下的真实时间预算——放弃判据恢复为只按 25 次
+    // 探测判定；测试侧冻结时钟的装配等待由共享解冻窗口在真实时钟下驱动，与本口径无关）。
     let up = false;
     for (let i = 0; i < 25; i++) {
       await f_sleepMs(200);

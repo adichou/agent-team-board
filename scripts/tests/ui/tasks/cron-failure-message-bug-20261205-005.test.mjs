@@ -5,26 +5,13 @@
 // 形态锁定行为：运行账本失败明细与自动 Bug 正文必须保留断言正文。界面缺陷本身归
 // BUG-20261205-004（本单经人工确认为其补充证据，不在本单重复覆盖界面文案）。
 // 环境边界经 litenvi-node：npm 用户命令替身返回受控 TAP / 退出码（命令边界，不替换解析、
-// 归属、提 Bug 逻辑）；重跑经 node 命令替身截获 --test 调用；时钟边界经 node:module
-// register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与
-// cron-failure-attribution-bug-20261201-008 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
+// 归属、提 Bug 逻辑）；重跑经 node 命令替身截获 --test 调用；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（与 cron-failure-attribution-bug-20261201-008 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-failure-attribution-bug-20261201-008 同型装配）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -45,23 +32,19 @@ const f_bugDirs = (f) => f.environment.fs.listDir(f_BUGS_DIR).filter((n) => n.st
 function f_setupNpm(options) {
   let seq = 0;
     options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
+mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
-      seq += 1;
-      options.calls?.push([...argv]);
-      const code = typeof options.exitCode === 'function' ? options.exitCode(seq) : options.exitCode;
-      const text = typeof options.stdout === 'function' ? options.stdout(seq) : options.stdout;
-      if (text) proc.stdout.write(text);
-      proc.emit('exit', code, null);
-      proc.emit('close', code, null);
+      if (options.stdout) proc.stdout.write(options.stdout);
+      proc.emit('exit', options.exitCode, null);
+      proc.emit('close', options.exitCode, null);
     },
   });
 }
@@ -70,7 +53,7 @@ mgr.t_defineUserCommand('npm', {
 function f_setupRerun(t, calls, response) {
   const node = mgr.command('node');
   node.t_onRun(call => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     calls.push([...call.argv]);
     return response(calls.length);
   });

@@ -7,6 +7,9 @@
 // API 通道统一 fetchApi 语义：成功返回解析后载荷，非 2xx 抛错（服务端 error 文案优先），
 // 错误由调用方承接（View toast、批量失败清单都依赖抛错语义）。行为覆盖见 web-actions/items-business.mjs。
 import { i_fetchApi, i_fetchApiResponse, i_apiError, i_apiUrl, i_fetchApiMeasured, i_recordBoardPerf } from './http.mjs';
+// REQ-20261217-001 SPEC-03：模块间互调改具名导入，不再经 window.ATBActions 全局（与 app.mjs
+// 互为循环导入；双方引用都在函数体内运行期取值，ESM 活绑定安全）。
+import { i_appActions } from './app.mjs';
 
 // ---------- 创建（REQ-20260910-015 创建并接受 / REQ-20260909-009 截图 / REQ-20260910-028 讨论单） ----------
 
@@ -113,10 +116,11 @@ function f_undoTargetFor(to) {
   return f_ACTION_UNDO[to]?.to ?? null;
 }
 
-// 原始状态机词表（状态机 submitted → accepted → planned → in-progress → done 的行内文案，
-// 详情页「状态」字段共用；档位派生展示词表见 board.mjs LANE_LABEL）
+// 原始状态机词表（状态机 submitted → accepted → planned → in-progress → merged → done 的行内文案，
+// 详情页「状态」字段共用；档位派生展示词表见 board.mjs LANE_LABEL；merged 为 REQ-20261215-003
+// 新增的已合入状态）
 const f_STATE_LABEL = {
-  submitted: '待接受', accepted: '已接受', planned: '已计划', 'in-progress': '开发中', done: '已完成',
+  submitted: '待接受', accepted: '已接受', planned: '已计划', 'in-progress': '开发中', merged: '已合入', done: '已完成',
 };
 // 流转动作词表（attemptTransition / drawerAction 的默认按钮标签；REQ-20261210-012 起不再有
 // 流转到 in-progress 的看板按钮，「驳回完成」标签随边移除）
@@ -288,9 +292,11 @@ async function f_loadDrawerItem(components, id) {
 // （REQ-20261126-005：有关联工作区时为 { path }）；被工作区核对阻止（409）时返回
 // { blocked }（原因代码 + 工作区路径，调用方弹「无法删除」对话框）；其余非 2xx 抛错
 // （非待接受守卫、条目不存在）。
-async function f_deleteItemFlow(components, id) {
+// force（REQ-20261216-013）：强制删除——请求体带 {"force": true}（服务端与终端 --force
+// 同口径）；不带 force 时与原来完全一致（请求无请求体）。
+async function f_deleteItemFlow(components, id, { force = false } = {}) {
   const { state } = components;
-  const r = await i_fetchApiResponse(`/api/item/${encodeURIComponent(id)}`, { method: 'DELETE' }, state.project);
+  const r = await i_fetchApiResponse(`/api/item/${encodeURIComponent(id)}`, force ? { method: 'DELETE', body: { force: true } } : { method: 'DELETE' }, state.project);
   if (r.ok) return { ...r.body, gitCommit: r.body?.gitCommit ?? null, worktree: r.body?.worktree ?? null };
   if (r.status === 409 && r.body?.blocked) return { blocked: r.body.blocked };
   throw i_apiError(r.status, r.statusText, r.body);
@@ -803,6 +809,8 @@ function f_createItemInteractionActions(components) {
     uiConfirm,
     // REQ-20261126-005：删除被工作区核对阻止的对话框 + 删除进行中的忙态重绘回调
     uiDeleteBlocked,
+    // REQ-20261216-013：强制删除的危险二次确认框
+    uiDeleteForceConfirm,
     paintDeleteBusy
   } = components;
 
@@ -823,7 +831,7 @@ function f_createItemInteractionActions(components) {
     editSide.busy = true; setEditBusy(true);
     editMsg('保存中…');
     try {
-      await window.ATBActions.items.editItemContent({ state }, id, { title, description: desc.trim() }, project);
+      await i_itemsActions.editItemContent({ state }, id, { title, description: desc.trim() }, project);
     } catch (e) {
       editSide.busy = false; setEditBusy(false); // 失败恢复操作且保留草稿，可重试或取消
       editMsg(`保存失败：${e.message}`, true);
@@ -861,26 +869,35 @@ function f_createItemInteractionActions(components) {
       worktree: it.worktree?.path ? { path: it.worktree.path } : null,
     });
     if (!ok) return;
-    f_deleteBusy.add(id);
-    paintDeleteBusy?.(id, true); // 忙态标注与入口禁用随渲染写入
     let r = null;
     let fetchError = null;
-    try {
-      // 删除委托 action（gitCommit 留痕反馈归一：committed/failed/skipped/null；blocked 为
-      // 工作区核对阻止，条目与工作区原样保留）
-      r = await window.ATBActions.items.deleteItemFlow({ state }, id);
-    } catch (e) {
-      fetchError = e;
-    }
-    f_deleteBusy.delete(id);
-    paintDeleteBusy?.(id, false); // 忙态解除（含被阻止路径：条目还在，入口恢复可用）
-    if (fetchError) {
-      toast(fetchError.message, true);
-      return;
-    }
-    if (r.blocked) {
-      uiDeleteBlocked?.({ id, blocked: r.blocked });
-      return;
+    let force = false; // REQ-20261216-013：被拦对话框确认强制后，重试请求带 force:true
+    while (true) {
+      f_deleteBusy.add(id);
+      paintDeleteBusy?.(id, true); // 忙态标注与入口禁用随渲染写入
+      r = null;
+      fetchError = null;
+      try {
+        // 删除委托 action（gitCommit 留痕反馈归一：committed/failed/skipped/null；blocked 为
+        // 工作区核对阻止，条目与工作区原样保留）
+        r = await i_itemsActions.deleteItemFlow({ state }, id, force ? { force: true } : {});
+      } catch (e) {
+        fetchError = e;
+      }
+      f_deleteBusy.delete(id);
+      paintDeleteBusy?.(id, false); // 忙态解除（含被阻止路径：条目还在，入口恢复可用）
+      if (fetchError) {
+        toast(fetchError.message, true);
+        return;
+      }
+      if (!r.blocked) break;
+      // REQ-20261216-013：被拦对话框——「强制删除」入口返回 'force'；人工在危险二次确认框
+      // 确认后带 force 重试，取消则不发任何请求、现场原样（原删除入口仍可用）。强制后再被拦
+      //（仅 Git 硬故障一种可能）回到同一对话框，原因更新为 Git 错误，仍走同一条确认通道。
+      const choice = await uiDeleteBlocked?.({ id, blocked: r.blocked });
+      if (choice !== 'force') return;
+      if (!await uiDeleteForceConfirm?.({ id })) return;
+      force = true;
     }
     const gc = r.gitCommit;
     const cleaned = r.worktree ? '，已清理关联工作区' : '';
@@ -910,7 +927,7 @@ function f_createItemInteractionActions(components) {
       if (cur && cur.status === 'planned') return removeFromPlan([id]); // 已计划 → 已接受 = 移出计划
       return f_acceptItems([id]);
     }
-    label = label || window.ATBActions.items.ACTION_LABEL[to] || to;
+    label = label || i_itemsActions.ACTION_LABEL[to] || to;
     // BUG-20260907-009：window.confirm 冻结内置浏览器，改页面内异步确认对话框
     if (!await uiConfirm({ title: `确定「${label}」 ${id}？`, confirmText: label })) return;
     try {
@@ -947,12 +964,12 @@ function f_createItemInteractionActions(components) {
 
   function undoActionFor(id, to) {
     // 撤销映射委托 action（undoTargetFor）
-    const undoTo = window.ATBActions.items.undoTargetFor(to);
+    const undoTo = i_itemsActions.undoTargetFor(to);
     return undoTo ? undoActionTo(id, undoTo) : null;
   }
 
   async function drawerAction(id, to, label) {
-    label = label || window.ATBActions.items.ACTION_LABEL[to] || to;
+    label = label || i_itemsActions.ACTION_LABEL[to] || to;
     try {
       if (to === 'accepted') {
         // accepted 目标有三种来源：待接受「接受」走批量接受；已计划「移出计划」走批量移入
@@ -1056,7 +1073,7 @@ function f_createItemInteractionActions(components) {
       drawer.item = item;
       // REQ-20261125-005：查看期间工作区被合回删除 → 自动切回看板目录并提示（SPEC-09 异常）。
       // 工作区字段消失必然改变详情载荷，重渲染后下方既有的 doc 重载按新数据源取看板目录内容。
-      if (window.ATBActions.app.syncWorktreeOnDetail) window.ATBActions.app.syncWorktreeOnDetail(item);
+      if (i_appActions.syncWorktreeOnDetail) i_appActions.syncWorktreeOnDetail(item);
       const j = JSON.stringify(item);
       // BUG-20261203-005：浏览器侧耗时记录——renderMs 为数据就绪到详情渲染完成；记录只留
       // 浏览器内存诊断入口 window.boardPerf，不上报服务端。
@@ -1071,7 +1088,7 @@ function f_createItemInteractionActions(components) {
       f_recordBoardPerfEntry();
       if (drawer.doc) {
         const cur = drawer.doc;
-        if (window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) === 'worktree' || item.docs.includes(f_backingDocOf(cur))) await loadDoc(cur, false);
+        if (i_appActions.wtDrawerSourceOf?.(drawer.id) === 'worktree' || item.docs.includes(f_backingDocOf(cur))) await loadDoc(cur, false);
         else { drawer.doc = null; if (drawer.tab === cur) activateDrawerTab(cur === 'test-report.md' ? cur : 'info'); else showDocPlaceholder(); }
       }
       // REQ-20261107-003：演示页签刷新重建——详情重渲染后仍在演示页签则重新预检装载内嵌框架；
@@ -1089,7 +1106,7 @@ function f_createItemInteractionActions(components) {
     const mine = () => state.drawer === drawer && state.project === project && drawer.docSeq === seq
       && (drawer.tab === 'info' || drawer.tab === 'disc' || f_normalizeDrawerTab(drawer.tab) === name);
     // REQ-20261125-005：工作区数据源（切换后或重试时）——文档缺失/读取失败在文档区如实提示
-    const source = window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) || null;
+    const source = i_appActions.wtDrawerSourceOf?.(drawer.id) || null;
     try {
       // REQ-20261107-001：结构化页签按 backing 文档名读取（cases → test-cases.md），页签态仍按页签名键控
       const res = await f_loadItemDoc({ state }, drawer.id, f_backingDocOf(name), project, source);
@@ -1128,7 +1145,7 @@ function f_createItemInteractionActions(components) {
   async function loadUiDemoFrame() {
     const drawer = state.drawer, project = state.project, id = drawer.id, it = drawer.item;
     if (!id || !it) return;
-    const source = window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) || null;
+    const source = i_appActions.wtDrawerSourceOf?.(drawer.id) || null;
     if (!(source === 'worktree' ? it.worktree?.uiDemo : it.uiDemo)) return;
     if (drawer.tab !== 'ui-demo') return;
     const seq = drawer.uiDemoSeq = (drawer.uiDemoSeq || 0) + 1;

@@ -42,6 +42,25 @@ test('bin 命令入口是可执行的 Shell 启动器', function test_bin命令�
   } finally { fs.t_unmock(); }
 });
 
+// REQ-20261218-011（栈目录改为静态路由，取消动态加载）：栈目录文件一律不对外公开成包入口面
+// （人工决策 2026-12-18，见 REQ-20261218-003 待人工决策记录）。此前为过渡临时声明的 exports 段
+// （6 个 stack-support 子路径）随本单移除，且不新增 main 或其他入口面声明——包内协作一律经
+// 静态路由分发，不用包名深导入；本仓当前也没有按包名深导入本包的使用方（钩子按路径执行）。
+// 恢复深导入需求时须另立条目评估，并同步修订本例期望。
+
+/** 场景：清单不声明 exports 入口面——栈目录等包内文件不对外公开（REQ-20261218-011 SPEC-06）。
+ * 输入：【文件】仓库真实 package.json。
+ * 预期：清单没有 exports 段，也没有 main 入口面声明；栈能力经包内静态路由分发，不经包名深导入暴露。
+ * 单号：REQ-20261218-011
+ */
+test('SC-06-01 清单不声明 exports 入口面', function testManifestDeclaresNoExportsFace() {
+  // 输入：读取仓库真实清单
+  const manifest = f_readManifest();
+  // 预期：无 exports 段、无 main 入口面声明（栈目录文件不对外公开成入口面）
+  assert.equal(manifest.exports, undefined, '清单不应声明 exports 段（栈目录文件不对外公开成入口面，REQ-20261218-011 SPEC-06 移除过渡声明；恢复深导入须另立条目并同步修订本例）');
+  assert.equal(manifest.main, undefined, '清单不应声明 main 入口面（同上，包内协作一律包内相对导入）');
+});
+
 // REQ-20261106-003 生态依赖唯一写法与登记守护：dev 与 main 的清单只有一种依赖写法——生态内
 // 依赖一律是 npm 精确正式版本；本地开发链接用不写入清单与锁文件的 npm install --no-save
 // <本地目录> 完成（命令的安装行为属 npm 自身行为，已在工作区实测并记入条目背景实测第 4 条）。
@@ -49,7 +68,7 @@ test('bin 命令入口是可执行的 Shell 启动器', function test_bin命令�
 // 登记条目一行一条，形如「devDependencies.atb-eslint-plugin=<精确正式版本>」；其余行是给人看的说明。
 const DEP_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const ECOSYSTEM_PACKAGES = ['atb-eslint-plugin', 'litenvi-node'];
-const REGISTERED_VERSION = '1.2.0'; // 本仓登记表约定的精确正式版本（package.json「//」键）；REQ-20261214-014 升级依赖时随登记表一起修订
+const REGISTERED_VERSION = '1.3.0'; // 本仓登记表约定的精确正式版本（package.json「//」键）；REQ-20261214-014 升级依赖时随登记表一起修订，REQ-20261217-001 升级 atb-eslint-plugin 时同步（litenvi-node 已先随 dev 升至 1.3.0）
 const LOCAL_SPEC = /^(?:file|link):/;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const REGISTRY_ENTRY = /^(\w+)\.([\w-]+)=(\S+)$/;
@@ -127,7 +146,7 @@ test('锁文件没有本地链接残留且与清单一致', function testLockfil
     assert.ok(entry, `锁文件里应有 node_modules/${name} 条目`);
     assert.equal(entry.link, undefined, `node_modules/${name} 不得是 link 条目`);
     assert.equal(entry.version, REGISTERED_VERSION, `node_modules/${name} 的版本应是登记表约定的 ${REGISTERED_VERSION}`);
-    assert.match(String(entry.resolved || ''), /^https:\/\//, `node_modules/${name} 的 resolved 应是注册表地址，不是本地目录`);
+    assert.equal(new URL(entry.resolved).pathname, `/${name}/-/${name}-${REGISTERED_VERSION}.tgz`, `node_modules/${name} 应解析至对应版本的 npm 正式包`);
   }
 });
 
@@ -333,5 +352,43 @@ test('SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单'
     }
     assert.ok(scanned >= 22, `预期 2 前置：扫描应覆盖打包清单的全部 skills 文件（登记时为 22 个），实际 ${scanned} 个`);
     assert.deepEqual(failures, [], `预期 2：打包 skills 文档不应出现完整单号，命中 ${failures.length} 个文件：\n${failures.join('\n')}`);
+  } finally { fs.t_unmock(); }
+});
+
+/** 场景：页面全局写入检查的依赖接入——atb-eslint-plugin 升级到含
+ * atb/no-unregistered-browser-global-export 的精确正式版本，依赖写法登记同步。
+ * 输入：【文件】仓库 package.json（devDependencies 与顶部「依赖写法登记」键）。
+ * 预期：devDependencies.atb-eslint-plugin 为 1.3.0；「依赖写法登记」行
+ *       devDependencies.atb-eslint-plugin=1.3.0 与真实依赖逐字一致。
+ * 单号：REQ-20261217-001（SPEC-01） */
+test('REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plugin 版本', function test_依赖接入含页面全局写入检查的插件版本() {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    const manifest = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+    assert.equal(manifest.devDependencies['atb-eslint-plugin'], '1.3.0', 'atb-eslint-plugin 应精确升级到含规则的 1.3.0');
+    assert.equal(typeof manifest['//'] === 'string' && manifest['//'].includes('devDependencies.atb-eslint-plugin=1.3.0'), true,
+      'package.json 依赖写法登记应与真实依赖版本逐字同步');
+  } finally { fs.t_unmock(); }
+});
+
+/**
+ * 场景：本仓清单显式声明 ATB 项目语言为 js（全仓 .mjs 源码与用例，typescript 仅作类型工具依赖）。
+ * 输入：【文件】仓库 package.json 的 atb 字段。
+ * 预期 1：atb 是对象且 atb.language 为 "js"。
+ * 预期 2：typescript 依赖仍在清单里（声明语言不等于删依赖，类型检查照常可用）。
+ * 预期 3：声明值不是大小写变体（只接受小写 js / ts，SPEC-04）。
+ * 单号：REQ-20261218-014（SPEC-11）
+ */
+test('本仓清单显式声明 ATB 项目语言为 js', function test_本仓清单显式声明_ATB_项目语言为_js() {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    const manifest = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+    // 预期 1：atb.language 应为 js
+    assert.equal(manifest.atb?.language, 'js', '本仓用 .mjs 写源码与用例，清单应写 "atb": { "language": "js" }');
+    // 预期 2：typescript 依赖保留
+    const deps = { ...(manifest.dependencies || {}), ...(manifest.devDependencies || {}) };
+    assert.equal(Object.hasOwn(deps, 'typescript'), true, '声明语言不应删掉 typescript 依赖');
+    // 预期 3：atb 字段是对象（字符串等形态属非法声明，会回落自动检测）
+    assert.equal(typeof manifest.atb, 'object', 'atb 字段应为对象');
   } finally { fs.t_unmock(); }
 });

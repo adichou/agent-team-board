@@ -80,6 +80,7 @@ npx eslint scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test
 - 入口操作：`atb report <ID> --summary 开发完成`。
 - 预期：退出码 0；输出先有「用例登记检查通过」，后有「规格映射核对通过：README 3 项规格均有对应用例」；测试报告写入、条目记录本次上报、认领锁释放、系统收口提交。
 - 观测位置：命令输出、看板目录的 test-report.md、状态文件的 lastReport、认领锁文件、来源分支提交记录。
+- 修订备注（REQ-20260916-008 第一次交回分析，2026-12-04）：样例用例文档装配 `f_casesDoc` 为每个有用例引用的规格条目补齐「`##### SC-xx` 用例说明块」——该单新增「没有专用用例」判定后，只有引用块的样例条目会被拦下，与「上报成功」预期冲突；本用例断言与预期未改。
 
 ```code-ref-js
 {"path":"scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test.mjs","method":"testCompleteMappingPassesReport"}
@@ -120,6 +121,7 @@ npx eslint scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test
 - 入口操作：`atb report <ID> --summary 开发完成`。
 - 预期：非零退出；反馈含「规格映射核验未通过」，逐条点名 SPEC-02、SPEC-03「在用例文档没有对应条目」，不含 SPEC-01 的问题行，末尾提示「以 README 规格为准补齐用例文档后重新上报」。不写报告、状态文件原文不变、认领锁仍在、来源分支哈希与提交数不变。工作区所在分支新增一笔提交，包含用例文档；反馈注明「条目分支提交 <这笔提交的短哈希>」。
 - 观测位置：命令输出、看板目录与工作区的 test-report.md、状态文件原文、认领锁、`git rev-parse dev`、来源分支提交列表、工作区的提交列表与 HEAD。
+- 修订备注（REQ-20260916-008 第一次交回分析，2026-12-04）：留下的 SPEC-01 条目随装配 `f_casesDoc` 补「`##### SC-01` 用例说明块」——否则会被该单新增的「没有专用用例」判定拦下，与「不误报 SPEC-01」断言冲突；缺映射的断言与预期未改。
 
 ```code-ref-js
 {"path":"scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test.mjs","method":"testPartiallyMappedCasesDocBlocksReport"}
@@ -176,6 +178,7 @@ npx eslint scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test
 - 入口操作：每种形态各执行一次 `atb report <ID>`。
 - 预期：四次都非零退出；反馈分别含「用例文档的规格编号 SPEC-09 不在 README 规格清单中」「用例文档规格编号重复：SPEC-02」「规格 SPEC-03 的完整规格文字与用例文档不一致」「规格 SPEC-03 没有用例引用」；每种形态都不把其他规格列为问题；都不写测试报告、不触发收口提交。
 - 观测位置：命令输出、看板目录的 test-report.md、来源分支提交数。
+- 修订备注（REQ-20260916-008 第一次交回分析，2026-12-04）：有引用的三个变体随装配 `f_casesDoc` 补「`##### SC-xx` 用例说明块」，否则会被该单新增的「没有专用用例」判定拦下、打破「不误报其他规格」断言；「没有用例引用」变体保持既无引用也无说明块（该判定以有用例引用为前提，不受影响）。断言与预期未改。
 
 ```code-ref-js
 {"path":"scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test.mjs","method":"testEachMappingProblemIsReported"}
@@ -226,6 +229,7 @@ npx eslint scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test
 - 入口操作：把用例文档补齐为三项映射后，用同一认领再次 `atb report <ID> --summary 开发完成`。
 - 预期：退出码 0，输出含「规格映射核对通过」；条目记录本次上报、认领锁释放；来源分支上的用例文档内容与补齐后的文件逐字相同；来源分支新增一笔 doc 组提交，包含用例文档。
 - 观测位置：命令输出、状态文件的 lastReport、认领锁、`git show dev:<条目目录>/test-cases.md`、来源分支提交列表。
+- 修订备注（REQ-20260916-008 第一次交回分析，2026-12-04）：补齐后的三项规格随装配 `f_casesDoc` 各带「`##### SC-xx` 用例说明块」——否则补齐后的文档仍会被该单新增的「没有专用用例」判定拦下，与「重新上报成功」预期冲突；断言与预期未改。
 
 ```code-ref-js
 {"path":"scripts/tests/bin/tasks/dev-report-spec-mapping-req-20261201-003.test.mjs","method":"testFixedMappingPassesFromNewCommit"}

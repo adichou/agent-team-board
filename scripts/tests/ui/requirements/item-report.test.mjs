@@ -1,8 +1,8 @@
 // REQ-20261031-001 测试报告：基本信息「代码检视」按钮一键生成两块报告。BUG-20261202-005 起报告只在
 // 基本信息摘要区显示（「代码检视」页签已去掉），生成完成后不离开基本信息。
-// 第一块关键代码变更（关联提交四类呈现：配置/测试用例/需求说明/公开接口，其它与排除不出现在检视
-// 报告）；第二块测试用例覆盖率（先统计、后未覆盖行清单，真实生成管线）。命令经 litenvi 钩子
-// 预置输出，数据与 git 均在内存卷。
+// 第一块关键代码变更（关联提交五类呈现：配置/测试用例/需求说明/公开接口/产品文档——
+// REQ-20261215-005 增加第五分类，其它与排除不出现在检视报告）；第二块测试用例覆盖率（先统计、
+// 后未覆盖行清单，真实生成管线）。命令经 litenvi 钩子预置输出，数据与 git 均在内存卷。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
@@ -108,7 +108,7 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', as
   ].join('\n'), stderr: '' };
 
   // 输入：待确认泳道打开条目基本信息，点击「代码检视」按钮
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   const genBtn = f.page.locator('#drawer [data-report-gen]');
   await expect(genBtn, '待测试条目基本信息应提供「代码检视」按钮').toHaveText('代码检视');
@@ -162,7 +162,9 @@ test('SC-ITEM-REPORT-01 一键生成测试报告两块并留在基本信息', as
   assert.match(devChangesText, /```dev-changes-json\n\{/, 'md 末尾应附界面弹层数据围栏');
   const changes = f.page.locator('#reportSummary [data-summary-block="changes"] .report-list');
   await changes.waitFor();
-  assert.equal(await changes.locator('.report-row').count(), 4, '报告应摘要显示配置、测试、公开接口与需求说明四类');
+  // REQ-20261215-005：第五分类「产品文档变更」行加入后，新报告摘要共五行（配置/测试/公开接口/
+  // 需求说明/产品文档）；本夹具不含产品文档路径，产品文档行显示空态「无变更」
+  assert.equal(await changes.locator('.report-row').count(), 5, '报告应摘要显示配置、测试、公开接口、需求说明与产品文档五类');
   // 摘要行统计口径统一（REQ-20261208-004 SPEC-03）：配置行按文件净状态 新增·修改·删除 计数；测试行
   // 不再做开发基线对照、不区分基线可用与否。REQ-20261211-008 SPEC-02 条件①：夹具四项测试触达
   //（demo.test.mjs 修改、extra.test.mjs 新增、muted-helper.mjs 修改、gone-helper.mjs 删除）都在同一笔
@@ -360,7 +362,7 @@ test('SC-ITEM-REPORT-02 生成完成不跨条目跳转', async function testItem
     '# all files                | 100.00 | 100.00   | 100.00  |',
     '# end of coverage report', '',
   ].join('\n'), stderr: '' };
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // 生成中证据：开发代码变更先落盘留痕，覆盖率命令仍被 gate 挂起（POST 在途）
@@ -376,7 +378,7 @@ test('SC-ITEM-REPORT-02 生成完成不跨条目跳转', async function testItem
   assert.equal(await f.page.locator('#drawer [data-report-gen]').count(), 0, '条目2不是待测试条目，不得出现「代码检视」按钮');
   assert.deepEqual(await f.page.locator('#reportSummary .report-row').allTextContents(), [], '条目2没有检视报告，不得被条目1迟到的生成结果刷新出摘要');
   // 重新打开条目1：按钮恢复可用（忙态已随生成完成清除，迟到的刷新不跨条目补发）
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await expect(f.page.locator('#drawer [data-report-gen]'), '重新打开后按钮应恢复可用').toBeEnabled({ timeout: 15000 });
 });

@@ -55,9 +55,25 @@ export async function i_fetchApiMeasured(pathname, opts = {}, project) {
   return { body: j, requestId: r.headers?.get('x-request-id') || null, requestMs };
 }
 
-// 浏览器诊断入口：详情加载记录保留在页面内存（window.boardPerf 数组），不上报服务端。
+// 浏览器诊断入口：详情加载记录保留在页面内存（本模块内部数组），不上报服务端。
+// REQ-20261217-001 SPEC-04：window.boardPerf 收敛为只读出口——真实记录只进内部数组；全局暴露
+// 改为 getter 访问器 + 无 setter + 冻结快照（defineProperty 一次性装配）。页面与控制台经全局
+// 读到的都是当次快照副本（Object.freeze 冻结），push / 元素改写 / 整体重赋值要么抛错要么落在
+// 被丢弃的副本上，「写后读取不变」；记录追加不受影响，requestId / requestMs / renderMs 字段
+// 语义与 BUG-20261203-005 用例保持不变。Node 测试侧（无 window）直接读 boardPerfRecords。
+const boardPerfRecords = [];
+function f_exposeBoardPerf() {
+  if (typeof window === 'undefined') return;
+  Object.defineProperty(window, 'boardPerf', {
+    get: () => Object.freeze([...boardPerfRecords].map((record) => ({ ...record }))),
+    enumerable: true,
+    configurable: false,
+  });
+}
+f_exposeBoardPerf();
+
 export function i_recordBoardPerf(entry) {
-  (window.boardPerf = window.boardPerf || []).push({ ...entry });
+  boardPerfRecords.push({ ...entry });
 }
 
 // 原始响应形态：不抛错、保留状态码——供 action 层数据函数返回 { status, ok, body, text,

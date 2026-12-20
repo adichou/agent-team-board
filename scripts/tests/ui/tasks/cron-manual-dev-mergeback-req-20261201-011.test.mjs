@@ -1,14 +1,9 @@
 // REQ-20261201-011 手工 /dev 认领中的条目也算在途：定时测试运行中收口不合回、结束后自动补做
 // ——浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令
-// 替身（命令边界）；cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定
-// （与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；「定时测试正在运行」
-// 经 cron 账本（runtime/cron/runs.json）播种 running 记录、结束后改写终态（账本为跨进程事实
-// 来源，播种属环境边界状态控制，不替换业务逻辑）。手工认领与上报经真实 atb CLI。
-// 覆盖面（README 规格 MD-4）：定时测试运行中 atb report——上报照常完成（条目进入待测试、
+// 替身（命令边界）；cron-tasks.mjs 的时钟由显式导入落 lite-timer 门面（未 t_mock 时透传原生） （与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；「定时测试正在运行」 经 cron 账本（runtime/cron/runs.json）播种 running 记录、结束后改写终态（账本为跨进程事实 来源，播种属环境边界状态控制，不替换业务逻辑）。手工认领与上报经真实 atb CLI。 覆盖面（README 规格 MD-4）：定时测试运行中 atb report——上报照常完成（条目进入待测试、
 // 认领锁释放），但 dev 不前进、工作区保留、上报输出写明延后；运行结束后空闲检查自动补做合回
 //（dev 前进、工作区清理），无需人工干预。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -16,16 +11,6 @@ import liteTimer from 'litenvi-node/lite-timer.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -152,14 +137,20 @@ test('SC-MD-05 定时测试运行中收口不合回结束后自动补做', async
   assert.equal(workspaceDuring.cleanup ?? null, null, '合回延后不是清理待处理：工作区仍可用');
   assert.match(report.stdout, /定时测试/, `上报输出应写明延后与定时测试有关：${report.stdout.slice(0, 400)}`);
   assert.match(report.stdout, /延后|暂缓|等待/, `上报输出应写明合回延后：${report.stdout.slice(0, 400)}`);
-  // 输入：定时测试结束（账本落终态）
+  // 输入：定时测试结束（账本落终态），推进虚拟时钟让空闲补做的延迟触发落定
+  //（REQ-20261212-004 起看板轮询侧的补做触发与 cron 定时器同走 lite-timer 虚拟时钟，冻结下经
+  // t_advanceMs 驱动；断言口径不变，仍以工作区记录删除与 dev 前进为最终事实）
   f_finishSeededCron(f);
+  await liteTimer.t_advanceMs(5_000);
   // 预期 2：空闲检查自动补做合回——dev 前进、工作区清理，无需人工干预
   await expect.poll(() => f_exists(f, f_WORKSPACE_FILE), { timeout: 15_000, message: '运行结束后应自动补做合回并清理工作区记录' }).toBe(false);
   const devAfter = f.environment.git.i_run(['rev-parse', 'dev']).stdout.trim();
   assert.notEqual(devAfter, devBefore, '补做合回后 dev 应前进');
   assert.match(f.environment.git.i_run(['show', 'dev:src/feat.js']).stdout, /export const feat = 1;/, '补做合回后 dev 应包含本单改动');
   const stateAfter = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${f_ITEM}.json`));
-  assert.equal(stateAfter.status, 'in-progress', '补做合回不改变条目状态（仍待人工确认完成）');
+  // REQ-20261215-003：补做合回落账成功那一刻，条目自动从开发中置为已合入（历史留痕）
+  assert.equal(stateAfter.status, 'merged', '补做合回落账后条目应自动置为已合入（REQ-20261215-003）');
+  const lastNote = String(((stateAfter.history || []).slice(-1)[0] || {}).note || '');
+  assert.match(lastNote, /代码合回 dev，自动置为已合入/, '历史应留痕自动置为已合入');
   assert.equal(calls.length, 0, '延后与补做全程不应执行定时 npm test');
 });

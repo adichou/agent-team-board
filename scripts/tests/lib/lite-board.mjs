@@ -10,7 +10,6 @@
 // 装配边界：与 Agent 用例同经 CLI 入口（atb.mjs）驱动业务——不进程内 import 生产入口，
 // serve 子命令探活后守护 spawn server.mjs（同为内存执行），健康检查通过即退出。
 import { i_installedAtbEnv } from './installed-atb.mjs';
-import { i_driveServeTicks } from './serve-clock.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -55,7 +54,9 @@ let f_ORIGIN = null;
 export const i_SCRATCH_ROOT = path.join(os.tmpdir(), 'atb-lite-projects');
 export const i_REGISTRY_FILE = path.join(os.homedir(), '.agent-team-board', 'projects.json');
 
-let f_booted = false;
+// 「只启动一次」标记按项目根区分（REQ-20261217-008）：页面用例用 i_PROJECT_ROOT，独立临时项目根
+// 的命令行用例（deferred-mergeback-server-timer-req-20261211-009）用自己的夹具根，互不干扰。
+const f_bootedByRoot = new Map();
 const f_faultRemovers = []; // 已注入故障的移除函数——每用例开始统一清障（跨用例不泄漏）
 let f_gitBaseline = null;
 
@@ -91,36 +92,44 @@ function f_reservePort() {
   });
 }
 
-// BUG-20261211-008：serve 的启动等待走 lite-timer 后（REQ-20261211-001），用例先 t_mock 冻结时钟
-// 再开板（cron 系页面用例的既有装配顺序）会把 serve 冷启动首轮「先睡 200ms 再探测」冻在模块级
-// 虚拟时钟上，纯 waitForClose 永不返回、首个开板用例挂死整文件。等待关闭与虚拟时钟驱动并行：
-// t_advanceMs 未冻结时抛错，据此分辨——未冻结维持纯等待（既有路径行为一字不变）；冻结态按
-// serve-clock 既有「排空待处理事件 → 推进 stepMs → 再排空」逐轮推进，step 200ms 与启动轮询同拍，
-// 轮数上限覆盖 serve 两处等待预算（启动轮询 25×200ms + 探活复探 10×250ms，合计至多 45 拍，取 60
-// 留裕量）；子进程先关即返，轮数用尽仍未关则装配失败，报错沿用下方既有前缀格式。推进会同时
-// 推进同进程其他冻结定时器（如 cron 注入的 tick）：首例开板时任务卷尚未播种，tick 空转无业务外溢。
-async function f_waitForServeClose(child, stderrText) {
+// REQ-20261217-008：装配等待改为「真实时钟下启动看板，启动后再冻结时钟」。用例先冻结时钟再开板
+// （cron 系页面用例的既有装配顺序，59 个冻结时钟文件零改动的口径面）时，f_ensureServer 在 spawn
+// 前记下用例设定的虚拟时刻并解冻，在真实时钟下 spawn `atb serve` 并纯等退出（serve 的 200ms 轮询
+// 定时器落在原生透传上自然走完），服务就绪后把时钟冻结回记下的时刻——拨动循环（排空 → 拨 200ms
+// → 再排空）与「真实预算 + 放弃竞速」（BUG-20261217-005）一并退役：等待不设预算，装配失败只由
+// 退出码非 0 判定（口径不变）；「等待放弃时在途 serve 外溢」的路径从机制上消失。解冻窗口内只有
+// 服务启动、没有用例业务（见 serve-clock 文件头的时序约束：解冻先于 spawn，否则 serve 排下的
+// 定时器会被 t_unmock 丢弃）；三点核实结论见本条 design.md。
+async function f_ensureServer(projectRoot, { env = {}, setup = null } = {}) {
+  if (f_bootedByRoot.get(projectRoot)) return { port: f_PORT };
+  // 冻结管理先于门面装配：用例设定的起点在触碰任何门面前记下；解冻先于 spawn（时序约束）。
   // 冻结探测：未 t_mock 时 t_advanceMs 以拒绝收场——原生透传，无可推进时钟。经 Promise 链
   // 归结成布尔（拒绝回调返回 false），不用 try/catch 分支变量：两态对静态分析保持未知，
-  // 「未冻结 → 纯等待」与「冻结 → 装配 + 驱动」两条路径都可达。
+  // 「未冻结 → 不重冻结」与「冻结 → 记起点 + 重冻结」两条路径都可达。
   const frozen = await liteTimer.t_advanceMs(0).then(() => true, () => false);
-  if (!frozen) return liteChildProcess.waitForClose(child);
-  // 装配证据：本链引用 lite-timer（探测与推进），装配纪律（atb/no-unmocked-litenvi-in-test）
-  // 要求链内携带 t_mock——与 f_ensureServer 对 lite-http/lite-server 等门面的 t_mock 同模式。
-  // 运行到此处时钟必已由用例冻结，t_mock 幂等（无 now 实参不改写既有纪元与到期队列），是空操作；
-  // 未冻结用例走上方纯等待分支，此调用不执行。
-  liteTimer.t_mock();
-  let closed = false;
-  const closing = liteChildProcess.waitForClose(child).then((result) => { closed = true; return result; });
-  await i_driveServeTicks(200, 60, () => closed);
-  if (!closed) {
-    throw new Error(`看板 CLI 装配失败（atb serve 未在虚拟时钟驱动预算内退出）：${stderrText.slice(0, 2000)}`);
+  const savedNow = liteTimer.now();
+  if (frozen) liteTimer.t_unmock();
+  // 引导本体抽成独立函数，装配失败（抛错）也先把时钟冻结回起点再如实上抛——重冻结不用
+  // finally：装配纪律的静态检查（atb/no-unmocked-litenvi-in-test）把 finally 段的调用计为
+  // 清理而非装配，lite-timer 的 t_mock 放进 finally 会让所有走本链的用例报「缺少 t_mock」。
+  let booted = null;
+  let bootError = null;
+  try {
+    booted = await f_bootServe(projectRoot, { env, setup });
+  } catch (error) {
+    bootError = error;
   }
-  return closing;
+  // 服务就绪（或装配失败）后按记下的时刻重新冻结：用例业务全部发生在重冻结之后，看到的仍是
+  // 自己设定的时间。未冻结用例不重冻结（保持原生透传，既有不冻结路径行为不变）；重冻结按
+  // 记下的时刻建立纪元，解冻窗口内 serve 的定时器已走原生句柄、不落入这里。
+  if (frozen) liteTimer.t_mock({ now: savedNow });
+  if (bootError) throw bootError;
+  return booted;
 }
 
-async function f_ensureServer() {
-  if (f_booted) return;
+// 文件私有：装配内存世界并在真实时钟下 spawn `atb serve` 等到退出（不设预算，退出码非 0 抛
+// 装配失败）。冻结管理（解冻/重冻结）在调用方 f_ensureServer，本函数只做世界装配与启动等待。
+async function f_bootServe(projectRoot, { env = {}, setup = null } = {}) {
   // 端口先于一切：预检空闲口落 env——CLI 装配 spawn 时显式携带（serve 读 ATB_PORT 起守护，
   // server.mjs 模块加载期读取绑定）；引导后从 lite-server 取实际绑定端口推 ORIGIN
   const port = await f_reservePort();
@@ -136,29 +145,44 @@ async function f_ensureServer() {
   t_installNodeCommands();
   t_installOsCommands();
   liteFs.mkdirSync('/tmp', { recursive: true }); // 卷内预置：serve 守护日志 openSync('/tmp/...','a') 需父目录存在
-  // 进程环境面假世界：虚拟 cwd=/mock/project（liteProcess 门面消费方——lib 代码进程内 import
-  // 时读 cwd 的口径）；spawn 的子进程 cwd 由 spawn options 显式携带，不经此门面
-  liteProcess.t_mock({ cwd: i_PROJECT_ROOT });
+  // 进程环境面假世界：虚拟 cwd=项目根（liteProcess 门面消费方——lib 代码进程内 import 时读
+  // cwd 的口径）；spawn 的子进程 cwd 由 spawn options 显式携带，不经此门面
+  liteProcess.t_mock({ cwd: projectRoot });
   // 假根看板骨架：boot 期 dataDirFrom 向上查找 `<dir>/agent-team-board/data` 须命中——业务
   // 口径由世界装配层自建（通用 lite 层不掺业务路径），先于首个 resetVolume（卷复位会抹掉）
-  liteFs.mkdirSync(path.join(i_PROJECT_ROOT, 'agent-team-board', 'data'), { recursive: true });
+  liteFs.mkdirSync(path.join(projectRoot, 'agent-team-board', 'data'), { recursive: true });
+  // 独立项目根的特有夹具播种（条目、注册表、内存 Git 等）在门面 t_mock 之后、spawn 之前执行：
+  // 写入落在内存卷里，spawn 后的 serve 读到的就是播种好的世界
+  if (setup) setup();
   // CLI 装配：spawn `atb serve`（裸名 node 经 mgr 解析到虚拟 node 命令集，
   // 不依赖宿主 node 安装路径）；serve 探活后守护 spawn server.mjs（同为内存执行，端口经 env
-  // 链传递），健康检查通过即退出——退出码非 0 即装配失败，携 stderr 定位
+  // 链传递），健康检查通过即退出——退出码非 0 即装配失败，携 stderr 定位。真实时钟窗口内
+  // 纯等退出（不设预算），退出码非 0 即装配失败
   const child = liteChildProcess.spawn('atb', ['serve'], {
-    cwd: i_PROJECT_ROOT,
-    env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
+    cwd: projectRoot,
+    env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ...env }),
   });
   let stderrText = '';
   child.stderr.on('data', (chunk) => { stderrText += chunk; });
-  const closed = await f_waitForServeClose(child, stderrText);
+  const closed = await liteChildProcess.waitForClose(child);
   if (closed.code !== 0) {
     throw new Error(`看板 CLI 装配失败（atb serve 退出码 ${closed.code}）：${stderrText.slice(0, 2000)}`);
   }
   f_PORT = liteServer.t_port(); // 实际绑定端口（serve 已引导，server.mjs 经 socket 前端真实监听）
   f_ORIGIN = `http://127.0.0.1:${f_PORT}`;
-  await f_liteBrowser.t_open({ locale: 'zh-CN', permissions: ['clipboard-read', 'clipboard-write'] }); // 纯浏览器承载：不再感知服务端口，页面导航由骨架 goto ORIGIN
-  f_booted = true;
+  f_bootedByRoot.set(projectRoot, true);
+  return { port: f_PORT };
+}
+
+// 共享装配入口（REQ-20261217-008 导出）：页面用例经 i_openBoard 使用；独立临时项目根的命令行
+// 用例（deferred-mergeback-server-timer-req-20261211-009，不开页面）直接调它完成「世界装配 +
+// 真实时钟 spawn serve + 等待退出 + 冻结管理」。projectRoot 决定 spawn cwd、看板骨架位置与
+// 「只启动一次」标记；env 并入 spawn 环境（如 ATB_REGISTRY）；setup 在门面 t_mock 之后、spawn
+// 之前播种特有夹具。返回实际绑定端口供调用方观测。本函数不开浏览器页面（页面由 i_openBoard 打开）。
+export async function i_ensureServer(t, provided = {}) {
+  const { projectRoot = i_PROJECT_ROOT, env = {}, setup = null } = provided;
+  void t; // 预留用例上下文形参（与 i_openBoard 签名同构；当前装配无需登记逐例收尾）
+  return f_ensureServer(projectRoot, { env, setup });
 }
 
 // 卷复位：unmock 重建内存卷（数据面全新；/mock-cmd 命令系统卷是 lite-fs 持久根，跨复位存活
@@ -270,7 +294,7 @@ export async function i_openBoard(t, provided = {}) {
   // 加载之前装好才能管住加载期创建的定时器；暂停时刻取安装时刻之后一小时——传入不晚于安装
   // 时刻的时刻会报 Cannot fast-forward to the past（安装与暂停同刻的竞态，见该条目 README 陷阱 1）。
   const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], pageClock: false, projectRoot: i_PROJECT_ROOT, sourceDirectories: [], ...provided };
-  await f_ensureServer();
+  await f_ensureServer(options.projectRoot); // 真实时钟窗口内启动服务（REQ-20261217-008）；浏览器打开在下方共享装配处
   for (const rm of f_faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
   // 共享浏览器幂等复用（同模式重复 t_open 返回既有实例）；页面句柄按「成员名即契约」从
   // t_open 返回的共享对象上取（REQ-20261208-005：lite-browser 承载接口改名 t_ 前缀）。

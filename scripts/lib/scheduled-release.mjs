@@ -8,23 +8,24 @@
 // 存储：触发留痕 <板根>/runtime/scheduled-release/state.json（缺失 / 损坏按空态处理，不覆盖既有
 // 文件；原子写同 cron 账本）；设置分区 runtime/tasks/settings.json 的 scheduledRelease
 // { enabled, intervalWeeks }（归一读与保存校验在 task-settings.mjs，缺省启用、每 1 周）。
-// 到点自动创建复用 /api/build/candidates 的候选口径（待测试中已合入、未被占用、自动关联提交）
+// 到点自动创建复用 /api/build/candidates 的候选口径（已合入 merged、未被占用、自动关联提交——REQ-20261215-003）
 // 与「新建版本」同一数据层（build-store.i_createVersion，版本号自动分配、by='scheduled-release'）；
 // 已有未发布定时发布计划不重复创建（SC-9），无候选条目不创建空计划（SC-8）。
-// 环境边界（litenvi）：文件走 lite-fs 门面、定时器与时钟一律使用裸 setTimeout / Date 标识
-//（与 cron-tasks.mjs 同款约定）——UI 测试经 node:module register 钩子向本模块源码头部注入
-// lite-timer 遮蔽绑定（未注入或未 t_mock 时与原生行为一致）。因此本文件不得从 node:timers
-// 导入定时器，不得引用 globalThis.Date / Date 构造以外的时钟源；模块加载零副作用（到期检查
-// 只经 i_scheduledReleaseTick 显式触发，由看板服务在请求处理前调用，不建常驻定时器）。
+// 环境边界（litenvi）：文件走 lite-fs 门面、时钟显式从 lite-timer 导入 Date（REQ-20261212-004
+// 起取代「裸名 + 测试注入」做法，与 cron-tasks.mjs 同款；未 t_mock 时 Date 原样转发原生）。
+// 因此本文件不得从 node:timers 导入定时器，不得引用 globalThis.Date / Date 构造以外的时钟源；
+// 模块加载零副作用（到期检查只经 i_scheduledReleaseTick 显式触发，由看板服务在请求处理前
+// 调用，不建常驻定时器）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import { Date } from 'litenvi-node/lite-timer.mjs';
 import { i_AtbError, i_listItems, i_writeJsonAtomic } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_TARGET_BRANCH, i_createVersion, i_isReleased, i_listVersions, i_occupiedItemMap } from './build-store.mjs';
 import { i_autoAssociationIndex, i_itemMergedIntoDev, i_resolveMainBranch } from './git-flow.mjs';
 
 // BUG-20261212-005（同 cron-tasks.mjs 的 BUG-20261211-005 口径）：本进程内本模块的加载时刻
-// （≈看板服务进程的启动时刻，与到期判定同用一条 Date 时钟线，litenvi 虚拟时钟遮蔽下同样自洽）。
+// （≈看板服务进程的启动时刻，与到期判定同用一条 Date 时钟线，litenvi 虚拟时钟下同样自洽）。
 // 错过跳过写原因时拿它和触发分钟比较：加载时刻晚于触发分钟结束，说明服务进程在触发分钟内还没
 // 启动（重启后补判的形态）；否则进程从加载起持续存活到现在（正在执行本次检查的就是它），触发
 // 分钟内服务在运行、只是没在那一分钟内检查到。
@@ -161,15 +162,15 @@ function f_activeAgentRun(dataDir) {
 
 // ---------- 候选装配（/api/build/candidates 同口径） ----------
 
-// 私有：装配到点创建的候选条目。与候选接口同口径：状态待测试（开发中且已上报）且关联提交
-// 已合回 dev、未被任何版本占用；提交取自动关联集（与候选接口的自动关联规则一致）。无关联
-// 提交（自动关联集为空）的条目不进候选——README SC-8 口径（不伪造空提交）。
+// 私有：装配到点创建的候选条目。与候选接口同口径（REQ-20261215-003）：状态为已合入（merged）
+// 且关联提交已合回 dev、未被任何版本占用；提交取自动关联集（与候选接口的自动关联规则一致）。
+// 无关联提交（自动关联集为空）的条目不进候选——README SC-8 口径（不伪造空提交）。
 function f_assembleCandidates(dataDir, projectRoot) {
   const merged = i_itemMergedIntoDev(dataDir, projectRoot);
   const occupied = i_occupiedItemMap(dataDir);
   const assoc = i_autoAssociationIndex(dataDir, projectRoot);
   return i_listItems(dataDir)
-    .filter((it) => it && it.status === 'in-progress' && it.agentCompletedAt && merged.get(it.id) === true)
+    .filter((it) => it && it.status === 'merged' && merged.get(it.id) === true)
     .filter((it) => !occupied.has(it.id))
     .map((it) => {
       const a = assoc.get(it.id);
@@ -249,7 +250,7 @@ function i_scheduledReleaseTick({ projectRoot, dataDir }) {
       lastTriggerAt: latestIso,
       lastHandledMinute: latestIso,
       lastCreatedBld: state.lastCreatedBld,
-      lastSkip: { at: new Date(nowMs).toISOString(), reason: '无候选条目（没有待测试中已合入条目，或候选已被其他版本占用）' },
+      lastSkip: { at: new Date(nowMs).toISOString(), reason: '无候选条目（没有已合入条目，或候选已被其他版本占用）' },
     });
     return { handled: true, skipped: '无候选条目' };
   }

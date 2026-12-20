@@ -9,6 +9,8 @@
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, execFileSync } = liteChildProcess;
+// 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后由测试推进。
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import { i_validateModelId, i_validateReasoningEffort, i_classifyModelFailure } from './codex-model-config.mjs';
 
 // 参数构造：数组直传 spawn，绝无 shell 拼接；'-' 表示提示词从 stdin 读

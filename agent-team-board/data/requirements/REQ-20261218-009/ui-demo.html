@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开发测试规范</title>
+<style>
+body { margin: 0; font: 16px system-ui, sans-serif; color: #172338; background: #f1f4f8; }
+main { max-width: 36rem; margin: 3rem auto; padding: 1rem; }
+section { padding: 1.5rem; background: white; border-radius: 12px; margin-top: 1rem; }
+h1, h2 { margin-top: 0; } input { accent-color: #2457ce; } label { display: inline-block; }
+button, select { font: inherit; padding: .4em .7em; margin-top: .5rem; }
+button { color: white; background: #2457ce; border: 0; border-radius: 5px; }
+button:disabled { opacity: .5; } #status { min-height: 1.5rem; }
+</style>
+<main>
+  <h1>任务设置</h1>
+  <label>演示状态
+    <select id="scenario">
+      <option value="ready">正常</option><option value="empty">无已保存设置</option>
+      <option value="loading">加载中</option><option value="readFail">加载失败</option>
+      <option value="saveFail">保存失败</option>
+    </select>
+  </label>
+  <section aria-labelledby="heading">
+    <h2 id="heading">开发测试规范</h2>
+    <div id="controls">
+      <label><input id="tdd" type="checkbox"> 皮下 TDD</label>
+      <div><button id="save" type="button" disabled>保存</button></div>
+    </div>
+    <p id="status" role="status"></p>
+    <button id="retry" type="button" hidden>重试读取</button>
+  </section>
+</main>
+<script>
+const scenario = document.querySelector('#scenario');
+const controls = document.querySelector('#controls');
+const tdd = document.querySelector('#tdd');
+const save = document.querySelector('#save');
+const status = document.querySelector('#status');
+const retry = document.querySelector('#retry');
+let saved = true;
+function render() {
+  const mode = scenario.value;
+  controls.hidden = mode === 'loading' || mode === 'readFail';
+  retry.hidden = mode !== 'readFail';
+  tdd.checked = mode === 'empty' ? false : saved;
+  save.disabled = true;
+  status.textContent = {
+    empty: '暂无已保存设置，当前使用默认值。',
+    loading: '正在加载设置…',
+    readFail: '设置加载失败，请重试。'
+  }[mode] || '';
+}
+scenario.addEventListener('change', render);
+retry.addEventListener('click', () => { scenario.value = 'ready'; render(); });
+tdd.addEventListener('change', () => {
+  save.disabled = false;
+  status.textContent = '有未保存的更改';
+});
+save.addEventListener('click', () => {
+  if (scenario.value === 'saveFail') {
+    status.textContent = '保存失败，已保留更改，请重试。';
+    scenario.value = 'ready';
+    return;
+  }
+  saved = tdd.checked;
+  status.textContent = '已保存';
+  save.disabled = true;
+});
+render();
+</script>
+</html>

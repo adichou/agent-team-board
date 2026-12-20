@@ -103,7 +103,6 @@ export function i_createRun(dataDir,input){
  fs.mkdirSync(f_runDir(dataDir,run.id),{recursive:true});i_writeJsonAtomic(path.join(f_runDir(dataDir,run.id),'run.json'),run);return run;
 }
 export function i_updateRun(dataDir,id,change){const run=i_readRun(dataDir,id);change(run);run.updatedAt=new Date().toISOString();i_writeJsonAtomic(path.join(f_runDir(dataDir,id),'run.json'),run);return run;}
-export function i_fingerprint(value){return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');}
 export function i_directoryInfo(run,target){
  if(!['webapp','site'].includes(target))throw new i_AtbError('未知发布目录');
  const saved=run.directories?.[target];

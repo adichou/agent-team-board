@@ -1,0 +1,387 @@
+// REQ-20261218-005 Swift 栈 lintest-info：Swift 的 lint 与测试命令模板与 V1/V2 执行判定、
+// 目标推导的唯一事实源（README SPEC-05 / SPEC-07）。原 scripts/lib/swift-cases.mjs 与
+// scripts/lib/swift-mode.mjs 的推导逻辑（SPEC-08）搬进本栈目录：i_ 协作函数沿既有口径导出，
+// 供单条运行、合回验证、确认复验、批次全量、定时测试与发布前验证共用。
+// Swift 栈的 lintestAll 与覆盖率模板不含 lint 步骤（README SPEC-05）；lintest-info 另有独立的
+// 静态检查方法 i_lint（REQ-20261218-006：V1 swift build / V2 插件一次完成，unavailable）与覆盖率
+// 运行方法 i_coverageRun（本栈覆盖率能力声明），均为可选方法、不进启动门禁必选方法表。
+// 命令形态（README SPEC-07）：
+//   · testOne：`swift test --filter <目标>.<方法>`（V2 插件入口 `swift package --disable-sandbox
+//     atb-lintest --filter …`）；目标名推导顺序——Package.swift 声明的测试 target → 任务设置
+//     settings.swiftTargets → 既有缺省约定，推导不出时过滤实参退化为仅方法名；过滤实参按真实
+//     测试 ID「目标.方法」字面量，不加 ^ $ 锚点、不转义正则元字符。
+//   · testAll：V1 `swift test`；清单声明 atb-lintest 插件时 V2 `swift package --disable-sandbox
+//     atb-lintest`。
+//   · lintestAllWithCoverage：V1 `swift test --enable-code-coverage`（不需要 atb-lintest）；
+//     声明插件时才走 V2 `swift package --disable-sandbox atb-lintest --enable-code-coverage`。
+//   · 输出按 `✔` / `✘` 行解析（i_parseResults）；退出码 0 但输出没有该用例执行记录（零匹配）
+//     时解析不到记录，调用方判失败不按通过处理（README SPEC-04）。
+// REQ-20261218-011：模块导出统一 i_ 前缀（包内协作）——由 lang-router 静态导入并装配成
+// 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
+import fs from 'litenvi-node/lite-fs.mjs';
+import path from 'node:path';
+
+// 内部导出：栈文件版本。
+export const i_version = 1;
+
+// ─── 私有：Package.swift 声明解析（原 swift-cases.mjs，BUG-20261215-015 / 017 口径不变）───
+
+// 私有：在实参文本里取某个标签的字符串值（name: "X" / path: "Tests"）。只认「实参位置」的
+// 标签——文本开头，或顶层逗号之后（嵌套括号内的逗号不算）；依赖数组里嵌套调用的 `name:`
+// （如 .product(name: "Yams")）不在实参位置，取不到。扫描跳过字符串字面量；标签实参解析
+// 不出返回 null，由调用方按「推导不出」既有口径退化，不猜名字。
+function f_labeledArgValue(body, label) {
+  const re = new RegExp(`^${label}:\\s*"((?:[^"\\\\]|\\\\.)*)"`);
+  let depth = 0, argStart = true;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === '"') { i++; while (i < body.length && body[i] !== '"') { if (body[i] === '\\') i++; i++; } argStart = false; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') { depth++; argStart = false; continue; }
+    if (ch === ')' || ch === ']' || ch === '}') { depth--; argStart = false; continue; }
+    if (ch === ',' && depth === 0) { argStart = true; continue; }
+    if (depth === 0 && argStart && !/\s/.test(ch)) {
+      const hit = re.exec(body.slice(i));
+      if (hit) return hit[1];
+      argStart = false;
+    }
+  }
+  return null;
+}
+
+// 内部导出（包内协作，BUG-20261217-019）：读 Package.swift 里声明的测试 target 清单
+//（[{ name, path }]）。逐个 `.testTarget(` 取括号平衡的实参文本（扫描时跳过字符串字面量），
+// 再在实参位置提取 name / path 字符串值；未写 path 时按 SwiftPM 缺省约定取 Tests/<name>。
+// 文件不存在或内容不可读时返回空数组。测试目录的统一解析（commit-store i_resolveTestDirs）
+// 以此为 SwiftPM 声明来源。
+export function i_manifestTestTargets(root) {
+  if (!root) return [];
+  let text;
+  try { text = fs.readFileSync(path.join(root, 'Package.swift'), 'utf8'); } catch { return []; }
+  const targets = [];
+  for (let at = text.indexOf('.testTarget'); at >= 0; at = text.indexOf('.testTarget', at + 11)) {
+    const open = text.indexOf('(', at);
+    if (open < 0) continue;
+    let depth = 0, end = -1;
+    for (let i = open; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '"') { i++; while (i < text.length && text[i] !== '"') { if (text[i] === '\\') i++; i++; } continue; }
+      if (ch === '(') depth++;
+      else if (ch === ')' && --depth === 0) { end = i; break; }
+    }
+    if (end < 0) continue;
+    const body = text.slice(open + 1, end);
+    const name = f_labeledArgValue(body, 'name');
+    if (!name) continue;
+    const declaredPath = f_labeledArgValue(body, 'path');
+    const targetPath = String(declaredPath ?? `Tests/${name}`).replace(/\\/g, '/').replace(/\/+$/, '');
+    targets.push({ name, path: targetPath });
+  }
+  return targets;
+}
+
+// ─── 私有：V1/V2 模式判定（原 swift-mode.mjs，REQ-20261216-012 口径不变）───
+
+// 私有：单趟扫描（注释与字符串同时判别，两份等长输出按下标对齐）：
+//   · noComments：注释置换为空格、字符串原样保留——供声明体提取时读回名字；
+//   · masked：注释与字符串内容（含引号）都置换为空格——供括号配对与声明定位。
+// 支持 \ 转义与 """ 三引号字符串；换行一律保留。
+function f_scanSwift(text) {
+  const keep = text.split('');
+  const masked = text.split('');
+  const n = text.length;
+  let i = 0;
+  const blankTo = (arr, from, to) => { for (let k = from; k < to; k++) if (text[k] !== '\n') arr[k] = ' '; };
+  while (i < n) {
+    if (text[i] === '/' && text[i + 1] === '/') {
+      const start = i;
+      while (i < n && text[i] !== '\n') i++;
+      blankTo(keep, start, i);
+      blankTo(masked, start, i);
+      continue;
+    }
+    if (text[i] === '/' && text[i + 1] === '*') {
+      const start = i;
+      let depth = 0;
+      while (i < n) {
+        if (text[i] === '/' && text[i + 1] === '*') { depth++; i += 2; continue; }
+        if (text[i] === '*' && text[i + 1] === '/') { i += 2; depth--; if (depth <= 0) break; continue; }
+        i++;
+      }
+      blankTo(keep, start, Math.min(i, n));
+      blankTo(masked, start, Math.min(i, n));
+      continue;
+    }
+    if (text[i] === '"') {
+      const triple = text.startsWith('"""', i);
+      const quote = triple ? '"""' : '"';
+      const start = i;
+      i += quote.length;
+      while (i < n) {
+        if (text[i] === '\\') { if (i + 1 < n && text[i + 1] !== '\n') masked[i + 1] = ' '; i += 2; continue; }
+        if (text.startsWith(quote, i)) { i += quote.length; break; }
+        i++;
+      }
+      blankTo(masked, start, Math.min(i, n));
+      continue;
+    }
+    i++;
+  }
+  return { noComments: keep.join(''), masked: masked.join('') };
+}
+
+// 私有：掩码文本的括号配对检查。
+function f_bracketsBalanced(masked) {
+  const pairs = { ')': '(', ']': '[', '}': '{' };
+  const stack = [];
+  for (const ch of masked) {
+    if (ch === '(' || ch === '[' || ch === '{') stack.push(ch);
+    else if (ch === ')' || ch === ']' || ch === '}') {
+      if (stack.pop() !== pairs[ch]) return false;
+    }
+  }
+  return stack.length === 0;
+}
+
+// 私有：在掩码文本上找 head（如 '.package' / '.plugin'）调用的实参文本——按下标回到未掩码
+// 文本切片（字符串内容可读）。返回按出现顺序的实参文本清单；括号不配对的声明跳过。
+function f_declArgBodies(masked, readable, head) {
+  const bodies = [];
+  for (let at = masked.indexOf(head); at >= 0; at = masked.indexOf(head, at + head.length)) {
+    const open = masked.indexOf('(', at);
+    if (open < 0) break;
+    let depth = 0, end = -1;
+    for (let i = open; i < masked.length; i++) {
+      if (masked[i] === '(') depth++;
+      else if (masked[i] === ')') { depth--; if (depth === 0) { end = i; break; } }
+    }
+    if (end < 0) continue;
+    bodies.push(readable.slice(open + 1, end));
+  }
+  return bodies;
+}
+
+// 私有：受检目录的 Swift 执行模式（README SPEC-07 / 原 swift-mode SPEC-01）：非 SwiftPM 目录
+// 按 V1 形态执行（既有行为）；清单声明 litenvi-swift 依赖与 atb-lintest 插件才判 V2；清单
+// 无法读取或解析时按 V1 继续执行。
+function f_swiftMode(projectRoot) {
+  const manifest = path.join(projectRoot, 'Package.swift');
+  if (!fs.existsSync(manifest)) return 'v1';
+  let text;
+  try {
+    text = fs.readFileSync(manifest, 'utf8');
+  } catch {
+    return 'v1';
+  }
+  const { noComments, masked } = f_scanSwift(text);
+  if (!f_bracketsBalanced(masked)) return 'v1';
+  const hasLitenvi = f_declArgBodies(masked, noComments, '.package').some((body) => body.includes('litenvi-swift'));
+  const hasLintest = f_declArgBodies(masked, noComments, '.plugin').some((body) => body.includes('atb-lintest'));
+  return hasLitenvi && hasLintest ? 'v2' : 'v1';
+}
+
+// 私有：测试文件路径安全检查（README SPEC-12）：文件必须位于项目根内，根外路径拒绝执行。
+function f_safeRelFile(root, file) {
+  const rootAbs = path.resolve(root);
+  const abs = path.resolve(rootAbs, String(file ?? ''));
+  if (abs !== rootAbs && !abs.startsWith(rootAbs + path.sep)) return null;
+  return path.relative(rootAbs, abs).replace(/\\/g, '/');
+}
+
+// ─── 内部导出：lint 与测试命令模板（README SPEC-01 / SPEC-05 / SPEC-07）───
+
+// 内部导出：跑单条用例（README SPEC-07 Swift：`swift test --filter <目标>.<方法>`）。目标名按
+// Package.swift 声明 → 任务设置 swiftTargets → 缺省约定推导；过滤实参为「目标.方法」字面量，
+// 不加锚点、不转义正则元字符。V2 插件的范围入口（swift package --disable-sandbox atb-lintest
+// --filter …）由调用方经 i_swiftModeOf + i_swiftRangeArgsOf 路由，模板保持规格规定的形态。
+export function i_testOne({ root, file, method, settings } = {}) {
+  const rel = f_safeRelFile(root, file);
+  if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
+  const target = i_swiftTestTargetOf(rel, { root, testDirs: settings?.testDirs, swiftTargets: settings?.swiftTargets });
+  return { command: 'swift', args: ['test', '--filter', i_swiftFilterArg(target, method)] };
+}
+
+// 内部导出：跑整个测试文件：Swift 工具链没有整文件单命令形态，整文件运行按文件内方法逐方法
+// 经 i_testOne 执行（与「运行整个文件」既有口径一致）；模板层明示 unavailable，不猜命令。
+export function i_testFile({ file } = {}) {
+  return { unavailable: true, reason: `Swift 用例没有整文件单命令形态（${file}）：整文件运行请按文件内测试方法逐方法经 testOne 执行` };
+}
+
+// 内部导出：全量测试（README SPEC-07）：V1 swift test；声明 atb-lintest 插件时 V2 插件命令。
+export function i_testAll({ root } = {}) {
+  const mode = f_swiftMode(root);
+  return mode === 'v2'
+    ? { command: 'swift', args: ['package', '--disable-sandbox', 'atb-lintest'] }
+    : { command: 'swift', args: ['test'] };
+}
+
+// 内部导出：lint → 全量测试（README SPEC-05）：Swift 栈不提供 lint，模板只含全量一步。
+export function i_lintestAll({ root } = {}) {
+  return [i_testAll({ root })];
+}
+
+// 内部导出：lint → 带覆盖率的全量测试（README SPEC-07，人工作答回填）：V1 swift test
+// --enable-code-coverage（不需要 atb-lintest）；声明插件才走 V2 插件覆盖率命令；不含 lint。
+export function i_lintestAllWithCoverage({ root } = {}) {
+  return [{ command: 'swift', args: f_swiftCoverageArgsOf(f_swiftMode(root)) }];
+}
+
+// ─── 静态检查与覆盖率能力（REQ-20261218-006 SPEC-03 / SPEC-05，可选方法不进门禁必选表）───
+
+// 内部导出：只跑静态检查（REQ-20261218-006 SPEC-03，定时覆盖率「静态检查」段的命令来源）：
+// V1 先 `swift build`（既有口径：build 通过后才发起覆盖率命令）；V2 插件命令一次完成检查与
+// 覆盖率测试，无独立静态检查段——按既有模板口径返回 unavailable，调用方据此把该段记未执行，
+// 不伪造独立结论。
+export function i_lint({ root } = {}) {
+  return f_swiftMode(root) === 'v1'
+    ? { command: 'swift', args: ['build'] }
+    : { unavailable: true, reason: 'SwiftPM 项目已声明 atb-lintest 插件：插件覆盖率命令一次完成静态检查与覆盖率测试，无独立静态检查段' };
+}
+
+// 内部导出：覆盖率运行命令（REQ-20261218-006 SPEC-03 / SPEC-05，本栈覆盖率能力的声明）：
+// 沿用既有 Swift 覆盖率通路——V1 `swift test --enable-code-coverage`（之后由调用方经 xcrun
+// xccov 读同轮产物）、V2 插件覆盖率命令；覆盖率输出本身是可读表格，本栈不提供
+// extractCoverageTable 转表。覆盖率按 SwiftPM 包整体运行，不接受文件范围入参。
+export function i_coverageRun({ root } = {}) {
+  return { command: 'swift', args: f_swiftCoverageArgsOf(f_swiftMode(root)) };
+}
+
+// 内部导出：读输出（README SPEC-02 / SPEC-07）：按 `✔` / `✘` 行解析为
+// [{ name, file, line, passed }]；位置字段输出带不出，返回 null 不猜值；没有用例执行记录的
+// 输出解析为空数组（零匹配判失败依据，README SPEC-04）。
+export function i_parseResults(output) {
+  const rows = [];
+  for (const line of String(output ?? '').split('\n')) {
+    const m = /^\s*([✔✘])\s+(.+?)\s*(?:\((.*)\))?\s*$/.exec(line);
+    if (!m) continue;
+    // 带引号的失败记录形态（`✘ Test "name" recorded …`）取引号内方法名；其余取行内首段文本。
+    const quoted = /Test\s+"([^"]+)"/.exec(m[2]);
+    const name = quoted ? quoted[1] : m[2];
+    if (!name) continue;
+    rows.push({ name, file: null, line: null, passed: m[1] === '✔' });
+  }
+  return rows;
+}
+
+// ─── 导出：包内协作（原 swift-cases.mjs / swift-mode.mjs 的 i_ 口径，逐一迁入不改行为）───
+
+// 内部：从测试文件路径推导 Swift 测试目标名；推导不出返回 null（过滤实参退化为仅方法名）。
+export function i_swiftTestTargetOf(relPath, { root = null, testDirs = [], swiftTargets = [] } = {}) {
+  const norm = String(relPath ?? '').replace(/\\/g, '/');
+  // Package.swift 声明的测试 target——声明 path（缺省 Tests/<名>）目录含全部子目录；多个命中
+  // 取声明 path 最长（最具体）的 target（BUG-20261215-015 EXPECT-01）。
+  const covered = i_manifestTestTargets(root)
+    .filter((target) => target.path && norm.startsWith(`${target.path}/`))
+    .sort((a, b) => b.path.length - a.path.length);
+  if (covered.length) return covered[0].name;
+  // Package.swift 推导不出时取任务设置 testing.swiftTargets 声明（BUG-20261215-015 EXPECT-02）。
+  const declared = (Array.isArray(swiftTargets) ? swiftTargets : []).map((item) => String(item ?? '').trim()).filter(Boolean);
+  if (declared.length) return declared[0];
+  // 既有口径：任务设置 testing.testDirs 声明目录下第一段即目标名。
+  for (const dir of Array.isArray(testDirs) ? testDirs : []) {
+    const prefix = `${String(dir ?? '').replace(/\\/g, '/').replace(/\/+$/, '')}/`;
+    if (!norm.startsWith(prefix)) continue;
+    const seg = norm.slice(prefix.length).split('/')[0];
+    return seg && !seg.endsWith('.swift') ? seg : null;
+  }
+  // 既有口径：SwiftPM 缺省测试目录约定 Tests/<Target>/<File>.swift。
+  const m = /^Tests\/([^/]+)\//.exec(norm);
+  return m ? m[1] : null;
+}
+
+// 内部：.swift 文件是否位于测试目录（登记检查判定 Swift 测试文件用）：任务设置
+// testing.testDirs 声明的目录，或 SwiftPM 缺省约定目录 Tests/。
+export function i_isSwiftTestFilePath(relPath, testDirs = []) {
+  const norm = String(relPath ?? '').replace(/\\/g, '/');
+  if (!/\.swift$/i.test(norm)) return false;
+  if (norm.startsWith('Tests/')) return true;
+  return (Array.isArray(testDirs) ? testDirs : []).some((dir) => {
+    const prefix = `${String(dir ?? '').replace(/\\/g, '/').replace(/\/+$/, '')}/`;
+    return norm.startsWith(prefix);
+  });
+}
+
+// 内部：swift test --filter 的过滤实参（字面量，每个登记方法一条）：不加 ^ $ 锚点、不转义
+// 正则元字符（BUG-20261215-015 EXPECT-03）。
+export function i_swiftFilterArg(target, method) {
+  const name = String(method ?? '').trim();
+  return target ? `${target}.${name}` : name;
+}
+
+// 内部：swift test 输出里有没有该方法的执行记录（✔ / ✘ 用例行且行内含方法名）。
+export function i_swiftCaseExecuted(output, method) {
+  return String(output ?? '').split('\n').some((line) => /^\s*[✔✘]\s+/.test(line) && line.includes(method));
+}
+
+// 内部：受检目录的 Swift 执行模式判定（恒返回 { swiftpm, mode, note }，原 swift-mode 口径）。
+export function i_swiftModeOf(projectRoot) {
+  const manifest = path.join(projectRoot, 'Package.swift');
+  if (!fs.existsSync(manifest)) return { swiftpm: false, mode: null, note: null };
+  let text;
+  try {
+    text = fs.readFileSync(manifest, 'utf8');
+  } catch (e) {
+    return { swiftpm: true, mode: 'v1', note: `Package.swift 无法解析：读取失败（${e && e.message ? e.message : e}），按 V1 执行` };
+  }
+  const { noComments, masked } = f_scanSwift(text);
+  if (!f_bracketsBalanced(masked)) {
+    return { swiftpm: true, mode: 'v1', note: 'Package.swift 无法解析：括号不配对，按 V1 执行' };
+  }
+  const hasLitenvi = f_declArgBodies(masked, noComments, '.package').some((body) => body.includes('litenvi-swift'));
+  const hasLintest = f_declArgBodies(masked, noComments, '.plugin').some((body) => body.includes('atb-lintest'));
+  return { swiftpm: true, mode: hasLitenvi && hasLintest ? 'v2' : 'v1', note: null };
+}
+
+// 内部：全量验证命令实参（返回 { args, label }，command 恒 'swift'）。
+export function i_swiftFullCommandOf(mode) {
+  return mode === 'v2'
+    ? { args: ['package', '--disable-sandbox', 'atb-lintest'], label: 'swift package --disable-sandbox atb-lintest' }
+    : { args: ['test'], label: 'swift test' };
+}
+
+// 内部：逐方法范围执行实参（在所用模式的全量形态后接 --filter <字面量>）。
+export function i_swiftRangeArgsOf(mode, filter) {
+  return mode === 'v2'
+    ? ['package', '--disable-sandbox', 'atb-lintest', '--filter', String(filter)]
+    : ['test', '--filter', String(filter)];
+}
+
+// 私有：覆盖率命令实参（V1 不需要 atb-lintest；声明插件才走 V2）。原 i_swiftCoverageArgsOf
+//（REQ-20261216-012）自 REQ-20261218-006 起调用面收敛到本文件（覆盖率命令经 i_coverageRun
+// 对外提供），降为私有实现。
+function f_swiftCoverageArgsOf(mode) {
+  return mode === 'v2'
+    ? ['package', '--disable-sandbox', 'atb-lintest', '--enable-code-coverage']
+    : ['test', '--enable-code-coverage'];
+}
+
+// 内部：命令展示文本（账本、报告与诊断里的人读形态）。
+export function i_swiftLabel(args) {
+  return ['swift', ...args].join(' ');
+}
+
+// 内部：swift 输出里的 ✘ 用例行解析（去重保序返回失败方法名）。
+export function i_parseSwiftFailures(output) {
+  const names = [];
+  for (const m of String(output ?? '').matchAll(/^\s*✘\s+Test\s+"?([A-Za-z0-9_$][A-Za-z0-9_$]*)"?\s+recorded\b/gm)) {
+    const name = m[1];
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+// 内部：失败方法重跑的过滤目标（清单恰声明一个测试 target 时用它拼「目标.方法」，多个或
+// 零个声明时退化仅方法名）。
+export function i_swiftRangeTargetOf(projectRoot) {
+  const targets = i_manifestTestTargets(projectRoot);
+  return targets.length === 1 ? targets[0].name : null;
+}
+
+// 内部：范围执行输出是否确认方法已执行（退出码 0 的放行前提，零匹配不假通过）：优先认该
+// 方法的 ✔/✘ 执行记录；V2 插件范围执行在输出没有方法级记录时，认「✔ Test run with N tests
+// passed（N ≥ 1）」的轮次汇总为已执行证据，N = 0（真零匹配）仍判失败。
+export function i_swiftRangeExecuted(output, method, mode) {
+  const text = String(output ?? '');
+  if (i_swiftCaseExecuted(text, method)) return true;
+  if (mode === 'v2') return /✔\s+Test run with [1-9]\d* tests? passed/.test(text);
+  return false;
+}

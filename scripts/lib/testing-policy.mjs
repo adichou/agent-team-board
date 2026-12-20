@@ -32,9 +32,6 @@ function f_buildTestingPolicyDoc(settings, meta = {}) {
   const version = f_policyVersion(settings);
   const dt = settings?.developmentTesting || {};
   const sub = !!(dt.subcutaneousTdd && dt.subcutaneousTdd.enabled === true);
-  const meit = dt.meit || {};
-  const meitOn = meit.enabled === true;
-  const lib = meit.library || { name: 'litenvi-node', source: 'local', location: '', revision: '' };
   const quality = !!(settings?.quality && settings.quality.enforceChangedBranch100 === true);
   const commands = Array.isArray(meta.testCommands) && meta.testCommands.length ? meta.testCommands : ['npm test'];
   const lines = [];
@@ -52,19 +49,22 @@ function f_buildTestingPolicyDoc(settings, meta = {}) {
     lines.push('  - 业务用例直接调用生产 Action 公开方法（先红后绿再重构）；展示与接线用例调用 View 方法与组件替身；不要求拆分存量 View 文件');
     lines.push('  - 需求 / Bug 分析须在 README 列 Action 方法计划（编号、位置、变更类型、输入输出副作用、用例关联）');
   }
-  lines.push(`- 模拟环境（MEIT）：${f_onOff(meitOn)}（首期仅 Node.js 应用）`);
-  if (meitOn) {
-    lines.push(`  - Mock 库：${lib.name}（来源 ${lib.source === 'github' ? 'GitHub 仓库' : '本地路径'}，版本 ${lib.revision || '未解析'}）`);
-    lines.push(`  - 依赖标识：${lib.name}@${lib.revision || 'unresolved'}（可迁移标识；本机绝对路径仅作本地解析信息）`);
-    lines.push('  - 所有新增测试用例（纯函数 / Action / 服务端 / CLI / View 接线）在所选库的模拟环境中运行；环境副作用与故障（延迟、断连、错误、取消、超时、竞态）均受控注入，零真实网络请求');
-    lines.push('  - 每例环境独立，结束释放服务、任务、计时器和监听器；违规尝试被捕获仍判失败');
-    lines.push('  - 存量用例不自动迁移，未迁移范围单独列明；迁移须走单独授权的新基线');
-  }
+  // 模拟环境（MEIT）行随 REQ-20261218-009 开关废弃删除；皮下 TDD 行保持不变
   lines.push(`- 项目分支覆盖率 100% 门槛：${f_onOff(quality)}`);
   if (quality) {
     lines.push('  - 新增及修改函数的全部分支须覆盖（新增文件核验全部函数）；无分支函数标注 N/A 并核验执行');
     lines.push('  - 门禁按 covered === total 实际计数判定，不按四舍五入显示值；报告缺失 / 过期 / 未知时拒绝完成');
   }
+  lines.push('');
+  lines.push('## 测试运行器：TypeScript 用例（.ts，REQ-20261216-009）');
+  lines.push('');
+  lines.push('- 发现范围：项目约定测试目录 scripts/tests/ 与任务设置「测试运行器 → 测试目录」声明目录下的 .ts 测试文件；具名 test()/it() 用例可用 code-ref-js 引用块登记、在看板定位展示与运行。测试目录只决定发现范围，不改变运行器选择');
+  lines.push('- 运行器默认推断：项目清单（package.json 的 dependencies 或 devDependencies）声明 tsx 时，.ts 用例按 `node --import tsx --test` 执行（单条运行带 --test-name-pattern 精确匹配，执行目录为项目根）');
+  lines.push('- 显式配置：任务设置「测试运行器」分区的「TypeScript 测试命令」字段（testing.tsTestCommand，如 `node --import tsx --test`）优先于清单推断；留空保存即清除声明、跟随推断');
+  lines.push('- 缺 tsx 的排查：显式声明与清单推断都不可用时，.ts 用例按「无法运行」处理——单条运行明确报错、关联复验与确认复验据实记录失败原因（都点名 tsx 与受影响文件，不执行命令，看板不代项目安装依赖）。排查步骤：核对 package.json 是否声明 tsx（dependencies / devDependencies）；未声明时在项目内自行安装（如 npm install tsx --save-dev），或在任务设置显式声明可用的 TypeScript 测试命令');
+  lines.push('- 全量与按文件的区别：全量 npm test 按项目 scripts.test 脚本原样执行（依赖项目自带工具链）；看板按文件执行只针对登记用例（单条运行精确选中一条用例，关联复验 / 确认复验按文件分组），命令形态见上');
+  lines.push('- 实际支持范围（如实记录）：单条运行支持 .ts 具名用例；关联复验（合回前验证 / 合回后复验 / 失败重跑）与确认复验支持 .ts；覆盖率报告暂不支持 .ts 用例的运行与统计');
+  lines.push('- 技术栈接入指南（如何接入一门新语言）对 TypeScript 的执行链路衔接本节与 REQ-20261216-009');
   lines.push('');
   lines.push('## 始终有效的既有规则（不随开关解除）');
   lines.push('');
@@ -78,14 +78,10 @@ function f_buildAgentsManagedBlock(settings, meta = {}) {
   const version = f_policyVersion(settings);
   const dt = settings?.developmentTesting || {};
   const sub = !!(dt.subcutaneousTdd && dt.subcutaneousTdd.enabled === true);
-  const meit = dt.meit || {};
-  const meitOn = meit.enabled === true;
-  const lib = meit.library || { name: 'litenvi-node', revision: '' };
   const quality = !!(settings?.quality && settings.quality.enforceChangedBranch100 === true);
   const body = [
     `## 开发与测试规范（agent-team-board 托管，详细规范见 ${f_POLICY_DOC_REL}）`,
     `- 皮下测试驱动开发（Subcutaneous TDD）：${f_onOff(sub)}`,
-    `- 模拟环境（MEIT）：${f_onOff(meitOn)}${meitOn ? `（${lib.name}@${lib.revision || 'unresolved'}）` : ''}`,
     `- 项目分支覆盖率 100% 门槛：${f_onOff(quality)}`,
     `- AI 分析 / AI 开发（单项与批量）启动前读取 ${f_POLICY_DOC_REL} 并核对规范版本 version=${version}；不一致时拒绝以过期规范启动`,
   ];

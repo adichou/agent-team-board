@@ -18,7 +18,7 @@ test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async functio
   const a = i_item(1, { status: 'in-progress', owner: 'codex-worker', agentCompletedAt: '2026-10-07T10:00:00Z', lastReport: { at: '2026-10-07T10:00:00Z', coverage: 85 } });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
   // 输入：① 切「待测试」档看列表行
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   // 预期 1：列表行展示认领者 codex
   await expect(i_row(f, a.id), "列表行展示认领者 codex：t_row(f, a.id)").toContainText('codex');
   // 输入：② 点开条目详情抽屉

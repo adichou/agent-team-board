@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261214-008 选 NPM 后生成补齐配置需求条目 — 现状交互演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --border: #d9dde3; --text: #1f2430;
+    --muted: #6b7280; --primary: #2563eb; --primary-weak: #eff4ff;
+    --ok: #15803d; --ok-bg: #ecfdf3; --warn-bg: #fffaeb; --warn-border: #f0d48a;
+    --disabled: #b6bcc6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .page-sub { color: var(--muted); margin: 0 0 16px; font-size: 13px; }
+  .scene-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .scene-bar button { border: 1px solid var(--border); background: var(--card); color: var(--text);
+    border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  .scene-bar button[aria-current="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .panel { max-width: 680px; background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px 20px; }
+  .panel h2 { font-size: 15px; margin: 0 0 4px; }
+  .panel .desc { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  .notice { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
+    font-size: 13px; margin: 0 0 12px; }
+  .notice.lock { background: var(--primary-weak); border-color: #c3d4fb; }
+  .notice.prompt { background: var(--warn-bg); border-color: var(--warn-border); }
+  .notice.ok { background: var(--ok-bg); border-color: #a7d7b9; color: var(--ok); }
+  .notice[hidden] { display: none; }
+  .rt-opts { display: grid; gap: 8px; margin: 0 0 12px; }
+  .rt-opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; cursor: pointer; }
+  .rt-opt.disabled { color: var(--disabled); cursor: not-allowed; background: #fafbfc; }
+  .rt-opt input { margin-top: 3px; }
+  .rt-opt-body strong { display: block; font-size: 13px; }
+  .rt-opt-body .muted { color: var(--muted); font-size: 12px; }
+  .rt-opt.disabled .rt-opt-body .muted { color: var(--disabled); }
+  .toolbar { display: flex; gap: 10px; align-items: center; }
+  .btn { border: 1px solid var(--border); background: var(--card); color: var(--text);
+    border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .status { color: var(--muted); font-size: 12px; }
+  .prompt-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .item-card { border: 1px solid var(--border); border-left: 4px solid var(--primary);
+    border-radius: 8px; padding: 10px 12px; font-size: 13px; margin: 0 0 12px; background: #fbfcfe; }
+  .item-card strong { display: block; margin-bottom: 4px; }
+  .item-card .meta { color: var(--muted); font-size: 12px; }
+  .demo-note { max-width: 680px; color: var(--muted); font-size: 12px; margin: 14px 0 0; }
+</style>
+</head>
+<body>
+  <h1>设置 → 上架目标：选 NPM 后生成补齐配置需求条目（BUG-20261214-008 现状演示）</h1>
+  <p class="page-sub">本页演示的是已随 2.0.1 交付的现状交互（REQ-20261210-009，口径 A：提示后确认才创建），不是新设计。切换项目形态后可实际点选操作。</p>
+
+  <div class="scene-bar" role="tablist" aria-label="演示场景">
+    <button id="sceneUnconfigured" aria-current="true">场景 1：未配置 npm 发布（出提示，确认后生成）</button>
+    <button id="sceneConfigured">场景 2：已配置 npm 发布（锁定 NPM，无提示）</button>
+  </div>
+
+  <section class="panel" aria-label="上架目标面板演示">
+    <h2>上架目标</h2>
+    <p class="desc">当前项目：<strong id="projName">demo-project</strong>（<span id="projState">package.json 未配置 npm 发布</span>）</p>
+
+    <p class="notice lock" id="lockNotice" hidden>已检测到 package.json 配置了 npm 发布（含 name 与 publishConfig.registry）：上架目标自动选中并锁定 NPM，无需生成补齐配置的需求条目。</p>
+    <p class="notice prompt" id="promptNotice" hidden>
+      当前项目 package.json 未配置 npm 发布，可以让看板代你创建一条需求条目来补齐配置（配置 name 与 publishConfig.registry）。
+      <span class="prompt-actions">
+        <button class="btn primary" id="createBtn">创建需求条目</button>
+        <button class="btn" id="dismissBtn">暂不</button>
+      </span>
+    </p>
+    <p class="notice ok" id="okNotice" hidden></p>
+
+    <div class="item-card" id="itemCard" hidden>
+      <strong>REQ-20261215-099（演示单号） 补齐 npm 发布配置（上架目标选了 NPM：demo-project）</strong>
+      <div>描述：配置 package.json 的 name 与 publishConfig.registry，使项目可发布到 npm。</div>
+      <div class="meta">状态：待接受 · 已真实落盘 data/requirements/REQ-20261215-099/（演示数据，仅示意）</div>
+    </div>
+
+    <div class="rt-opts" id="rtOpts"></div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="saveBtn">保存</button>
+      <button class="btn" id="resetBtn">重置演示</button>
+      <span class="status" id="statusText" role="status"></span>
+    </div>
+  </section>
+
+  <p class="demo-note">
+    对照结论（2026-12-15 人工确认）：选 NPM 后不会立即生成需求条目，须在提示条里点「创建需求条目」确认后才创建（口径 A，保留现状）；
+    点「暂不」不生成任何条目，草稿保留、仍可保存。登记本 Bug 时用户手上是 2.0.0（无 NPM 选项），升级 2.0.1 即可用，属版本落差重复登记。
+  </p>
+
+<script>
+(function () {
+  var OPTIONS = [
+    { value: 'app-store', label: 'App Store', desc: '启用内测与上架检查流程' },
+    { value: 'npm', label: 'NPM', desc: '发布到 npm 仓库（按 package.json 的 npm 发布配置）' },
+    { value: 'none', label: '不涉及', desc: '保持五步版本计划（默认）' }
+  ];
+  var SCENES = {
+    unconfigured: { name: 'demo-project', npmConfigured: false, stored: 'none', stateText: 'package.json 未配置 npm 发布' },
+    configured:   { name: 'litenvi-node', npmConfigured: true,  stored: 'npm',  stateText: 'package.json 已配置 npm 发布' }
+  };
+  var state = null;
+  var el = function (id) { return document.getElementById(id); };
+
+  function freshState(scene) {
+    var s = SCENES[scene];
+    return { scene: scene, name: s.name, npmConfigured: s.npmConfigured,
+      draft: s.stored, saved: s.stored, busy: false, itemCreated: false, prompted: false };
+  }
+
+  function locked() { return state.npmConfigured; }
+
+  function renderOptions() {
+    var box = el('rtOpts');
+    box.innerHTML = '';
+    OPTIONS.forEach(function (o) {
+      var row = document.createElement('label');
+      row.className = 'rt-opt' + (locked() && o.value !== 'npm' ? ' disabled' : '');
+      var input = document.createElement('input');
+      input.type = 'radio'; input.name = 'rt'; input.value = o.value;
+      input.checked = state.draft === o.value;
+      if (locked() && o.value !== 'npm') input.disabled = true;
+      input.addEventListener('change', function () { onPick(o.value); });
+      var body = document.createElement('span');
+      body.className = 'rt-opt-body';
+      body.innerHTML = '<strong>' + o.label + '</strong><span class="muted">' + o.desc + '</span>';
+      row.appendChild(input); row.appendChild(body);
+      box.appendChild(row);
+    });
+  }
+
+  function notices() {
+    el('projName').textContent = state.name;
+    el('projState').textContent = SCENES[state.scene].stateText;
+    el('lockNotice').hidden = !locked();
+    el('promptNotice').hidden = !(state.prompted && !state.itemCreated);
+    var ok = el('okNotice');
+    if (state.itemCreated) {
+      ok.textContent = '已创建需求条目 REQ-20261215-099（演示单号），条目状态为待接受，可继续保存上架目标。';
+      ok.hidden = false;
+    } else if (state.savedNotice) {
+      ok.textContent = state.savedNotice;
+      ok.hidden = false;
+    } else {
+      ok.hidden = true;
+    }
+    el('itemCard').hidden = !state.itemCreated;
+    el('createBtn').disabled = state.busy;
+    el('createBtn').textContent = state.busy ? '创建中…' : '创建需求条目';
+    renderOptions();
+  }
+
+  function onPick(value) {
+    if (locked()) return;
+    state.draft = value;
+    state.savedNotice = '';
+    if (value === 'npm' && !state.npmConfigured && !state.itemCreated) {
+      state.prompted = true; // 口径 A：先出提示，等用户确认，不自动创建
+    } else {
+      state.prompted = false;
+    }
+    notices();
+  }
+
+  el('createBtn').addEventListener('click', function () {
+    if (state.busy) return;
+    state.busy = true; notices();
+    setTimeout(function () {
+      state.busy = false;
+      state.itemCreated = true;
+      state.prompted = false;
+      state.savedNotice = '';
+      notices();
+    }, 800);
+  });
+
+  el('dismissBtn').addEventListener('click', function () {
+    // 口径 A 的取消路径：不生成条目，草稿保留（NPM 仍选中），可保存
+    state.prompted = false;
+    state.savedNotice = '';
+    el('statusText').textContent = '已点「暂不」：未生成需求条目，草稿保留（NPM 仍选中），可点「保存」只存上架目标。';
+    notices();
+  });
+
+  el('saveBtn').addEventListener('click', function () {
+    state.saved = state.draft;
+    state.savedNotice = '已保存：上架目标为「' + labelOf(state.saved) + '」。' +
+      (state.saved === 'npm' && !state.itemCreated && !state.npmConfigured
+        ? '（未生成需求条目——创建条目需在提示条里点「创建需求条目」）' : '');
+    el('statusText').textContent = '';
+    notices();
+  });
+
+  function labelOf(value) {
+    for (var i = 0; i < OPTIONS.length; i++) if (OPTIONS[i].value === value) return OPTIONS[i].label;
+    return value;
+  }
+
+  function load(scene) {
+    state = freshState(scene);
+    state.savedNotice = '';
+    el('statusText').textContent = '';
+    var bar = el('sceneUnconfigured'), bar2 = el('sceneConfigured');
+    bar.setAttribute('aria-current', String(scene === 'unconfigured'));
+    bar2.setAttribute('aria-current', String(scene === 'configured'));
+    notices();
+  }
+
+  el('sceneUnconfigured').addEventListener('click', function () { load('unconfigured'); });
+  el('sceneConfigured').addEventListener('click', function () { load('configured'); });
+  el('resetBtn').addEventListener('click', function () { load(state.scene); });
+
+  load('unconfigured');
+})();
+</script>
+</body>
+</html>

@@ -1,10 +1,6 @@
 // REQ-20261207-001 追加失败记录后自动把既有自动 Bug 退回已接受：浏览器黑盒用例（lite 链：真实
 // 页面 + 生产前后端，装配与 cron-run-failure 同型）。环境边界经 litenvi-node：npm 用户命令替身
-// 返回受控失败 TAP（命令边界，不替换解析、归属、提 Bug、退回逻辑）；时钟边界经 node:module
-// register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；ATB_CRON_TICK_MS=100 加速
-// 到期检查。既有自动 Bug 按运行时状态文件形状播种（只写初始条件：状态 + 正文标记 + 现场），
-// 追加与退回之后的变化全部由真实定时任务运行产生。
-// 覆盖面：已计划 / 开发中已上报追加后自动退回已接受（SPEC-01 / SPEC-02）；已接受、待接受不动
+// 返回受控失败 TAP（命令边界，不替换解析、归属、提 Bug、退回逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=100 加速 到期检查。既有自动 Bug 按运行时状态文件形状播种（只写初始条件：状态 + 正文标记 + 现场）， 追加与退回之后的变化全部由真实定时任务运行产生。 覆盖面：已计划 / 开发中已上报追加后自动退回已接受（SPEC-01 / SPEC-02）；已接受、待接受不动
 // 的护栏断言（SPEC-01 不动分支，既有行为，不登记红灯）；开发中未上报防呆不退回且原因落账
 //（SPEC-03，定时任务路径可达的一类——活跃 hold / 等待确认整轮延后见 README，另在发布路径覆盖）；
 // 受阻原因在「查看输出」明细与复制文本可见（SPEC-05）。
@@ -12,22 +8,11 @@
 // 因此待人工决策 / 待人工确认分析两类防呆不在本文件触发，由发布路径用例覆盖
 //（main-test-bug-return-req-20261207-001.test.mjs）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_clipboard, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -61,16 +46,16 @@ const f_refineStateOf = (f) => {
 // 不替换解析/归属/提 Bug/退回逻辑）
 function f_setupNpm(options) {
     options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
+mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode, null);
       proc.emit('close', options.exitCode, null);
@@ -82,7 +67,7 @@ mgr.t_defineUserCommand('npm', {
 function f_setupRerun(t, response) {
   const node = mgr.command('node');
   node.t_onRun(call => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     return response();
   });
   t.after(() => node.t_onRun(null));
@@ -227,7 +212,7 @@ test('SC-RET-01 已计划的自动Bug追加失败记录后自动退回已接受'
   // 预期 4：完善索引置未完善（进入已接受钩子，回到分析队列）
   assert.equal(f_refineStateOf(f)?.state, 'unrefined', `退回后完善状态应为未完善：${JSON.stringify(f_refineStateOf(f))}`);
   // 预期 5：运行结论不受影响、成功退回不写受阻原因（SPEC-04 / SPEC-05 反向）
-  assert.match(String(run.summary || ''), /npm test 失败/, `运行摘要仍按测试结果：${run.summary}`);
+  assert.match(String(run.summary || ''), /覆盖率测试失败/, `运行摘要仍按测试结果（REQ-20261218-006 SPEC-03 段名）：${run.summary}`);
   assert.ok(!run.bugReturnError, `退回成功不得写受阻原因：${JSON.stringify(run.bugReturnError)}`);
 });
 
@@ -352,7 +337,7 @@ test('SC-RET-05 开发中未上报不退回且原因写进运行记录', async f
     `运行记录应写明受阻单号：${JSON.stringify(run.bugReturnError)}`);
   assert.match(String(run.bugReturnError || ''), /仍在开发中未上报/, `受阻原因应沿用既有拦截文案：${run.bugReturnError}`);
   assert.equal(run.status, 'failed', '受阻不影响运行结论');
-  assert.match(String(run.summary || ''), /npm test 失败/, `运行摘要仍按测试结果：${run.summary}`);
+  assert.match(String(run.summary || ''), /覆盖率测试失败/, `运行摘要仍按测试结果（REQ-20261218-006 SPEC-03 段名）：${run.summary}`);
 });
 
 /**

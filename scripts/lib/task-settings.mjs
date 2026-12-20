@@ -9,6 +9,8 @@
 //                develop: { zcode: { source, model, level }, codex: { source, model, level } } },
 //     refine:  { autoPlanAfterDone: false } }                               // 完善流转开关
 //     litenvi: { enabled: true|false|null }                                 // V1/V2 模式人工指定值（REQ-20261214-004；null=跟随项目依赖）
+//     concurrency: { refine: 1~10, develop: 1~10 }                          // AI 分析 / 开发并发度（REQ-20261216-003；默认 3/3）
+//     depDebug: { parentDir: '', deps: { '<库名>': true|false } }            // 依赖库本地调试（REQ-20261216-004；父目录空串=未配置）
 // level 缺省值（仅为手动档缺省建议，可改）：完善工作流高智能档（补需求/单说明），开发工作流一般智能档。
 
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -239,10 +241,18 @@ export function i_normalizePromptForDisplay(prompt, { autoPlan = null } = {}) {
       .split('本批').join('本轮')
       .split('\n');
   }
-  // BUG-20260910-008：完善约束段按开关分态归一（其余规则之上最后套用；对现行生成输出幂等）
+  // BUG-20260910-008：完善约束段按开关分态归一（其余规则之上最后套用；对现行生成输出幂等）。
+  // REQ-20261216-011 SPEC-06：调度员 ON 段首行（i_REFINE_SCHEDULER_AUTO_PLAN_LINES[0]）与 worker
+  // OFF 约束行文本完全相同，「先展开调度员段、再按 worker OFF 单行规则命中」会把同一段展开两遍
+  //（约束段 5 行膨胀成 9 行、混入 worker 口径「你（完善子代理）的 refine done…」）。改为
+  // 「先把手头 ON 段折叠回 OFF、再按命中形态各展开一次」：生成层新输出（autoPlan 开启时已含
+  // 调度员 ON 段）与冻结账本（OFF / ON 两形态）对本分支均幂等；worker OFF 冻结账本的既有归一
+  // 用途不变（worker 单行展开只在折叠后无调度员段文本时命中）。
   if (autoPlan === true) {
-    out = f_replaceLineSeq(out, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE], i_REFINE_SCHEDULER_AUTO_PLAN_LINES);
+    out = f_replaceLineSeq(out, i_REFINE_SCHEDULER_AUTO_PLAN_LINES, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE]);
+    out = f_replaceLineSeq(out, f_REFINE_WORKER_AUTO_PLAN_LINES, [f_REFINE_WORKER_KEEP_ACCEPTED_LINE]);
     out = f_replaceLineSeq(out, [f_REFINE_WORKER_KEEP_ACCEPTED_LINE], f_REFINE_WORKER_AUTO_PLAN_LINES);
+    out = f_replaceLineSeq(out, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE], i_REFINE_SCHEDULER_AUTO_PLAN_LINES);
   } else if (autoPlan === false) {
     out = f_replaceLineSeq(out, i_REFINE_SCHEDULER_AUTO_PLAN_LINES, [i_REFINE_SCHEDULER_KEEP_ACCEPTED_LINE]);
     out = f_replaceLineSeq(out, f_REFINE_WORKER_AUTO_PLAN_LINES, [f_REFINE_WORKER_KEEP_ACCEPTED_LINE]);
@@ -256,22 +266,14 @@ function f_taskSettingsPath(dataDir) {
   return path.join(dataDir, 'runtime', 'tasks', 'settings.json');
 }
 
-// REQ-20261007-001：项目代码质量与开发测试规范设置（三组独立开关，默认关闭、严格布尔）。
+// REQ-20261007-001：项目代码质量与开发测试规范设置（独立开关，默认关闭、严格布尔）。
 //   quality.enforceChangedBranch100 —— 项目分支覆盖率 100% 门槛（只控本次变更门槛，不联动其他）。
-//   developmentTesting.subcutaneousTdd / .meit —— 皮下 TDD 与 MEIT 两个项目级开关；
-//   MEIT 首期仅 Node.js（stack 固定 'node-js'），库来源 local / github，关闭允许空地址草稿。
-const MEIT_STACKS = ['node-js'];
-const MOCK_LIBRARY_SOURCES = ['local', 'github'];
-const MOCK_LIBRARY_FIELD_MAX = { name: 120, location: 500, revision: 200 };
-
+//   developmentTesting.subcutaneousTdd —— 皮下 TDD 项目级开关；
+//   MEIT（模拟环境）开关与技术栈白名单随 REQ-20261218-009 废弃删除，已保存设置里的
+//   meit 字段读取时按废弃字段忽略、保存后不再写回。
 function f_defaultDevelopmentTesting() {
   return {
     subcutaneousTdd: { enabled: false },
-    meit: {
-      enabled: false,
-      stack: 'node-js',
-      library: { name: 'litenvi-node', source: 'local', location: '', revision: '' },
-    },
   };
 }
 
@@ -279,13 +281,19 @@ const f_cloneDevelopmentTesting = (dt) => JSON.parse(JSON.stringify(dt));
 
 // REQ-20261203-001 测试运行器分区（testing）：自动推断不出测试位置时，按项目声明执行复验。
 //   testing: { testDirs: ['Tests/AppTests', ...],          // 测试目录（仓库根相对路径，收口分组与复验范围共用）
-//              swiftTargets: ['AppTests', ...],            // Swift 测试 target（数组）
-//              scheme: '', destination: '', pythonCommand: 'python3' }
-const TESTING_FIELD_MAX = { scheme: 120, destination: 200, pythonCommand: 120 };
+//              swiftTargets: ['AppTests', ...],            // Swift 测试 target（数组） }
+// REQ-20261216-009：tsTestCommand（TypeScript 测试命令，字符串，如 `node --import tsx --test`）——
+// .ts 用例运行器的显式声明，优先于清单推断（package.json 声明 tsx → 默认形态）；留空 = 清除声明、
+// 跟随推断。
+// REQ-20261218-001：pythonCommand 随「删除 Python 命令配置」整体移除——归一读不再收该字段，
+// 存量旧值在下一次保存时自然清除（不需要迁移）；scheme / destination 无读取方，界面不再显示，
+// 已保存的值原样保留并在归一读中按原键返回（保存过该键才收录，未保存过键不出现——隐藏字段
+// 保値；缺省分区不含这两键）。
+const TESTING_FIELD_MAX = { scheme: 120, destination: 200, tsTestCommand: 200 };
 const TESTING_LIST_MAX = 50;
 
 function f_defaultTesting() {
-  return { testDirs: [], swiftTargets: [], scheme: '', destination: '', pythonCommand: 'python3' };
+  return { testDirs: [], swiftTargets: [], tsTestCommand: '' };
 }
 
 // 列表字段归一：只保留非空字符串并去首尾空白，截断到上限。
@@ -296,7 +304,9 @@ function f_normalizeStringList(list) {
 }
 
 // 宽松读归一：非法 / 缺失形态回落默认（与 agents / refine 读取口径一致）；testDirs /
-// swiftTargets 是字符串数组，其余字符串字段截断到上限。
+// swiftTargets 是字符串数组，其余字符串字段截断到上限。scheme / destination 为隐藏保留字段
+//（REQ-20261218-001）：归一形态只按原文收录——保存过该键（含显式空串）时键与值原样返回，
+// 从未保存时键不出现在归一形态里（缺省分区不含这两键，保存分区外的隐藏值原样保留）。
 function f_normalizeTesting(saved) {
   const out = f_defaultTesting();
   const t = saved && typeof saved.testing === 'object' && !Array.isArray(saved.testing) ? saved.testing : null;
@@ -304,7 +314,9 @@ function f_normalizeTesting(saved) {
   out.testDirs = f_normalizeStringList(t.testDirs);
   out.swiftTargets = f_normalizeStringList(t.swiftTargets);
   for (const [field, max] of Object.entries(TESTING_FIELD_MAX)) {
-    if (typeof t[field] === 'string' && t[field].trim()) out[field] = t[field].trim().slice(0, max);
+    if (typeof t[field] !== 'string') continue;
+    const value = t[field].trim();
+    if (value || field === 'scheme' || field === 'destination') out[field] = value.slice(0, max);
   }
   return out;
 }
@@ -359,6 +371,112 @@ function f_applyLitenviPatch(cur, patchLitenvi) {
   cur.litenvi = { enabled: patchLitenvi.enabled };
 }
 
+// REQ-20261216-003 并发度分区（concurrency）：{ refine: 1~10, develop: 1~10 }，默认 3/3——
+// AI 分析（refine loop 在途子代理上限）与 AI 开发（开发 loop 并发位上限）两路并发度。
+// 读取侧缺省透出 3/3；开发侧「未保存时沿用旧派发设置 codex.devConcurrency」的回退链在
+// i_devConcurrency（core-base）按原文文件实现——本分区的归一读只服务展示与保存合并，
+// 因此保存时缺省形态不回写（见 i_saveTaskSettings 的按需落盘），避免「未保存」被无关
+// 分区保存升格为「已保存缺省」，悄悄丢掉回退链。
+function f_defaultConcurrency() {
+  return { refine: 3, develop: 3 };
+}
+
+// REQ-20261216-004 依赖库调试分区（depDebug）：{ parentDir: '<三方库父目录，空串=未配置>',
+// deps: { '<库名>': true|false } }——deps 只记各库调试开关，缺键＝从未操作过＝关闭；
+// 关闭保留 false 记录。开发目录识别结果现算不落盘（识别逻辑在 dep-debug.mjs）。
+function f_defaultDepDebug() {
+  return { parentDir: '', deps: {} };
+}
+
+// 宽松读归一：分区整体合法（parentDir 是字符串、deps 是「库名→布尔」对象）才采信；从未保存
+// 与损坏形态（任一子键非法，如 parentDir 非字符串、deps 值非布尔）都按缺省透出、不报错。
+function f_normalizeDepDebug(saved) {
+  const out = f_defaultDepDebug();
+  const d = saved && typeof saved.depDebug === 'object' && !Array.isArray(saved.depDebug) ? saved.depDebug : null;
+  if (!d) return out;
+  const depsOk = d.deps !== undefined
+    && d.deps !== null && typeof d.deps === 'object' && !Array.isArray(d.deps)
+    && Object.values(d.deps).every((v) => typeof v === 'boolean');
+  if (typeof d.parentDir !== 'string' || !depsOk) return out;
+  out.parentDir = d.parentDir;
+  out.deps = { ...d.deps };
+  return out;
+}
+
+// 原文文件里是否已有 depDebug 分区（对象形态，含损坏值也算「保存过」）——与 concurrency 同口径：
+// 归一读无法区分「已保存缺省」与「从未保存」，按原文判定是否随无关保存保値。
+function f_rawHasDepDebug(dataDir) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(f_taskSettingsPath(dataDir), 'utf8'));
+    return Boolean(saved && typeof saved.depDebug === 'object' && !Array.isArray(saved.depDebug));
+  } catch {
+    return false; // 文件缺失或 JSON 损坏：按未保存处理
+  }
+}
+
+// depDebug 保存（REQ-20261216-004）：子键可局部提交（缺省保値）；parentDir 必须是字符串
+//（显式空串视为清除）、deps 必须是「库名→布尔」对象（按库合并），任一非法时整体拒绝
+//（不产生半截配置，其他分区不受影响）。
+function f_applyDepDebugPatch(cur, patchDepDebug) {
+  if (!patchDepDebug || typeof patchDepDebug !== 'object' || Array.isArray(patchDepDebug)) {
+    throw new i_AtbError('depDebug 必须是对象（{ parentDir?, deps? }）');
+  }
+  if (patchDepDebug.parentDir !== undefined) {
+    if (typeof patchDepDebug.parentDir !== 'string') {
+      throw new i_AtbError(`depDebug.parentDir 必须是字符串（三方库父目录，空串=未配置），得到：${JSON.stringify(patchDepDebug.parentDir)}`);
+    }
+    cur.depDebug.parentDir = patchDepDebug.parentDir.trim();
+  }
+  if (patchDepDebug.deps !== undefined) {
+    if (!patchDepDebug.deps || typeof patchDepDebug.deps !== 'object' || Array.isArray(patchDepDebug.deps)
+      || !Object.values(patchDepDebug.deps).every((v) => typeof v === 'boolean')) {
+      throw new i_AtbError(`depDebug.deps 必须是「库名→布尔」对象（各库调试开关），得到：${JSON.stringify(patchDepDebug.deps)}`);
+    }
+    cur.depDebug.deps = { ...cur.depDebug.deps, ...patchDepDebug.deps };
+  }
+}
+
+// 宽松读归一：只认 1～10 的整数；缺失 / 损坏形态（字符串、小数、0、99 等）一律回默认 3，
+// 不透出脏值、不报错（与 agents / refine 等分区读取口径一致）。
+function f_normalizeConcurrency(saved) {
+  const out = f_defaultConcurrency();
+  const c = saved && typeof saved.concurrency === 'object' && !Array.isArray(saved.concurrency) ? saved.concurrency : null;
+  if (!c) return out;
+  for (const key of ['refine', 'develop']) {
+    const v = c[key];
+    if (Number.isInteger(v) && v >= 1 && v <= 10) out[key] = v;
+  }
+  return out;
+}
+
+// 原文文件里是否已有 concurrency 分区（对象形态，含损坏值也算「保存过」）。
+// 归一读无法区分「已保存缺省 3」与「从未保存」，这里按原文判定是否随保存保値。
+function f_rawHasConcurrency(dataDir) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(f_taskSettingsPath(dataDir), 'utf8'));
+    return Boolean(saved && typeof saved.concurrency === 'object' && !Array.isArray(saved.concurrency));
+  } catch {
+    return false; // 文件缺失或 JSON 损坏：按未保存处理
+  }
+}
+
+// concurrency 保存（REQ-20261216-003）：子键可局部提交（缺省保値——只提交一路时另一路保値，
+// 不回退默认）；任一路的值不是 1～10 的整数（含小数、字符串、0、11 等非法形态）时整体拒绝
+//（不产生半截配置，既有分区不受影响）。
+function f_applyConcurrencyPatch(cur, patchConcurrency) {
+  if (!patchConcurrency || typeof patchConcurrency !== 'object' || Array.isArray(patchConcurrency)) {
+    throw new i_AtbError('concurrency 必须是对象（{ refine?, develop? }）');
+  }
+  for (const key of ['refine', 'develop']) {
+    if (patchConcurrency[key] === undefined) continue;
+    const v = patchConcurrency[key];
+    if (!Number.isInteger(v) || v < 1 || v > 10) {
+      throw new i_AtbError(`concurrency.${key} 必须是 1～10 的整数（AI 并发度，默认 3），得到：${JSON.stringify(v)}`);
+    }
+    cur.concurrency[key] = v;
+  }
+}
+
 // scheduledRelease 保存（REQ-20261210-013）：子键可局部提交（缺省保値）；enabled 必须布尔、
 // intervalWeeks 必须是 1～4 的整数（周期以周为维度，最长 4 周）；非法值整体拒绝（不产生半截
 // 配置，既有分区不受影响——SC-11）。
@@ -407,7 +525,8 @@ function f_applyTestingPatch(cur, patchTesting) {
   cur.testing = f_normalizeTesting({ testing: merged });
 }
 
-// 宽松读归一：非法/缺失形态一律回落关闭与默认（与 agents/models/refine 读取口径一致）。
+// 宽松读归一：非法/缺失形态一律回落关闭与默认（与 agents/models/refine 读取口径一致）；
+// 已保存设置里的 meit 字段按废弃字段忽略（REQ-20261218-009，SPEC-05），保存后不再写回。
 function f_normalizeDevelopmentTesting(saved) {
   const out = f_defaultDevelopmentTesting();
   const dt = saved && typeof saved.developmentTesting === 'object' ? saved.developmentTesting : null;
@@ -415,16 +534,6 @@ function f_normalizeDevelopmentTesting(saved) {
   if (dt.subcutaneousTdd && typeof dt.subcutaneousTdd === 'object' && dt.subcutaneousTdd.enabled === true) {
     out.subcutaneousTdd.enabled = true;
   }
-  const meit = dt.meit && typeof dt.meit === 'object' ? dt.meit : null;
-  if (!meit) return out;
-  if (meit.enabled === true) out.meit.enabled = true;
-  if (meit.stack === 'node-js') out.meit.stack = meit.stack;
-  const lib = meit.library && typeof meit.library === 'object' ? meit.library : null;
-  if (!lib) return out;
-  if (typeof lib.name === 'string' && lib.name.trim()) out.meit.library.name = lib.name.trim().slice(0, MOCK_LIBRARY_FIELD_MAX.name);
-  if (MOCK_LIBRARY_SOURCES.includes(lib.source)) out.meit.library.source = lib.source;
-  if (typeof lib.location === 'string' && lib.location.trim()) out.meit.library.location = lib.location.trim().slice(0, MOCK_LIBRARY_FIELD_MAX.location);
-  if (typeof lib.revision === 'string' && lib.revision.trim()) out.meit.library.revision = lib.revision.trim().slice(0, MOCK_LIBRARY_FIELD_MAX.revision);
   return out;
 }
 
@@ -438,7 +547,7 @@ function f_applyQualityPatch(cur, patchQuality) {
 }
 
 // developmentTesting 保存（REQ-20261007-001）：子键可局部提交（缺省保値），布尔字段严格校验，
-// MEIT 开启必须有库地址与可复现版本信息；非法值整体拒绝（不产生半截配置）。
+// 非法值整体拒绝（不产生半截配置）；请求里的 meit 字段按废弃字段忽略（REQ-20261218-009，SPEC-06）。
 function f_applyDevelopmentTestingPatch(cur, patchDt) {
   if (!patchDt || typeof patchDt !== 'object') throw new i_AtbError('developmentTesting 必须是对象');
   const next = f_cloneDevelopmentTesting(cur.developmentTesting);
@@ -449,39 +558,6 @@ function f_applyDevelopmentTestingPatch(cur, patchDt) {
       throw new i_AtbError(`developmentTesting.subcutaneousTdd.enabled 必须是布尔值，得到：${JSON.stringify(st.enabled)}`);
     }
     next.subcutaneousTdd.enabled = st.enabled;
-  }
-  if (patchDt.meit !== undefined) {
-    const meit = patchDt.meit;
-    if (!meit || typeof meit !== 'object') throw new i_AtbError('developmentTesting.meit 必须是对象');
-    if (meit.enabled !== undefined) {
-      if (typeof meit.enabled !== 'boolean') {
-        throw new i_AtbError(`developmentTesting.meit.enabled 必须是布尔值，得到：${JSON.stringify(meit.enabled)}`);
-      }
-      next.meit.enabled = meit.enabled;
-    }
-    if (meit.stack !== undefined) {
-      if (!MEIT_STACKS.includes(meit.stack)) {
-        throw new i_AtbError(`developmentTesting.meit.stack 技术栈非法：${meit.stack}（首期仅支持 ${MEIT_STACKS.join(' / ')}）`);
-      }
-      next.meit.stack = meit.stack;
-    }
-    if (meit.library !== undefined) {
-      const lib = meit.library;
-      if (!lib || typeof lib !== 'object') throw new i_AtbError('developmentTesting.meit.library 必须是对象');
-      for (const [field, max] of Object.entries(MOCK_LIBRARY_FIELD_MAX)) {
-        if (lib[field] === undefined) continue;
-        if (typeof lib[field] !== 'string') throw new i_AtbError(`developmentTesting.meit.library.${field} 必须是字符串`);
-        const value = lib[field].trim();
-        if ([...value].length > max) throw new i_AtbError(`developmentTesting.meit.library.${field} 不能超过 ${max} 字符`);
-        next.meit.library[field] = value;
-      }
-      if (lib.source !== undefined && !MOCK_LIBRARY_SOURCES.includes(lib.source)) {
-        throw new i_AtbError(`developmentTesting.meit.library.source 来源非法：${lib.source}（只能是 ${MOCK_LIBRARY_SOURCES.join(' / ')}）`);
-      }
-    }
-  }
-  if (next.meit.enabled === true && (!next.meit.library.location || !next.meit.library.revision)) {
-    throw new i_AtbError('MEIT 开启必须提供 Mock 库地址（library.location）与可复现版本信息（library.revision）');
   }
   cur.developmentTesting = next;
 }
@@ -503,14 +579,18 @@ function f_defaultSettings() {
     // REQ-20261007-001：三组独立开关默认全关（口径见 defaultDevelopmentTesting / applyQualityPatch）
     quality: { enforceChangedBranch100: false },
     developmentTesting: f_defaultDevelopmentTesting(),
-    // REQ-20261203-001：测试运行器分区默认形态（未配置时 testDirs / swiftTargets 为空、
-    // Python 命令缺省 python3——复验与收口分组退回 scripts/tests/ 单前缀口径）
+    // REQ-20261203-001：测试运行器分区默认形态（未配置时 testDirs / swiftTargets 为空；
+    // REQ-20261218-001 起 pythonCommand 字段移除，复验按「没有对应运行器」跳过 .py）
     testing: f_defaultTesting(),
     // REQ-20261210-013：定时发布分区默认形态——启用、每 1 周（设置分区缺省按 enabled: true、
     // intervalWeeks: 1 处理；触发时刻固定周六 09:00 当地时间，不作为配置项）
     scheduledRelease: f_defaultScheduledRelease(),
     // REQ-20261214-004：V1 / V2 模式分区默认形态——从未人工指定（null=跟随项目依赖推导）
     litenvi: f_defaultLitenvi(),
+    // REQ-20261216-003：并发度分区默认形态——两路均 3（1～10；读取归一详见 f_normalizeConcurrency）
+    concurrency: f_defaultConcurrency(),
+    // REQ-20261216-004：依赖库调试分区默认形态——父目录未配置、各库开关全关
+    depDebug: f_defaultDepDebug(),
   };
 }
 
@@ -569,6 +649,11 @@ export function i_loadTaskSettings(dataDir) {
   // 注意：这里的 litenvi 是本单新语义——只存人工指定值 enabled，与 REQ-20261031-001 时代
   // 按清单推导的旧 litenvi 开关无关；mode / source 由清单推导在 API 层现算，不落盘）
   out.litenvi = f_normalizeLitenvi(saved);
+  // REQ-20261216-003：并发度分区归一读（未保存 / 损坏形态按默认 3/3 透出；开发侧「未保存时
+  // 沿用旧派发设置」的生效值回退链在 i_devConcurrency 按原文实现，这里只管展示与保存合并）
+  out.concurrency = f_normalizeConcurrency(saved);
+  // REQ-20261216-004：依赖库调试分区归一读（从未保存与损坏形态按缺省透出，见 f_normalizeDepDebug）
+  out.depDebug = f_normalizeDepDebug(saved);
   // 未知分区（如过渡期残留的 commit / eslint，随 REQ-20261031-001 去配置化下线）
   // 按既有口径忽略：读取不透出、保存不写回
   return out;
@@ -599,6 +684,17 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
     // REQ-20261214-004：V1 / V2 模式分区随既有分区一并保値（合并保存不丢字段）
     litenvi: { ...cur.litenvi },
   };
+  // REQ-20261216-003：并发度分区只在显式提交或存量已保存时随保存落盘（缺省形态不回写）——
+  // 无关分区保存时把缺省 3/3 写进文件，会把「未保存」升格为「已保存缺省」，在 i_devConcurrency
+  // 的回退链里悄悄压过旧派发设置 codex.devConcurrency（SPEC-07 / UC-02 存量兼容）。
+  if (patch.concurrency !== undefined || f_rawHasConcurrency(dataDir)) {
+    next.concurrency = { ...cur.concurrency };
+  }
+  // REQ-20261216-004：依赖库调试分区只在显式提交或存量已保存时随保存落盘（缺省形态不回写）——
+  // 与 concurrency 同口径：无关分区保存时把缺省写进文件，会把「从未保存」升格为「已保存缺省」。
+  if (patch.depDebug !== undefined || f_rawHasDepDebug(dataDir)) {
+    next.depDebug = { parentDir: cur.depDebug.parentDir, deps: { ...cur.depDebug.deps } };
+  }
   if (patch.agents !== undefined) {
     if (!patch.agents || typeof patch.agents !== 'object') throw new i_AtbError('agents 必须是对象');
     for (const kind of f_TASK_KINDS) {
@@ -668,6 +764,12 @@ export function i_saveTaskSettings(dataDir, patch = {}) {
   // REQ-20261214-004：litenvi（V1 / V2 模式人工指定值）局部保存（分区缺省保値；
   // enabled 非布尔且非 null 时整体拒绝，见 f_applyLitenviPatch）
   if (patch.litenvi !== undefined) f_applyLitenviPatch(next, patch.litenvi);
+  // REQ-20261216-003：并发度（AI 分析 / 开发两路 1～10）局部保存（子键缺省保値；任一路非法
+  // 时整体拒绝，见 f_applyConcurrencyPatch）
+  if (patch.concurrency !== undefined) f_applyConcurrencyPatch(next, patch.concurrency);
+  // REQ-20261216-004：依赖库调试（父目录 + 各库开关）局部保存（子键缺省保値；父目录非字符串
+  // 或开关值非布尔时整体拒绝，见 f_applyDepDebugPatch）
+  if (patch.depDebug !== undefined) f_applyDepDebugPatch(next, patch.depDebug);
   fs.mkdirSync(path.dirname(f_taskSettingsPath(dataDir)), { recursive: true });
   i_writeJsonAtomic(f_taskSettingsPath(dataDir), next);
   return next;

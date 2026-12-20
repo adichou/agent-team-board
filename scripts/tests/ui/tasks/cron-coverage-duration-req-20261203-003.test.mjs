@@ -1,29 +1,14 @@
 // REQ-20261203-003 定时任务去掉变异测试、全量测试加分支覆盖率与用例耗时统计：
 // 浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身
 // 返回受控 TAP 输出与退出码（命令边界，不替换解析、基准比较、告警与落账逻辑）；时钟边界经
-// node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定（与
-// cron-truncated-output 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。
-// 覆盖面：覆盖率采集与暂无基准（SPEC-03/SPEC-05 正常）、基准比较下降告警与未下降（SPEC-04）、
-// 基准选取跳过失败与无覆盖率运行（SPEC-04 异常）、本次未采集到覆盖率（SPEC-05 异常）、
-// 用例耗时超 2 秒告警与不超时（SPEC-06）、新运行不再执行变异测试与历史变异记录只读保留
+// scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）（与 cron-truncated-output 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查。 覆盖面：覆盖率采集与暂无基准（SPEC-03/SPEC-05 正常）、基准比较下降告警与未下降（SPEC-04）、 基准选取跳过失败与无覆盖率运行（SPEC-04 异常）、本次未采集到覆盖率（SPEC-05 异常）、 用例耗时超 2 秒告警与不超时（SPEC-06）、新运行不再执行变异测试与历史变异记录只读保留
 //（SPEC-01/SPEC-02）。页脚文案修订见 cron-footer 两个用例文件（SPEC-07）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-truncated-output 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -50,19 +35,34 @@ function f_argValueList(argv, name) {
   return out;
 }
 
-function f_setupNpm(options) {
+// 栈命令替身（REQ-20261218-006 SPEC-03 两段命令形态）：eslint 替身回应静态检查段（清单声明的
+// lint 脚本步骤），node 替身回应覆盖率测试段（栈目录覆盖率命令）；gate 非空时挂起进程不退出，
+// 由用例分段写入输出后释放（两段按到达序共用一份 gate）。calls 记录每次 [命令, ...argv] 供命令断言。
+function f_setupStackCommands(options) {
+  let f_nodeSeq = 0;
+  // 内置 node 实现（REQ-20261218-006：node 替身只拦覆盖率测试段形态；CLI 经 node 直拉
+  //（spawn node <…>/atb.mjs …）回落内置实现真实执行，不进替身）
+  const f_builtinNode = mgr.command('node').t_impl?.() ?? null; // 覆盖率测试段的到达序（函数型 stdout / exitCode 的入参）
   (options.fs.writeTextFile ?? options.fs.writeFileSync.bind(options.fs))('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查 lint 与 test:coverage 脚本配置
-  mgr.t_defineUserCommand('npm', {
-    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+    mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: options.lint?.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      options.calls?.push([...argv]);
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省通过、无输出
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
+      options.calls?.push(['eslint', ...argv]);
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; } // 启动失败模拟（REQ-20261208-006：延后一个微任务派发 error 事件）
+      const lint = options.lint ?? {};
+      if (lint.stdout) proc.stdout.write(lint.stdout);
+      proc.emit('exit', lint.exitCode ?? 0, null); // 静态检查段即时通过（原语义：闸门只挂覆盖率测试段）
+      proc.emit('close', lint.exitCode ?? 0, null);
+    },
+  });
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: options.test?.exitCode ?? options.exitCode ?? 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      if (f_builtinNode && String(argv[0] ?? '').endsWith('atb.mjs')) return f_builtinNode.i_run(argv, ctx, proc); // CLI 直拉回落内置 node
+      options.calls?.push(['node', ...argv]);
+      if (options.spawnError) { queueMicrotask(() => proc.emit('error', options.spawnError)); return; } // 启动失败模拟（REQ-20261208-006：延后一个微任务派发 error 事件）
+      // REQ-20261211-004 SPEC-01：按收到的 --test-reporter-destination 参数把 node:test 事件流
+      //（test:pass 行，带绝对 file 与 durationMs）写成 JSONL 事件文件（options.events 提供时）
       const eventsFile = f_argValueList(argv, '--test-reporter-destination').find((d) => d && d !== 'stdout');
       if (eventsFile && Array.isArray(options.events)) {
         const jsonl = options.events.map((e) => JSON.stringify({
@@ -70,9 +70,14 @@ function f_setupNpm(options) {
         })).join('\n') + '\n';
         (options.fs.writeTextFile ?? options.fs.writeFileSync.bind(options.fs))(eventsFile, jsonl);
       }
-      if (options.stdout) proc.stdout.write(options.stdout);
-      proc.emit('exit', options.exitCode ?? 0, null);
-      proc.emit('close', options.exitCode ?? 0, null);
+      f_nodeSeq += 1; // 覆盖率测试段到达序（函数型 stdout / exitCode 的入参）
+      const f_unwrap = (v) => (typeof v === 'function' ? v(f_nodeSeq) : v);
+      const conf = options.test ?? {};
+      const out = f_unwrap(conf.stdout ?? options.stdout);
+      if (out) proc.stdout.write(out);
+      if (options.gateTest ?? options.gate) { (options.gateTest ?? options.gate).push(proc); return; }
+      proc.emit('exit', f_unwrap(conf.exitCode ?? options.exitCode) ?? 0, null);
+      proc.emit('close', f_unwrap(conf.exitCode ?? options.exitCode) ?? 0, null);
     },
   });
 }
@@ -128,7 +133,7 @@ const f_historyRun = (id, triggerAt, { status = 'ok', coverage = null, mutation 
   durationMs: 60_000,
   lint: { ok: true, error: '' },
   test: { ran: true, pass: 40, fail: 0, output: 'TAP version 13\n# tests 40\n# pass 40\n# fail 0\n' },
-  summary: status === 'ok' ? 'npm test 通过（通过 40 · 失败 0）' : 'npm test 失败（保留 1 条失败用例）',
+  summary: status === 'ok' ? '覆盖率测试通过（通过 40 · 失败 0）' : '覆盖率测试失败（保留 1 条失败用例）',
   failures: [],
   excludedCount: 0,
   bugIds: [],
@@ -164,7 +169,7 @@ test('SC-CV-01 首次运行采集覆盖率并说明暂无比较基准', async fu
   await f_mockClock(t);
   const calls = [];
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 0, calls, stdout: f_passOutput({ cases: [f_case('SC-OK-01 覆盖率基线用例', 12.3)], coverage: '76.25' }) });
+    f_setupStackCommands({ fs, exitCode: 0, calls, stdout: f_passOutput({ cases: [f_case('SC-OK-01 覆盖率基线用例', 12.3)], coverage: '76.25' }) });
   } });
   assert.deepEqual(f_runs(f), [], '触发前没有运行记录');
   const created = await f_createTask(f);
@@ -195,7 +200,7 @@ test('SC-CV-02 覆盖率低于基准时告警', async function testCronCoverageD
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
     f_seedRuns(fs, [f_historyRun('cr-seed-a', '2026-12-02T10:00:00.000Z', { coverage: f_cov(80) })]);
-    f_setupNpm({ fs, exitCodeexitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-02 下降场景用例', 20)], coverage: '75.50' }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-02 下降场景用例', 20)], coverage: '75.50' }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -224,7 +229,7 @@ test('SC-CV-03 覆盖率与基准持平不算下降', async function testCronCov
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
     f_seedRuns(fs, [f_historyRun('cr-seed-b', '2026-12-02T10:00:00.000Z', { coverage: f_cov(70) })]);
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-03 持平场景用例', 15)], coverage: '70.00' }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-03 持平场景用例', 15)], coverage: '70.00' }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -253,7 +258,7 @@ test('SC-CV-04 基准选取跳过失败运行与无覆盖率运行', async funct
       f_historyRun('cr-seed-fail', '2026-12-02T11:00:00.000Z', { status: 'failed', coverage: f_cov(60) }),
       f_historyRun('cr-seed-old', '2026-12-02T10:00:00.000Z', { coverage: f_cov(82.4) }),
     ]);
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-04 基准选取场景用例', 18)], coverage: '81.90' }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-04 基准选取场景用例', 18)], coverage: '81.90' }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -278,7 +283,7 @@ test('SC-CV-04 基准选取跳过失败运行与无覆盖率运行', async funct
 test('SC-CV-05 未采集到覆盖率时如实说明', async function testCronCoverageNotCollected(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-05 无覆盖率用例', 10)], coverage: null }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-05 无覆盖率用例', 10)], coverage: null }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -304,7 +309,7 @@ test('SC-CV-05 未采集到覆盖率时如实说明', async function testCronCov
 test('SC-DU-01 用例超过 2 秒时告警', async function testCronSlowCaseAlert(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({
       cases: [f_case('SC-OK-06 慢用例', 2450.5), f_case('SC-OK-07 快用例', 300.5)],
       coverage: '76.25',
     }), events: [
@@ -338,7 +343,7 @@ test('SC-DU-01 用例超过 2 秒时告警', async function testCronSlowCaseAler
 test('SC-DU-02 用例均不超 2 秒时不告警', async function testCronSlowCaseNone(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({
       cases: [f_case('SC-OK-08 临界用例', 1999), f_case('SC-OK-09 很快用例', 30)],
       coverage: null,
     }) });
@@ -364,7 +369,7 @@ test('SC-DU-02 用例均不超 2 秒时不告警', async function testCronSlowCa
 test('SC-MU-01 新运行不再执行变异测试', async function testCronNoMutationNewRuns(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-10 无变异用例', 12)], coverage: null }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-10 无变异用例', 12)], coverage: null }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -388,7 +393,7 @@ test('SC-MU-02 历史变异记录只读保留且新运行无变异内容', async
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
     f_seedRuns(fs, [f_historyRun('cr-seed-mut', '2026-12-02T10:00:00.000Z', { mutation: f_oldMutation })]);
-    f_setupNpm({ fs, exitCodeexitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-11 新运行用例', 12)], coverage: null }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-11 新运行用例', 12)], coverage: null }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -432,15 +437,33 @@ function f_mixedOutput({ cases, coverage = null, failCount = 1 }) {
   return `${lines.join('\n')}\n`;
 }
 
-// 重跑轮 node 命令替身：返回受控 TAP（重跑通过 → 用例移出失败清单）
+// node 命令替身（REQ-20261218-006 SPEC-03 分流形态）：后注册整体接管 node 命令——覆盖率测试段
+// 调用（--experimental-test-coverage，无 --test-name-pattern）按 f_setupStackCommands 传入的
+// 同一份 options 回应（输出 / 退出码 / sidecar 事件文件写盘），失败重跑调用（--test-name-pattern）
+// 按本替身的 rerun 配置回应（重跑通过 → 用例移出失败清单）；calls 只记重跑调用
 function f_setupNodeRerun(options) {
   mgr.t_defineUserCommand('node', {
-    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      options.calls?.push([...argv]);
-      proc.stdout.write(options.stdout);
-      proc.emit('exit', 0, null);
-      proc.emit('close', 0, null);
+      if (argv.includes('--test-name-pattern')) {
+        (options.rerun.calls ?? options.calls)?.push([...argv]);
+        if (options.rerun.stdout) proc.stdout.write(options.rerun.stdout);
+        proc.emit('exit', options.rerun.exitCode ?? 0, null);
+        proc.emit('close', options.rerun.exitCode ?? 0, null);
+        return;
+      }
+      const eventsFile = f_argValueList(argv, '--test-reporter-destination').find((d) => d && d !== 'stdout');
+      if (eventsFile && Array.isArray(options.events)) {
+        const jsonl = options.events.map((e) => JSON.stringify({
+          type: 'test:pass', name: e.name, file: `${i_PROJECT_ROOT}/${e.file}`, nesting: 0, durationMs: e.durationMs,
+        })).join('\n') + '\n';
+        (options.fs.writeTextFile ?? options.fs.writeFileSync.bind(options.fs))(eventsFile, jsonl);
+      }
+      const conf = options.test ?? {};
+      const out = conf.stdout ?? options.stdout;
+      if (out) proc.stdout.write(out);
+      proc.emit('exit', conf.exitCode ?? options.exitCode ?? 0, null);
+      proc.emit('close', conf.exitCode ?? options.exitCode ?? 0, null);
     },
   });
 }
@@ -456,7 +479,7 @@ test('SC-CV-06 覆盖率高于基准时不算下降', async function testCronCov
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
     f_seedRuns(fs, [f_historyRun('cr-seed-c', '2026-12-02T10:00:00.000Z', { coverage: f_cov(70) })]);
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-12 上升场景用例', 20)], coverage: '88.00' }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-12 上升场景用例', 20)], coverage: '88.00' }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -480,7 +503,7 @@ test('SC-CV-06 覆盖率高于基准时不算下降', async function testCronCov
 test('SC-CV-07 覆盖率百分比保留两位小数落账', async function testCronCoverageRoundsTwoDecimals(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-13 舍入场景用例', 10)], coverage: '76.246' }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-13 舍入场景用例', 10)], coverage: '76.246' }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -500,7 +523,7 @@ test('SC-CV-07 覆盖率百分比保留两位小数落账', async function testC
 test('SC-DU-03 恰好 2000ms 不算超时', async function testCronSlowCaseExactBoundary(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 0, stdout: f_passOutput({
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({
       cases: [f_case('SC-OK-14 边界用例', 2000), f_case('SC-OK-15 很快用例', 50)],
       coverage: null,
     }) });
@@ -531,7 +554,7 @@ test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function te
   await f_mockClock(t);
   const nodeCalls = [];
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 1, stdout: f_mixedOutput({
+    f_setupStackCommands({ fs, exitCode: 1, stdout: f_mixedOutput({
       cases: [
         f_case('SC-OK-16 首轮慢用例', 2600),
         f_failCase('SC-OK-17 首轮失败用例', { location: './scripts/tests/ui/tasks/x.test.mjs:1:1', message: '断言失败' }),
@@ -540,7 +563,15 @@ test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function te
       { file: 'scripts/tests/rerun/slow.test.mjs', name: 'SC-OK-16 首轮慢用例', durationMs: 2600 },
       { file: 'scripts/tests/rerun/flaky.test.mjs', name: 'SC-OK-17 首轮失败用例', durationMs: 40 },
     ] });
-    f_setupNodeRerun({ calls: nodeCalls, stdout: 'TAP version 13\nok 1 - SC-OK-17 首轮失败用例\n1..1\n# pass 1\n# fail 0\n' });
+    f_setupNodeRerun({ fs, exitCode: 1, stdout: f_mixedOutput({
+      cases: [
+        f_case('SC-OK-16 首轮慢用例', 2600),
+        f_failCase('SC-OK-17 首轮失败用例', { location: './scripts/tests/ui/tasks/x.test.mjs:1:1', message: '断言失败' }),
+      ],
+    }), events: [
+      { file: 'scripts/tests/rerun/slow.test.mjs', name: 'SC-OK-16 首轮慢用例', durationMs: 2600 },
+      { file: 'scripts/tests/rerun/flaky.test.mjs', name: 'SC-OK-17 首轮失败用例', durationMs: 40 },
+    ], rerun: { calls: nodeCalls, stdout: 'TAP version 13\nok 1 - SC-OK-17 首轮失败用例\n1..1\n# pass 1\n# fail 0\n' } });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -566,7 +597,7 @@ test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function te
 test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function testCronSlowCaseIncludesFailingCase(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 1, stdout: f_mixedOutput({
+    f_setupStackCommands({ fs, exitCode: 1, stdout: f_mixedOutput({
       cases: [
         f_case('SC-OK-18 通过用例', 30),
         f_failCase('SC-OK-19 失败且慢的用例', { location: './scripts/tests/ui/tasks/y.test.mjs:1:1', message: '断言失败', durationMs: 3000 }),
@@ -575,7 +606,15 @@ test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function
       { file: 'scripts/tests/fail/slow-fail.test.mjs', name: 'SC-OK-19 失败且慢的用例', durationMs: 3000 },
       { file: 'scripts/tests/fail/quick.test.mjs', name: 'SC-OK-18 通过用例', durationMs: 30 },
     ] });
-    f_setupNodeRerun({ stdout: 'TAP version 13\nok 1 - SC-OK-19 失败且慢的用例\n1..1\n# pass 1\n# fail 0\n' });
+    f_setupNodeRerun({ fs, exitCode: 1, stdout: f_mixedOutput({
+      cases: [
+        f_case('SC-OK-18 通过用例', 30),
+        f_failCase('SC-OK-19 失败且慢的用例', { location: './scripts/tests/ui/tasks/y.test.mjs:1:1', message: '断言失败', durationMs: 3000 }),
+      ],
+    }), events: [
+      { file: 'scripts/tests/fail/slow-fail.test.mjs', name: 'SC-OK-19 失败且慢的用例', durationMs: 3000 },
+      { file: 'scripts/tests/fail/quick.test.mjs', name: 'SC-OK-18 通过用例', durationMs: 30 },
+    ], rerun: { stdout: 'TAP version 13\nok 1 - SC-OK-19 失败且慢的用例\n1..1\n# pass 1\n# fail 0\n' } });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -588,7 +627,7 @@ test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function
 });
 
 /**
- * 场景：npm test 退出码 1 且输出只有 lint 报错（无 TAP 汇总、无用例行）——lint 失败，测试未运行。
+ * 场景：覆盖率测试退出码 1 且输出只有 lint 报错（无 TAP 汇总、无用例行）——lint 失败，测试未运行。
  * 输入：【命令】npm 替身退出码 1、stdout 为 lint 报错文本。
  * 预期：运行按 lint 失败落账（failed）；不采集覆盖率与耗时：账本无 coverage / slowCases 字段，
  * 摘要含「lint 失败，测试未运行」且不含覆盖率与耗时告警内容。
@@ -597,7 +636,9 @@ test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function
 test('SC-DU-06 lint 失败测试未运行时不采集覆盖率与耗时', async function testCronNoStatsWhenLintFailed(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
-    f_setupNpm({ fs, exitCode: 1, stdout: 'ESLint found 3 problems.\n/scripts/a.js: error: Unexpected token (no-extra-semi)\n' });
+    // REQ-20261218-006 SPEC-03：静态检查段为栈目录命令——lint 失败经 options.lint 配置（覆盖率测试段照常配置，
+    // 若被调用即证明违反编排）
+    f_setupStackCommands({ fs, lint: { exitCode: 1, stdout: 'ESLint found 3 problems.\n/scripts/a.js: error: Unexpected token (no-extra-semi)\n' }, test: { exitCode: 0, stdout: 'TAP version 13\n1..0\n# pass 0\n# fail 0\n' } });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -621,7 +662,7 @@ test('SC-MU-03 历史 mutation 账本字段不被改写', async function testCro
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
     f_seedRuns(fs, [f_historyRun('cr-seed-mut2', '2026-12-02T10:00:00.000Z', { mutation: f_oldMutation })]);
-    f_setupNpm({ fs, exitCodeexitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-20 新运行用例', 12)], coverage: null }) });
+    f_setupStackCommands({ fs, exitCode: 0, stdout: f_passOutput({ cases: [f_case('SC-OK-20 新运行用例', 12)], coverage: null }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -642,14 +683,16 @@ test('SC-MU-03 历史 mutation 账本字段不被改写', async function testCro
 //（runtime/cron 下，文件名含运行 id），按「目录 + 文件名形态」断言，不做完整路径精确相等
 //（路径含运行 id 与绝对数据目录，不是用例可预知的稳定契约）。
 function f_assertTwoSegmentCalls(calls, message) {
-  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：lint 与 test:coverage 成对）`);
-  const expectedPairs = [];
-  for (let i = 0; i < calls.length / 2; i++) expectedPairs.push(['run', 'lint'], ['run', 'test:coverage']);
-  assert.deepEqual(calls.map((argv) => argv.slice(0, 2)), expectedPairs, message);
-  for (const testArgv of calls.filter((argv) => argv[1] === 'test:coverage')) {
-    assert.equal(testArgv.length, 7, 'test:coverage 段经 -- 恰附加 4 个 sidecar reporter 参数（REQ-20261211-004 SPEC-01）');
-    assert.deepEqual(testArgv.slice(2, 5), ['--', '--test-reporter=tap', '--test-reporter-destination=stdout'], 'test:coverage 段经 -- 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
-    assert.match(String(testArgv[5]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
-    assert.match(String(testArgv[6]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+  assert.equal(calls.length % 2, 0, `${message}（段数应为偶数：静态检查与覆盖率测试成对）`);
+  const expectedCommands = [];
+  for (let i = 0; i < calls.length / 2; i++) expectedCommands.push(['eslint'], ['node']);
+  assert.deepEqual(calls.map((argv) => argv.slice(0, 1)), expectedCommands, message);
+  for (const testArgv of calls.filter((argv) => argv[0] === 'node')) {
+    assert.deepEqual(testArgv.slice(1, 3), ['--test', '--experimental-test-coverage'], '覆盖率段为栈目录命令（node --test --experimental-test-coverage，REQ-20261218-006 SPEC-03）');
+    assert.match(String(testArgv[3]), /^--test-coverage-exclude=/, '栈命令自带覆盖率统计范围排除旗标（REQ-20261218-006 SPEC-03）');
+    const sidecar = testArgv.slice(-4);
+    assert.deepEqual(sidecar.slice(0, 2), ['--test-reporter=tap', '--test-reporter-destination=stdout'], 'sidecar 先保留 tap→stdout（REQ-20261211-004 SPEC-01）');
+    assert.match(String(sidecar[2]), /^--test-reporter=.+\/runtime\/cron\/slow-case-reporter\.mjs$/, '附加 reporter 模块在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
+    assert.match(String(sidecar[3]), /^--test-reporter-destination=.+\/runtime\/cron\/tmp-case-events-.+\.jsonl$/, '附加事件文件在 runtime/cron 运行产物目录（REQ-20261211-004 SPEC-01）');
   }
 }

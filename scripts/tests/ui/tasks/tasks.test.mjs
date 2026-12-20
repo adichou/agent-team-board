@@ -767,7 +767,9 @@ test('SC-TASK-23 完善提示词自动转计划开启态', async function test_S
 
 /** 场景：开发主调度提示词静态前缀契约——「运行参数（」标记之前为稳定静态前缀：两轮不同
  * 批次的前缀逐字一致；项目根/执行规范路径/批次号只出现在运行参数区；模型跟随行位于尾区；
- * 首行角色句与关键命令锚点保留。（req-20260921-006 T1/T2/T8：跨项目逐字一致性由同项目两轮
+ * 首行角色句与关键命令锚点保留；取单指令按并发度分态：并发口径含「启动时一次派出」补派句、
+ * 不含串行旧句「最旧优先」，串行口径保留「最旧优先」原句（REQ-20261216-011 修订）。
+ * （req-20260921-006 T1/T2/T8：跨项目逐字一致性由同项目两轮
  * 前缀恒等与动态值尾区绑定共同承接，动态值集合即运行参数区全部内容）
  * 单号 REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
 test('SC-TASK-25 开发主调度提示词静态前缀契约', async function test_SC_TASK_25_开发主调度提示词静态前缀契约(t) {
@@ -797,10 +799,20 @@ test('SC-TASK-25 开发主调度提示词静态前缀契约', async function tes
   // 预期 2：模型跟随行只出现在尾区（不破坏前缀缓存）
   assert.ok(first.includes('跟随主调度会话'), '应注入跟随指令行');
   assert.ok(firstTail.includes('跟随主调度会话'), '跟随指令行应在运行参数区');
-  // 预期 3：关键角色句与命令锚点保留
+  // 预期 3：关键角色句与命令锚点保留；取单指令按并发度分态（REQ-20261216-011）。
+  // 本世界未种并发设置，生效并发度落默认 3（并发模式）；串行分支逐字契约由 N=1 世界
+  // 用例（dispatch-prompt-facade 的串行面板、testDevPromptConcurrencyOneStaysSerial 护栏）守护。
   assert.ok(first.includes('你是当前项目的 AI 开发调度员，只负责派发与接收短回执。'), '首行角色句');
   assert.ok(first.includes('loop check --dir'), '核对入口命令');
-  assert.ok(first.includes('实时取单') && first.includes('最旧优先'), '实时取单指令');
+  assert.ok(first.includes('实时取单'), '实时取单指令（并发/串行两口径均在位）');
+  if (first.includes('可同时展开最多')) {
+    // 并发口径：派满与补派取单句在位，串行旧句「最旧优先」不得回流（SPEC-02）
+    assert.ok(first.includes('启动时一次派出'), '并发口径取单句（启动时一次派出）');
+    assert.ok(!first.includes('最旧优先'), '并发口径不含串行「最旧优先」旧句');
+  } else {
+    // 串行口径：串行取单句保留「最旧优先」字样
+    assert.ok(first.includes('最旧优先'), '串行口径取单句（最旧优先）');
+  }
   // 输入：终止本轮（显式确认），启动新一轮并再次读取提示词
   await f.page.locator('[data-task-pane="overview"][data-task-scope="develop"]').click();
   await f.page.locator('#batchAbort').click();

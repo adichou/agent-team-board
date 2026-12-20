@@ -38,12 +38,16 @@ import {
 } from './core-base.mjs';
 import {
   i_isTestPath,
-  i_declaredTestDirs,
+  i_resolveTestDirs,
   i_validateCommitSubject,
   i_itemCommittedInGit,
   i_committedItemIndex,
 } from './commit-store.mjs';
 import { i_captureTestBaseline } from './test-baseline.mjs';
+// BUG-20261219-013：异步 git 查询降级为仅账本聚合时在 perf.log 留痕（诊断日志不影响服务）
+import { i_noteQueryDegradation } from './perf-log.mjs';
+// REQ-20261215-003：收口落账成功那一刻自动把条目置为已合入（SPEC-01，系统专用通路）
+import { i_markItemMerged, i_runPostMergeHooks } from './merged-status.mjs';
 
 // 复导出：发布隔离一键加入（BUG-20260926-003 归因证据 a）经 gitFlow 命名空间取提交账本索引
 //（commit-store 不被服务端直接引用，REQ-20260911-010 分层口径不变）。
@@ -74,9 +78,23 @@ const GIT_READONLY_SUBCOMMANDS = new Set([
   'diff-tree',
 ]);
 
+// BUG-20261217-012：列路径的读取命令（status --porcelain / diff --name-only / log --name-only）
+// 统一加 -c core.quotepath=false——真实 git 在默认 core.quotepath（未设置）下会把含非 ASCII
+// 字符的路径输出成「双引号 + 八进制转义」的假路径，快照解析只去引号不还原转义，快照键与
+// 磁盘路径对不上会让内容哈希基线静默缺失、自动提交归因失效。该临时配置让 git 直接输出原始
+// 字符路径，只改输出显示形态，不改仓库内容与行为，对已设置该配置的仓库同样成立（临时配置
+// 优先于仓库配置）。其余读取与写命令保持原形态（含路径的输出才需要）。与 worktree.mjs 的
+// 同名注入同一口径。
+const f_listsPaths = (args) => {
+  const cmd = String(args[0] || '');
+  return (cmd === 'status' && args.includes('--porcelain'))
+    || (cmd === 'diff' && args.includes('--name-only'))
+    || (cmd === 'log' && args.includes('--name-only'));
+};
+
 function f_gitRaw(root, args) {
   const argv = GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
-    ? ['--no-optional-locks', ...args]
+    ? ['--no-optional-locks', ...(f_listsPaths(args) ? ['-c', 'core.quotepath=false'] : []), ...args]
     : args;
   return liteChildProcess.spawnSync('git', argv, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
 }
@@ -94,8 +112,12 @@ function f_gitOk(root, args, label) {
 // 终止，迟到结果不得再记完成——同步面没有在途取消点，故提交走异步子进程。
 // 私有：异步执行 git 命令，只读子命令同样注入 --no-optional-locks；结算形态与 f_gitRaw 一致，
 // 另带 signal（超时或被杀时非空）与 error（启动失败）。
-function f_gitAsync(root, args) {
-  const argv = GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
+function f_gitAsync(root, args, opts = {}) {
+  // BUG-20261219-013：提交状态索引的异步 git log 走 opts.injectLocks=false——`git log`
+  // 纯读历史、不触及 index.lock，且调用形态保持「log 子命令开头」（测试闸门与调用账本
+  // 按子命令识别注入前的 argv）；其余只读子命令维持统一注入。
+  const injectLocks = opts.injectLocks !== false;
+  const argv = injectLocks && GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
     ? ['--no-optional-locks', ...args]
     : args;
   return new Promise((resolve) => {
@@ -569,14 +591,15 @@ const TRACE_DOC_BASENAMES = new Set(['confirmations.md', 'decisions.md']);
 
 // REQ-20260923-002 根第一层文档判定：相对仓库根不含目录分隔符且以 .md 结尾的文档文件
 //（AGENTS.md / README.md / CHANGELOG.md / FEATURES.md / DESIGN.md 及根目录其他 .md，含
-// 语言变体 <KEY>_<lang>.md 与 LICENSE.md——根第一层文档一律由人工 / 发布文档流程管理；
+// 语言变体 <KEY>_<lang>.md——根第一层文档一律由人工 / 发布文档流程管理；
 // 根目录非 .md 文件不在此列，走常规归因）。git status --porcelain 路径恒相对仓库根
 //（与 cwd 无关），「无分隔符」即根第一层。收口归因与人工确认候选范围对根文档一律忽略：
 // 不进任何提交分组（doc / test / 业务均不含）、不触发 pendingManual 暂扣、不做确认候选；
 // 差异保留在工作区（不提交、不还原）。未跟踪（??）的根 .md 同样忽略（新写的根文档也是根文档）。
+// REQ-20261220-007：许可证文件恒为根第一层无扩展名的 LICENSE（唯一例外，同口径忽略）。
 const f_isRootLevelDoc = (p) => {
   const rel = String(p || '');
-  return rel !== '' && !rel.includes('/') && rel.toLowerCase().endsWith('.md');
+  return rel !== '' && !rel.includes('/') && (rel.toLowerCase().endsWith('.md') || rel === 'LICENSE');
 };
 
 function f_owningItemIdOf(boardRel, p) {
@@ -1187,8 +1210,9 @@ export function i_autoCommitForRun({ dataDir, projectRoot, run }) {
         if (lineageSet.has(p)) pendingManual.push(p);
         continue; // 看板外路径只认快照差集（同条目历史 run 遗留例外见上）
       }
-      // REQ-20261203-001：测试组判定与复验同口径——scripts/tests/ 前缀或项目声明 testDirs 目录
-      if (i_isTestPath(p, i_declaredTestDirs(projectRoot))) groups.test.push(p);
+      // REQ-20261203-001：测试组判定与复验同口径——统一解析的测试目录（项目配置声明与任务
+      // 设置取并集，都解析不到回落 scripts/tests，BUG-20261217-019）
+      if (i_isTestPath(p, i_resolveTestDirs(projectRoot))) groups.test.push(p);
       else groups.biz.push(p);
     }
 
@@ -1360,6 +1384,22 @@ function f_writeAutoCommitLedger(dataDir, { run, itemId, title, commits, exclude
     const dir = path.join(dataDir, 'runtime', 'commits', 'runs', runId);
     fs.mkdirSync(dir, { recursive: true });
     i_writeJsonAtomic(path.join(dir, 'run.json'), record);
+    // REQ-20261215-003 SPEC-01：收口完整落账（全部分组提交成功、无待人工路径、无失败覆写）
+    // 那一刻，把条目从开发中自动置为已合入，历史留痕「代码合回 dev，自动置为已合入」。
+    // 部分提交（pendingManual 非空）与提交失败（statusOverride=failed）属于「待人工确认提交」
+    // 挂起形态，条目保持开发中，待人工补交完整落账时（同函数重入）再置；幂等，置状态失败
+    // 不阻断收口结果（启动存量迁移兜底补齐）。
+    // BUG-20261219-001：真实置为已合入后（幂等跳过不触发）经登记钩子刷新版本稳定性——快照
+    // 归因收口同样不经网页状态流转接口，未发布版本的旧未稳定判定在落账这一刻补上首次重判；
+    // 刷新失败只留警告，不改变收口结果（失败遗留的旧判定由下一次读取补判定自愈）。
+    if (!statusOverride && !pending.length) {
+      try {
+        const merged = i_markItemMerged(dataDir, itemId);
+        if (merged.changed) i_runPostMergeHooks(dataDir, itemId);
+      } catch (error) {
+        console.warn(`收口落账后置为已合入失败（${itemId}，启动迁移兜底）：${error.message}`);
+      }
+    }
   }
   // 明细（运行目录，dispatch/runs 已被 .gitignore 排除）
   // BUG-20260915-003：提交失败也必须落明细（含 0 组提交失败）——status 如实标记 failed，
@@ -1619,7 +1659,74 @@ export function i_itemOfCommit(dataDir, projectRoot, hashOrText) {
 // （消息含单号即关联）合并去重。一个 commit 消息含多个单号时自然关联多条目（一个 commit
 // 可以关联多个单号）；一个单号可关联多个 commit（自动提交 doc/test/业务分组）。
 // 非 git 项目退化为仅账本聚合。返回 Map<itemId, { itemId, commits, lastCommittedAt }>。
-export function i_itemCommitStatusIndex(dataDir, projectRoot) {
+// BUG-20261219-013：原同步版（每次请求全量 spawnSync git log）已由下方异步缓存版整体取代
+// 并删除——它挂在「已完成 / 已合入」档 2 秒轮询链上，仓库大时单次秒级 CPU 占满事件循环，
+// git 子进程挂起时按 60 秒超时冻结整个服务。
+
+// 异步缓存版（/api/commit/item-status 轮询链唯一通道，server.mjs handler await 调用）。
+// 相对被删除的同步版三点不同：
+//   ① git 扫描走异步子进程（f_gitAsync 同源通道），挂起 / 超时只影响本请求，失败降级为仅
+//      账本聚合并在 perf.log 留痕（kind:"degrade"）；
+//   ② git log 扫描结果进程内缓存，按 HEAD（rev-parse HEAD，毫秒级，远轻于全量 log）变化失效
+//      + 固定有效期兜底——缓存命中路径零 git log；HEAD 未出生（空仓库）同样命中缓存不再重试；
+//      有效期只兜 rev-parse 检测不到的罕见形态（徽标为参考信息，秒级~分钟级延迟可接受）；
+//   ③ 同一仓库的并发重建合并为一次扫描（在途 Promise 去重），异步化后接口可并发不再放大扫描量。
+// 响应口径不变：账本（committedItemIndex，每次请求现读现合并）∪ git 历史合并去重；
+// 返回 Map<itemId, { itemId, commits, lastCommittedAt }>。
+const f_itemCommitScanCache = new Map(); // projectRoot → { head, builtAt, byItem }
+const f_itemCommitScanInflight = new Map(); // projectRoot → Promise<byItem>（在途重建去重）
+const ITEM_COMMIT_SCAN_TTL_MS = 60_000;
+
+// 私有：git 历史扫描（缓存命中零 git log；未命中在途去重后异步重建）。失败不缓存——
+// 下次请求重试，避免把「降级空索引」钉死一个有效期。
+async function f_itemCommitGitScanAsync(projectRoot) {
+  const headR = f_gitRaw(projectRoot, ['rev-parse', 'HEAD']);
+  const head = headR.status === 0 ? String(headR.stdout || '').trim() : null;
+  const cached = f_itemCommitScanCache.get(projectRoot);
+  if (cached && cached.head === head && Date.now() - cached.builtAt < ITEM_COMMIT_SCAN_TTL_MS) {
+    return cached.byItem;
+  }
+  const inflight = f_itemCommitScanInflight.get(projectRoot);
+  if (inflight) return inflight;
+  const build = (async () => {
+    const byItem = new Map();
+    if (head !== null) {
+      const r = await f_gitAsync(projectRoot, ['log', '--format=%H%x09%cI%x09%s'], { injectLocks: false });
+      if (r.status === 0 && !r.signal && !r.error) {
+        for (const line of String(r.stdout || '').split('\n')) {
+          const [hash, at, ...rest] = line.split('\t');
+          if (!hash) continue;
+          const subject = rest.join('\t');
+          const ids = subject.match(/(?:REQ|BUG)-\d{8}-\d{3,}/g) || [];
+          for (const id of new Set(ids)) {
+            const rec = byItem.get(id) || { itemId: id, commits: [], lastCommittedAt: null };
+            if (!rec.commits.includes(hash)) rec.commits.push(hash);
+            if (at && String(at) > String(rec.lastCommittedAt || '')) rec.lastCommittedAt = at;
+            byItem.set(id, rec);
+          }
+        }
+        f_itemCommitScanCache.set(projectRoot, { head, builtAt: Date.now(), byItem });
+      } else {
+        i_noteQueryDegradation(
+          'git log --format=%H%x09%cI%x09%s',
+          r.signal ? `被信号 ${r.signal} 终止（超时或被杀），降级为仅账本聚合`
+            : (r.error ? `启动失败：${r.error.message}，降级为仅账本聚合` : `退出码 ${r.status}，降级为仅账本聚合`),
+        );
+      }
+    } else {
+      // HEAD 未出生（空仓库或非 git 目录）：空索引同样进缓存，后续轮询不再反复探测
+      f_itemCommitScanCache.set(projectRoot, { head, builtAt: Date.now(), byItem });
+    }
+    return byItem;
+  })();
+  f_itemCommitScanInflight.set(projectRoot, build);
+  build.finally(() => f_itemCommitScanInflight.delete(projectRoot));
+  return build;
+}
+
+// 包内接口：itemCommitStatusIndex 的异步缓存版（server.mjs 轮询 handler await 调用，
+// BUG-20261219-013 起为 /api/commit/item-status 唯一数据通道）。
+export async function i_itemCommitStatusIndexAsync(dataDir, projectRoot) {
   const byItem = new Map();
   const merge = (itemId, hash, at) => {
     const rec = byItem.get(itemId) || { itemId, commits: [], lastCommittedAt: null };
@@ -1630,17 +1737,9 @@ export function i_itemCommitStatusIndex(dataDir, projectRoot) {
   for (const rec of i_committedItemIndex(dataDir).values()) {
     for (const h of rec.commits || []) merge(rec.itemId, h, rec.lastCommittedAt);
   }
-  if (f_isGitRepo(projectRoot)) {
-    const r = f_gitRaw(projectRoot, ['log', '--format=%H%x09%cI%x09%s']);
-    if (r.status === 0) {
-      for (const line of String(r.stdout || '').split('\n')) {
-        const [hash, at, ...rest] = line.split('\t');
-        if (!hash) continue;
-        const subject = rest.join('\t');
-        const ids = subject.match(/(?:REQ|BUG)-\d{8}-\d{3,}/g) || [];
-        for (const id of new Set(ids)) merge(id, hash, at);
-      }
-    }
+  const scan = await f_itemCommitGitScanAsync(projectRoot);
+  for (const rec of scan.values()) {
+    for (const h of rec.commits) merge(rec.itemId, h, rec.lastCommittedAt);
   }
   return byItem;
 }
@@ -1726,25 +1825,44 @@ export function i_autoAssociationIndex(dataDir, projectRoot) {
 
 // REQ-20261210-003 发布候选「已合入」判定（只读）：条目关联提交（自动关联集 = 合回账本
 // phase=committed 核验 ∪ 主题末尾单号归属，与 REQ-20261210-002 已合入徽标同源，不另造口径）
-// 逐一 git merge-base --is-ancestor 核对其已包含在 dev 分支历史中——全部包含才算已合入；
-// 无关联提交（自动集为空）视为未合入。merge-base 命令失败视为未合入（安全侧不静默放行，
-// 与 build-publish 条目包含性核验同口径）。返回 Map<itemId, boolean>（未出现在索引里的
-// 条目按未合入处理，读取方 get() === true 才算已合入）。
-export function i_itemMergedIntoDev(dataDir, projectRoot) {
-  const assoc = i_autoAssociationIndex(dataDir, projectRoot);
+// 核对其已包含在 dev 分支历史中——全部包含才算已合入；无关联提交（自动集为空）视为未合入。
+// BUG-20261219-009 起批量判定：一次 git rev-list refs/heads/dev 取得 dev 可达提交集合后在内存
+// 比对（判定只需要「哪些提交在 dev 上」这个集合），Git 查询次数从逐提交一次收敛为常数 1 次，
+// 不再随关联提交数线性增长、不再以同步子进程阻塞看板请求。rev-list 命令失败视为全部未合入
+// （安全侧不静默放行，与原逐提交 merge-base 失败口径一致；build-publish 条目包含性核验同口径）。
+// 返回 Map<itemId, boolean>（未出现在索引里的条目按未合入处理，读取方 get() === true 才算已合入）。
+// 可选项 { assoc, devSet } 供同一次请求内多版本共用已算好的关联索引与可达集合（release-stability
+// 的项目级判定上下文传入），避免同一请求内重复执行 Git 查询。
+export function i_itemMergedIntoDev(dataDir, projectRoot, { assoc, devSet } = {}) {
+  const index = assoc || i_autoAssociationIndex(dataDir, projectRoot);
+  const set = devSet !== undefined ? devSet : f_devReachableSet(projectRoot);
   const merged = new Map();
-  for (const [itemId, rec] of assoc) {
+  for (const [itemId, rec] of index) {
     const hashes = (rec.auto || []).map((x) => x.hash).filter(Boolean);
-    merged.set(itemId, hashes.length > 0 && hashes.every((h) => f_commitReachableFromDev(projectRoot, h)));
+    merged.set(itemId, hashes.length > 0 && hashes.every((h) => f_commitReachableFromDev(h, set)));
   }
   return merged;
 }
 
-// 私有：commit 是否可从 refs/heads/dev 可达（merge-base --is-ancestor）；命令失败一律不可达。
-function f_commitReachableFromDev(projectRoot, hash) {
+// 私有：一次 rev-list 取 refs/heads/dev 可达提交集合（BUG-20261219-009 批量判定）；
+// 命令失败返回 null（调用方按全部不可达处理，安全侧）。
+function f_devReachableSet(projectRoot) {
+  const r = f_gitRaw(projectRoot, ['rev-list', `refs/heads/${i_DEV_BRANCH}`]);
+  if (r.status !== 0) return null;
+  const set = new Set();
+  for (const line of String(r.stdout || '').split('\n')) {
+    const h = line.trim().toLowerCase();
+    if (/^[0-9a-f]{40}$/.test(h)) set.add(h);
+  }
+  return set;
+}
+
+// 私有：commit 是否可从 refs/heads/dev 可达——在批量取得的可达集合里比对（BUG-20261219-009
+// 起不再逐提交起 merge-base 子进程）；集合缺失（rev-list 失败）或 hash 非法一律不可达。
+function f_commitReachableFromDev(hash, devSet) {
   const h = String(hash || '').trim().toLowerCase();
-  if (!/^[0-9a-f]{4,40}$/.test(h)) return false;
-  return f_gitRaw(projectRoot, ['merge-base', '--is-ancestor', h, `refs/heads/${i_DEV_BRANCH}`]).status === 0;
+  if (!/^[0-9a-f]{4,40}$/.test(h) || !devSet) return false;
+  return devSet.has(h);
 }
 
 // 提交变更路径的条目归属（BUG-20260926-003 归因证据 c）：diff-tree 列出该提交变更文件，

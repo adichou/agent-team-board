@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>清单对比滚动演示</title>
+<style>
+body { margin: 0; font: 16px system-ui; background: #edf2f8; color: #18283e; }
+main { max-width: 860px; margin: 2rem auto; padding: 1rem; }
+header { display: flex; flex-wrap: wrap; gap: 1rem; }
+section { display: grid; grid-template-columns: 1fr 2fr; background: white; border-radius: 12px; margin-top: 1rem; overflow: hidden; }
+nav { max-height: 16rem; overflow: auto; border-right: 1px solid #c6d1e2; }
+nav button { width: 100%; display: block; text-align: left; padding: .55rem .75rem; border: 0; background: white; }
+nav button[aria-pressed="true"] { background: #d8e7ff; color: #153b76; }
+article { padding: 1rem; }
+pre { background: #ecf8ee; padding: .75rem; overflow: auto; }
+@media (max-width: 480px) { section { grid-template-columns: 1fr; } nav { max-height: 9rem; } }
+</style>
+<main>
+<h1>清单对比</h1>
+<header>
+<label>滚动行为 <select id="mode"><option value="fixed">修复后</option><option value="broken">缺陷现象</option></select></label>
+<label>读取反馈 <select id="feedback"><option value="ready">正常</option><option value="loading">加载中</option><option value="error">失败</option><option value="empty">无差异文件</option></select></label>
+</header>
+<section>
+<nav id="list" aria-label="发布文件清单"></nav>
+<article aria-live="polite"><h2 id="title">选择左侧文件查看差异</h2><p id="description"></p><pre id="diff" hidden></pre><button id="retry" hidden>重试</button></article>
+</section>
+</main>
+<script>
+const list = document.querySelector('#list');
+const mode = document.querySelector('#mode');
+const feedback = document.querySelector('#feedback');
+const title = document.querySelector('#title');
+const description = document.querySelector('#description');
+const diff = document.querySelector('#diff');
+const retry = document.querySelector('#retry');
+let selected = '';
+function show() {
+  const state = feedback.value;
+  title.textContent = selected && state !== 'empty' ? selected : '选择左侧文件查看差异';
+  description.textContent = state === 'empty' ? '暂无差异文件。' : selected && state === 'loading' ? '正在读取差异…' : selected && state === 'error' ? '差异读取失败。' : '';
+  diff.hidden = !selected || state !== 'ready';
+  diff.textContent = '+ 更新 ' + selected;
+  retry.hidden = !selected || state !== 'error';
+  list.hidden = state === 'empty';
+}
+for (let index = 1; index <= 40; index += 1) {
+  const button = document.createElement('button');
+  button.textContent = 'File' + String(index).padStart(2, '0') + '.swift';
+  button.setAttribute('aria-pressed', 'false');
+  button.onclick = () => {
+    selected = button.textContent;
+    for (const row of list.children) row.setAttribute('aria-pressed', String(row === button));
+    if (mode.value === 'broken') list.scrollTop = 0;
+    show();
+  };
+  list.append(button);
+}
+retry.onclick = () => { feedback.value = 'ready'; show(); };
+feedback.onchange = show;
+show();
+</script>

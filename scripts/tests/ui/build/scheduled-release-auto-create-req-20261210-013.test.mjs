@@ -1,39 +1,17 @@
 // REQ-20261210-013 定时发布到点自动创建（SC-3 / SC-4）：真实页面与生产前后端的黑盒用例，
-// 经 lite 链驱动；服务端定时触发逻辑（scripts/lib/scheduled-release.mjs）的时钟边界经
-// node:module register 钩子注入 lite-timer 遮蔽绑定（与 cron-run-trigger 用例同型装配；
-// 实现前模块不存在、钩子不命中，服务端按原生时钟运行，用例在断言处红灯）。
-// 覆盖：到点自动创建发布计划（纳入候选条目并自动关联 dev 提交、名称 / by 标识 / 留痕落盘）、
-// 双周节奏（周期=2 时只在锚点偶数周的周六 09:00 触发，奇数周周六不动）。
-// 触发点口径（README SC-3/SC-4）：自锚点 2026-01-03 09:00（周六，当地时间）起每 N 周的
+// 经 lite 链驱动；服务端定时触发逻辑（scripts/lib/scheduled-release.mjs）的时间绑定显式
+// 导入自 litenvi-node/lite-timer.mjs、走 lite-timer 虚拟时钟（与 cron-run-trigger 用例同型装配；
+// 未 t_mock 时透传原生）。覆盖：到点自动创建发布计划（纳入候选条目并自动关联 dev 提交、
+// 名称 / by 标识 / 留痕落盘）、双周节奏（周期=2 时只在锚点偶数周的周六 09:00 触发，奇数周
+// 周六不动）。触发点口径（README SC-3/SC-4）：自锚点 2026-01-03 09:00（周六，当地时间）起每 N 周的
 // 周六 09:00；留痕 <板根>/runtime/scheduled-release/state.json；设置分区
 // runtime/tasks/settings.json 的 scheduledRelease { enabled, intervalWeeks }。
 // 用例注释格式：用例上方「场景：」「输入：」「预期：」「单号：」四要素；用例体内
 // 「// 输入：」与「// 预期 N：」逐项标注。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_boardData, i_item, i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：定时发布模块的时间绑定改走注入的 lite-timer（未 t_mock 时与原生一致）。
-const f_SR_MODULE = new URL('../../../lib/scheduled-release.mjs', import.meta.url).href;
-const f_TIMER_SOURCE = import.meta.resolve('litenvi-node/lite-timer.mjs');
-const f_timerPrepend = `
-import liteTimer from ${JSON.stringify(f_TIMER_SOURCE)};
-export const setTimeout = liteTimer.setTimeout;
-export const clearTimeout = liteTimer.clearTimeout;
-export const setInterval = liteTimer.setInterval;
-export const clearInterval = liteTimer.clearInterval;
-export const Date = liteTimer.Date;
-`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  if (url === ${JSON.stringify(f_SR_MODULE)}) {
-    const result = await next(url, context);
-    return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  }
-  return next(url, context);
-}`), { parentURL: import.meta.url });
 
 const f_SETTINGS_FILE = `${i_BOARD_ROOT}/runtime/tasks/settings.json`;
 const f_STATE_FILE = `${i_BOARD_ROOT}/runtime/scheduled-release/state.json`;
@@ -86,8 +64,8 @@ async function f_readVersions(f) {
 /** 场景：到点自动创建发布计划（SC-3）——启用状态下触发分钟内检查，自动创建一个纳入全部候选
  * 条目（自动关联 dev 提交）的版本计划，名称「定时发布 日期」、by=scheduled-release、留痕落盘。
  * 实现前红灯：没有任何自动创建逻辑，版本清单与留痕均不出现（断言红灯）。
- * 输入：【时钟】lite-timer mock 于 2026-12-11（周五）08:00 当地时间，注入模块遮蔽绑定；
- *       【数据】周期=每 1 周（上一触发点已留痕处理）、一条待测试已合入候选（dev 归属提交）；
+ * 输入：【时钟】lite-timer mock 于 2026-12-11（周五）08:00 当地时间（scheduled-release.mjs 显式导入，走虚拟时钟）；
+ *       【数据】周期=每 1 周（上一触发点已留痕处理）、一条已合入候选（dev 归属提交）；
  *       【操作】推进到下一触发点周六 09:00:30 并经版本清单接口触发检查。
  * 预期 1：版本清单出现恰一个 by=scheduled-release 的计划，版本号 0.1.0（自动分配）、
  *         名称「定时发布 2026-12-12」。
@@ -100,7 +78,8 @@ test('SC-SR-04 到点自动创建发布计划', async function testScheduledRele
   liteTimer.t_unmock();
   liteTimer.t_mock({ now: new Date(2026, 11, 11, 8, 0, 0, 0).getTime() });
   t.after(() => { liteTimer.t_unmock(); });
-  const candidate = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-12-10T08:00:00.000Z' });
+  // REQ-20261215-003：候选口径为「已合入」独立状态
+  const candidate = i_item(1, { status: 'merged', agentCompletedAt: '2026-12-10T08:00:00.000Z' });
   const epochMs = new Date(2026, 11, 11, 8, 0, 0, 0).getTime();
   const f = await i_openBoard(t, i_boardData({ items: [candidate], setup: f_seedCandidateSetup(candidate) }));
   f_seedReleaseSettings(f.environment.fs, 1, epochMs);

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261216-020 已发布版本只读锁误锁全局与查看控件 缺陷现象与修复后对照演示</title>
+<style>
+  /* 沿看板发布模块观感：浅色底、卡片分区、主色按钮、弱化灰文案 */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2328; font-size: 14px; }
+  header { background: #fff; border-bottom: 1px solid #e1e4e8; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .id { color: #57606a; font-size: 12px; }
+  .mode-switch { display: inline-flex; border: 1px solid #d0d7de; border-radius: 6px; overflow: hidden; }
+  .mode-switch button { border: 0; background: #fff; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .mode-switch button.on { background: #2563eb; color: #fff; }
+  .mode-switch button.broken.on { background: #b42318; }
+  .layout { display: flex; gap: 16px; padding: 16px 20px; align-items: flex-start; flex-wrap: wrap; }
+  .board { flex: 1 1 420px; min-width: 340px; max-width: 720px; }
+  .card { background: #fff; border: 1px solid #e1e4e8; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+  .card h4 { margin: 0 0 10px; font-size: 15px; }
+  .muted { color: #57606a; } .small { font-size: 12px; }
+  .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn { border: 1px solid #d0d7de; background: #fff; border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .btn.danger { color: #b42318; border-color: #f1b8b4; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .ver-chip { border: 1px solid #d0d7de; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 13px; background: #fff; }
+  .ver-chip.on { background: #e7edf7; border-color: #2563eb; font-weight: 600; }
+  .ver-chip .tag { color: #1a7f37; font-size: 11px; margin-left: 6px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e1e4e8; margin-bottom: 10px; }
+  .tabs button { border: 0; background: transparent; padding: 6px 12px; cursor: pointer; color: #57606a; font-size: 13px; border-bottom: 2px solid transparent; }
+  .tabs button.on { color: #1f2328; font-weight: 600; border-bottom-color: #2563eb; }
+  .hint { background: #fff8e6; border: 1px solid #e8c268; color: #7a5b00; border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; font-size: 12px; }
+  .notice { border-radius: 6px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+  .notice.ok { background: #eaf7ee; border: 1px solid #9ad9ae; color: #1a7f37; }
+  .notice.err { background: #fff1f0; border: 1px solid #ffa39e; color: #b42318; }
+  .diff-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .diff-table th, .diff-table td { border: 1px solid #e1e4e8; padding: 6px 10px; text-align: left; }
+  .diff-row { cursor: pointer; }
+  .diff-row.locked { opacity: .5; cursor: not-allowed; }
+  .diff-detail { background: #f6f8fa; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .drawer { position: fixed; right: 0; top: 0; bottom: 0; width: 340px; background: #fff; border-left: 1px solid #e1e4e8; box-shadow: -8px 0 24px rgba(31,35,40,.08); padding: 16px; transform: translateX(100%); transition: transform .2s; }
+  .drawer.open { transform: translateX(0); }
+  .drawer h3 { margin: 0 0 8px; font-size: 15px; }
+  .drawer .close { float: right; }
+  .newpanel { display: none; border: 1px solid #d0d7de; border-radius: 6px; padding: 12px; margin-top: 10px; }
+  .newpanel.open { display: block; }
+  .newpanel input { padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; font-size: 13px; }
+  .side { flex: 0 0 300px; display: flex; flex-direction: column; gap: 12px; }
+  .ledger { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; max-height: 220px; overflow: auto; background: #f6f8fa; border-radius: 6px; padding: 8px; }
+  .ledger div { padding: 1px 0; border-bottom: 1px dashed #e1e4e8; }
+  .bad { color: #b42318; } .good { color: #1a7f37; }
+  footer { padding: 8px 20px 20px; color: #57606a; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>发布模块：已发布版本只读锁 — 缺陷现象 vs 修复后（BUG-20261216-020）</h1>
+  <div class="mode-switch" role="tablist" aria-label="演示模式">
+    <button type="button" id="modeBroken" class="broken">修复前（缺陷现象）</button>
+    <button type="button" id="modeFixed" class="on">修复后（预期行为）</button>
+  </div>
+  <span class="id">单文件演示 · 无外网依赖 · 纯前端模拟</span>
+</header>
+
+<div class="layout">
+  <div class="board">
+    <div class="hint" id="modeHint">默认演示「修复后」：唯一版本 BLD-20261211-001（2.0.1，已发布）被选中，「＋ 新建版本」与只读查看控件可点，删除 / 发起发布仍锁定。可切到「修复前」对照缺陷现象。</div>
+
+    <div class="card">
+      <h4>版本计划</h4>
+      <div class="toolbar">
+        <span class="muted small">版本：</span>
+        <button type="button" class="ver-chip on" id="verChip">BLD-20261211-001 · 2.0.1<span class="tag">已发布</span></button>
+        <button type="button" class="btn primary" id="bldNewBtn">＋ 新建版本</button>
+        <button type="button" class="btn danger" id="bldDeleteGo" title="已发布，版本计划仅可查看" disabled>删除版本</button>
+        <button type="button" class="btn" id="bldEditInfo" title="已发布，版本计划仅可查看" disabled>编辑基本信息</button>
+      </div>
+      <div class="newpanel" id="newPanel">
+        <div class="small muted" style="margin-bottom:6px">新建版本计划（全局操作，不受已发布版本影响）</div>
+        <div class="toolbar">
+          <input id="bldNewVersion" value="2.0.2" aria-label="版本号" style="width:120px">
+          <button type="button" class="btn primary" id="bldCreateBtn">创建版本计划</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tabs" role="tablist">
+        <button type="button" class="on" data-tab="diff" role="tab">清单对比</button>
+        <button type="button" data-tab="items" role="tab">需求和 Bug</button>
+        <button type="button" data-tab="release" role="tab">发布</button>
+      </div>
+
+      <div id="tabDiff">
+        <div class="toolbar" style="margin-bottom:8px">
+          <span class="small muted">dev 相对 main 的清单对比：</span>
+          <button type="button" class="btn" id="diffRetry">重试</button>
+          <button type="button" class="btn" id="faultToggle">模拟对比接口失败</button>
+        </div>
+        <div class="notice err" id="diffErr" style="display:none">清单对比请求失败（HTTP 500）——点「重试」可恢复。</div>
+        <table class="diff-table">
+          <thead><tr><th>文件</th><th>dev 状态</th><th>main 状态</th></tr></thead>
+          <tbody>
+            <tr class="diff-row" id="diffRow" data-file="README.md" aria-expanded="false">
+              <td>README.md</td><td>修改</td><td>—</td>
+            </tr>
+            <tr class="diff-detail" id="diffDetail" style="display:none"><td colspan="3">+ ## 2.0.1 变更&#10;+ 修复发布模块只读锁范围。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="tabItems" style="display:none">
+        <table class="diff-table">
+          <thead><tr><th>条目</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>REQ-20261001-001</td><td>已发布</td>
+              <td><button type="button" class="btn" id="gotoItem">详情</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="tabRelease" style="display:none">
+        <div class="toolbar">
+          <button type="button" class="btn primary" id="relStart" title="已发布，版本计划仅可查看" disabled>发布</button>
+          <span class="small muted">写操作（发起发布 / 删除 / 编辑）在已发布版本下保持锁定，两种模式一致。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h5>操作账本（点击后实际发生的事）</h5>
+      <div class="ledger" id="ledger"><div>等待操作…</div></div>
+    </div>
+    <div class="card">
+      <h5>对照说明</h5>
+      <div class="small">
+        <div class="bad">修复前：选中已发布版本时，「＋ 新建版本」、版本号输入、创建按钮、对比文件行、重试、条目「详情」全部被禁用且点击被拦截（title 提示「已发布，版本计划仅可查看」）；条目「详情」即使解锁点击也是空操作（事件通道取错对象）。</div>
+        <div class="good" style="margin-top:6px">修复后：全局操作与只读查看解锁可用；删除 / 编辑 / 发起发布仍锁定；「详情」改派发官方 atb:open-item 事件后可打开条目抽屉。</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="drawer" id="drawer" aria-hidden="true">
+  <button type="button" class="btn close" id="drawerClose">关闭</button>
+  <h3>REQ-20261001-001</h3>
+  <div class="small muted">条目详情抽屉（查看动作，不修改数据）</div>
+  <p class="small">演示：已发布版本下点条目「详情」可打开抽屉——对应修复后解锁的 <code>[data-goto-item]</code> 跳转。</p>
+</div>
+
+<footer>BUG-20261216-020 · 界面演示仅模拟控件可用性与交互结果，不代表真实数据。</footer>
+
+<script>
+(function () {
+  var fixed = true;
+  var requests = 0;
+  var diffFailed = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var ledger = $('ledger');
+
+  function log(text, cls) {
+    var line = document.createElement('div');
+    line.className = cls || '';
+    line.textContent = new Date().toLocaleTimeString() + ' ' + text;
+    ledger.prepend(line);
+  }
+
+  function applyMode() {
+    $('modeFixed').classList.toggle('on', fixed);
+    $('modeBroken').classList.toggle('on', !fixed);
+    $('modeHint').innerHTML = fixed
+      ? '当前演示「修复后」：「＋ 新建版本」可点开面板、对比行 / 重试 / 条目详情可点；删除、编辑、发起发布保持锁定。'
+      : '当前演示「修复前（缺陷现象）」：选中已发布版本时，全局与查看控件被只读锁误禁；点它们会在账本里看到点击被拦截。';
+    // 修复前的缺陷：锁把 6 类控件全部 disabled；写控件两模式都锁（渲染态自带 disabled）
+    var unlockIds = ['bldNewBtn', 'diffRetry', 'gotoItem'];
+    unlockIds.forEach(function (id) { $(id).disabled = !fixed; });
+    $('diffRow').classList.toggle('locked', !fixed);
+    $('bldNewBtn').title = fixed ? '' : '已发布，版本计划仅可查看';
+    $('diffRetry').title = fixed ? '' : '已发布，版本计划仅可查看';
+    $('gotoItem').title = fixed ? '' : '已发布，版本计划仅可查看';
+    if (!fixed) $('newPanel').classList.remove('open');
+  }
+
+  $('modeFixed').addEventListener('click', function () { fixed = true; applyMode(); log('切到：修复后（预期行为）'); });
+  $('modeBroken').addEventListener('click', function () { fixed = false; applyMode(); log('切到：修复前（缺陷现象）'); });
+
+  // 全局操作：新建版本
+  $('bldNewBtn').addEventListener('click', function () {
+    if (this.disabled) { log('点击「＋ 新建版本」被已发布只读锁拦截（缺陷现象）', 'bad'); return; }
+    $('newPanel').classList.add('open');
+    log('点「＋ 新建版本」→ 新建面板出现，可输入版本号', 'good');
+  });
+  $('bldCreateBtn').addEventListener('click', function () {
+    var v = $('bldNewVersion').value.trim();
+    if (!v) { log('创建被拒：版本号为空（异常反馈）', 'bad'); return; }
+    $('verChip').textContent = 'BLD-NEW · ' + v;
+    var tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = '未发布';
+    $('verChip').appendChild(tag);
+    $('newPanel').classList.remove('open');
+    log('创建版本计划 ' + v + ' → 请求按输入版本号发出（缺陷前会停留在自动建议的 2.0.3）', 'good');
+  });
+
+  // 只读查看：对比行展开
+  $('diffRow').addEventListener('click', function () {
+    if (!fixed) { log('点对比行被只读锁拦截（缺陷现象）', 'bad'); return; }
+    var open = this.getAttribute('aria-expanded') === 'true';
+    this.setAttribute('aria-expanded', String(!open));
+    $('diffDetail').style.display = open ? 'none' : '';
+    log(open ? '收起 README.md 差异' : '点 README.md 行 → 展开差异内容', 'good');
+  });
+
+  // 只读查看：重试（含接口失败 → 恢复）
+  function refreshDiff() {
+    requests += 1;
+    if (diffFailed) {
+      $('diffErr').style.display = '';
+      log('清单对比请求第 ' + requests + ' 次失败（HTTP 500），提示可重试', 'bad');
+    } else {
+      $('diffErr').style.display = 'none';
+      log('清单对比请求第 ' + requests + ' 次成功，渲染 1 条文件行', 'good');
+    }
+  }
+  $('diffRetry').addEventListener('click', function () {
+    if (this.disabled) { log('点「重试」被只读锁拦截（缺陷现象）', 'bad'); return; }
+    refreshDiff();
+  });
+  $('faultToggle').addEventListener('click', function () {
+    diffFailed = !diffFailed;
+    this.textContent = diffFailed ? '恢复对比接口' : '模拟对比接口失败';
+    refreshDiff();
+  });
+
+  // 只读查看：条目详情跳转
+  $('gotoItem').addEventListener('click', function () {
+    if (this.disabled) { log('点「详情」被只读锁拦截（缺陷现象；即便解锁，旧通道点击也是空操作）', 'bad'); return; }
+    $('drawer').classList.add('open');
+    $('drawer').setAttribute('aria-hidden', 'false');
+    log('点「详情」→ 派发 atb:open-item，切状态视图并打开条目抽屉', 'good');
+  });
+  $('drawerClose').addEventListener('click', function () {
+    $('drawer').classList.remove('open');
+    $('drawer').setAttribute('aria-hidden', 'true');
+  });
+
+  // 写操作：两模式都保持锁定
+  ['bldDeleteGo', 'bldEditInfo', 'relStart'].forEach(function (id) {
+    $(id).addEventListener('click', function () {
+      log('点「' + this.textContent + '」被写锁拦截（两模式一致：已发布版本不可写）', 'bad');
+    });
+  });
+
+  // 页签切换
+  document.querySelectorAll('.tabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      $('tabDiff').style.display = b.dataset.tab === 'diff' ? '' : 'none';
+      $('tabItems').style.display = b.dataset.tab === 'items' ? '' : 'none';
+      $('tabRelease').style.display = b.dataset.tab === 'release' ? '' : 'none';
+    });
+  });
+
+  applyMode();
+  log('装配完成：唯一版本 BLD-20261211-001（2.0.1，已发布）被选中');
+})();
+</script>
+</body>
+</html>

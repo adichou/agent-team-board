@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261218-012 界面演示 — 基本信息「工作区状态」行</title>
+<style>
+  /* 沿用看板主题变量（scripts/web/style.css 浅色口径），内联无外网依赖 */
+  :root {
+    --bg: #f5f7fb; --panel: #ffffff; --border: #e2e7ef; --text: #1c2433; --muted: #66748c;
+    --inprogress: #d97706; --warn: #dc2626; --accent: #2563eb;
+    --inset: rgba(127,127,127,0.10); --shadow: 0 1px 3px rgba(20,30,50,0.08), 0 4px 14px rgba(20,30,50,0.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 17px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 14px; }
+  /* 状态切换按钮排 */
+  .scenes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  .scenes button { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+                   background: var(--panel); color: var(--text); cursor: pointer; font-size: 13px; }
+  .scenes button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  /* 卡片标注对照条：面板与卡片口径一致的参照 */
+  .card-strip { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+                box-shadow: var(--shadow); padding: 10px 14px; margin: 0 0 14px; }
+  .card-strip .cap { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .card-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cid { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; }
+  .flag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
+          font-size: 12px; line-height: 18px; border: 1px solid transparent; }
+  .flag.hold-flag { color: var(--inprogress); border-color: var(--inprogress); }
+  .flag.confirm-flag { background: var(--warn); color: #fff; }
+  .flag.info-flag { background: rgba(59,130,246,0.14); color: #1d4ed8; border-color: rgba(59,130,246,0.35); }
+  /* 详情抽屉壳 */
+  .drawer { max-width: 720px; background: var(--panel); border: 1px solid var(--border);
+            border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+  .drawer-head { padding: 12px 16px 0; border-bottom: 1px solid var(--border); }
+  .tabs { display: flex; gap: 4px; }
+  .tab { padding: 7px 12px; font-size: 13px; color: var(--muted); border: none; background: none; cursor: default; }
+  .tab.active { color: var(--accent); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+  .drawer-title-row h2 { font-size: 15px; margin: 10px 0 8px; }
+  /* 顶部提示条（既有行为，演示对照用） */
+  .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 0; padding: 8px 12px;
+            border-radius: 8px; font-size: 13px; }
+  .notice.warn { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
+  .notice.info { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+  .wt-path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; user-select: text;
+             word-break: break-all; }
+  .drawer-body { padding: 14px 16px 18px; }
+  /* 基本信息格：单行字段 + 整行字段 */
+  .meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
+  .meta-grid > div > label, .wt-status-row > label, .analysis-test-row > label {
+    display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .meta-grid .mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px;
+                     word-break: break-all; }
+  /* 整行：本单新增的「工作区状态」 */
+  .wt-status-row { grid-column: 1 / -1; border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 4px; }
+  .wt-status-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .wt-status-reason { margin: 6px 0 0; font-size: 13.5px; word-break: break-all; white-space: pre-wrap; }
+  .wt-path-row { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+              border: 1px solid var(--border); border-radius: 6px; background: var(--panel); color: var(--muted);
+              cursor: pointer; }
+  .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .analysis-test-row { grid-column: 1 / -1; border-top: 1px dashed var(--border); padding-top: 10px; margin-top: 4px; }
+  .analysis-test-row span { color: var(--muted); }
+  /* 操作行与反馈 */
+  .drawer-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .btn { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel);
+         cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #toast { position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%); background: #1c2433;
+           color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 13px; opacity: 0;
+           transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  .note { color: var(--muted); font-size: 12.5px; margin-top: 14px; }
+</style>
+</head>
+<body>
+  <h1>基本信息「工作区状态」行（REQ-20261218-012 界面演示）</h1>
+  <p class="lead">同一详情抽屉的「基本信息」页签在不同工作区状态下的呈现。上面一条是看板卡片标注的对照——面板信息与卡片口径一致。</p>
+
+  <div class="scenes" id="scenes"></div>
+
+  <div class="card-strip">
+    <div class="cap">看板卡片标注对照（现状，本单不改卡片）</div>
+    <div class="card-top"><span class="cid">REQ-20261218-012</span><span id="cardFlag"></span></div>
+  </div>
+
+  <div class="drawer">
+    <div class="drawer-head">
+      <div class="card-top">
+        <span class="cid">REQ-20261218-012</span>
+        <nav class="tabs"><span class="tab active">基本信息</span><span class="tab">README</span><span class="tab">测试用例</span></nav>
+      </div>
+      <div class="drawer-title-row"><h2>条目的黄色字体的状态详细说明需要在基本信息面板呈现</h2></div>
+      <div id="topNotice"></div>
+    </div>
+    <div class="drawer-body">
+      <div class="meta-grid">
+        <div><label>状态</label><span>开发中</span></div>
+        <div><label>类型</label><span>需求</span></div>
+        <div><label>认领者</label><span>refine-8</span></div>
+        <div id="wtField"></div>
+        <div><label>创建</label><span>2026-12-18 14:46</span></div>
+        <div><label>更新</label><span>2026-12-19 10:40</span></div>
+        <div class="wt-status-row" id="wtStatusRow" hidden>
+          <label>工作区状态</label>
+          <div class="wt-status-main"><span id="wtBadge"></span></div>
+          <div class="wt-status-reason" id="wtReason" hidden></div>
+          <div class="wt-path-row" id="wtPathRow">
+            <span class="wt-path" id="wtPath"></span>
+            <button type="button" class="icon-btn" id="copyBtn" title="复制完整路径" aria-label="复制完整路径">
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="9" height="9" rx="1"/><path d="M2 11V2h9"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="analysis-test-row"><label>AI 开发前的用例执行情况</label><span>已执行 9 条 · 预期红灯 7 条</span></div>
+      </div>
+      <div class="drawer-actions">
+        <button type="button" class="btn">上一条</button>
+        <button type="button" class="btn primary">代码检视</button>
+        <button type="button" class="btn">下一条</button>
+      </div>
+    </div>
+  </div>
+
+  <p class="note" id="sceneNote"></p>
+  <div id="toast"></div>
+
+<script>
+  // 演示场景：reason 为 null 表示记录没有原因；replanned = 这次交回分析已被重新进计划处理；
+  // removedDir = 工作区目录已删除（状态行照常显示，数据来自工作区记录）。
+  const SCENES = [
+    { key: 'blocked', label: '受阻停放', badge: '已停放', badgeClass: 'hold-flag', state: 'parked',
+      reason: '等待口径确认：SC-03 的前置数据该用真实形状，需人工确认口径后继续',
+      path: '/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261218-012',
+      card: '已停放 · 等待口径确认：SC-03 的前置数据该用真实形状，需人工确认口径后继续', cardTitle: 'truncate',
+      notice: ['warn', '当前显示工作区里的在途内容，尚未合回 dev'],
+      field: false, note: '受阻停放：详情此前任何位置都看不到原因，只能回列表悬停卡片。现在基本信息的状态行带原因全文与路径。' },
+    { key: 'returned', label: '交回分析停放', badge: '已停放', badgeClass: 'hold-flag', state: 'parked',
+      reason: '交回分析：SC-01 断言与规格不符，预期写成了保存后的返回值，应核对落盘结果',
+      path: '/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261218-012',
+      card: '已停放 · 交回分析：SC-01 断言与规格不符，预期写成了保存后的返回值，应核对落盘结果', cardTitle: 'full',
+      notice: ['warn', '工作区已停放：交回分析：SC-01 断言与规格不符，预期写成了保存后的返回值，应核对落盘结果'],
+      field: false, note: '交回分析停放：顶部提示条照旧显示原因与路径（既有行为不变），基本信息面板现在自包含同样的详情。' },
+    { key: 'replanned', label: '重新进计划的交回停放', badge: '已停放', badgeClass: 'hold-flag', state: 'parked', replanned: true,
+      reason: '交回分析：SC-01 断言与规格不符，预期写成了保存后的返回值，应核对落盘结果',
+      path: '/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261218-012',
+      card: '已停放', cardTitle: 'full',
+      notice: ['warn', '工作区已停放：交回分析：SC-01 断言与规格不符，预期写成了保存后的返回值，应核对落盘结果'],
+      field: false, note: '这次交回已被重新进计划处理过：卡片按既有口径只显示「已停放」，状态行与卡片一致不带原因；完整原因仍在悬停提示与顶部提示条里。' },
+    { key: 'mergeFailed', label: '合回失败', badge: '合回失败', badgeClass: 'confirm-flag', state: 'merge-failed',
+      reason: '上报时看板目录不在 dev：dev 已前进到其他提交，合回被拒绝；请先同步 dev 再重新上报',
+      path: '/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261218-012',
+      card: '合回失败 · 上报时看板目录不在 dev…', cardTitle: 'truncate',
+      notice: ['info', '当前显示工作区里的在途内容，尚未合回 dev'],
+      field: false, note: '合回失败：卡片标注只放原因摘要，状态行显示完整原因全文——不用再悬停卡片拼信息。' },
+    { key: 'cleanup', label: '清理待处理', badge: '已合回，清理待处理', badgeClass: 'confirm-flag', state: 'cleanup-pending',
+      reason: '合回落账成功，但清理工作区目录失败：目录被其他进程占用',
+      path: '/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261218-012', removedDir: true,
+      card: '已合回，清理待处理', cardTitle: 'reasonOnly',
+      notice: ['warn', '已合回，清理待处理　重试清理｜解除清理记录　合回落账成功，但清理工作区目录失败：目录被其他进程占用'],
+      field: null, note: '清理待处理：顶部提示条有原因但没有路径；状态行补上工作区路径——清理现场的目录位置一眼可见（此场景目录已删除，路径来自工作区记录照常显示）。' },
+    { key: 'active', label: '在途对照', badge: '独立工作区', badgeClass: 'info-flag', state: 'active',
+      reason: null, path: '/Users/adichou/Documents/src/agent-team-board-worktrees/REQ-20261218-012',
+      card: '独立工作区', cardTitle: 'none',
+      notice: ['info', '当前显示工作区里的在途内容，尚未合回 dev'],
+      field: false, note: '在途独立工作区（蓝色，非警示）：不出现「工作区状态」行，保持现有呈现——路径仍在顶部提示条。' },
+    { key: 'none', label: '无工作区对照', badge: '', badgeClass: '', state: null,
+      reason: null, path: '', card: '', cardTitle: 'none', notice: null, field: null,
+      note: '没有工作区的条目：不出现「工作区状态」行，也不出现「工作区」字段。' },
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const flagHtml = (text, cls) => text ? `<span class="flag ${cls}">${esc(text)}</span>` : '';
+
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 1600);
+  }
+
+  function render(scene) {
+    // 卡片对照条
+    $('cardFlag').innerHTML = flagHtml(scene.card, scene.badgeClass);
+    $('cardFlag').title = scene.cardTitle === 'none' ? '' : scene.cardTitle === 'full' ? scene.card : '（悬停时才显示完整原因与路径）';
+    // 顶部提示条
+    $('topNotice').innerHTML = scene.notice
+      ? `<div class="notice ${scene.notice[0]}">${esc(scene.notice[1])}${scene.notice[0] === 'info' ? `<div class="wt-path">${esc(scene.path)}</div>` : ''}</div>`
+      : '';
+    // 「工作区」单行字段：警示状态行出现时不渲染；无工作区也不渲染
+    $('wtField').innerHTML = (scene.state && scene.state !== 'cleanup-pending')
+      ? '' /* 状态行已带路径，字段让位 */
+      : '';
+    // 「工作区状态」整行
+    const row = $('wtStatusRow');
+    const warning = ['parked', 'merge-failed', 'cleanup-pending'].includes(scene.state);
+    row.hidden = !warning;
+    if (warning) {
+      $('wtBadge').innerHTML = flagHtml(scene.badge, scene.badgeClass);
+      const showReason = Boolean(scene.reason) && !scene.replanned;
+      $('wtReason').hidden = !showReason;
+      $('wtReason').textContent = showReason ? scene.reason : '';
+      const showPath = Boolean(scene.path);
+      $('wtPathRow').style.display = showPath ? '' : 'none';
+      $('wtPath').textContent = scene.path || '';
+    }
+    $('sceneNote').textContent = scene.note;
+  }
+
+  function buildScenes() {
+    const host = $('scenes');
+    SCENES.forEach((scene, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = scene.label;
+      btn.addEventListener('click', () => {
+        for (const b of host.querySelectorAll('button')) b.classList.remove('on');
+        btn.classList.add('on');
+        render(scene);
+      });
+      if (i === 0) btn.classList.add('on');
+      host.appendChild(btn);
+    });
+    render(SCENES[0]);
+  }
+
+  $('copyBtn').addEventListener('click', async () => {
+    const text = $('wtPath').textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('已复制完整路径');
+    } catch {
+      toast('复制失败：当前环境不允许访问剪贴板');
+    }
+  });
+
+  buildScenes();
+</script>
+</body>
+</html>

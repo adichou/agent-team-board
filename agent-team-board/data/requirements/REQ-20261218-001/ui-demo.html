@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261218-001 测试运行器设置 演示</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background: #f5f5f7; color: #1d1d1f; margin: 0; padding: 24px; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  .switch { margin-bottom: 16px; }
+  .switch button { margin-right: 8px; padding: 6px 14px; border: 1px solid #c7c7cc; border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+  .switch button.active { background: #0a84ff; color: #fff; border-color: #0a84ff; }
+  .card { background: #fff; border: 1px solid #e5e5ea; border-radius: 10px; padding: 16px 20px; max-width: 460px; }
+  h3 { font-size: 15px; margin: 0 0 2px; }
+  .muted { color: #8e8e93; font-size: 12px; margin: 2px 0 10px; }
+  .hint { color: #0a84ff; font-size: 12px; margin: 0 0 10px; }
+  label.field { display: block; font-size: 13px; margin: 10px 0; }
+  label.field input, label.field textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 8px; border: 1px solid #c7c7cc; border-radius: 6px; font-size: 13px; font-family: inherit; }
+  .note { color: #8e8e93; font-size: 12px; }
+  .toolbar { margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+  .save { background: #0a84ff; color: #fff; border: none; border-radius: 6px; padding: 7px 18px; font-size: 13px; cursor: pointer; }
+  .status { color: #8e8e93; font-size: 12px; }
+  .missing { margin-top: 12px; font-size: 12px; color: #8e8e93; }
+</style>
+</head>
+<body>
+<h1>「测试运行器」设置 · 按技术栈显示字段（REQ-20261218-001）</h1>
+<div class="switch" role="tablist" aria-label="项目形态">
+  <button id="btnTs" class="active" role="tab">TypeScript 项目</button>
+  <button id="btnSwift" role="tab">Swift 项目</button>
+  <button id="btnNone" role="tab">未识别技术栈项目</button>
+</div>
+
+<section class="card" aria-label="测试运行器">
+  <h3>测试运行器</h3>
+  <p class="muted">自动推断不出测试位置时，按此处声明执行。</p>
+  <p class="hint" id="stackHint">已识别技术栈：Node.js、TypeScript</p>
+
+  <label class="field">测试目录（每行一个仓库根相对路径）
+    <textarea id="trtDirs" rows="3" placeholder="Tests/AppTests">scripts/tests</textarea>
+  </label>
+
+  <label class="field" id="rowSwiftTargets" hidden>Swift target（可选，逗号分隔）
+    <input id="trtSwiftTargets" value="" placeholder="AppTests" autocomplete="off" spellcheck="false">
+  </label>
+
+  <label class="field" id="rowTsCommand">TypeScript 测试命令（可选）
+    <input id="trtTsTestCommand" value="node --import tsx --test" placeholder="node --import tsx --test" autocomplete="off" spellcheck="false">
+    <span class="note">留空按项目清单推断（声明 tsx 时为 node --import tsx --test）；缺 tsx 时用例按无法运行处理并提示排查</span>
+  </label>
+
+  <div class="toolbar">
+    <button class="save" id="trtSave">保存</button>
+    <span class="status" id="trtStatus">已加载设置</span>
+  </div>
+  <p class="missing" id="missingNote">本形态下不显示：Swift target / scheme / destination / Python 命令（scheme、destination 已保存值仍保留在设置里）。</p>
+</section>
+
+<script>
+  // 三种项目形态的字段显隐演示：stacks 模拟设置读取接口返回的识别结果。
+  var FORMS = {
+    ts: { hint: '已识别技术栈：Node.js、TypeScript', swift: false, ts: true, missing: '本形态下不显示：Swift target / scheme / destination / Python 命令。' },
+    swift: { hint: '已识别技术栈：Swift', swift: true, ts: false, missing: '本形态下不显示：TypeScript 测试命令 / scheme / destination / Python 命令。' },
+    none: { hint: '未识别到技术栈，其他配置项不适用', swift: false, ts: false, missing: '本形态下只显示测试目录；scheme、destination 已保存值仍保留在设置里。' }
+  };
+  function applyForm(key) {
+    var form = FORMS[key];
+    document.getElementById('stackHint').textContent = form.hint;
+    document.getElementById('rowSwiftTargets').hidden = !form.swift;
+    document.getElementById('rowTsCommand').hidden = !form.ts;
+    document.getElementById('missingNote').textContent = form.missing;
+    document.getElementById('trtStatus').textContent = '已加载设置';
+    for (var id of ['btnTs', 'btnSwift', 'btnNone']) document.getElementById(id).classList.toggle('active', id === 'btn' + key.charAt(0).toUpperCase() + key.slice(1));
+  }
+  document.getElementById('btnTs').addEventListener('click', function () { applyForm('ts'); });
+  document.getElementById('btnSwift').addEventListener('click', function () { applyForm('swift'); });
+  document.getElementById('btnNone').addEventListener('click', function () { applyForm('none'); });
+  document.getElementById('trtSave').addEventListener('click', function () {
+    document.getElementById('trtStatus').textContent = '已保存测试运行器设置';
+  });
+  for (var id of ['trtDirs', 'trtSwiftTargets', 'trtTsTestCommand']) {
+    document.getElementById(id).addEventListener('input', function () {
+      document.getElementById('trtStatus').textContent = '有未保存的更改';
+    });
+  }
+</script>
+</body>
+</html>

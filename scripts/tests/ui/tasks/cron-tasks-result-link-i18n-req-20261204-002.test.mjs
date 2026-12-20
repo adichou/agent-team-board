@@ -49,7 +49,7 @@ function f_run(id, overrides) {
     triggerAt: '2026-12-03T02:30:00.000Z', startedAt: '2026-12-03T02:30:01.000Z', finishedAt: '2026-12-03T02:42:04.000Z',
     status: 'ok', exitCode: 0, durationMs: 723_000, lint: { ok: true, error: '' },
     test: { ran: true, pass: 312, fail: 0, output: `OUTPUT_OF_${id}` },
-    summary: `npm test 通过（通过 312 · 失败 0）_${id}`, failures: [], excludedCount: 0, bugIds: [],
+    summary: `覆盖率测试通过（通过 312 · 失败 0）_${id}`, failures: [], excludedCount: 0, bugIds: [],
     ...overrides,
   };
 }

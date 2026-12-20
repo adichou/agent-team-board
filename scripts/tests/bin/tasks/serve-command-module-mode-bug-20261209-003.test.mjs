@@ -15,8 +15,11 @@
 // 断言）。mock 世界 spawn 未传 env 时子进程环境走世界单轨（不继承发起进程的环境视图），「看板环境
 // ATB_PORT 被下发子进程沿用后复用实例」在生产成立、在 mock 世界不可观察，以「守护进程 env 账本 +
 // 子进程 spawn 未传 env 覆盖」两事实覆盖该语义（EXPECT-05，详见 test-cases.md 边界说明）。
+// BUG-20261216-015 G2 起世界环境在装配处显式声明（剔除 ATB_PORT / ATB_MODE / ATB_SERVICE_LOG），
+// 世界单轨不再隐式同源发起进程环境——由在跑看板服务派生的定时测试不再污染缺省档判定。
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { expect } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import liteFs from 'litenvi-node/lite-fs.mjs';
@@ -29,9 +32,9 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
-// REQ-20261211-001：serve 等待的虚拟时钟驱动装配（进入虚拟时钟 + 「排空 → 推进 → 排空」逐轮驱动）
-import liteTimer from 'litenvi-node/lite-timer.mjs';
-import { i_mockServeClock, i_driveServeTicks } from '../../lib/serve-clock.mjs';
+// REQ-20261211-001 的虚拟时钟驱动等待已由 REQ-20261217-008 修订：冻结时钟下 spawn 的 serve 用共享
+// 「解冻 → 真实时钟等待 → 重冻结」窗口（i_runServeOnRealClock），拨动驱动退役。
+import { i_mockServeClock, i_runServeOnRealClock } from '../../lib/serve-clock.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI / 守护 / 命令模块子进程，
 // os 供 bin/atb 包装器的 sh 解释执行。
@@ -70,7 +73,17 @@ liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_CMDSTART, f_HOOK_TMP_ROOT] });
 liteHttp.t_mock();
 liteServer.t_mock();
 liteChildProcess.t_mock();
-liteProcess.t_mock({ cwd: '/mock' });
+// 世界环境显式剔除 ATB_PORT / ATB_MODE / ATB_SERVICE_LOG（BUG-20261216-015 G2）：定时测试常由
+// 在跑看板服务派生，发起进程环境带这三个 ATB 语义变量；liteProcess 世界环境缺省与真实 process.env
+// 同源（t_mock 未传 env 时），会经「spawn 未传 env 即完整继承」通道穿透进命令模块下发的 serve
+// 子进程，把「beta 缺省档 7777」判定污染成继承端口（本机 8888 beta 服务派生时实测 '8888' !== '7777'）。
+// 剔除后其余变量保持同源，被测 serve 的端口解析逻辑不变；未来看板服务若注入新的 ATB_ 变量并影响
+// 用例，按同一口径在此扩充剔除清单。
+const f_ISOLATED_ENV = { ...process.env };
+delete f_ISOLATED_ENV.ATB_PORT;
+delete f_ISOLATED_ENV.ATB_MODE;
+delete f_ISOLATED_ENV.ATB_SERVICE_LOG;
+liteProcess.t_mock({ cwd: '/mock', env: f_ISOLATED_ENV });
 liteFs.mkdirSync('/tmp', { recursive: true }); // serve 守护日志 openSync('/tmp/...','a') 需父目录存在
 
 // 进程级收尾：内存门面统一交还，再清理真实临时目录。
@@ -127,7 +140,7 @@ async function f_defaultServe(projectRoot, registryFile, port) {
     const installed = liteChildProcess.spawnSync('npm', ['install', '-g', f_CMDSTART_PKG, '--prefix', f_CMD_PREFIX], { cwd: f_CMDSTART_PKG, encoding: 'utf8' });
     if (installed.status !== 0) throw new Error(`安装形态源码根安装失败：${installed.stderr || installed.stdout}`);
   }
-  const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + process.env.PATH };
+  const baseEnv = { ...f_ISOLATED_ENV, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + f_ISOLATED_ENV.PATH };
   const env = { ...baseEnv, ATB_PORT: String(port) };
   const child = liteChildProcess.spawn('atb', ['serve'], { cwd: projectRoot, env });
   let stdout = '';
@@ -193,16 +206,15 @@ async function f_cliJob(port, projectRoot) {
   return response.json;
 }
 
-// 私有：等待一次下发落定——先等子进程命令完成信号（账本捕获的 runBuiltin Promise），再用事件循环
-// 让路等 close 落账；不用固定睡眠猜时序，超过让路上限按未落定返回（交由用例断言给出诊断）。
+// 私有：等待一次下发落定——先等子进程命令完成信号（账本捕获的 runBuiltin Promise），再轮询执行
+// 记录直到 running 离开 true（REQ-20261217-008：事件循环让路排空改 expect.poll，等可观察条件）。
 async function f_waitSettled(port, projectRoot, done) {
   await done;
   let job = null;
-  for (let turn = 0; turn < 50; turn++) {
+  await expect.poll(async () => {
     job = await f_cliJob(port, projectRoot);
-    if (job && job.running === false) return job;
-    await new Promise((resolve) => setImmediate(resolve));
-  }
+    return job && job.running === false;
+  }, { timeout: 10_000, message: '下发命令应落定（run-status 的 running 离开 true）' }).toBe(true);
   return job;
 }
 
@@ -361,28 +373,20 @@ test('SC-BUG-20261209-003-02 命令模块下发serve仍为beta模式', async fun
   assert.equal(ledger.daemonSpawns[0].env && ledger.daemonSpawns[0].env.ATB_MODE, 'beta', `看板守护进程环境 ATB_MODE 应为 beta：${JSON.stringify(ledger.daemonSpawns[0].env)}`);
   assert.equal(ledger.daemonSpawns[0].env && ledger.daemonSpawns[0].env.ATB_PORT, String(boardPort), `看板守护进程环境 ATB_PORT 应为显式端口：${JSON.stringify(ledger.daemonSpawns[0].env)}`);
   // 输入：命令模块不带端口下发 serve（拦截守护进程 spawn：端口不真绑、不起闸门，serve 探活失败后
-  // 自然退出，退出码不参与断言）。REQ-20261211-001：该 serve 的启动等待经 lite-timer 落在虚拟时钟上，
-  // 按「排空 → 推进 200ms → 排空」逐轮驱动到退出；驱动结束后还原原生时钟——后续显式端口档仍按真实
-  // 时间经健康闸门应答落定，不受虚拟时钟影响（t_unmock 幂等，用例收尾的还原照常安全）。
+  // 自然退出，退出码不参与断言）。REQ-20261217-008：下发的 serve 子进程 spawn 在冻结时钟下，其
+  // 轮询定时器必须落在解冻之后——「下发 → spawn → 等待子进程落定」整体放进共享解冻窗口（解冻
+  // 先于下发触发的 spawn，serve 排下的轮询定时器走原生透传），等待真实走完（25×200ms 约 5 秒），
+  // 窗口结束时钟冻结回起点，后续显式端口档不受影响。
   ledger.armDaemonIntercept(async () => {});
   i_mockServeClock(t);
-  const defaulted = await f_dispatchCli(boardPort, projectRoot, 'serve', []);
-  assert.equal(defaulted.status, 200, `下发应被接受：${JSON.stringify(defaulted.json)}`);
+  await i_runServeOnRealClock(async () => {
+    const defaulted = await f_dispatchCli(boardPort, projectRoot, 'serve', []);
+    assert.equal(defaulted.status, 200, `下发应被接受：${JSON.stringify(defaulted.json)}`);
+    await Promise.resolve(ledger.dispatches[0].done);
+  });
   assert.equal(ledger.dispatches.length, 1, '缺省端口下发应启动一个 serve 子进程');
-  let defaultedSettled = false;
-  const defaultedDone = Promise.resolve(ledger.dispatches[0].done);
-  defaultedDone.then(() => { defaultedSettled = true; }, () => { defaultedSettled = true; });
-  try {
-    // REQ-20261211-001：「排空 → 推进 200ms → 排空」逐轮驱动下发的 serve 启动等待到退出
-    await i_driveServeTicks(200, 30, () => defaultedSettled);
-    // 预期 2 前置（本单新行为）：serve 应在虚拟时钟逐轮推进后退出（等待仍挂原生定时器时推进无效，此断言红灯）
-    assert.ok(defaultedSettled, '缺省端口下发的 serve 应在虚拟时钟逐轮推进后退出（等待应挂在 lite-timer 上而非原生定时器）');
-  } finally {
-    // 驱动断言失败（等待仍挂在原生定时器）时兜底等下发的 serve 真实退出，再还原时钟
-    await Promise.race([defaultedDone.then(() => {}, () => {}), new Promise((resolve) => { setTimeout(resolve, 8000); })]);
-  }
-  liteTimer.t_unmock();
-  const defaultedJob = await f_waitSettled(boardPort, projectRoot, ledger.dispatches[0].done);
+  // done 已在窗口内等到；run-status 落账经可观察条件轮询（重冻结后查询，不依赖时钟）
+  const defaultedJob = await f_waitSettled(boardPort, projectRoot, Promise.resolve());
   // 预期 2：不带端口的 serve 判定 beta 模式，缺省端口档 7777 直接观察（传给新守护进程的环境）
   assert.ok(defaultedJob && defaultedJob.running === false, `缺省端口下发应已落定：${JSON.stringify(defaultedJob)}`);
   const defaultedSpawn = ledger.daemonSpawns[1];
@@ -391,15 +395,19 @@ test('SC-BUG-20261209-003-02 命令模块下发serve仍为beta模式', async fun
   assert.equal(defaultedSpawn.env && defaultedSpawn.env.ATB_MODE, 'beta', `缺省档守护进程 ATB_MODE 应为 beta：${JSON.stringify(defaultedSpawn.env)}`);
   assert.equal(defaultedSpawn.env && defaultedSpawn.env.ATB_PORT, '7777', `缺省档守护进程 ATB_PORT 应为 beta 缺省 7777：${JSON.stringify(defaultedSpawn.env)}`);
   // 输入：命令模块显式 --port 指向空闲端口下发 serve（拦截守护进程 spawn，宿主侧按其 ATB_PORT 起
-  // 真实空闲端口健康闸门应答探活）
-  const armGate = f_armGateBySpawnPort(ledger, 'beta');
+  // 真实空闲端口健康闸门应答探活）。REQ-20261217-008：本用例时钟在缺省档窗口结束后保持冻结，
+  // 下发的 serve 子进程首轮 200ms 睡眠必须落在解冻之后——「下发 → 等待子进程落定」整体放进解冻
+  // 窗口（闸门应答后探活成功退出），窗口结束时钟重冻结，run-status 落账查询不依赖时钟。
   const freshPort = await f_freePort();
-  const fresh = await f_dispatchCli(boardPort, projectRoot, 'serve', ['--port', String(freshPort)]);
-  assert.equal(fresh.status, 200, `下发应被接受：${JSON.stringify(fresh.json)}`);
-  const gateReady = armGate();
-  const freshJob = await f_waitSettled(boardPort, projectRoot, ledger.dispatches[1].done);
-  await gateReady;
+  await i_runServeOnRealClock(async () => {
+    const fresh = await f_dispatchCli(boardPort, projectRoot, 'serve', ['--port', String(freshPort)]);
+    assert.equal(fresh.status, 200, `下发应被接受：${JSON.stringify(fresh.json)}`);
+    const gateReady = f_armGateBySpawnPort(ledger, 'beta')();
+    await Promise.resolve(ledger.dispatches[1].done);
+    await gateReady;
+  });
   await ledger.closeGates();
+  const freshJob = await f_waitSettled(boardPort, projectRoot, Promise.resolve());
   // 预期 3：显式端口的 serve 判定 beta 模式，端口为显式值，守护进程入口不变
   assert.ok(freshJob && freshJob.running === false, `显式端口下发应已落定：${JSON.stringify(freshJob)}`);
   assert.equal(freshJob.exitCode, 0, `serve 应成功退出：stdout=${freshJob.stdout} stderr=${freshJob.stderr}`);

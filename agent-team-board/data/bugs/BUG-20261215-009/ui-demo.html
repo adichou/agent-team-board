@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261215-009 npm 登录凭证失效的预检、失败分类与看板内登录 — 界面演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e2e5ea; --text: #24292f;
+    --muted: #6a737d; --primary: #1f6feb; --ok: #1a7f37; --err: #cf222e;
+    --warn: #9a6700; --chip: #eaeef2;
+  }
+  html[data-theme="dark"] {
+    --bg: #0d1117; --card: #161b22; --line: #30363d; --text: #e6edf3;
+    --muted: #8b949e; --primary: #388bfd; --ok: #3fb950; --err: #f85149;
+    --warn: #d29922; --chip: #21262d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--line); background: var(--card); display: flex; align-items: flex-start; gap: 12px; }
+  header h1 { margin: 0 0 4px; font-size: 17px; }
+  header p { margin: 0; color: var(--muted); }
+  header .spacer { margin-left: auto; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 16px 20px 48px; }
+  .modes { display: flex; gap: 8px; margin: 16px 0; flex-wrap: wrap; }
+  .modes button { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .modes button.active { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .sim { background: var(--card); border: 1px dashed var(--line); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; color: var(--muted); font-size: 13px; }
+  .sim b { color: var(--text); font-weight: 600; }
+  .sim label { margin-right: 16px; cursor: pointer; }
+  .pane { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
+  .ver-line { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .ver-line .name { font-weight: 600; font-size: 15px; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--chip); color: var(--muted); }
+  .badge.ok { background: #dafbe1; color: var(--ok); }
+  html[data-theme="dark"] .badge.ok { background: rgba(63,185,80,.18); }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.small { padding: 4px 10px; font-size: 12.5px; }
+  .btn:disabled { opacity: .55; cursor: not-allowed; }
+  .publish-main { margin-bottom: 14px; }
+  .publish-main .btn.primary { padding: 7px 20px; }
+  .steps { list-style: none; margin: 0 0 12px; padding: 0; }
+  .steps li { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; }
+  .steps .icon { width: 18px; text-align: center; flex: none; }
+  .steps .label { font-weight: 600; }
+  .steps .detail { color: var(--muted); font-size: 13px; }
+  .steps li[data-status="done"] .icon { color: var(--ok); }
+  .steps li[data-status="failed"] .icon { color: var(--err); }
+  .steps li[data-status="skipped"] .icon { color: var(--muted); }
+  .fail-line { color: var(--err); font-size: 13px; margin: 10px 0 4px; font-weight: 600; }
+  .fail-hint { color: var(--muted); font-size: 12.5px; margin: 4px 0 10px; }
+  .actions { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+  .actions .hint { color: var(--muted); font-size: 12.5px; }
+  .check-panel { border: 1px solid var(--line); border-left: 3px solid var(--primary); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  .check-panel h4, .login-panel h4 { margin: 0 0 6px; font-size: 14px; }
+  .login-panel { border: 1px solid var(--line); border-left: 3px solid var(--primary); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  .login-panel .url-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+  .login-panel .url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; word-break: break-all; }
+  .login-panel .status { font-size: 13px; margin: 6px 0; }
+  .login-panel .status.wait { color: var(--muted); }
+  .login-panel .status.ok { color: var(--ok); }
+  .login-panel .status.err { color: var(--err); }
+  .modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; z-index: 20; }
+  .modal-mask.open { display: flex; }
+  .modal { background: var(--card); border-radius: 10px; padding: 20px 22px; width: 520px; max-width: calc(100vw - 40px); }
+  .modal h3 { margin: 0 0 10px; font-size: 15px; }
+  .modal ul.checks { list-style: none; margin: 0; padding: 0; }
+  .modal ul.checks li { padding: 5px 0; font-size: 13.5px; }
+  .modal ul.checks li .mark { font-weight: 700; margin-right: 6px; }
+  .modal ul.checks li.fail .mark { color: var(--err); }
+  .modal ul.checks li.adv .mark { color: var(--warn); }
+  .modal ul.checks li.pass .mark { color: var(--ok); }
+  .modal ul.checks li .detail { color: var(--muted); font-size: 12.5px; margin-left: 22px; }
+  .modal p { color: var(--muted); font-size: 13px; margin: 8px 0; }
+  .modal .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: #24292f; color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; max-width: 420px; z-index: 30; }
+  html[data-theme="dark"] .toast { background: #e6edf3; color: #0d1117; }
+  .toast.show { display: block; }
+  .note { margin-top: 18px; padding: 12px 14px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.7; }
+  .note b { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>BUG-20261215-009 · npm 登录凭证失效的「登录态预检 / 失败分类 / 看板内登录」演示</h1>
+    <p>对照修复前（凭证失效只报 404、误导排查方向、看板帮不上忙）与修复后（预检拦住 / 失败定性清楚 / 看板内完成登录再只补 npm 一步）。</p>
+  </div>
+  <div class="spacer"><button class="btn" id="themeBtn">切换深浅色</button></div>
+</header>
+<div class="wrap">
+  <div class="modes" id="modes">
+    <button data-mode="before">修复前（缺陷对照）</button>
+    <button data-mode="fixed" class="active">修复后（本单目标）</button>
+  </div>
+
+  <div class="sim" id="sim">演示控制 — 模拟本机对 npm 官方源的登录态（终端 <b>npm whoami</b> 的答复，等同 ~/.npmrc 里 token 的真实状态）：
+    <label><input type="radio" name="login" value="ok"> 已登录（demo-user）</label>
+    <label><input type="radio" name="login" value="revoked" checked> 凭证已失效（E401）</label>
+    <label><input type="radio" name="login" value="unknown"> 查询失败（网络不可用）</label>
+    <div style="margin-top:8px">登录面板等待中，模拟浏览器侧的结果（等同你在浏览器完成登录 / npm 登录被拒）：
+      <button class="btn small" id="simLoginOk">登录完成（npm 退出 0）</button>
+      <button class="btn small" id="simLoginFail">登录失败（非零退出）</button>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="ver-line"><span class="name">v2.0.1</span><span class="badge ok">已合并</span><span class="badge">agent-team-board</span>
+      <span style="margin-left:auto"><button class="btn primary" id="publishBtn">发布</button></span></div>
+    <ul class="steps" id="steps">
+      <li data-status="skipped"><span class="icon">○</span><span class="label">main 全量测试</span><span class="detail">等待前一步完成</span></li>
+      <li data-status="skipped"><span class="icon">○</span><span class="label">写回版本号并提交</span><span class="detail">等待前一步完成</span></li>
+      <li data-status="skipped"><span class="icon">○</span><span class="label">打包</span><span class="detail">等待前一步完成</span></li>
+      <li data-status="skipped"><span class="icon">○</span><span class="label">推送 main 到 origin</span><span class="detail">等待前一步完成</span></li>
+      <li data-status="skipped"><span class="icon">○</span><span class="label">推送 dev 到 origin</span><span class="detail">等待前一步完成</span></li>
+      <li data-status="skipped"><span class="icon">○</span><span class="label">版本计划置为已发布</span><span class="detail">等待前一步完成</span></li>
+      <li data-status="skipped" id="stepNpm"><span class="icon">○</span><span class="label">发布到 npm</span><span class="detail">等待前一步完成</span></li>
+    </ul>
+    <div id="afterFail" style="display:none">
+      <p class="fail-line" id="failLine"></p>
+      <p class="fail-hint" id="failHint"></p>
+      <div id="loginPanel" class="login-panel" style="display:none">
+        <h4>登录 npm</h4>
+        <p class="status wait" id="loginStatus">等待你在浏览器完成登录…</p>
+        <div class="url-row">
+          <span class="url" id="loginUrl">https://www.npmjs.com/login?next=%2Fauth%2Fcli%2Fdemo</span>
+          <button class="btn small" id="copyBtn">复制</button>
+        </div>
+        <p><button class="btn small" id="loginCancel">取消</button></p>
+      </div>
+      <div class="actions" id="failActions"></div>
+    </div>
+  </div>
+
+  <div class="note" id="note">
+    <b>怎么看这份演示：</b>「修复前」还原 2.0.1 发布现场——六步全绿后 npm 一步红字 404，
+    文案指向「包不存在」这个错误方向，失败区只有「重试 / 查询版本」，只能去终端翻 ~/.npm/_logs 定位。
+    「修复后」按 EXPECT-01～03 演示三层修复：发布前自动检查先查登录态（未登录一步都不跑，检查行带「去登录」）；
+    npm 一步失败时把「凭证失效」从「仓库拒绝」里拆出来（文案点名仓库、带「需登录」标记）；
+    失败区提供「登录 npm」主入口，面板给出登录网址，浏览器登录成功后点「重试」只补 npm 一步。
+    登录网址与凭证只在内存，不写进运行记录与日志。
+  </div>
+</div>
+
+<div class="modal-mask" id="checkMask">
+  <div class="modal">
+    <h3 id="checkTitle">发布前检查</h3>
+    <ul class="checks" id="checkList"></ul>
+    <p id="checkFoot" class="small">检查全部通过后才进入二次确认。</p>
+    <div class="row">
+      <button class="btn" id="checkClose">返回</button>
+      <button class="btn primary" id="checkConfirm">确认发布</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  var mode = 'fixed';
+  var loginState = 'revoked';
+  var running = false;
+
+  function toast(msg, isErr) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.display = 'block';
+    t.style.background = isErr ? 'var(--err)' : '';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.style.display = 'none'; }, 3200);
+  }
+
+  function copyUrl() {
+    var url = document.getElementById('loginUrl').textContent;
+    var done = function () { toast('网址已复制，请在浏览器打开完成登录'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done, function () { fallbackCopy(url); done(); });
+    } else { fallbackCopy(url); done(); }
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* 演示环境忽略 */ }
+    document.body.removeChild(ta);
+  }
+
+  // 七步动作的模拟结果：修复前 / 修复后都跑到 npm 一步才失败（凭证失效在发布前查不出来时）
+  var FAIL_DETAIL_404 = 'npm 发布失败：npm error code E404；npm error 404 Not Found - PUT https://registry.npmjs.org/agent-team-board - Not found；… is not in this registry.';
+  var FAIL_DETAIL_AUTH = 'npm 发布失败：未登录或登录凭证已失效（仓库：https://registry.npmjs.org/），请登录后重试';
+  var publishFailed = false;
+  var loginDone = false;
+
+  // npm 一步的失败文案：修复前一律透出 404 原文；修复后凭证失效定性为登录问题，
+  // 查询无明确答复（判定不了）时沿用现状文案（EXPECT-02 异常—判定不了）
+  function failCopy() {
+    if (mode !== 'fixed' || loginState !== 'revoked') return FAIL_DETAIL_404;
+    return FAIL_DETAIL_AUTH;
+  }
+  function authClassified() {
+    return mode === 'fixed' && loginState === 'revoked';
+  }
+
+  function renderSteps() {
+    var list = document.getElementById('steps');
+    var labels = ['main 全量测试', '写回版本号并提交', '打包', '推送 main 到 origin', '推送 dev 到 origin', '版本计划置为已发布', '发布到 npm'];
+    var done = running ? 6 : 0;
+    var html = '';
+    for (var i = 0; i < labels.length; i++) {
+      var st, detail;
+      if (!running && publishFailed) {
+        st = i === 6 ? 'failed' : 'done';
+        detail = i === 6 ? failCopy()
+          : (i === 5 ? '完成' : ['通过 · 503 个用例', '已提交 1.2.3', 'agent-team-board-1.2.3.tgz', '推送成功', '推送成功'][i]);
+      } else if (running) {
+        st = i < done ? 'done' : i === done ? 'running' : 'skipped';
+        detail = i < done ? '完成' : i === done ? '进行中…' : '等待前一步完成';
+      } else {
+        st = 'skipped';
+        detail = '等待前一步完成';
+      }
+      html += '<li data-status="' + st + '"><span class="icon">' + ({ pending: '○', running: '…', done: '✓', failed: '✕', skipped: '－' }[st]) + '</span><span class="label">' + labels[i] + '</span><span class="detail">' + detail + '</span></li>';
+    }
+    list.innerHTML = html;
+  }
+
+  function renderFailArea() {
+    var after = document.getElementById('afterFail');
+    var failLine = document.getElementById('failLine');
+    var failHint = document.getElementById('failHint');
+    var actions = document.getElementById('failActions');
+    if (!publishFailed) { after.style.display = 'none'; return; }
+    after.style.display = 'block';
+    if (authClassified()) {
+      failLine.textContent = '✕ npm 上传未完成：未登录或登录凭证已失效（仓库：https://registry.npmjs.org/），请登录后重试';
+      failHint.textContent = '登录只在本机完成 npm 登录，不会上传；重试只补做 npm 一步。';
+      actions.innerHTML = '<button class="btn primary" id="loginNpmBtn">登录 npm</button>' +
+        '<button class="btn small" id="retryBtn">重试</button><span class="hint">上传前会先查询仓库、已有该版本就直接完成。</span>' +
+        '<button class="btn small">查询版本</button><span class="hint">只查询不提交：仓库已有该版本即标记发布完成。</span>';
+      document.getElementById('loginNpmBtn').addEventListener('click', openLogin);
+      document.getElementById('retryBtn').addEventListener('click', function () {
+        if (!loginDone) { toast('凭证仍失效：先「登录 npm」，再重试', true); return; }
+        document.getElementById('afterFail').style.display = 'none';
+        publishFailed = false;
+        renderSteps();
+        toast('重试只补做了 npm 一步：agent-team-board@2.0.1 上传成功，运行发布成功');
+      });
+    } else {
+      failLine.textContent = '✕ npm 上传未完成：' + failCopy();
+      failHint.textContent = '版本已是「已发布」（main、dev 已推送）。如果你已在终端手动发布过同一版本，点「查询版本」向仓库核对即可完成。';
+      actions.innerHTML = '<button class="btn small primary">重试</button>' +
+        '<span class="hint">重新检查、再次确认后从 npm 一步继续。</span>' +
+        '<button class="btn small">查询版本</button><span class="hint">只查询不提交。</span>';
+    }
+  }
+
+  function runPublish() {
+    if (running) return;
+    var willPassNpm = mode === 'fixed' && loginState === 'ok';
+    running = true;
+    publishFailed = false;
+    document.getElementById('loginPanel').style.display = 'none';
+    renderSteps();
+    document.getElementById('publishBtn').disabled = true;
+    document.getElementById('publishBtn').textContent = '发布中…';
+    setTimeout(function () {
+      running = false;
+      document.getElementById('publishBtn').disabled = false;
+      document.getElementById('publishBtn').textContent = '已发布';
+      publishFailed = !willPassNpm;
+      renderSteps();
+      if (willPassNpm) {
+        document.getElementById('afterFail').style.display = 'none';
+        toast('✓ 发布成功：agent-team-board@2.0.1 已上传到 npm');
+        return;
+      }
+      renderFailArea();
+      toast(authClassified()
+        ? '前六步成功，npm 一步失败：已识别为凭证失效'
+        : 'npm 一步失败：' + (mode === 'fixed' ? '判定不了原因，如实透出 npm 报错' : '仓库明确拒绝（404，文案误导方向）'), true);
+    }, 900);
+  }
+
+  function openCheck() {
+    var state = loginState;
+    var fixed = mode === 'fixed';
+    var rows = [
+      { name: '发布文档', ok: true, detail: '五个默认语言文件全部审核通过并已合并 main' },
+      { name: '挑选条目', ok: true, detail: '5 个条目的提交都在 main 历史中' },
+      { name: 'main 本地依赖', ok: true, detail: 'main 清单四分组无 file:/link: 本地依赖' },
+      { name: 'main 全量测试', ok: true, detail: '已配置 test 脚本，发布时将先执行 main 全量测试' },
+      { name: '依赖版本是否存在', ok: true, detail: '依赖无新增或版本变化，未查询仓库' }
+    ];
+    if (fixed) {
+      if (state === 'ok') rows.push({ name: 'npm 登录态', ok: true, detail: '已登录（demo-user）→ https://registry.npmjs.org/' });
+      else if (state === 'revoked') rows.push({ name: 'npm 登录态', ok: false, detail: 'npm 未登录或登录凭证已失效（仓库：https://registry.npmjs.org/）', login: true });
+      else rows.push({ name: 'npm 登录态', ok: true, adv: true, detail: '未能确认，登录态未知（可继续，但 npm 一步若因凭证失败会明确提示）' });
+    }
+    var html = rows.map(function (r) {
+      var cls = r.ok === false ? 'fail' : (r.adv ? 'adv' : 'pass');
+      var mark = r.ok === false ? '✕' : (r.adv ? '△' : '✓');
+      return '<li class="' + cls + '"><span class="mark">' + mark + '</span><strong>' + r.name + '</strong>' +
+        '<div class="detail">' + r.detail + (r.login ? ' <button class="btn small" id="goLogin">去登录</button>' : '') + '</div></li>';
+    }).join('');
+    document.getElementById('checkList').innerHTML = html;
+    var canConfirm = fixed ? (state !== 'revoked') : true;
+    document.getElementById('checkTitle').textContent = canConfirm ? '发布二次确认（BLD-20261211-001）' : '检查未通过';
+    document.getElementById('checkFoot').textContent = canConfirm
+      ? '检查已全部通过' + (state === 'unknown' && fixed ? '（npm 登录态未能确认，已知悉）' : '') + '。即将发布版本 v2.0.1。'
+      : '存在不通过项，本次不进入发布；请处理后重新点击「发布」。';
+    document.getElementById('checkConfirm').style.display = canConfirm ? '' : 'none';
+    document.getElementById('checkMask').classList.add('open');
+    var go = document.getElementById('goLogin');
+    if (go) go.addEventListener('click', function () {
+      document.getElementById('checkMask').classList.remove('open');
+      openLogin();
+    });
+  }
+
+  function openLogin() {
+    var panel = document.getElementById('loginPanel');
+    var status = document.getElementById('loginStatus');
+    panel.style.display = 'block';
+    status.className = 'status wait';
+    status.textContent = '等待你在浏览器完成登录…（登录只在本机完成，不会上传）';
+    document.getElementById('failActions').style.display = 'none';
+  }
+
+  function closeLogin(ok, msg) {
+    var panel = document.getElementById('loginPanel');
+    var status = document.getElementById('loginStatus');
+    status.className = 'status ' + (ok ? 'ok' : 'err');
+    status.textContent = msg;
+    if (ok) {
+      loginDone = true;
+      setTimeout(function () {
+        panel.style.display = 'none';
+        document.getElementById('failActions').style.display = '';
+        toast('登录成功（账号：demo-user）。点「重试」只补做 npm 一步');
+      }, 700);
+    } else {
+      document.getElementById('failActions').style.display = '';
+    }
+  }
+
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var root = document.documentElement;
+    root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  });
+  Array.prototype.forEach.call(document.getElementById('modes').children, function (btn) {
+    btn.addEventListener('click', function () {
+      mode = btn.getAttribute('data-mode');
+      Array.prototype.forEach.call(document.getElementById('modes').children, function (b) { b.classList.toggle('active', b === btn); });
+      document.getElementById('sim').style.display = mode === 'fixed' ? '' : 'none';
+      document.getElementById('loginPanel').style.display = 'none';
+      document.getElementById('afterFail').style.display = 'none';
+      publishFailed = false;
+      loginDone = false;
+      renderSteps();
+      renderFailArea();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="login"]'), function (radio) {
+    radio.addEventListener('change', function () {
+      loginState = radio.value;
+      toast('已切换本机登录态模拟：' + (loginState === 'ok' ? '已登录' : loginState === 'revoked' ? '凭证已失效' : '查询失败'), false);
+    });
+  });
+  document.getElementById('publishBtn').addEventListener('click', function () {
+    if (mode !== 'fixed') { runPublish(); return; }
+    openCheck();
+  });
+  document.getElementById('checkClose').addEventListener('click', function () {
+    document.getElementById('checkMask').classList.remove('open');
+  });
+  document.getElementById('checkConfirm').addEventListener('click', function () {
+    document.getElementById('checkMask').classList.remove('open');
+    runPublish();
+  });
+  document.getElementById('copyBtn').addEventListener('click', copyUrl);
+  document.getElementById('loginCancel').addEventListener('click', function () {
+    closeLogin(false, '已取消。运行回到失败终态、版本保持已发布，可再次登录或重试');
+  });
+  // 演示辅助：面板等待期间模拟浏览器侧结果（真实实现由 npm login 进程退出码触发）
+  document.getElementById('simLoginOk').addEventListener('click', function () {
+    if (document.getElementById('loginPanel').style.display !== 'block') { toast('先点「登录 npm」进入等待，再模拟浏览器登录完成'); return; }
+    closeLogin(true, '登录成功（账号：demo-user）');
+  });
+  document.getElementById('simLoginFail').addEventListener('click', function () {
+    if (document.getElementById('loginPanel').style.display !== 'block') { toast('先点「登录 npm」进入等待，再模拟登录失败'); return; }
+    closeLogin(false, '登录失败：npm error code EAUTH。没有给出登录网址时请改在终端执行 npm login --registry=<仓库地址>');
+  });
+
+  renderSteps();
+})();
+</script>
+</body>
+</html>

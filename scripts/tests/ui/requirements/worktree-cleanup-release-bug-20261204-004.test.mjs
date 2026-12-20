@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_openReqBoard, i_boardData, i_item, i_itemDirectory, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 import { i_SEL, i_lane, i_openItem, i_rowOf } from '../../lib/req-selectors.mjs';
@@ -55,7 +56,7 @@ async function f_reachPending(t, f, a, calls) {
 
 // 私有：打开「待确认」档里该条目的详情，返回提示条定位器。
 async function f_openPendingDetail(f, a) {
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged'); // REQ-20261215-003：上报收口合回落账后条目自动置为已合入，在已合入档
   await i_openItem(f, a.id);
   const notice = f.page.locator('#drawer .wt-notice');
   await notice.waitFor({ state: 'visible' });
@@ -387,9 +388,14 @@ test('SC-26 解除接口与服务端拒绝原因如实呈现且可重试', async
   assert.ok(blank.status < 200 || blank.status >= 300, `原因为空白时应以非 2xx 拒绝：${blank.status} ${JSON.stringify(blank.body)}`);
   assert.equal(f_recordOf(a.id)?.cleanup?.mergedTip, mergedTip, '被拒后清理记录应仍在');
 
-  // 输入：收口处理进行中（互斥锁被持有）时经确认框解除
+  // 输入：收口处理进行中（互斥锁被持有）时经确认框解除。BUG-20261217-011 修订：锁持有者播种为
+  // 真实存活的虚拟进程（代表正在收口的进程）——收口锁获得「持有者已死按过期锁接管」语义后，
+  // 原先播种的测试宿主 pid 在生产世界探测不到（已死），会被接管而误判「锁已释放」；播活进程后
+  // 本用例继续验证「活持有者不被接管」，与接管语义互为边界。用例预期不变。
+  const lockHolder = liteChildProcess.spawn('node', ['-e', 'setInterval(() => {}, 1000)']);
+  t.after(() => lockHolder.kill('SIGKILL'));
   const lockFile = `${i_BOARD_ROOT}/runtime/workspaces/${a.id}.closeout.lock`;
-  liteFs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid }));
+  liteFs.writeFileSync(lockFile, JSON.stringify({ pid: lockHolder.pid }));
   t.after(() => f_removeFileIfPresent(lockFile));
   const notice = await f_openPendingDetail(f, a);
   await notice.getByRole('button', { name: '解除清理记录' }).click();

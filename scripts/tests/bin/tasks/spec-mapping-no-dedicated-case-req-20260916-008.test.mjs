@@ -187,7 +187,8 @@ function f_worldD(t, { readme = f_readmeOf(f_SPECS), cases = f_casesAllGreen() }
   for (const name of ['hooks.json', 'codex.json']) fs.copyFileSync(`${f_REPOSITORY}hooks/${name}`, `${f_ROOT_D}/hooks/${name}`);
   fs.mkdirSync(`${f_ROOT_D}/scripts/tests/bin/tasks`, { recursive: true });
   fs.copyFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, `${f_ROOT_D}/scripts/state-guard.mjs`);
-  fs.writeFileSync(`${f_ROOT_D}/package.json`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n');
+  // name 覆盖为非 ATB 名字（BUG-20261218-018 适配）：避免被构建同源校验判成 ATB 构建本体、合回被拒。
+  fs.writeFileSync(`${f_ROOT_D}/package.json`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), name: 'fixture-nodc-project', bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n');
   fs.writeFileSync(`${f_ROOT_D}/eslint.config.mjs`, fs.readFileSync(`${f_REPOSITORY}eslint.config.mjs`, 'utf8'));
   fs.writeFileSync(`${f_ROOT_D}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT_D}/${f_FILE}`, f_SAMPLE_HEAD + f_sampleCase(f_CASE));
@@ -223,7 +224,8 @@ function f_worldR(t, { id = f_ID_R, type = 'requirement', readme = f_readmeOf([f
   for (const name of ['hooks.json', 'codex.json']) fs.copyFileSync(`${f_REPOSITORY}hooks/${name}`, `${f_ROOT_R}/hooks/${name}`);
   fs.mkdirSync(`${f_ROOT_R}/scripts/tests/bin/tasks`, { recursive: true });
   fs.copyFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, `${f_ROOT_R}/scripts/state-guard.mjs`);
-  fs.writeFileSync(`${f_ROOT_R}/package.json`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n');
+  // name 覆盖为非 ATB 名字（BUG-20261218-018 适配）：避免被构建同源校验判成 ATB 构建本体、合回被拒。
+  fs.writeFileSync(`${f_ROOT_R}/package.json`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), name: 'fixture-nodc-project', bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n');
   fs.writeFileSync(`${f_ROOT_R}/eslint.config.mjs`, fs.readFileSync(`${f_REPOSITORY}eslint.config.mjs`, 'utf8'));
   fs.writeFileSync(`${f_ROOT_R}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT_R}/${f_FILE}`, f_SAMPLE_HEAD + f_sampleCase(f_CASE));

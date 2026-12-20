@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>测试用例卡片演示</title>
+<style>
+:root { color-scheme: light dark; font: 16px system-ui; }
+body { max-width: 56rem; margin: 2rem auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; }
+.controls, article { border: 1px solid GrayText; border-radius: .5rem; padding: 1rem; margin-block: 1rem; }
+.controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; }
+select, button { font: inherit; padding: .35rem; }
+article header { overflow-wrap: anywhere; font-weight: 600; }
+pre { overflow: auto; padding: .75rem; background: color-mix(in srgb, CanvasText 7%, Canvas); }
+.error { border-inline-start: .25rem solid #cf691c; }
+</style>
+<main>
+<h1>测试用例</h1>
+<form class="controls">
+<label>演示引用 <select id="reference"><option>code-ref-ts</option><option>code-ref-js（旧登记）</option></select></label>
+<label>演示场景 <select id="scenario"><option value="ready">正常</option><option value="empty">空</option><option value="loading">加载中</option><option value="missing">找不到方法</option><option value="ambiguous">方法不唯一</option></select></label>
+<button type="button" id="finish" hidden>完成读取</button>
+</form>
+<section id="cards" aria-live="polite"></section>
+</main>
+<script>
+const reference = document.querySelector('#reference');
+const scenario = document.querySelector('#scenario');
+const finish = document.querySelector('#finish');
+const cards = document.querySelector('#cards');
+
+function addCard(title, source, error) {
+  const card = document.createElement('article');
+  card.classList.toggle('error', error);
+  const header = document.createElement('header');
+  header.textContent = title;
+  const body = document.createElement(error ? 'p' : 'pre');
+  body.textContent = source;
+  card.append(header, body);
+  cards.append(card);
+}
+
+function render() {
+  const state = scenario.value;
+  finish.hidden = state !== 'loading';
+  cards.replaceChildren();
+  if (state === 'empty' || state === 'loading') {
+    const message = document.createElement('p');
+    message.textContent = state === 'empty' ? '暂无已登记用例。' : '正在读取用例源码…';
+    cards.append(message);
+    return;
+  }
+  addCard('scripts/tests/stack.test.ts · testLocateTs · TS',
+    state === 'missing' ? '找不到方法 testLocateTs。' :
+    state === 'ambiguous' ? '找到多个名为 testLocateTs 的方法。' :
+    "test('定位 TypeScript 方法', function testLocateTs() {\n  assert.equal(result.line, 8);\n});",
+    state !== 'ready');
+  addCard('scripts/tests/stack.test.mjs · testLocateJs · JS',
+    "test('定位 JavaScript 方法', function testLocateJs() {\n  assert.equal(result.line, 4);\n});", false);
+}
+reference.addEventListener('change', render);
+scenario.addEventListener('change', render);
+finish.addEventListener('click', () => { scenario.value = 'ready'; render(); });
+render();
+</script>

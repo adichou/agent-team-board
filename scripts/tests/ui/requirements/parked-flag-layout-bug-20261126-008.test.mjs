@@ -156,7 +156,7 @@ test('SC-03 长原因合回失败标注不遮盖单号、不挤占按钮（1280p
   assert.ok(typeof shown.worktree?.reason === 'string' && shown.worktree.reason.length >= 15,
     `合回失败原因应足够长以触发本单场景（实际：${shown.worktree?.reason}）`);
   // 输入：待测试档查看该卡片
-  await f_reloadAtLane(f, 'confirming');
+  await f_reloadAtLane(f, 'developing');
   const flag = f.page.locator(`[data-wt-flag="${a.id}"]`);
   await expect(flag, '合回失败的条目应显示工作区标注').toBeVisible();
   const layout = await f_cardTopLayout(f.page, a.id);

@@ -22,12 +22,13 @@ const f_ID = 'BUG-20260915-007';
 const f_itemDir = `${i_BOARD_ROOT}/data/bugs/${f_ID}`;
 const f_manualRun = (f) => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/runs/manual-${f_ID}/run.json`));
 
-/** 场景 A/B：claim→开发→report（无 run）→ 系统 3 组收口提交；重复 report 幂等只补交报告。
+/** 场景 A/B：claim→开发→report（无 run）→ 系统 3 组收口提交；重复 report 被拒不重复提交。
  * 输入：【文件】planned bug + 基线提交 + 认领前已脏的 other-task.txt；【命令】atb claim、
  * 写本单实现/测试、atb report ×2；【Git】账本核验。
  * 预期：- report 输出「系统收口提交 3 组」；doc/test/fix 组提交主题带单号
  *       - 本单代码/测试/条目文档入库，认领前脏文件不卷入；manual-<ID> run reported + autoCommit committed
- *       - 重复 report：报告补交新提交，实现/测试不重复提交。
+ *       - 重复 report（REQ-20261215-003 SPEC-13 取代原「幂等补交报告」口径）：已合入条目上报被拒、
+ *         说明条目已合入，不产生新提交，实现/测试不重复提交。
  * 单号：BUG-20260915-007（来源 to-do/bug-report-closeout-20260915-007.test.mjs A/B）。 */
 test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async function test_SC_AGENT_05_手动收口_3_组归因提交与幂等补交(t) {
   const f = await i_openBoard(t, {
@@ -72,12 +73,13 @@ test('SC-AGENT-05 手动收口：3 组归因提交与幂等补交', async functi
   assert.equal(rec.autoCommit.status, 'committed', '自动提交状态应为 committed');
   assert.ok(rec.treeSnapshot?.entries, '认领时快照作为归因基线');
 
-  // 输入：重复 report（幂等）
+  // 输入：重复 report（已合入条目没有上报入口，REQ-20261215-003 SPEC-13 取代原「幂等补交」口径）
   const headsBefore = log.length;
   const again = await f_runAtb(['report', f_ID, '--framework', 'node:test', '--summary', '复验仍通过', '--by', 'w1']);
-  assert.equal(again.status, 0, again.out, '手动收口：3 组归因提交与幂等补交');
+  assert.notEqual(again.status, 0, `已合入条目重复上报应被拒绝：${again.out}`);
+  assert.match(again.out, /已合入/, '拒绝文案应说明条目已合入');
   const log2 = git.i_log();
-  assert.ok(log2.length > headsBefore, '重复上报补交报告状态变动（test-report.md 随 doc 组）');
+  assert.equal(log2.length, headsBefore, '被拒的重复上报不得产生新提交');
   const fixCommits = log2.filter((c) => c.paths.includes('src/fix.js'));
   assert.equal(fixCommits.length, 1, '实现不重复提交');
   const testCommits = log2.filter((c) => c.paths.includes('scripts/tests/fix.test.mjs'));

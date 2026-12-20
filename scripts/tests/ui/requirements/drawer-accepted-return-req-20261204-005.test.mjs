@@ -69,7 +69,7 @@ async function f_openReportedDrawer(t, { seed = null } = {}) {
     items: [a],
     seed: (fs) => { if (seed) seed(fs, a.id); },
   }));
-  await i_lane(f, 'confirming'); // 待测试条目落在确认档（laneOf：in-progress + 上报标记）
+  await i_lane(f, 'developing'); // 待测试条目落在确认档（laneOf：in-progress + 上报标记）
   await i_openItem(f, a.id);
   return { a, f };
 }
@@ -85,7 +85,7 @@ test('SC-08 待测试详情显示退回已接受按钮且点击流转成功', as
   const a = i_item(1, { title: '待测试直退', status: 'in-progress', agentCompletedAt: f_T0, owner: 'worker-a' });
   const b = i_item(2, { title: '开发中未上报', status: 'in-progress', agentCompletedAt: null, owner: 'worker-b' });
   const f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
 
   // 预期 1：操作区有「退回已接受（交回分析）」按钮且文案写明退回已接受（行为未实现时这里是断言红灯）

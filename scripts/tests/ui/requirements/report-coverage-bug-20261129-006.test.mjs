@@ -23,7 +23,7 @@ test('SC-04 存量旧覆盖率 0 不再显示且时间与框架名保留', async
     lastReport: { at: '2026-11-29T06:39:00.000Z', coverage: 0, framework: 'node:test', summary: '未测量覆盖率', runId: null },
   });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 预期 1：最近报告一行保留时间与框架名，不出现百分比
   const row = f_reportRow(f);
@@ -58,7 +58,7 @@ test('SC-05 存量旧覆盖率 85 不再显示且无框架时只显示时间', a
     lastReport: { at: '2026-10-07T10:00:00.000Z', coverage: 85, framework: '', summary: '已完成', runId: null },
   });
   const f = await i_openReqBoard(t, i_boardData({ items: [a] }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 预期 1：最近报告一行只有时间文本（「月-日 时:分」），没有百分比与分隔符
   const row = f_reportRow(f);

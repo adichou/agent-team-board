@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { expect } from '@playwright/test';
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -163,14 +164,11 @@ function f_tail(value) {
   return String(value ?? '').replace(/[^\x20-\x7e\u4e00-\u9fff]/g, ' ').trim().slice(0, 200);
 }
 
-// 私有：按事件循环轮次等待条件成立（不按真实时间等待）——被等待方是同一事件循环里的虚拟子进程，
-// 每次让步都给它推进机会；轮次耗尽仍未成立则以断言失败收口（红灯形态为 ERR_ASSERTION，非挂起）。
-async function f_waitFor(get, want, message, { turns = 5000 } = {}) {
-  for (let i = 0; i < turns; i += 1) {
-    if (get() >= want) return;
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  assert.ok(get() >= want, `${message}（等待 ${turns} 个事件循环轮次后实际 ${get()}）`);
+// 私有：等可观察条件成立——被等待方是同一事件循环里的虚拟子进程，expect.poll 的每轮尝试都让真实
+// 事件循环推进、给它完成机会（REQ-20261212-004：轮次让路排空改等可观察条件，不再用裸 setImmediate
+// 让路，不按真实时间睡眠）；超时仍未成立以断言失败收口（红灯形态为断言失败，非挂起）。
+async function f_waitFor(get, want, message) {
+  await expect.poll(get, { timeout: 15_000, message }).toBeGreaterThanOrEqual(want);
 }
 
 // 读取：失败用例重跑的 spawn 账本（参数 / 工作目录 / detached 作独立观测面）。

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261218-021 已发布版本清单对比按发布锚点还原 修复前后对照演示</title>
+<style>
+  /* 沿看板发布模块深色观感与清单对比页签的真实样式（style.css 的 bld-diff-* 一组） */
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #0e131b; color: #e5eaf3; font-size: 14px; line-height: 1.55; }
+  header { padding: 14px 20px; border-bottom: 1px solid #263041; }
+  header h1 { font-size: 16px; margin: 0 0 4px; }
+  header p { margin: 0; color: #8b98ad; font-size: 13px; }
+  .controls { padding: 12px 20px 0; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row .label { color: #8b98ad; font-size: 12.5px; }
+  .seg { display: inline-flex; border: 1px solid #263041; border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: #161d29; color: #e5eaf3; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+  .seg button.on { background: #3b82f6; color: #fff; font-weight: 600; }
+  .seg.broken button.on { background: #b42318; }
+  .explain { margin: 10px 20px; padding: 10px 14px; border: 1px solid #263041; border-radius: 8px; background: #161d29; color: #8b98ad; font-size: 13px; }
+  .explain b { color: #e5eaf3; }
+  .stage { padding: 4px 20px 24px; }
+  /* 清单对比页签（修复后形态，样式与 scripts/web 同名类对齐） */
+  .bld-diff-pane { border: 1px solid #263041; border-radius: 10px; padding: 12px 14px; background: #161d29; }
+  .bld-diff-head { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+  .lead { color: #8b98ad; font-size: 12.5px; margin: 0; flex: 1 1 320px; }
+  .btn { border: 1px solid #263041; background: #161d29; color: #e5eaf3; border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .bld-diff-hint, .bld-diff-notice { margin: 8px 0 0; font-size: 12.5px; color: #fbbf24; border-left: 3px solid #d97706; padding-left: 8px; overflow-wrap: anywhere; }
+  .bld-diff-split { display: grid; grid-template-columns: minmax(0, clamp(200px, 24%, 320px)) minmax(0, 1fr); border: 1px solid #263041; border-radius: 10px; overflow: hidden; min-height: 300px; margin-top: 10px; }
+  .bld-diff-list { min-width: 0; border-right: 1px solid #263041; padding: 6px 0; background: #161d29; }
+  .bld-diff-grp-h { display: flex; align-items: center; gap: 6px; padding: 8px 10px 4px 12px; font-weight: 600; font-size: 13px; }
+  .bld-diff-cnt { color: #8b98ad; font-weight: 400; }
+  .bld-diff-grp-empty { color: #8b98ad; font-size: 12px; margin: 2px 12px 6px 38px; }
+  .bld-diff-file { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; cursor: pointer; border: 0; background: none; color: #e5eaf3; width: 100%; text-align: left; font-size: 13px; }
+  .bld-diff-file:hover { background: rgba(129, 140, 248, 0.16); }
+  .bld-diff-file.sel { background: rgba(129, 140, 248, 0.16); }
+  .bld-diff-badge { flex: none; width: 20px; height: 20px; border-radius: 5px; display: inline-grid; place-items: center; font: 600 12px/1 ui-monospace, Menlo, Consolas, monospace; }
+  .bld-diff-badge.A { color: #4ade80; background: rgba(74, 222, 128, .14); }
+  .bld-diff-badge.M { color: #fbbf24; background: rgba(217, 119, 6, 0.14); }
+  .bld-diff-path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+  .bld-diff-dir { color: #8b98ad; }
+  .bld-diff-detail { padding: 10px 12px; }
+  .dd-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; color: #8b98ad; padding: 60px 0; }
+  .dd-head { display: flex; align-items: center; gap: 8px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+  .dd-body { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; margin-top: 8px; }
+  .dv-row { display: grid; grid-template-columns: 3.5em 3.5em 1.25em auto; }
+  .dv-no { color: #8b98ad; text-align: right; padding: 0 6px 0 4px; white-space: pre; }
+  .dv-add { background: rgba(74, 222, 128, .12); }
+  .dv-del { background: rgba(248, 113, 113, .12); }
+  .st { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  .st.ok { color: #6ee7b7; background: #052e1c; }
+  .st.err { color: #f87171; background: rgba(248, 113, 113, .12); }
+  .callouts { margin-top: 10px; display: grid; gap: 6px; }
+  .callout { border-left: 3px solid #3b82f6; padding: 6px 10px; background: rgba(59, 130, 246, .08); border-radius: 0 6px 6px 0; font-size: 12.5px; color: #c8d2e0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261218-021 已发布版本清单对比按发布锚点还原 — 修复前后对照</h1>
+  <p>版本发布成功后 main 与 dev 重合，当前实现按「两分支当前指向」实时比较，已发布版本的清单对比永远显示「无变更」。修复后改用发布锚点：精确锚点 = 发布运行账本冻结的发布前 main 提交 → 版本标签 v&lt;版本号&gt;；缺发布前 main 锚点时按相邻版本标签近似对比并页面标注；锚点都拿不到时明确提示「无法还原发布对比」。数据沿用复现案例：发布 2.0.2（改 package.json、README.md、CHANGELOG.md）。</p>
+</header>
+
+<div class="controls">
+  <div class="row">
+    <span class="label">实现口径：</span>
+    <div class="seg" id="modeSeg">
+      <button data-mode="broken" class="on">修复前（缺陷现状）</button>
+      <button data-mode="fixed">修复后（发布锚点）</button>
+    </div>
+  </div>
+  <div class="row" id="stateRow" style="display:none">
+    <span class="label">已发布版本的锚点解析：</span>
+    <div class="seg" id="stateSeg">
+      <button data-state="exact" class="on">精确锚点</button>
+      <button data-state="approx">近似锚点（缺发布前 main）</button>
+      <button data-state="notag">无法还原（缺版本标签）</button>
+      <button data-state="first">无法还原（首个版本）</button>
+    </div>
+  </div>
+</div>
+<div class="explain" id="explain"></div>
+
+<div class="stage"><div class="bld-diff-pane">
+  <div class="bld-diff-head"><p class="lead" id="lead"></p><button class="btn" id="promptBtn" title="">复制分析提示词</button></div>
+  <div id="hints"></div>
+  <div class="bld-diff-split">
+    <nav class="bld-diff-list" id="list"></nav>
+    <div class="bld-diff-detail" id="detail"><div class="dd-empty"><strong>选择左侧文件查看差异</strong><span>点一个文件，这里显示它相对发布基准的具体改动</span></div></div>
+  </div>
+</div></div>
+
+<div class="stage"><div class="callouts" id="callouts"></div></div>
+
+<script>
+  // 演示数据与红测夹具同形：三类各一枚以上，内部实现不列入三组。
+  var GROUPS = [
+    { key: 'config', title: '配置变更', rows: [{ s: 'M', path: 'package.json' }] },
+    { key: 'api', title: '公开接口变更', rows: [] },
+    { key: 'docs', title: '产品文档变更', rows: [{ s: 'M', path: 'README.md' }, { s: 'M', path: 'CHANGELOG.md' }] },
+  ];
+  var EMPTY = [{ key: 'config', title: '配置变更', rows: [] }, { key: 'api', title: '公开接口变更', rows: [] }, { key: 'docs', title: '产品文档变更', rows: [] }];
+  var README_DIFF = [
+    { no: '1', sign: ' ', code: '# demo' },
+    { no: '2', sign: '-', code: '基线说明' },
+    { no: '2', sign: '+', code: '新版说明' },
+  ];
+
+  var MODE_BROKEN = {
+    explain: '<b>修复前（缺陷现状）</b>：清单对比一律实时比较 main 与 dev 当前指向。一键发布把 dev 快进合并到 main，发布成功后两边指向同一提交，git diff 为空——三组全 0、文件差异与提示词都是空结果，且没有任何解释，看起来像功能坏了或数据丢了。',
+    lead: '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。',
+    hints: [],
+    groups: EMPTY,
+    prompt: { disabled: true, title: '无变更，无需分析' },
+    detailEmpty: '选择左侧文件查看差异',
+    callouts: [
+      '缺陷点：发布前页签有内容，发布后一刷新就空了（atb-eslint-plugin 1.3.0 / 1.2.0 实际复现）。',
+      '缺陷点：「复制分析提示词」复制到空清单，拿去做发布文档回顾会得到「无变更」的错误结论。',
+      '缺陷点：没有「为什么空」的任何说明，与数据丢失难以区分。',
+    ],
+  };
+
+  var FIXED = {
+    exact: {
+      explain: '<b>修复后 · 精确锚点</b>：发布运行账本记录了发布前 main 提交（frozen.mainSha）且本地有版本标签 v2.0.2 → 按「发布前 main 提交 → 版本标签」还原发布时差异。发布之后 dev / main 再多的新提交不进入这份清单，随时回看结果稳定。',
+      lead: '已发布版本：以发布前 main 提交 4f1c2a9 为基准、版本标签 v2.0.2 为目标，还原本版本随包发出的配置 / 公开接口 / 产品文档变更；内部实现与开发用测试不列入。',
+      hints: [],
+      groups: GROUPS,
+      prompt: { disabled: false, title: '生成并发送一段提示词给 AI Agent：分析本版变更详情、用户影响与来源需求' },
+      detailEmpty: '选择左侧文件查看差异',
+      callouts: [
+        '修复点：三组清单与发布前看到的一致；快进合并与真合并（main 有独有提交）口径一致——基准已含 main 独有提交。',
+        '修复点：清单冻结在发布锚点上，发布后 dev 继续前进不影响结果。',
+        '修复点：提示词三类清单与页面一致、非空，对比基准一行写明「发布前 main 提交 .. 版本标签 v2.0.2」。',
+      ],
+    },
+    approx: {
+      explain: '<b>修复后 · 近似锚点（人工已确认口径）</b>：发布运行账本缺失或没记录发布前 main 提交，但本地有上一版本标签 v1.0.0 与本版本标签 v2.0.2 → 按「上一版本标签 → 本版本标签」近似对比，并在页面上显著标注近似口径与风险——标注页面可见，不是只放在悬停 title 里。',
+      lead: '已发布版本：以发布前 main 提交为基准、版本标签 v2.0.2 为目标，还原本版本随包发出的配置 / 公开接口 / 产品文档变更；内部实现与开发用测试不列入。',
+      hints: ['! 缺发布前 main 锚点，以上一版本标签为基线的近似对比，可能含 main 独有提交'],
+      groups: GROUPS,
+      prompt: { disabled: false, title: '生成并发送一段提示词给 AI Agent：分析本版变更详情、用户影响与来源需求' },
+      detailEmpty: '选择左侧文件查看差异',
+      callouts: [
+        '修复点：比直接提示「无法还原」保留了更多可用信息——近似清单仍然可看、可复制。',
+        '修复点：近似标注在页面上可见（琥珀色提示行），明确「可能含 main 独有提交」的风险。',
+      ],
+    },
+    notag: {
+      explain: '<b>修复后 · 无法还原（缺版本标签）</b>：本地拿不到版本标签 v2.0.2（如新克隆未拉标签）→ 不做对比，页面明确提示无法还原并点名缺什么；提示词接口同口径返回 400，不生成「三类均无变更」的误导提示词。不得回退成实时比较后静默显示「无变更」。',
+      lead: '已发布版本：本地拿不到该版本的发布锚点，无法还原发布对比。',
+      hints: ['! 无法还原发布对比：本地没有该版本的版本标签 v2.0.2。'],
+      groups: EMPTY,
+      prompt: { disabled: true, title: '无变更，无需分析' },
+      detailEmpty: '选择左侧文件查看差异',
+      callouts: [
+        '修复点：空的对比结果带上了明确原因，不再与「功能坏了 / 数据丢了」混淆。',
+        '修复点：分析提示词接口同样报「无法还原」，不会复制出误导性的空清单。',
+      ],
+    },
+    first: {
+      explain: '<b>修复后 · 无法还原（首个版本）</b>：缺发布前 main 锚点，且本地没有上一版本的版本标签——首个版本没有相邻标签可近似（人工已确认：直接如实提示无法还原对比）。',
+      lead: '已发布版本：本地拿不到该版本的发布锚点，无法还原发布对比。',
+      hints: ['! 无法还原发布对比：缺发布前 main 锚点，本地也没有上一版本的版本标签（首个版本无法近似）。'],
+      groups: EMPTY,
+      prompt: { disabled: true, title: '无变更，无需分析' },
+      detailEmpty: '选择左侧文件查看差异',
+      callouts: [
+        '修复点：首个版本的无法还原提示说明「为什么无法近似」，与缺标签的情形文案区分。',
+      ],
+    },
+  };
+
+  var mode = 'broken';
+  var state = 'exact';
+
+  function renderGroup(g) {
+    var html = '<div class="bld-diff-grp"><div class="bld-diff-grp-h"><span>' + g.title + '</span><span class="bld-diff-cnt">（' + g.rows.length + '）</span></div>';
+    if (!g.rows.length) return html + '<p class="bld-diff-grp-empty">无变更</p></div>';
+    return html + g.rows.map(function (r, i) {
+      return '<button class="bld-diff-file" data-row="' + r.path + '"><span class="bld-diff-badge ' + r.s + '">' + r.s + '</span><span class="bld-diff-path">' + r.path + '</span></button>';
+    }).join('') + '</div>';
+  }
+
+  function render() {
+    var v = mode === 'broken' ? MODE_BROKEN : FIXED[state];
+    document.getElementById('modeSeg').querySelectorAll('button').forEach(function (b) { b.className = b.dataset.mode === mode ? 'on' : ''; });
+    document.getElementById('stateRow').style.display = mode === 'fixed' ? 'flex' : 'none';
+    document.getElementById('stateSeg').querySelectorAll('button').forEach(function (b) { b.className = b.dataset.state === state ? 'on' : ''; });
+    document.getElementById('explain').innerHTML = v.explain;
+    document.getElementById('lead').textContent = v.lead;
+    document.getElementById('hints').innerHTML = v.hints.map(function (h) {
+      return '<p class="' + (h.indexOf('缺发布前 main 锚点') === 0 ? 'bld-diff-notice' : 'bld-diff-hint') + '" role="note">' + h + '</p>';
+    }).join('');
+    document.getElementById('list').innerHTML = v.groups.map(renderGroup).join('');
+    var btn = document.getElementById('promptBtn');
+    btn.disabled = v.prompt.disabled;
+    btn.title = v.prompt.title;
+    document.getElementById('callouts').innerHTML = v.callouts.map(function (c) { return '<div class="callout">' + c + '</div>'; }).join('');
+    bindRows();
+  }
+
+  // 点左侧文件行：右栏渲染该文件相对发布基准的差异（语义差异示意，与 diff-view 一致）。
+  function bindRows() {
+    document.querySelectorAll('[data-row]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('[data-row]').forEach(function (x) { x.classList.remove('sel'); });
+        b.classList.add('sel');
+        var path = b.dataset.row;
+        var head = '<div class="dd-head"><span class="bld-diff-badge M">M</span><span>' + path + '</span><span class="st ok">+1</span><span class="st err">−1</span></div>';
+        var body = path === 'README.md'
+          ? README_DIFF.map(function (r) { return '<div class="dv-row ' + (r.sign === '+' ? 'dv-add' : r.sign === '-' ? 'dv-del' : '') + '"><span class="dv-no">' + r.no + '</span><span class="dv-no"></span><span class="dv-sign">' + r.sign + '</span><span class="dv-code">' + r.code + '</span></div>'; }).join('')
+          : '<div class="dv-row dv-add"><span class="dv-no">1</span><span class="dv-no"></span><span class="dv-sign">+</span><span class="dv-code">…（' + path + ' 相对发布基准的具体改动）</span></div>';
+        document.getElementById('detail').innerHTML = head + '<div class="dd-body">' + body + '</div>';
+      });
+    });
+  }
+
+  document.getElementById('modeSeg').addEventListener('click', function (e) {
+    if (!e.target.dataset.mode) return;
+    mode = e.target.dataset.mode;
+    render();
+  });
+  document.getElementById('stateSeg').addEventListener('click', function (e) {
+    if (!e.target.dataset.state) return;
+    state = e.target.dataset.state;
+    render();
+  });
+
+  render();
+</script>
+</body>
+</html>

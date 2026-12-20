@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261218-014 演示 — 已发布版本的稳定性描述修正（修复后 vs 当前线上）</title>
+<style>
+  /* 沿用看板既有主题变量（scripts/web/style.css :root 口径），单文件内联、无外网依赖、无构建步骤 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --primary: #2563eb; --warn: #dc2626;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --fail-bg: #fef2f2; --fail-text: #b91c1c;
+    --grid-bg: rgba(127, 140, 170, 0.07);
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+      --primary: #3b82f6; --warn: #f87171;
+      --ok-bg: #052e1c; --ok-text: #6ee7b7; --fail-bg: #2a1214; --fail-text: #fca5a5;
+      --grid-bg: rgba(127, 140, 170, 0.12);
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 20px 16px 48px; }
+  header h1 { font-size: 19px; margin: 6px 0 4px; }
+  header p.lead { margin: 0 0 6px; color: var(--muted); }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  /* 切换器 */
+  .switches { display: flex; flex-wrap: wrap; gap: 18px; margin: 14px 0 16px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+  .switch-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .switch-group > span.label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { appearance: none; border: 0; background: var(--panel); color: var(--text); padding: 6px 12px; font-size: 12.5px; font-weight: 550; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.active { background: var(--primary); color: #fff; }
+  /* 版本计划详情复刻（结构对齐 scripts/web/build.js renderInfoPane） */
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .card h2 { font-size: 14.5px; margin: 0 0 10px; }
+  .rel-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .rel-detail-head h3 { margin: 0; font-size: 15px; }
+  .rel-detail-head .sub { color: var(--muted); font-size: 12px; margin: 2px 0 0; }
+  .bld-step-nav { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px; }
+  .rel-tab { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 7px; padding: 5px 12px; font-size: 12.5px; font-weight: 550; cursor: default; }
+  .rel-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  /* 状态徽标（沿用看板 st-* 口径） */
+  .st { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .st-ok { background: var(--ok-bg); color: var(--ok-text); }
+  .st-fail { background: var(--fail-bg); color: var(--fail-text); }
+  /* 基本信息字段区：条目详情页 meta-grid 同款三列网格 */
+  .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 14px; background: var(--grid-bg); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+  .meta-grid .cell label { display: block; color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+  .meta-grid .cell span.val { font-size: 12.5px; word-break: break-all; }
+  .pane-note { color: var(--muted); font-size: 12px; margin: 10px 2px 14px; }
+  .changelog { margin-top: 14px; }
+  .changelog h4 { margin: 0 0 6px; font-size: 13px; }
+  .changelog pre { margin: 0; background: var(--grid-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 12px; white-space: pre-wrap; }
+  /* 对照说明 */
+  .legend { margin: 12px 2px 0; color: var(--muted); font-size: 12.5px; }
+  .legend b { color: var(--text); }
+  .checks { margin: 10px 0 0; padding: 10px 12px; background: var(--grid-bg); border-radius: 8px; font-size: 12.5px; }
+  .checks ul { margin: 4px 0 0; padding-left: 18px; }
+  .checks .pass { color: var(--ok-text); font-weight: 600; }
+  .checks .miss { color: var(--fail-text); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>已发布版本的稳定性描述修正 — 演示</h1>
+    <p class="lead">BUG-20261218-014：已发布版本的「版本稳定性」文案改为「版本稳定」（去掉「可以准备发布」的下一步措辞），其下方的发布前判定说明不再显示；未发布版本维持现状。</p>
+    <p class="meta">复刻对象：scripts/web/build.js renderInfoPane / stabilityChip。人工口径（第 1 轮挂起答复）：保留稳定性字段与结论信息，只修正误导性文案。</p>
+  </header>
+
+  <div class="switches">
+    <div class="switch-group">
+      <span class="label">形态对照</span>
+      <div class="seg" id="segForm">
+        <button type="button" data-form="fixed" class="active">修复后（本单目标）</button>
+        <button type="button" data-form="legacy">当前线上形态（问题）</button>
+      </div>
+    </div>
+    <div class="switch-group">
+      <span class="label">版本数据状态</span>
+      <div class="seg" id="segState">
+        <button type="button" data-state="published" class="active">已发布</button>
+        <button type="button" data-state="stable">计划中（落盘：稳定）</button>
+        <button type="button" data-state="unstable">计划中（落盘：未稳定）</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>发布模块 · 版本计划详情（基本信息页签）</h2>
+    <div class="rel-detail-head">
+      <div>
+        <h3>BLD-20261211-001 · 2.0.1 <span class="st st-ok" id="statusChip">已发布</span></h3>
+        <p class="sub">基本信息页签 · 只读展示</p>
+      </div>
+    </div>
+    <div class="bld-step-nav" role="tablist">
+      <button type="button" class="rel-tab active" role="tab" aria-selected="true">基本信息</button>
+      <button type="button" class="rel-tab" role="tab" aria-selected="false">清单对比</button>
+      <button type="button" class="rel-tab" role="tab" aria-selected="false">发布</button>
+      <button type="button" class="rel-tab" role="tab" aria-selected="false">需求和 Bug</button>
+    </div>
+
+    <div id="pane"></div>
+
+    <div class="changelog">
+      <h4>变更记录（来自 CHANGELOG.md · 2.0.1）</h4>
+      <p class="pane-note" style="margin:0 0 6px">本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。</p>
+      <pre>## 2.0.1
+- 已发布版本的稳定性描述修正、发布流程稳定性展示……
+（演示用节选）</pre>
+    </div>
+  </div>
+
+  <p class="legend">对照要点：切换「版本数据状态」到<b>已发布</b>再切「当前线上形态」，可见两个问题——稳定性徽标带着「可以准备发布」的发布前措辞、字段下方渲染着对已发布版本不成立的判定说明。切到「计划中」两种状态，两形态一致（本单不动未发布路径）。</p>
+  <div class="checks" id="checks"></div>
+</div>
+
+<script>
+'use strict';
+// 纯演示脚本：按当前开关重绘基本信息页签，并实时核对各预期行为（EXPECT-01～03）的满足情况。
+var state = { form: 'fixed', data: 'published' };
+var STABLE_FULL = '版本稳定，可以准备发布';   // 未发布稳定态全文案（保留不动）
+var STABLE_PUBLISHED = '版本稳定';            // 已发布稳定态新文案（EXPECT-01）
+var UNSTABLE_TEXT = '版本未稳定，不建议发布';
+var NOTE_TEXT = '稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定）；发布检查需求在版本从不稳定变为稳定时自动创建。';
+
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function chip(text, kind) { return '<span class="st st-' + kind + '">' + esc(text) + '</span>'; }
+
+// 稳定性徽标：已发布与否、修复前后四种组合
+function stabilityChip() {
+  if (state.data === 'published') {
+    return state.form === 'fixed' ? chip(STABLE_PUBLISHED, 'ok') : chip(STABLE_FULL, 'ok'); // EXPECT-01
+  }
+  if (state.data === 'stable') return chip(STABLE_FULL, 'ok');
+  return chip(UNSTABLE_TEXT, 'fail');
+}
+// 发布前判定说明：已发布 + 修复后 → 不渲染（EXPECT-02）；其余照常
+function stabilityNote() {
+  if (state.data === 'published' && state.form === 'fixed') return '';
+  return '<p class="pane-note">' + esc(NOTE_TEXT) + '</p>';
+}
+
+function renderPane() {
+  var statusChip = state.data === 'published' ? chip('已发布', 'ok') : chip('计划中', 'ok');
+  return '<div class="meta-grid">'
+    + '<div class="cell"><label>创建时间</label><span class="val">2026-12-11 12:49（本地时间）</span></div>'
+    + '<div class="cell"><label>版本计划状态</label><span class="val">' + statusChip + '</span></div>'
+    + '<div class="cell"><label>版本稳定性</label><span class="val">' + stabilityChip() + '</span></div>'
+    + '</div>'
+    + stabilityNote();
+}
+
+// 实时核对预期行为在当前形态 / 数据组合下的满足情况
+function renderChecks() {
+  var fixed = state.form === 'fixed';
+  var published = state.data === 'published';
+  var items = [
+    { name: 'EXPECT-01 已发布版本稳定性徽标为「版本稳定」（不含「可以准备发布」）', ok: !published || fixed },
+    { name: 'EXPECT-02 已发布版本不显示发布前判定说明（未发布版本保留）', ok: !published || !fixed },
+    { name: 'EXPECT-03 未发布版本文案与判定说明维持现状（两种形态一致）', ok: true },
+  ];
+  var lis = items.map(function (it) {
+    return '<li>' + (it.ok ? '<span class="pass">满足</span>' : '<span class="miss">不满足</span>') + ' — ' + esc(it.name) + '</li>';
+  }).join('');
+  document.getElementById('checks').innerHTML = '当前组合下的预期行为核对：<ul>' + lis + '</ul>';
+}
+
+function render() {
+  document.getElementById('statusChip').textContent = state.data === 'published' ? '已发布' : '计划中';
+  document.getElementById('pane').innerHTML = renderPane();
+  renderChecks();
+}
+
+function bindSeg(id, key) {
+  var seg = document.getElementById(id);
+  seg.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('button');
+    if (!btn) return;
+    state[key] = btn.dataset[key === 'form' ? 'form' : 'state'];
+    for (var b of seg.querySelectorAll('button')) b.classList.toggle('active', b === btn);
+    render();
+  });
+}
+bindSeg('segForm', 'form');
+bindSeg('segState', 'state');
+render();
+</script>
+</body>
+</html>

@@ -3,48 +3,57 @@
 // 生效模式 = 人工指定值（任务设置 litenvi 分区，REQ-20261214-004）优先，未人工指定回落项目清单
 // 实际声明推导（REQ-20261031-001 起清单是缺省事实源）：Node 看 package.json、Swift 看 Package.swift；
 // 依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
-import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
-import { i_jsRuleInstructions } from './eslint-policy.mjs';
+import { i_lintRuleInstructions } from './eslint-policy.mjs';
+import { i_getLanguage, i_getLanguages, i_stackOf } from './stack-support/lang-router.mjs';
 
-// 私有：从项目根的清单识别支持的技术栈，混合项目保留两个栈。
+// 私有：语言路由语言名到现行技术栈标注名的映射（REQ-20261218-002 SPEC-03）：识别统一收敛到
+// lang-router 后，本模块只做语言名（js / ts / swift）回标注名（node / typescript / swift）的
+// 一步映射，输出给 Agent 的技术栈标注文字不变（映射只在此一处，防止扩散）。
+const f_LANGUAGE_TO_STACK = { js: 'node', ts: 'typescript', swift: 'swift' };
+
+// 私有：从项目根识别支持的技术栈（改走语言路由 i_getLanguages，REQ-20261218-002 SPEC-03；
+// REQ-20261218-011 起识别导出为 i_ 前缀，引用同步调整），混合项目保留全部栈，输出顺序与
+// 识别顺序一致（node → typescript → swift 对应 js → ts → swift）。
 function f_detectStacks(projectRoot) {
-  const stacks = [];
-  if (fs.existsSync(path.join(projectRoot, 'package.json'))) stacks.push('node');
-  if (fs.existsSync(path.join(projectRoot, 'Package.swift'))
-    || fs.readdirSync(projectRoot).some(name => /\.(xcodeproj|xcworkspace)$/.test(name))) stacks.push('swift');
-  return stacks;
+  return i_getLanguages(projectRoot).map(language => f_LANGUAGE_TO_STACK[language]);
 }
 
-// 私有：SwiftPM 的 Package 初始化以 name 开头，依赖可用名称、仓库地址或本地路径声明。
-function f_swiftManifestUsesLitenvi(source) {
-  const manifest = source.replace(/("(?:[^"\\]|\\.)*")|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (match, literal) => literal ?? ' ');
-  return /\bPackage\s*\(\s*name\s*:\s*"litenvi-swift"/.test(manifest)
-    || /\.package\s*\(\s*(?:name|url|path|id)\s*:\s*"(?:[^"]*[/:])?litenvi-swift(?:\.git)?\/?"/.test(manifest);
+// 私有：按语言名经 lang-router 静态路由取 package-info 栈对象（REQ-20261218-003「导出与调用
+// 方式」口径：调用方经路由取得的栈对象使用栈能力，方法名保持裸名，不直接导入契约文件取用
+// i_ 导出）；未登记语言返回 null，本模块只用 js / swift 两个已登记语言。
+function f_packageInfoOf(language) {
+  return i_stackOf(language)['package-info'];
 }
 
 // 私有：项目声明 litenvi 依赖，或清单名称表明项目就是对应的 litenvi 库时，启用 v2。
-// 清单缺失或损坏一律视为未引入（不抛错，沿策略层的宽松读口径）。
+// 根清单读取经 stack-support 的 package-info（REQ-20261218-003 起统一入口，经 lang-router
+// 静态路由取得栈对象）：Node 看根 package.json 的包名与 dependencies / devDependencies 两组
+// 声明，Swift 看 Package.swift 的包名与 .package 声明（依赖名取声明实参范围内的名字，注释里
+// 的同名文本不参与）。清单缺失或损坏一律按未引入处理（package-info 按未声明返回空，不抛错，
+// 沿策略层的宽松读口径）。
 // REQ-20261214-004 起本判定只服务「生效模式」解析（i_effectiveLitenviEnabled）与代办方向判定，
 // 不再单独导出（此前各调用点统一改走生效模式判定）。
 function f_litenviEnabledFromManifest(projectRoot) {
-  try {
-    const packageFile = path.join(projectRoot, 'package.json');
-    if (fs.existsSync(packageFile)) {
-      const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
-      if (manifest.name === 'litenvi-node') return true;
-      const deps = { ...manifest.dependencies, ...manifest.devDependencies };
-      if (Object.hasOwn(deps, 'litenvi-node') || Object.hasOwn(deps, 'litenvi-swift')) return true;
-    }
-    const swiftFile = path.join(projectRoot, 'Package.swift');
-    if (fs.existsSync(swiftFile) && f_swiftManifestUsesLitenvi(fs.readFileSync(swiftFile, 'utf8'))) return true;
-  } catch {
-    return false; // 清单读取/解析失败：按未引入处理，不在提示词装配层放大故障
-  }
-  return false;
+  const jsInfo = f_packageInfoOf('js');
+  const jsName = jsInfo.getName(projectRoot);
+  const jsDeps = jsInfo.getDependencies(projectRoot);
+  // 现状口径（迁移前后断言不变，REQ-20261218-002 SC-02-04 锁定）：package.json 存在而读不出
+  // 可用内容（损坏、不可读）时，整个清单推导按未引入处理，不再看 Swift 声明——损坏的 Node
+  // 清单短路判定。package-info 对损坏按未声明返回空，「存在但包名与依赖皆空」即该口径经栈
+  // 能力的可观察形态（合法清单至少有包名或依赖其一；npm 包要求 name，无名且无依赖的清单属
+  // 退化形态，与损坏同样按未引入处理）。
+  if (jsInfo.hasManifest(projectRoot) && jsName === '' && jsDeps.length === 0) return false;
+  const nodeDeps = jsDeps
+    .filter((dep) => dep.group === 'dependencies' || dep.group === 'devDependencies')
+    .map((dep) => dep.name);
+  if (jsName === 'litenvi-node') return true;
+  if (nodeDeps.includes('litenvi-node') || nodeDeps.includes('litenvi-swift')) return true;
+  const swiftInfo = f_packageInfoOf('swift');
+  if (swiftInfo.getName(projectRoot) === 'litenvi-swift') return true;
+  return swiftInfo.getDependencies(projectRoot).some((dep) => dep.name === 'litenvi-swift');
 }
 
 // ---------- 生效模式与代办判定（REQ-20261214-004 设置模块提供 ATB V1/V2 模式开关） ----------
@@ -78,7 +87,7 @@ export function i_litenviPartitionView(projectRoot, manualEnabled) {
 // 以「保存后的生效模式」对照「清单实际」：生效 V2 而清单未声明 = 需引入代办（add）；生效 V1
 // 而清单仍声明 = 需移除代办（remove）；一致 = 无代办（null，零创建）。草稿按检测到的技术栈
 // 写明涉及的依赖：Node 栈为 litenvi-node 与 atb-eslint-plugin（npm 最新正式版本）、Swift 栈为
-// litenvi-swift（SwiftPM 引入），混合栈两者都写明。
+// litenvi-swift 与 atb-swift-lint（SwiftPM 引入），混合栈两者都写明。
 export function i_litenviRequirementResult(projectRoot, manualEnabled) {
   const effective = i_effectiveLitenviEnabled(projectRoot, manualEnabled);
   const declared = f_litenviEnabledFromManifest(projectRoot);
@@ -91,8 +100,8 @@ export function i_litenviRequirementResult(projectRoot, manualEnabled) {
     : '';
   const swiftLine = stacks.includes('swift')
     ? (effective
-      ? 'Swift 栈：在 Package.swift 中以 SwiftPM 引入 litenvi-swift（litenvi Swift 测试门面）。'
-      : 'Swift 栈：从 Package.swift 移除 litenvi-swift 的 SwiftPM 声明。')
+      ? 'Swift 栈：在 Package.swift 中以 SwiftPM 引入 litenvi-swift（litenvi Swift 测试门面）与 atb-swift-lint（ATB Swift lint 规则库）。'
+      : 'Swift 栈：从 Package.swift 移除 litenvi-swift 与 atb-swift-lint 的 SwiftPM 声明。')
     : '';
   const stackLines = [nodeLine, swiftLine].filter(Boolean).join('')
     || (effective
@@ -105,13 +114,16 @@ export function i_litenviRequirementResult(projectRoot, manualEnabled) {
   return { needsRequirement: effective ? 'add' : 'remove', requirementDraft: { title, description } };
 }
 
-// 私有：技能文件在插件内的真实路径（skills/<skill>/<rel>，rel 缺省为入口 SKILL.md）。
+// 私有：技能文件的项目根相对运行时路径（agent-team-board/runtime/skills/<skill>/<rel>，rel 缺省为
+// 入口 SKILL.md）。技能运行时唯一位置在项目看板目录内，由各命令入口先刷新再执行；提示词同时给出
+// 「项目：<项目根>」，读者按项目根拼出完整路径。不再按插件安装目录拼绝对路径（随宿主安装方式漂移）。
 function f_skillFile(skill, rel = 'SKILL.md') {
-  return fileURLToPath(new URL(`../../skills/${skill}/${rel}`, import.meta.url));
+  return `${i_BOARD_REL_DIR}/runtime/skills/${skill}/${rel}`;
 }
 
 // 内部：包内协作——主调度、领取结果与单项执行者共用的阶段要求：判定结果 + 技术栈 + 应读技能
-// 文件路径，另附上报/登记的机器核验合同与 JS 规则指引（后者独立于 litenvi 引入状态）。
+// 文件路径，另附上报/登记的机器核验合同与 lint 规则指引（后者独立于 litenvi 引入状态，
+// 按栈通用化见 REQ-20261218-008：文字由 eslint-policy 按主栈与项目实际 lint 配置装配）。
 // phase：refine = AI 分析，develop = AI 开发（其余阶段按开发侧处理）。
 // 判定按「生效模式」（REQ-20261214-004）：人工指定值优先，未人工指定回落清单推导。
 export function i_litenviInstructions(projectRoot, phase) {
@@ -126,7 +138,7 @@ export function i_litenviInstructions(projectRoot, phase) {
     return [
       `litenvi 引入判定：${manualOn ? '人工指定关闭 litenvi' : '项目清单未声明 litenvi 依赖'}（v1 模式）。`,
       `执行前阅读 ${skill} 技能：入口 ${entryPath}；未引入 litenvi 的做法见 ${v1Path}（分析方法 / 开发方法在其 core.md，技术栈文件不适用于本模式）。本模式不引入任何 litenvi 依赖，也不读取 v2 文件。`,
-      ...i_jsRuleInstructions(projectRoot),
+      ...i_lintRuleInstructions(projectRoot),
     ];
   }
   // 已启用（v2）：给入口、v2 与对应技术栈文件路径。
@@ -135,18 +147,27 @@ export function i_litenviInstructions(projectRoot, phase) {
   const techPaths = [];
   if (stacks.includes('node')) techPaths.push(f_skillFile(skill, 'tech/node.md'));
   if (stacks.includes('swift')) techPaths.push(f_skillFile(skill, 'tech/swift.md'));
+  // 技术栈标注（REQ-20261216-008）：TypeScript 参与标注、与 Node.js / Swift 并列互不覆盖；
+  const stackLabels = { node: 'Node.js', typescript: 'TypeScript', swift: 'Swift' };
   const lines = [
-    `litenvi 引入判定：${manualOn ? '人工指定启用 litenvi' : '项目清单符合启用条件'}（v2 模式${stacks.length ? `；技术栈：${stacks.map(s => (s === 'node' ? 'Node.js' : 'Swift')).join(' + ')}` : ''}）。`,
+    `litenvi 引入判定：${manualOn ? '人工指定启用 litenvi' : '项目清单符合启用条件'}（v2 模式${stacks.length ? `；技术栈：${stacks.map(s => stackLabels[s]).join(' + ')}` : ''}）。`,
     `执行前必须阅读并应用 ${skill} 技能：入口 ${entryPath}，已引入 litenvi 的做法见 ${v2Path}${techPaths.length ? `；技术栈文件 ${techPaths.join(' 与 ')}` : ''}。主调度须把这些路径传给每个执行者；宿主未索引技能时直接读取上述文件，不能因未出现在技能列表中而跳过。`,
   ];
-  if (!stacks.length) lines.push('未识别到支持的 Node.js 或 Swift 技术栈：按技能文件完成分析与开发，不在本项目自行安装依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。');
+  // TypeScript 生成约定（REQ-20261216-008 SPEC-02）：识别为 TS 的项目（含混合栈）写明生成文件
+  // 扩展名口径；测试形态与目录布局沿用 tech/node.md 既有口径，不因扩展名改变。
+  if (stacks.includes('typescript')) {
+    lines.push('TypeScript 生成约定：AI 生成的源文件按 TypeScript 编写（.ts 扩展名），测试用例文件用 .test.ts 命名；测试形态与目录布局沿用 tech/node.md 既有口径，不因扩展名改变。');
+  }
+  // 未识别判定走主栈语言路由（002 SPEC-08）：i_getLanguage 返回空 = 未识别到支持的技术栈，
+  // 与 f_detectStacks 空数组同口径（识别规则与提示文字不变，REQ-20261218-011 引用同步调整）。
+  if (!i_getLanguage(projectRoot)) lines.push('未识别到支持的 Node.js 或 Swift 技术栈：按技能文件完成分析与开发，不在本项目自行安装依赖；明确报告原因并请求确认，不编造库、安装结果或测试结果。');
   if (refine) lines.push(
-    '分析上报核验合同（细则见技能文件）：分析只登记本单新行为的红灯用例，每例用 code-ref-js 引用块（path、method）登记且回调具名，护栏用例不登记；skills、commands、hooks 的内容属于可测行为，不能因纯文档而免测；领取时已有的引用块（与领取记录逐字一致）不再要求红灯，本轮新登记的照旧要求 lint 通过与有效断言红灯；确实无红灯用例用 --no-red-tests --reason 声明原因。',
+    '分析上报核验合同（细则见技能文件）：分析只登记本单新行为的红灯用例，每例用 code-ref-js / code-ref-swift 引用块（path、method）登记，JS 用例回调具名，Swift 方法无需 Node 注册形态；护栏用例不登记；skills、commands、hooks 的内容属于可测行为，不能因纯文档而免测；领取时已有的引用块（与领取记录逐字一致）不再要求红灯，本轮新登记的照旧要求核验通过与有效断言红灯（JS 另要求 lint 通过）；确实无红灯用例用 --no-red-tests --reason 声明原因；其中发布检查类条目（仅限看板自动创建、创建方标记 release-check、标题形如「<版本号> 发布检查第 X 次」的检查记录单）按人工检查口径声明：reason 写明属发布检查类条目、以人工检查为验收方式并给具体原因，人工核对通过后移入计划；范围外条目照常登记红灯用例，不得套用。',
   );
   else lines.push(
-    '开发上报核验合同（细则见技能文件）：目标为 lint 静态扫描与本单关联用例通过；开发阶段每新增一个用例，必须同步登记到条目 test-cases.md（code-ref-js 引用块、回调具名）并更新用例统计；上报（atb report 与 run receipt）会检查登记并核对规格映射，未登记或对不上会被拦下并列出清单，补齐后重新上报；开发阶段新增或修改 README 规格的，同样要有同编号用例对应。不允许删改用例或调整 lint 规则换取通过，用例问题交回分析。',
+    '开发上报核验合同（细则见技能文件）：目标为 lint 静态扫描与本单关联用例通过；开发阶段每新增一个用例，必须同步登记到条目 test-cases.md（code-ref-js / code-ref-swift 引用块，JS 回调具名）并更新用例统计；上报（atb report 与 run receipt）会检查登记并核对规格映射，未登记或对不上会被拦下并列出清单，补齐后重新上报；开发阶段新增或修改 README 规格的，同样要有同编号用例对应。不允许删改用例或调整 lint 规则换取通过，用例问题交回分析。',
   );
-  return [...lines, ...i_jsRuleInstructions(projectRoot)];
+  return [...lines, ...i_lintRuleInstructions(projectRoot)];
 }
 
 // 内部：附加项目阶段规则；只有 litenvi 生效（V2）时改写测试流程，已冻结快照保持原样。

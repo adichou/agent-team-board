@@ -183,7 +183,8 @@ function f_world(t, { readme = f_README_NUMBERED, cases = f_casesDoc(f_SPECS) } 
   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/tasks`, { recursive: true });
   fs.copyFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, `${f_ROOT}/scripts/state-guard.mjs`);
   // 样例清单：依赖等字段取自仓库清单；命令入口声明样例自己的桩入口 scripts/atb.mjs。
-  fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n');
+  // name 覆盖为非 ATB 名字（BUG-20261218-018 适配）：避免被构建同源校验判成 ATB 构建本体、合回被拒。
+  fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({ ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), name: 'fixture-sample-project', bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n');
   fs.writeFileSync(`${f_ROOT}/eslint.config.mjs`, fs.readFileSync(`${f_REPOSITORY}eslint.config.mjs`, 'utf8'));
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT}/${f_FILE}`, f_SAMPLE_HEAD + f_sampleCase(f_ANALYSIS_CASE));

@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>智能体团队看板</title>
+  <!-- BUG-20261217-016：标签页标题只显示当前项目名（无项目时为固定全名「Agent Team Board」，
+       不带品牌前缀与模式字样）；静态首帧即未选中形态，动态标题由 i18n.js f_paintTitle 随当前项目重绘 -->
+  <title>Agent Team Board</title>
   <!-- 浏览器显式导入依赖门面（REQ-20261208-005：剪贴板 / 事件观察 / 定时三个页面端模块）；
        依赖仅通过固定同源资源提供，资源服务按同一白名单回源。 -->
   <script type="importmap">

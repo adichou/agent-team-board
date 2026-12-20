@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261218-014 显式声明项目语言 · 设置页技术栈提示演示</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background: #f5f5f7; color: #1d1d1f; margin: 0; padding: 24px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  .lead { color: #8e8e93; font-size: 12px; margin: 0 0 14px; }
+  .switch { margin-bottom: 12px; }
+  .switch button { margin: 0 8px 6px 0; padding: 6px 14px; border: 1px solid #c7c7cc; border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+  .switch button.active { background: #0a84ff; color: #fff; border-color: #0a84ff; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  .card { background: #fff; border: 1px solid #e5e5ea; border-radius: 10px; padding: 16px 20px; width: 460px; box-sizing: border-box; }
+  h3 { font-size: 15px; margin: 0 0 2px; }
+  .muted { color: #8e8e93; font-size: 12px; margin: 2px 0 8px; }
+  .hint { color: #0a84ff; font-size: 12px; margin: 0 0 10px; }
+  .hint ins { text-decoration: none; font-weight: 600; background: #fff4d6; border-radius: 4px; padding: 0 2px; }
+  label.field { display: block; font-size: 13px; margin: 10px 0; }
+  label.field input, label.field textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 6px 8px; border: 1px solid #c7c7cc; border-radius: 6px; font-size: 13px; font-family: inherit; }
+  .note { color: #8e8e93; font-size: 12px; }
+  pre { background: #1d1d1f; color: #e5e5ea; border-radius: 10px; padding: 14px 16px; font-size: 12px; line-height: 1.6; margin: 0; width: 460px; box-sizing: border-box; overflow: auto; }
+  .toolbar { margin-top: 12px; display: flex; align-items: center; gap: 10px; }
+  .save { background: #0a84ff; color: #fff; border: none; border-radius: 6px; padding: 7px 18px; font-size: 13px; cursor: pointer; }
+  .status { color: #8e8e93; font-size: 12px; }
+  .aside { background: #fff; border: 1px solid #e5e5ea; border-radius: 10px; padding: 12px 16px; font-size: 12px; color: #515154; width: 460px; box-sizing: border-box; margin-top: 16px; line-height: 1.6; }
+  .aside b { color: #1d1d1f; }
+</style>
+</head>
+<body>
+<h1>设置页「测试运行器」分区 · 按 package.json 声明显示（REQ-20261218-014）</h1>
+<p class="lead">切换项目清单的四种形态，查看「已识别技术栈」提示行与 TypeScript 测试命令的显隐；黄色高亮是本单新增的来源提示。布局与控件沿用现有页面，没有新增控件。</p>
+<div class="switch" role="tablist" aria-label="项目清单形态">
+  <button id="btnJs" class="active" role="tab">声明 js（有 typescript 依赖）</button>
+  <button id="btnTs" role="tab">声明 ts（无 typescript 依赖）</button>
+  <button id="btnAuto" role="tab">不声明（有 typescript 依赖）</button>
+  <button id="btnBad" role="tab">声明非法（language: "python"）</button>
+  <button id="btnLang" role="tab" aria-label="切换界面语言">切换到 English</button>
+</div>
+
+<div class="wrap">
+  <div>
+    <section class="card" aria-label="测试运行器">
+      <h3 data-zh="测试运行器" data-en="Test runners">测试运行器</h3>
+      <p class="muted" data-zh="自动推断不出测试位置时，按此处声明执行。" data-en="When the test location cannot be inferred, run as declared here.">自动推断不出测试位置时，按此处声明执行。</p>
+      <p class="hint" id="stackHint"></p>
+
+      <label class="field" data-zh="测试目录（每行一个仓库根相对路径）" data-en="Test directories (one repo-root-relative path per line)">测试目录（每行一个仓库根相对路径）
+        <textarea id="trtDirs" rows="3" placeholder="Tests/AppTests">scripts/tests</textarea>
+      </label>
+
+      <label class="field" id="rowTsCommand">
+        <span data-zh="TypeScript 测试命令（可选）" data-en="TypeScript test command (optional)">TypeScript 测试命令（可选）</span>
+        <input id="trtTsTestCommand" value="" placeholder="node --import tsx --test" autocomplete="off" spellcheck="false">
+        <span class="note" data-zh="留空按项目清单推断（声明 tsx 时为 node --import tsx --test）；缺 tsx 时用例按无法运行处理并提示排查" data-en="Leave empty to infer from the project manifest (node --import tsx --test when tsx is declared); without tsx, TypeScript cases are reported as not runnable with troubleshooting hints">留空按项目清单推断（声明 tsx 时为 node --import tsx --test）；缺 tsx 时用例按无法运行处理并提示排查</span>
+      </label>
+
+      <div class="toolbar">
+        <button class="save" id="trtSave" data-zh="保存" data-en="Save">保存</button>
+        <span class="status" id="trtStatus"></span>
+      </div>
+    </section>
+    <div class="aside" id="aside"></div>
+  </div>
+  <pre id="manifest"></pre>
+</div>
+
+<script>
+  // 四种清单形态：stacks 模拟设置读取接口（GET /api/tasks/settings）按显式声明算出的识别结果；
+  // declared 表示识别结果是否来自 package.json 显式声明（为真时提示行追加来源片段，SPEC-07）。
+  var SOURCE = { zh: '（来自 package.json 显式声明）', en: ' (declared in package.json)' };
+  var NONE = { zh: '未识别到技术栈，其他配置项不适用', en: 'No tech stack detected; other options do not apply' };
+  var T = {
+    hint: { zh: '已识别技术栈：', en: 'Detected stacks: ' },
+    loaded: { zh: '已加载设置', en: 'Settings loaded' },
+    saved: { zh: '已保存测试运行器设置', en: 'Test runner settings saved' },
+    dirty: { zh: '有未保存的更改', en: 'Unsaved changes' },
+    aside: {
+      js: { zh: '<b>声明 js：</b>清单写 <code>"atb": { "language": "js" }</code>。即使声明了 typescript 依赖也只识别出 Node，不显示 TypeScript 测试命令；提示行写明结果来自显式声明。', en: '<b>Declared js:</b> the manifest says <code>"atb": { "language": "js" }</code>. Even with a typescript dependency only Node is detected and the TypeScript test command is hidden; the hint says the result comes from the declaration.' },
+      ts: { zh: '<b>声明 ts：</b>清单写 <code>"atb": { "language": "ts" }</code>。即使没有 typescript 依赖也识别出 TypeScript，显示 TypeScript 测试命令。', en: '<b>Declared ts:</b> the manifest says <code>"atb": { "language": "ts" }</code>. TypeScript is detected even without a typescript dependency, and the TypeScript test command is shown.' },
+      auto: { zh: '<b>不声明：</b>沿用自动检测——清单声明 typescript 依赖就识别出 TypeScript。提示行与改动前逐字相同，不写来源提示。', en: '<b>No declaration:</b> auto-detection applies — a typescript dependency means TypeScript is detected. The hint is unchanged and carries no source note.' },
+      bad: { zh: '<b>声明非法：</b>language 不是 js / ts（大小写不同也算非法）。设置页不报错，按自动检测结果显示、不写来源提示；提醒只在 AI 分析领取（atb refine next）的输出里给出。', en: '<b>Invalid declaration:</b> language is not js / ts (letter case matters). The page does not error; it shows the auto-detected result with no source note. The reminder appears only in the atb refine next output.' }
+    }
+  };
+  var FORMS = {
+    js:  { stacks: ['node'], ts: false, declared: true, tsDep: true,
+           manifest: '{\n  "name": "demo",\n  "devDependencies": { "typescript": "^5.0.0" },\n  "atb": { "language": "js" }\n}' },
+    ts:  { stacks: ['node', 'typescript'], ts: true, declared: true, tsDep: false,
+           manifest: '{\n  "name": "demo",\n  "atb": { "language": "ts" }\n}' },
+    auto: { stacks: ['node', 'typescript'], ts: true, declared: false, tsDep: true,
+           manifest: '{\n  "name": "demo",\n  "devDependencies": { "typescript": "^5.0.0" }\n}' },
+    bad: { stacks: ['node', 'typescript'], ts: true, declared: false, tsDep: true,
+           manifest: '{\n  "name": "demo",\n  "devDependencies": { "typescript": "^5.0.0" },\n  "atb": { "language": "python" }\n}' }
+  };
+  var LABEL = { node: { zh: 'Node', en: 'Node' }, typescript: { zh: 'TypeScript', en: 'TypeScript' } };
+  var current = 'js';
+  var lang = 'zh';
+
+  function stackHint(form) {
+    if (!form.stacks.length) return NONE[lang];
+    var text = T.hint[lang] + form.stacks.map(function (s) { return LABEL[s][lang]; }).join(lang === 'zh' ? '、' : ', ');
+    if (form.declared) text += '<ins>' + SOURCE[lang] + '</ins>';
+    return text;
+  }
+
+  function applyForm(key) {
+    current = key;
+    var form = FORMS[key];
+    document.getElementById('stackHint').innerHTML = stackHint(form);
+    document.getElementById('rowTsCommand').hidden = !form.ts;
+    document.getElementById('manifest').textContent = 'package.json\n' + form.manifest;
+    document.getElementById('aside').innerHTML = T.aside[key][lang];
+    document.getElementById('trtStatus').textContent = T.loaded[lang];
+    for (var id of ['btnJs', 'btnTs', 'btnAuto', 'btnBad']) document.getElementById(id).classList.toggle('active', id === 'btn' + key.charAt(0).toUpperCase() + key.slice(1));
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    for (var el of document.querySelectorAll('[data-zh]')) el.textContent = el.getAttribute(lang === 'zh' ? 'data-zh' : 'data-en');
+    document.getElementById('btnLang').textContent = lang === 'zh' ? 'Switch to 中文' : '切换到 English';
+    applyForm(current);
+  }
+
+  for (var key of ['Js', 'Ts', 'Auto', 'Bad']) {
+    document.getElementById('btn' + key).addEventListener('click', function (k) { return function () { applyForm(k.toLowerCase()); }; }(key));
+  }
+  document.getElementById('btnLang').addEventListener('click', function () { lang = lang === 'zh' ? 'en' : 'zh'; applyLanguage(); });
+  document.getElementById('trtSave').addEventListener('click', function () {
+    document.getElementById('trtStatus').textContent = T.saved[lang];
+  });
+  for (var id of ['trtDirs', 'trtTsTestCommand']) {
+    document.getElementById(id).addEventListener('input', function () {
+      document.getElementById('trtStatus').textContent = T.dirty[lang];
+    });
+  }
+  applyForm('js');
+</script>
+</body>
+</html>

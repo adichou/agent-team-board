@@ -1,4 +1,18 @@
 // 应用 action 的统一装配入口：业务域互相调用，View 只提供输入与显示能力。
+// REQ-20261217-001 SPEC-03：域间互调改具名导入，不再经 window.ATBActions 全局。
+import { i_appActions } from './app.mjs';
+import { i_boardActions } from './board.mjs';
+import { i_confirmsActions } from './confirms.mjs';
+import { i_dispatchActions } from './dispatch.mjs';
+import { i_gitActions } from './git.mjs';
+import { i_holdsActions } from './holds.mjs';
+import { i_itemsActions } from './items.mjs';
+import { i_projectActions } from './project.mjs';
+import { i_scheduledReleaseActions } from './scheduled-release.mjs';
+import { i_settingsActions } from './settings.mjs';
+import { i_tasksActions } from './tasks.mjs';
+import { i_testingActions } from './testing.mjs';
+
 function f_createApplicationActions(ports) {
   const {
     state, projPanel, editSide, holdSide, confirmSide,
@@ -13,6 +27,7 @@ function f_createApplicationActions(ports) {
     showConfirmPanel, hideConfirmPanel, paintView, showProjBatchConfirm, hideProjBatchConfirm,
     showProjRemoveConfirm, hideProjRemoveConfirm, projSetBusy, uiConfirm, showDispatchBadge,
     uiDeleteBlocked, paintDeleteBusy, // REQ-20261126-005：删除被工作区核对阻止的对话框 + 忙态重绘
+    uiDeleteForceConfirm, // REQ-20261216-013：强制删除的危险二次确认框
     paintRunLog, paintProbeBusy, bindSearchOnce, syncSearchClearBtn, renderGlobalView,
     showGlobalPanel, hideGlobalPanel, copyDispatchText, copyPlain, uiCopyBox,
     showProjPanel, rememberNavigation, clearProjectPreviewView, hideProjectManagementPanel, restoreProjectManagementFocus,
@@ -27,13 +42,25 @@ function f_createApplicationActions(ports) {
     markConnection, readSearchQuery, refreshReqDiscussions, renderSearchHits, setSearchLoading,
     renderNewProjBanner, renderConfirmArea, paintSettingsView, hideBoard,
     renderBetaBadge, // REQ-20261206-002：beta 徽标随健康结论增删（View 渲染，action 透传 health）
-    renderBetaTitle, // REQ-20261210-007：标签页标题 beta 字样随健康结论开合（View 渲染，action 透传 health）
+    renderProjectTitle, // BUG-20261217-016：标签页标题随当前项目重绘（View 渲染，健康结论不再影响标题）
     renderFeedbackEntry, // REQ-20261126-002：反馈入口随健康载荷显隐（View 渲染，action 透传 health）
     showScheduledReleaseReminder, // REQ-20261210-013：定时发布提醒提示框（View 自绘弹层）
   } = ports;
   let newFormActionsInstance, itemInteractionActionsInstance, confirmInteractionActionsInstance, boardInteractionActionsInstance;
   function appActions() {
-    return window.ATBActions.app.createAppActions({
+    return i_appActions.createAppActions({
+      // REQ-20261217-001 SPEC-03：app 域是依赖叶子，跨域互调对象由装配层下发，不再经全局。
+      domains: {
+        board: i_boardActions,
+        confirms: i_confirmsActions,
+        dispatch: i_dispatchActions,
+        git: i_gitActions,
+        holds: i_holdsActions,
+        items: i_itemsActions,
+        project: i_projectActions,
+        settings: i_settingsActions,
+        tasks: i_tasksActions,
+      },
       state,
       projPanel,
       editSide,
@@ -72,7 +99,7 @@ function f_createApplicationActions(ports) {
       closeDocCtxMenu,
       renderDrawerEmpty,
       loadEditContent: (...args) => itemInteractionActions().loadEditContent(...args),
-      descHeadingOf: (...args) => window.ATBActions.items.descHeadingOf(...args),
+      descHeadingOf: (...args) => i_itemsActions.descHeadingOf(...args),
       setEditBusy,
       restoreEditFocus,
       loadHoldQuestions: (...args) => holdInteractionActions().loadHoldQuestions(...args),
@@ -130,7 +157,7 @@ function f_createApplicationActions(ports) {
     });
   }
   function settingsInteractionActions() {
-    return window.ATBActions.settings.createSettingsInteractionActions({
+    return i_settingsActions.createSettingsInteractionActions({
       state,
       refreshGitState: (...args) => appActions().refreshGitState(...args),
       refreshLayoutState: (...args) => appActions().refreshLayoutState(...args),
@@ -143,7 +170,7 @@ function f_createApplicationActions(ports) {
     });
   }
   function holdInteractionActions() {
-    return window.ATBActions.holds.createHoldInteractionActions({
+    return i_holdsActions.createHoldInteractionActions({
       state,
       holdSide,
       collectHoldAnswers,
@@ -160,7 +187,7 @@ function f_createApplicationActions(ports) {
     });
   }
   function taskInteractionActions() {
-    return window.ATBActions.tasks.createTaskInteractionActions({
+    return i_tasksActions.createTaskInteractionActions({
       state,
       toast,
       requestSessionOpen,
@@ -179,14 +206,14 @@ function f_createApplicationActions(ports) {
   // REQ-20261210-013 定时发布提醒：提示框展示与跳转发布模块归 View（ports 注入两个回调），
   // 何时弹 / 是否已弹过的判定归定时发布域 action。
   function scheduledReleaseInteractionActions() {
-    return window.ATBActions.scheduledRelease.createScheduledReleaseInteractionActions({
+    return i_scheduledReleaseActions.createScheduledReleaseInteractionActions({
       state,
       showReminderDialog: (...args) => showScheduledReleaseReminder(...args),
       gotoBuildRelease: (id) => appActions().openSearchBuildHit(id),
     });
   }
   function newFormActions() {
-    if (!newFormActionsInstance) newFormActionsInstance = window.ATBActions.items.createNewFormActions({
+    if (!newFormActionsInstance) newFormActionsInstance = i_itemsActions.createNewFormActions({
       state,
       toast,
       closeModal,
@@ -198,7 +225,7 @@ function f_createApplicationActions(ports) {
     return newFormActionsInstance;
   }
   function itemInteractionActions() {
-    if (!itemInteractionActionsInstance) itemInteractionActionsInstance = window.ATBActions.items.createItemInteractionActions({
+    if (!itemInteractionActionsInstance) itemInteractionActionsInstance = i_itemsActions.createItemInteractionActions({
       prepareEditRead,
       setEditView,
       fillEditForm,
@@ -232,18 +259,20 @@ function f_createApplicationActions(ports) {
       uiConfirm,
       // REQ-20261126-005：删除被工作区核对阻止的对话框 + 删除进行中的忙态重绘回调
       uiDeleteBlocked,
+      // REQ-20261216-013：强制删除的危险二次确认框
+      uiDeleteForceConfirm,
       paintDeleteBusy
     });
     return itemInteractionActionsInstance;
   }
   function confirmInteractionActions() {
-    if (!confirmInteractionActionsInstance) confirmInteractionActionsInstance = window.ATBActions.confirms.createConfirmInteractionActions({
+    if (!confirmInteractionActionsInstance) confirmInteractionActionsInstance = i_confirmsActions.createConfirmInteractionActions({
       beginConfirmContinue,
       collectAnalysisAnswers,
       confirmAttrOf: (...args) => appActions().confirmAttrOf(...args),
       confirmComponents: (...args) => confirmComponents(...args),
       confirmPanelMsg,
-      confirmReqErr: (...args) => window.ATBActions.confirms.confirmRequestError(...args),
+      confirmReqErr: (...args) => i_confirmsActions.confirmRequestError(...args),
       confirmSide,
       endConfirmContinue,
       renderConfirmResumeCard,
@@ -262,7 +291,7 @@ function f_createApplicationActions(ports) {
     return confirmInteractionActionsInstance;
   }
   function boardInteractionActions() {
-    if (!boardInteractionActionsInstance) boardInteractionActionsInstance = window.ATBActions.board.createBoardInteractionActions({
+    if (!boardInteractionActionsInstance) boardInteractionActionsInstance = i_boardActions.createBoardInteractionActions({
       VIEWS, TASK_PANES,
       restoreSearchInput,
       restoreGlobalSearchInput,
@@ -302,14 +331,14 @@ function f_createApplicationActions(ports) {
       projPanel,
       renderNewProjBanner,
       renderBetaBadge,
-      renderBetaTitle, // REQ-20261210-007：注册表重拉 / 项目切换同步标签页标题 beta 字样
+      renderProjectTitle, // BUG-20261217-016：注册表重拉 / 项目切换 / boot 落定 / 移出进空态后按当前项目重绘页签标题
       renderFeedbackEntry, // REQ-20261126-002：注册表重拉 / 项目切换同步反馈入口显隐与目标条
       renderProjectSel,
       renderBoard,
       setView: (...args) => appActions().setView(...args),
       hideBoard: hideBoard,
-      rememberProject: (p) => window.ATBActions.project.rememberProjectChoice(p),
-      forgetProjectChoice: () => window.ATBActions.project.rememberProjectChoice(null),
+      rememberProject: (p) => i_projectActions.rememberProjectChoice(p),
+      forgetProjectChoice: () => i_projectActions.rememberProjectChoice(null),
       syncProjectUrl,
       closeDrawer: (...args) => appActions().closeDrawer(...args),
       closeBatchDrawer: (...args) => closeBatchDrawer(...args),
@@ -362,88 +391,88 @@ function f_createApplicationActions(ports) {
   async function refreshHealth() {
     // 注册表重拉委托 action（refreshProjectRegistry）：loading 占位 → ok/empty/error 状态机
     // 与选择器/目标条回调均由 action 驱动；返回 health 载荷供 boot 提取 defaultProject。
-    return window.ATBActions.project.refreshProjectRegistry(projectComponents());
+    return i_projectActions.refreshProjectRegistry(projectComponents());
   }
   async function i_switchProject(p) {
     // 切换业务委托 action：按项目隔离重置全部业务态 → 注册表重拉 → 跨模块重置 → 首轮刷新
     // 与快照覆盖（详见 actions/project.mjs switchProject 契约；空目标/同名由 action 幂等早退）。
-    await window.ATBActions.project.switchProject(projectComponents(), p);
+    await i_projectActions.switchProject(projectComponents(), p);
   }
   function i_searchVisibleItems(items) {
-    return window.ATBActions.items.searchVisibleItems({ state }, items);
+    return i_itemsActions.searchVisibleItems({ state }, items);
   }
   function detectNewItem(b) {
-    return window.ATBActions.board.registerItemBaseline({ state }, b);
+    return i_boardActions.registerItemBaseline({ state }, b);
   }
   function applyReqFilter(items) {
-    return window.ATBActions.board.filterBoardItems({ state }, items);
+    return i_boardActions.filterBoardItems({ state }, items);
   }
   function i_scopeIdsFor(id) {
-    return window.ATBActions.items.scopeIdsFor({ state }, id);
+    return i_itemsActions.scopeIdsFor({ state }, id);
   }
   function i_drawerNeighbors() {
-    return window.ATBActions.items.drawerNeighbors({ state });
+    return i_itemsActions.drawerNeighbors({ state });
   }
   function i_submittedItems() {
-    return window.ATBActions.items.submittedItems({ state });
+    return i_itemsActions.submittedItems({ state });
   }
   function i_currentLaneSelection() {
-    return window.ATBActions.items.currentLaneSelection({ state });
+    return i_itemsActions.currentLaneSelection({ state });
   }
   async function i_acceptItems(ids, { single = false } = {}) {
     // 批量委托 action：防重入 / 资格过滤 / 项目身份守卫 / 失败保留勾选 / single 撤销全在 action
-    return window.ATBActions.items.acceptItems(batchComponents(), ids, { single });
+    return i_itemsActions.acceptItems(batchComponents(), ids, { single });
   }
   async function i_postTransition(id, to, opts = {}) {
-    return window.ATBActions.items.postTransition({ state }, id, to, opts);
+    return i_itemsActions.postTransition({ state }, id, to, opts);
   }
   async function refreshHolds() {
-    return window.ATBActions.holds.refreshHoldList(holdComponents());
+    return i_holdsActions.refreshHoldList(holdComponents());
   }
   function i_implCandidates() {
-    return window.ATBActions.items.implCandidates({ state }); // 资格口径归 items action（薄壳）
+    return i_itemsActions.implCandidates({ state }); // 资格口径归 items action（薄壳）
   }
   function i_plannedQueue() {
-    return window.ATBActions.items.plannedQueue({ state });
+    return i_itemsActions.plannedQueue({ state });
   }
   async function removeFromPlan(ids, { single = false } = {}) {
     // 批量委托 action：资格过滤（开发中单出局并附注）/ single 撤销 / 失败保留勾选全在 action
-    return window.ATBActions.items.removeFromPlanItems(batchComponents(), ids, { single });
+    return i_itemsActions.removeFromPlanItems(batchComponents(), ids, { single });
   }
   function i_planCandidates() {
-    return window.ATBActions.items.planCandidates({ state }); // 资格口径归 items action（薄壳）
+    return i_itemsActions.planCandidates({ state }); // 资格口径归 items action（薄壳）
   }
   async function moveToPlan(ids) {
     // 批量委托 action：资格过滤 / 完成计数 / 失败保留勾选 / 完成刷新全在 action
-    return window.ATBActions.items.moveToPlanItems(batchComponents(), ids);
+    return i_itemsActions.moveToPlanItems(batchComponents(), ids);
   }
   async function rejectToSubmitted(ids) {
     // 批量委托 action：资格过滤（完善中单被服务端拦截计失败）/ 失败保留勾选全在 action
-    return window.ATBActions.items.rejectToSubmittedItems(batchComponents(), ids);
+    return i_itemsActions.rejectToSubmittedItems(batchComponents(), ids);
   }
   function i_buildDocRef({ id, name, path, start, end, text, workspace }) {
-    return window.ATBActions.items.buildDocRef({ id, name, path, start, end, text, workspace });
+    return i_itemsActions.buildDocRef({ id, name, path, start, end, text, workspace });
   }
   function i_shotValidate(name, size) {
-    return window.ATBActions.items.shotValidate(name, size, appActions().shotDraft().shots.length);
+    return i_itemsActions.shotValidate(name, size, appActions().shotDraft().shots.length);
   }
   async function shotServeSupportsAttachments() {
-    return window.ATBActions.items.itemAttachmentSupport({ state }); // 预检判定归条目域（薄壳）
+    return i_itemsActions.itemAttachmentSupport({ state }); // 预检判定归条目域（薄壳）
   }
   async function discussionServeSupportsAttachments() {
-    return window.ATBActions.items.discussionAttachmentSupport({ state }); // 预检判定归条目域（薄壳）
+    return i_itemsActions.discussionAttachmentSupport({ state }); // 预检判定归条目域（薄壳）
   }
   function closeBatchDrawer() {
     // 页面化后不再有抽屉遮罩；保留状态重置供项目切换复用
     appActions().closeBatch();
   }
   async function i_refreshWorkspaceApps(force = false) {
-    return window.ATBActions.project.refreshWorkspaceApps(taskComponents(), { force });
+    return i_projectActions.refreshWorkspaceApps(taskComponents(), { force });
   }
   async function refreshCommitStatus() {
-    return window.ATBActions.git.refreshCommitStatusData(commitComponents());
+    return i_gitActions.refreshCommitStatusData(commitComponents());
   }
-  function saveFileSnapshot() { window.ATBActions.board.saveViewSnapshot({ state }); }
+  function saveFileSnapshot() { i_boardActions.saveViewSnapshot({ state }); }
   // 先补齐共享面板默认值，避免其他域捕获尚未初始化的请求代号。
   appActions();
   return {
@@ -492,7 +521,7 @@ function f_createTestingDomain({ state }) {
   let instance = null;
   return {
     get actions() {
-      if (!instance) instance = window.ATBActions.testing.createTestingActions({ state });
+      if (!instance) instance = i_testingActions.createTestingActions({ state });
       return instance;
     },
   };

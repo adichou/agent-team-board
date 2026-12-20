@@ -10,6 +10,9 @@
 // options.configured=false 时项目没有 origin；diverged 列出的分支「远端有本地没有的提交」
 //（推送被拒）；unknown 列出的分支「推送结果不明」（命令以超时收场，每个分支只作用一次）；
 // lsRemoteUnavailable 时查询远端也失败。
+// options.url 是 origin 远端地址（REQ-20261214-013：发布流程会执行 git remote get-url origin
+// 读取远端地址推导网页链接，本夹具按 url 应答该查询；缺省为示例域名地址，设为本地路径可模拟
+// 「无法映射网页地址」的降级形态）。
 // 分两步：i_createPublishRemote(options) 建观测句柄；i_installPublishRemote(remote) 挂上 git 命令钩子并
 // 返回清理函数，调用方用 t.after 登记，用例结束时卸掉钩子。挂钩子必须放在 openBoard 的 setup 里
 //（每例开始会复位钩子）。
@@ -28,6 +31,7 @@ export function i_createPublishRemote(options = {}) {
     diverged: new Set(options.diverged || []),
     unknown: new Set(options.unknown || []),
     lsRemoteUnavailable: !!options.lsRemoteUnavailable,
+    url: options.url != null ? String(options.url) : 'https://git.example.test/acme/demo.git',
   };
 }
 
@@ -62,6 +66,8 @@ export function i_installPublishRemote(remote) {
     }
     if (sub === 'remote') {
       if (!remote.configured) return { status: 128, stdout: '', stderr: "error: No such remote 'origin'" };
+      // REQ-20261214-013：get-url 查询按配置的 origin 地址应答；其余 remote 子命令维持「列出 origin」现状。
+      if (argv[1] === 'get-url') return { status: 0, stdout: `${remote.url}\n`, stderr: '' };
       return { status: 0, stdout: 'origin', stderr: '' };
     }
     if (sub === 'fetch') {

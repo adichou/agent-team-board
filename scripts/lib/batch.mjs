@@ -46,6 +46,20 @@ import { i_waitingAnalyzeConfirms, i_waitingDevelopConfirms, i_waitingConfirmNot
 // 一致）。两者都是叶子模块（不回引 core / batch），batch 经它们接入不构成依赖循环。
 import { i_rerunTestFailures } from './test-rerun.mjs';
 import { i_parseTapFailures } from './tap-parse.mjs';
+// REQ-20261215-001 重跑转通过的用例自动提 Bug：与定时任务通路共用同一叶子实现（识别标记与
+// 去重键共用），本模块静态接入不构成依赖循环（rerun-pass-bug 不回引 core / batch）
+import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
+// BUG-20261215-004 依赖一致性防御预检：项目根实装依赖与锁文件不一致时，发起全量测试与合回前拦下。
+// 叶子模块（不回引 core / batch），接入不构成依赖循环。
+import { i_DEPS_CONSISTENCY_PREFIX, i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
+// REQ-20261216-012 Swift V1/V2 执行模式判定与命令构造、✘ 用例行解析：批次全量验证与失败显式
+// 重跑按受检目录模式路由。叶子模块（只引 lite-fs / node:path / 栈目录 lintest-info），不构成依赖循环。
+import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
+// BUG-20261218-013 调度执行构建一致性校验：四个调度执行入口（loop mergeback / run autocommit /
+// 串行上报即合回的回执 / loop fulltest --rerun）在执行任何验证或 git 写操作前校验「执行构建与
+// 项目（或承载它的看板服务）同源」。叶子模块（core-base + litenvi 门面），接入不构成依赖循环。
+import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
+
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
 import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
@@ -310,11 +324,27 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
     : [];
   const common = [
     '你是当前项目的 AI 开发调度员，只负责派发与接收短回执。',
+    // REQ-20261216-011 SPEC-01：并发模式（N>1）头部并行句；串行模式（N=1）不出现（现行文本零变化）
+    ...(devConcurrency > 1
+      ? [`在当前项目的 Agent 会话中执行本提示词：可同时展开最多 ${devConcurrency} 个子代理并行开发，各自领取不同的已计划条目。`]
+      : []),
     '工作目录规则：子代理领取条目后，先进入领取回执给出的条目工作区（cd <工作区绝对路径>）；文件操作一律使用该工作区下的绝对路径，不要写进主仓；执行 Git、测试等命令时显式指定工作目录。',
-    '每轮新启动一个子代理，按执行规范领取当前队列中最早的一个可实施条目，认领、实施、测试并上报。',
-    '实时取单：每完成一项，立即核对并从当前已计划队列（最旧优先）领取下一项；运行中新移入计划的条目立即可领取，无需任何并入操作；实时队列取空即本轮结束。',
+    // REQ-20261216-011 SPEC-02：并发模式用「启动时派满 + 回执后补派」取单规则替换串行旧句
+    //（「每轮新启动一个子代理…」「每完成一项领取下一项…」「nextAction=continue 时启动下一个新子代理」
+    // 三类字样不再出现，continue 分支按本句补派口径表述）；串行模式逐字保留现行两句
+    ...(devConcurrency > 1
+      ? [
+          `实时取单：启动时一次派出 min(${devConcurrency}, 已计划队列待处理数) 个子代理；任一子代理回执后立即核对（loop check），nextAction=continue 且在途不足 ${devConcurrency}、队列有余时，一次补派至在途满 ${devConcurrency} 或队列取空；运行中新移入计划的单立即可领取，无需任何并入操作；实时队列取空即本轮结束。`,
+          // REQ-20261216-011 SPEC-03：busy 处理说明（在途已满属预期调度态；合回 / 全量测试进行中不补派）
+          '领取返回 busy 时把提示返回主会话：在途已满则等回执；串行合回或全量测试进行中则不补派，等 loop check 回到空闲后再补满。',
+        ]
+      : [
+          '每轮新启动一个子代理，按执行规范领取当前队列中最早的一个可实施条目，认领、实施、测试并上报。',
+          '实时取单：每完成一项，立即核对并从当前已计划队列（最旧优先）领取下一项；运行中新移入计划的条目立即可领取，无需任何并入操作；实时队列取空即本轮结束。',
+        ]),
     '每个子代理只做一项；子代理会话命名统一为：<条目编号>（与主调度会话区分）。',
     // REQ-20261212-001：并发度 = 1 保持「同一时间只运行一个」；> 1 按并发度同时在途，合回由合回子代理串行做
+    //（REQ-20261216-011 SPEC-05：并行上限数字按并发度生效值插值，不写死）
     ...(devConcurrency > 1 ? [
       `同一项目至多 ${devConcurrency} 个开发子代理同时在途（领取返回「并发已满」时等在途子代理回执后再领取）；不要让子代理再派发子代理。`,
       '并发期间子代理上报只登记待合回，不直接合回 dev；dev 的合回统一由合回子代理串行执行，其他子代理不要自行 git commit 或合回。',
@@ -323,18 +353,27 @@ function f_generatePrompt({ projectRoot, workerSpecPath, batchId = null, develop
     '',
     '完整需求、代码、测试日志、报告均由子代理按需读取或落盘。',
     '主会话只接收规定的短回执，并调用最小核对入口（命令见运行参数）。',
-    'nextAction=continue 时启动下一个新子代理；stop 时结束；',
+    // REQ-20261216-011 SPEC-02：并发模式的 continue 分支已并入上方补派口径，此处只保留 stop 分支
+    ...(devConcurrency > 1
+      ? ['nextAction=stop 时结束；']
+      : ['nextAction=continue 时启动下一个新子代理；stop 时结束；']),
     ...(devConcurrency > 1 ? [
-      'nextAction=mergeback 时启动一个合回子代理（只做合回）：在项目根执行 atb loop mergeback，逐条串行合回待合回条目（单条失败不阻塞后续，失败原因看输出）。',
-      '合回完成后由 ATB 自身在项目根发起一次全量测试（npm test）并留痕真实结果，无需子代理运行 npm test；启动失败或进程中断时重新执行 atb loop mergeback 可重试发起。',
-      '合回完成后 nextAction=fulltest：核对 loop check 的 fulltest 字段（真实结果、被测提交、日志路径）；真实通过时用 atb loop fulltest --result pass --summary "摘要" 留痕归档；真实失败时红灯能直接修复的就地修复并经 atb loop fulltest --rerun 复测（ATB 重新发起并留新结果），需要人工确认或重新分析的登记 Bug，不把已合入 dev 的条目退回；',
+      // BUG-20261218-013：合回 / 全量测试指令统一为 node <生成方构建 scripts/atb.mjs 绝对路径>
+      // 形态（与「调度核对入口」行同源）——裸 atb 经 PATH 解析到哪份构建全凭机器安装状态，
+      // 同机多构建并存时会把子代理引导到错误构建执行合回与测试判定。
+      `nextAction=mergeback 时启动一个合回子代理（只做合回）：在项目根执行 node ${atbPath} loop mergeback，逐条串行合回待合回条目（单条失败不阻塞后续，失败原因看输出）。`,
+      `合回完成后由 ATB 自身在项目根发起一次全量测试（npm test）并留痕真实结果，无需子代理运行 npm test；启动失败或进程中断时重新执行 node ${atbPath} loop mergeback 可重试发起。`,
+      `合回完成后 nextAction=fulltest：核对 loop check 的 fulltest 字段（真实结果、被测提交、日志路径）；真实通过时用 node ${atbPath} loop fulltest --result pass --summary "摘要" 留痕归档；真实失败时红灯能直接修复的就地修复并经 node ${atbPath} loop fulltest --rerun 复测（ATB 重新发起并留新结果），需要人工确认或重新分析的登记 Bug，不把已合入 dev 的条目退回；`,
       '留痕申报必须与真实结果一致（不一致会被拒绝），归档后 loop 回到空闲再继续核对。',
+      // REQ-20261216-011 SPEC-04：合回批次说明（与 mergeback / fulltest 动作行同区生成）
+      '在途清零后待合回条目攒成一批，由一次 mergeback 串行合回、一次全量测试；减少全量测试次数靠开始时把在途派满，不要在合回期间派发。',
     ] : []),
     'needs_attention 时说明简短原因和记录入口，等待人工处理。',
     '不要重复读取全队列、完整报告，不逐项输出长总结，不高频轮询。',
     '收尾只给本轮计数和异常入口。不得代替人工接受需求或确认完成。',
     // REQ-20261211-010 SPEC-17：批量路线必须确定读到 atb-req 的流程与收尾规则。
-    '流程与收尾：需求管理流程、数据规范与状态机见 skills/atb-req/SKILL.md，上报后的收尾规则见 skills/atb-req/closeout.md（与执行规范同目录随插件分发）。',
+    // REQ-20261215-008 SPEC-01：技能路径统一为项目内 runtime 位置（路径为项目根相对路径，项目根见运行参数）。
+    '流程与收尾：需求管理流程、数据规范与状态机见 agent-team-board/runtime/skills/atb-req/SKILL.md，上报后的收尾规则见 agent-team-board/runtime/skills/atb-req/closeout.md（与执行规范同目录，均为项目根相对路径）。',
   ];
   const params = [
     '运行参数（随项目与任务变化，命令占位符以本区实际值为准）：',
@@ -393,7 +432,8 @@ function f_stampImplLock(dataDir, extra, token = null) {
 
 // 失败待核对占用（BUG-20260906-003）：本运行的失败无法确认工作区可继续时，
 // 不释放实施互斥，改为在锁上标记 attention（项目暂停），其他入口一律被拒；
-// 人工在批次上恢复（暂停→恢复）后由 pauseBatch 解除。
+// 人工核对遗留改动后执行 atb loop resume 解除（BUG-20261216-004；批次时代的 pauseBatch
+// 解除口已随批次机制移除）。
 // REQ-20261212-001：并发模式下该运行占的是并发位——把并发位的归属写到单一实施锁并标 attention
 //（所有实施入口照旧按 impl.lock 的 attention 拒绝），再释放它的并发位。
 function f_holdImplAttention(dataDir, run, reason) {
@@ -697,7 +737,9 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
       autoCommit = { status: 'deferred', commits: [], reason: '并发模式下延迟合回：在途清零后由 atb loop mergeback 串行合回' };
       if (wtRecord) run.worktree = { path: wtRecord.path, state: wtRecord.state };
     } else if (wtRecord) {
-      const merged = i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
+      // BUG-20261218-013：i_mergeBack 为 async（合回体在验证通过后做构建同源校验）——构建
+      // 不一致的拒绝从校验点重抛到这里（回执整体拒绝、非 0 退出），工作区保留、运行可重试。
+      const merged = await i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
       autoCommit = {
         status: merged.status,
         commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
@@ -709,6 +751,10 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
     } else if (run.worktree && run.worktree.state === 'merged') {
       autoCommit = { status: 'skipped', commits: [], reason: '工作区已合回并删除：回执重放不重复提交' };
     } else {
+      // BUG-20261218-013：无工作区运行的串行上报同样在回执内自动提交（写 dev）——提交前
+      // 校验执行构建与项目（或承载服务）同源，不一致时回执拒绝（非 0 退出）。有工作区的
+      // 合回由 i_mergeBack 在「合回前验证通过、即将写 dev」的点位校验（worktree.mjs）。
+      await i_assertDispatchBuildConsistency(dataDir, { action: '上报即自动提交' });
       autoCommit = i_autoCommitForRun({ dataDir, projectRoot: flowProjectRoot, run });
     }
     receipt.autoCommit = {
@@ -835,7 +881,8 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
     batch.status = 'needs_attention'; // 环境级错误/失败：停止批次，保留未领条目待人工
     f_saveBatch(dataDir, batch);
     // BUG-20260906-003：无法确认工作区可继续时不释放项目实施占用（暂停项目），
-    // 手工 claim / 其他批次 / Codex 派发一律被拒，直到人工恢复（暂停→恢复）解除。
+    // 手工 claim / 其他批次 / Codex 派发一律被拒，直到人工核对遗留改动后
+    // 执行 atb loop resume 解除（BUG-20261216-004）。
     f_holdImplAttention(dataDir, run, reason);
   }
   return { ok: true, receipt };
@@ -845,7 +892,10 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
 // （幂等：git 历史已含单号或工作区无归属改动时按 skipped 返回，不产生重复提交）。
 // REQ-20260914-001：该条目已声明「待人工确认提交」挂起时，补交走确认闭环
 // （重新核验 / 确认并继续的授权补交），重试入口不越过人工确认直接提交。
-export function i_retryAutoCommit(dataDir, runId) {
+export async function i_retryAutoCommit(dataDir, runId) {
+  // BUG-20261218-013：重试合回前校验执行构建与项目（或承载服务）同源——校验先于合回前验证
+  //（不重复执行 npm run lint 等验证）与任何 git 写操作，不一致拒绝（非 0 退出），工作区保留。
+  await i_assertDispatchBuildConsistency(dataDir, { action: '重试合回' });
   const run = f_getRun(dataDir, runId);
   if (run.phase !== 'reported') {
     throw new i_AtbError(`运行 ${runId} 当前为 ${run.phase}：只有回执核验通过（reported）的运行才能重试自动提交`);
@@ -860,9 +910,13 @@ export function i_retryAutoCommit(dataDir, runId) {
   // REQ-20261125-005：工作区运行的重试入口 = 重试合回（SPEC-05）。条目挂着「待人工确认」
   // 时不再拒绝——重试从没完成的步骤接着做，合回成功后这条待人工确认随之关闭
   //（README「待确认」第 9 项）；没有工作区的运行保留既有守卫（确认闭环内授权补交）。
+  // BUG-20261219-001：state='merged' 表示工作区已合回并删除（清理完成）——运行账本里的
+  // path 只是残留记录，不能据此再进合回（会对已删除目录误报「工作区不存在或已失效」失败），
+  // 改走快照归因的幂等跳过（git 历史已含本单提交 → skipped），与 README EXPECT-04
+  //「合回重试（幂等跳过，不重复落账）」口径一致。
   const wtRecord = i_readWorktree(dataDir, run.itemId);
-  if (wtRecord || (run.worktree && run.worktree.path)) {
-    const merged = i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
+  if (wtRecord || (run.worktree && run.worktree.path && run.worktree.state !== 'merged')) {
+    const merged = await i_mergeBack({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, run });
     const autoCommit = {
       status: merged.status,
       commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })),
@@ -1013,6 +1067,31 @@ export function i_loopAbort(dataDir) {
   return { ok: true, aborted: true, notice: '任务已终止：停止派发后续项；在途子代理请在对应子代理会话人工停止' };
 }
 
+// 内部（BUG-20261216-004）：人工核对失败遗留改动后解除项目暂停占用（atb loop resume，
+// 与 loop abort 对称的 loop 专用解除入口）。只解除 loop 运行留下的暂停——带 attention、
+// 非「待人工确认提交」挂起（attentionKind=confirm，由确认闭环自己解除）、无批次编号
+// （批次时代的遗留暂停属升级前存量，本入口不碰）的占用；单一实施锁与并发位按同一谓词处理。
+// 解除幂等：没有暂停时正常结束、无副作用。不改写任何运行账本（run.json / receipt.json），
+// 已收尾失败运行的留痕原样保留。
+export function i_loopResume(dataDir, { reason = '' } = {}) {
+  f_ensureDispatch(dataDir);
+  const trimmed = String(reason || '').trim();
+  if (!trimmed) {
+    throw new i_AtbError('缺少解除原因：请先人工核对失败遗留改动，再用 --reason "核对结论" 说明后解除');
+  }
+  const pred = (l) => l && l.attention === true && l.attentionKind !== 'confirm' && !l.batchId;
+  const lock = i_readImplLockIfExists(dataDir);
+  const paused = (lock && pred(lock)) || i_listImplSlots(dataDir).some(pred);
+  f_releaseImplLockIf(dataDir, pred);
+  return {
+    ok: true,
+    changed: paused,
+    notice: paused
+      ? `项目暂停已解除（核对结论：${trimmed}）：实施入口与队列领取恢复`
+      : '当前没有 loop 留下的项目暂停占用：无需解除',
+  };
+}
+
 // 私有：重置终止标记（开新一轮时调用；原 i_loopReset，自 i_loopStart 收敛启动判定后仅本文件使用，降级文件私有）。
 function f_loopReset(dataDir) {
   const st = f_readLoopState(dataDir);
@@ -1080,11 +1159,14 @@ function f_runViewPhase(dataDir, run) {
   return f_runClaimedItem(dataDir, run) ? 'running' : 'reserved';
 }
 
-// 私有（REQ-20261212-001 SPEC-08 ②）：需要人工核对的异常运行——账本停在收尾未完成的相位，
-// 或失败回执且无法确认工作区可继续（项目暂停）。
+// 私有（REQ-20261212-001 SPEC-08 ②；BUG-20261216-004 修订）：需要人工核对的异常运行——账本
+// 停在真未收尾的相位（cleanup_pending / needs_attention，没有回执，run receipt 是真实出口）。
+// 已收尾的失败运行（phase=failed，无论 safeToContinue）是账本已关闭的历史记录：有回执、
+// 有 finishedAt、工作区已停放，没有任何待执行的收尾动作，不再列为异常相位（此前把
+// failed+safeToContinue=false 一并列入，核对被已关账的历史运行永久挡住且提示出口必然被拒）；
+// 它遗留的项目暂停由 i_checkLoop 的暂停检查呈现、atb loop resume 解除。
 function f_loopAbnormalRuns(dataDir) {
-  return f_loopRuns(dataDir).filter((r) =>
-    ['cleanup_pending', 'needs_attention'].includes(r.phase) || (r.phase === 'failed' && r.safeToContinue === false));
+  return f_loopRuns(dataDir).filter((r) => ['cleanup_pending', 'needs_attention'].includes(r.phase));
 }
 
 // 私有（REQ-20261212-001）：本轮待合回 / 已合回 / 合回失败的运行（并发模式上报延迟合回的运行）。
@@ -1114,6 +1196,18 @@ function f_mergeQueueView(dataDir) {
     runId: r.runId, itemId: r.itemId, owner: r.owner, state: r.merge.state,
     ...(r.merge.state === 'failed' && r.merge.reason ? { reason: r.merge.reason } : {}),
   }));
+}
+
+// 私有（BUG-20261217-014）：合回失败未处理的运行视图（runId + 条目号 + 失败原因截尾）——
+// mergeback 返回与 check notice 点名未合回条目的共同数据源；条数口径仍以 f_loopCounts 的
+// mergeFailed 计数为准（两者同源于 f_mergeRuns，输出与计数天然一致）。
+function f_unmergedView(dataDir) {
+  return f_mergeRuns(dataDir)
+    .filter((r) => r.merge.state === 'failed')
+    .map((r) => ({
+      runId: r.runId, itemId: r.itemId, state: 'failed',
+      ...(r.merge.reason ? { reason: i_clipReasonKeepEnds(r.merge.reason, 80) } : {}),
+    }));
 }
 
 // 私有（REQ-20261212-001）：运行清单的一行文字（编号、条目、属主、观测相位）。
@@ -1204,7 +1298,9 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
       return {
         stop: 'busy',
         counts: counts0,
-        notice: `当前执行未收尾：${active.runId}（${active.itemId}，owner ${active.owner}，${active.phase}）。先核对旧子 Agent 是否结束，不得创建第二个实施任务`,
+        // REQ-20261216-003：串行口径下第二个领取被拒的说明补「实施互斥占用」措辞——
+        // 拒绝原因显式指明占用（既有「当前执行未收尾」前缀与护栏用例断言保持不变）
+        notice: `当前执行未收尾：${active.runId}（${active.itemId}，owner ${active.owner}，${active.phase}），实施互斥占用中。先核对旧子 Agent 是否结束，不得创建第二个实施任务`,
       };
     }
     return { stop: 'finished', counts: counts0 };
@@ -1283,8 +1379,10 @@ export function i_loopNext(dataDir, { owner = null } = {}) {
   return { stop: 'finished', counts };
 }
 
-// loop 最小核对（主调度入口）：nextAction（continue/stop/needs_attention/mergeback/fulltest）
-// + 在途运行 + 计数 + 合回清单，≤2 KiB。
+// loop 最小核对（数据入口）：nextAction（continue/stop/needs_attention/mergeback/fulltest）
+// + 在途运行 + 计数 + 合回清单，永远返回完整状态（BUG-20261217-001：本函数不再做整体字节
+// 检查——命令行输出的 2048 字节协议上限由 i_checkLoopCli 的裁剪层承担，面板读取、开新一轮、
+// 全局简报三条看板通道拿完整状态，不再被字节错误拦下）。
 // REQ-20261212-001：并发度 = 1 保持现行口径（任何在途运行都需人工核对）；并发度 > 1 时正常在途
 //（running / 已上报待合回）不触发 needs_attention，由 currents 呈现，只有未认领的预留运行与
 // 异常相位才待核对；在途清零、无活跃分析且有待合回时给出 mergeback，合回完成后进入 fulltest。
@@ -1299,12 +1397,20 @@ export function i_checkLoop(dataDir) {
   let notice = '';
   let status = loop.aborted ? 'aborted' : (current ? 'running' : 'idle');
   if (!concurrent) {
+    const pausedLock = i_readImplLockIfExists(dataDir);
     if (current) {
       nextAction = 'needs_attention';
       // REQ-20261206-001：提示保留原文，后面带上这条运行的两条命令行收尾写法（另可在任务面板「强制收尾」）
       notice = `当前执行未收尾（${current.runId} ${current.itemId} owner ${current.owner}），执行状态待核对`
         + `；可在任务面板「强制收尾」，或命令行收尾：未认领时 atb run release ${current.runId}；`
         + `已认领时 atb run receipt ${current.runId} --result failed --reason "原因"`;
+    } else if (pausedLock?.attention && pausedLock.attentionKind !== 'confirm') {
+      // BUG-20261216-004：串行核对如实呈现项目暂停——暂停真实存在、全部实施入口被拒时
+      // 不再谎报 continue；提示与实施入口被拒说明同源（i_implAttentionError，含来源运行
+      // 与解除入口 atb loop resume）。升级前遗留的「提交挂起」（attentionKind=confirm）
+      // 仍交给挂起确认闭环自己呈现，不在此处理。
+      nextAction = 'needs_attention';
+      notice = i_implAttentionError(pausedLock).message;
     } else if (loop.aborted) {
       nextAction = 'stop';
       notice = '任务已人工终止：不再派发后续项；在途子代理请在对应子代理会话人工停止';
@@ -1344,8 +1450,10 @@ export function i_checkLoop(dataDir) {
     } else if (loop.phase === 'fulltest') {
       // SPEC-07 + BUG-20261212-010：待合回清单处理完毕后 ATB 已自动发起全量测试并留真实结果，
       // 剩下的是红灯处置与按真实结果留痕归档；启动失败 / 中断时重新 mergeback 可重试发起。
+      // BUG-20261217-014：还有合回失败的运行未处理时，「已逐条处理完」不成立——notice 与
+      // mergeback 返回共用同一文案函数，在此同样点名未合回条目并给处理入口。
       nextAction = 'fulltest';
-      notice = f_fulltestNotice(loop.fulltestRun || { status: null });
+      notice = f_fulltestNotice(loop.fulltestRun || { status: null }, f_unmergedView(dataDir));
     } else if (mergeRuns.length) {
       // SPEC-05：有待合回时，等在途清零且无活跃分析才触发串行合回
       const refine = f_activeRefineRuns(dataDir);
@@ -1354,8 +1462,16 @@ export function i_checkLoop(dataDir) {
       } else if (refine.length) {
         notice = `有待合回 ${mergeRuns.length} 条，AI 分析活跃（${f_runsLine(dataDir, refine)}）：等待分析运行结束后触发串行合回`;
       } else {
+        // BUG-20261217-014：合回清单里混有失败运行时分开说——待合回条数只数 pending
+        //（与 counts.pendingMerge 同一口径），失败运行逐条点名并给处理入口（mergeback
+        // 不自动重试失败条目，说「串行合回 N 条」不包含它们）。
         nextAction = 'mergeback';
-        notice = `在途已清、无活跃分析：启动合回子代理执行 atb loop mergeback，串行合回 ${mergeRuns.length} 条待合回条目`;
+        const unmerged = f_unmergedView(dataDir);
+        const pendingCount = counts.pendingMerge;
+        notice = `在途已清、无活跃分析：启动合回子代理执行 atb loop mergeback，串行合回 ${pendingCount} 条待合回条目`
+          + (unmerged.length
+            ? `；另有 ${unmerged.length} 条合回失败未处理（${unmerged.map((r) => `${r.itemId}（${r.runId}）`).join('、')}）：用 atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续，处理完后重新执行 atb loop mergeback`
+            : '');
       }
     } else if (counts.remaining === 0) {
       nextAction = 'stop';
@@ -1391,11 +1507,66 @@ export function i_checkLoop(dataDir) {
       : {}),
     notice: notice || undefined,
   };
-  const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
-  if (bytes > f_CHECK_MAX_BYTES) {
-    throw new i_AtbError(`核对响应超过 ${f_CHECK_MAX_BYTES} 字节（${bytes}）：请检查 notice 长度`);
-  }
   return payload;
+}
+
+// 私有（BUG-20261217-001）：按 UTF-8 字节数截断字符串（按码点截，不截半个多字节字符）。
+function f_truncateUtf8(text, maxBytes) {
+  const s = String(text);
+  if (Buffer.byteLength(s, 'utf8') <= maxBytes) return s;
+  let out = '';
+  for (const ch of s) {
+    if (Buffer.byteLength(out + ch, 'utf8') > maxBytes) break;
+    out += ch;
+  }
+  return out;
+}
+
+// 命令行核对输出的裁剪入口（BUG-20261217-001）：仅 atb loop check 使用——给调度子代理的核对
+// 输出有 2048 字节协议上限（f_CHECK_MAX_BYTES），数据函数 i_checkLoop 永远完整，超限时由本
+// 入口在输出副本上按固定优先级裁剪：① 去掉合回清单每条的失败原因 → ② notice 截断（保头、
+// 省略号衔接）→ ③ 从队尾减少合回清单条数 → ④ 整段去掉合回清单；极端情况兜底「保字段、去
+// 内容」。实际展示条数少于全部合回运行条数（counts.pendingMerge + counts.mergeFailed，含
+// f_mergeQueueView 固有 20 条上限截掉的部分）时，以 mergeQueueNote 字段注明「另有 N 条」；
+// 未超限时原样返回，不裁剪、不注明、不下发注明字段。裁剪只发生在本函数内，不写回任何账本。
+export function i_checkLoopCli(dataDir) {
+  const payload = i_checkLoop(dataDir);
+  if (Buffer.byteLength(JSON.stringify(payload), 'utf8') <= f_CHECK_MAX_BYTES) return payload;
+  const out = {
+    ...payload,
+    mergeQueue: Array.isArray(payload.mergeQueue)
+      ? payload.mergeQueue.map((e) => ({ ...e }))
+      : payload.mergeQueue,
+  };
+  const total = (payload.counts?.pendingMerge ?? 0) + (payload.counts?.mergeFailed ?? 0);
+  const fit = () => Buffer.byteLength(JSON.stringify(out), 'utf8') <= f_CHECK_MAX_BYTES;
+  const note = () => {
+    const shown = Array.isArray(out.mergeQueue) ? out.mergeQueue.length : 0;
+    if (shown < total) out.mergeQueueNote = `另有 ${total - shown} 条`;
+    else delete out.mergeQueueNote;
+  };
+  if (Array.isArray(out.mergeQueue)) {
+    out.mergeQueue = out.mergeQueue.map(({ reason, ...rest }) => rest);
+    note();
+  }
+  if (!fit() && typeof out.notice === 'string' && out.notice) {
+    const over = Buffer.byteLength(JSON.stringify(out), 'utf8') - f_CHECK_MAX_BYTES;
+    const head = f_truncateUtf8(out.notice, Math.max(0, Buffer.byteLength(out.notice, 'utf8') - over - 3));
+    if (head) out.notice = `${head}…`;
+    else delete out.notice;
+  }
+  if (!fit() && Array.isArray(out.mergeQueue)) {
+    while (out.mergeQueue.length && !fit()) out.mergeQueue.pop();
+    if (!out.mergeQueue.length) delete out.mergeQueue;
+    note();
+  }
+  if (!fit()) {
+    delete out.notice;
+    delete out.fulltest;
+    out.currents = [];
+    out.current = null;
+  }
+  return out;
 }
 
 // 私有（REQ-20261212-001）：串行合回逐条处理——与上报即合回同一条收口合回路径。先按回执口径
@@ -1404,7 +1575,7 @@ export function i_checkLoop(dataDir) {
 async function f_mergebackOne(dataDir, run) {
   try {
     await f_verifyReportedRun(dataDir, run, f_buildReceipt(run, { result: 'reported', reportRef: run.reportRef }));
-    const { autoCommit } = i_retryAutoCommit(dataDir, run.runId);
+    const { autoCommit } = await i_retryAutoCommit(dataDir, run.runId);
     const fresh = f_getRun(dataDir, run.runId);
     if (autoCommit.status === 'committed') {
       return { state: 'merged', commits: autoCommit.commits, worktree: fresh.worktree || null };
@@ -1425,20 +1596,35 @@ async function f_mergebackOne(dataDir, run) {
 
 // ---------- BUG-20261212-010：合回后由 ATB 自动发起全量测试并留痕真实结果 ----------
 
-// 私有：npm test 全量测试默认时限 30 分钟（与发布 main 全量测试同口径）；输出上限与留尾一致。
+// 私有：全量测试默认时限 30 分钟（与发布 main 全量测试同口径）；输出上限与留尾一致。
 const f_EXEC_FULLTEST = promisify(liteChildProcess.execFile);
 const f_FULLTEST_TIMEOUT_MS = 1_800_000;
 const f_FULLTEST_MAX_BYTES = 64 * 1024 * 1024;
 
-// 私有：在项目根执行 npm test——启动失败（spawn 错误，如命令不存在）与非零退出分开返回；
-// 非零退出 / 超时按真实退出结果处理（超时视为失败），不抛错。
-async function f_npmTest(cwd) {
+// 私有：全量验证命令选择（REQ-20261215-002 SPEC-03；REQ-20261216-012 SPEC-01 起判定统一收口）：
+// 项目根有 Package.swift 的 SwiftPM 项目按受检目录的清单判定 Swift 执行模式——litenvi-swift 依赖
+// 与 atb-lintest 插件两依赖齐备判 V2（swift package --disable-sandbox atb-lintest），其余（含清单
+// 无法读取或解析，判定 note 随结果带出供验证记录注明）判 V1（swift test）；非 SwiftPM 项目沿用
+// npm test（Node 项目行为不变）。返回值带 swift 判定结果，供调用方把模式与注明写进留痕。
+function f_fulltestCommandOf(projectRoot) {
+  const swift = i_swiftModeOf(projectRoot);
+  if (swift.swiftpm) {
+    const cmd = i_swiftFullCommandOf(swift.mode);
+    return { command: 'swift', args: cmd.args, label: cmd.label, swift };
+  }
+  return { command: 'npm', args: ['test'], label: 'npm test', swift };
+}
+
+// 私有：在项目根执行全量测试命令（命令按技术栈选择，REQ-20261215-002）——启动失败（spawn
+// 错误，如命令不存在）与非零退出分开返回；非零退出 / 超时按真实退出结果处理（超时视为失败），
+// 不抛错。
+async function f_runFullTestCommand(cwd, cmd) {
   try {
-    const r = await f_EXEC_FULLTEST('npm', ['test'], { cwd, encoding: 'utf8', timeout: f_FULLTEST_TIMEOUT_MS, maxBuffer: f_FULLTEST_MAX_BYTES });
+    const r = await f_EXEC_FULLTEST(cmd.command, cmd.args, { cwd, encoding: 'utf8', timeout: f_FULLTEST_TIMEOUT_MS, maxBuffer: f_FULLTEST_MAX_BYTES });
     return { status: 0, stdout: String(r.stdout || ''), stderr: String(r.stderr || '') };
   } catch (e) {
     if (typeof e?.code === 'string') {
-      return { startFailed: true, reason: `npm test 进程无法启动（${e.code}）：${String(e?.message || '').slice(0, 160)}` };
+      return { startFailed: true, reason: `${cmd.label} 进程无法启动（${e.code}）：${String(e?.message || '').slice(0, 160)}` };
     }
     return {
       status: typeof e?.code === 'number' ? e.code : 1,
@@ -1459,19 +1645,52 @@ function f_devHeadCommit(projectRoot) {
 }
 
 // 私有：全量测试日志落盘（runtime/dispatch/ 下，原文含输出尾部不设截断——账本与 check 响应只留路径）。
-// 返回相对项目根的路径，便于跨机留痕查看。
-function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr }) {
+// 返回相对项目根的路径，便于跨机留痕查看。label 为本次实际执行的全量测试命令（REQ-20261215-002 起
+// 按技术栈选择，如 npm test / swift test / swift package --disable-sandbox atb-lintest）。
+// modeNote（REQ-20261216-012）：Swift 执行模式判定的注明（清单无法读取或解析时按 V1 执行的原因），
+// 写进日志头供验证记录回查；无注明时不输出该行。
+// note（BUG-20261218-012）：本轮留痕的补充注记（如「测试未执行」——npm test 非 0 退出且输出无任何
+// TAP 用例结果，测试进程未启动），写进日志头让调度方不读输出原文也能识别这类轮次；无注记时不输出。
+function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr, label, modeNote, note = null }) {
   const endedAt = f_nowIso();
   const file = path.join(f_dispatchDir(dataDir), `fulltest-${endedAt.replace(/[:.]/g, '-')}.log`);
   const head = [
-    `命令：npm test（ATB 自动发起，BUG-20261212-010）`,
+    `命令：${label}（ATB 自动发起，BUG-20261212-010）`,
     `开始：${startedAt} · 结束：${endedAt}`,
     `被测提交：${commit || '未知（dev HEAD 读取失败）'}`,
     `工作目录：${i_projectRootOfBoard(dataDir)}`,
+    ...(modeNote ? [`模式判定：${modeNote}`] : []),
+    ...(note ? [`注记：${note}`] : []),
     '',
   ].join('\n');
   fs.writeFileSync(file, `${head}${stdout}\n${stderr}`);
   return path.relative(i_projectRootOfBoard(dataDir), file);
+}
+
+// 私有：输出里有没有任何 TAP 用例行（ok / not ok）——判定口径与定时任务通路一致
+//（cron-tasks.mjs 的 hasCaseLines）：一行都没有且退出码非 0，说明测试进程没有启动
+//（常见为 pretest 阶段失败），属于「测试未执行」轮次（BUG-20261218-012）。
+function f_isTestsNotRun(r, cmd) {
+  if (cmd.command !== 'npm') return false;
+  if (!r || typeof r.status !== 'number' || r.status === 0) return false;
+  return !/^\s*(?:not )?ok\s+\d+\s+-/m.test(`${r.stdout || ''}\n${r.stderr || ''}`);
+}
+
+// 私有：失败轮次的留痕 reason——保留「命令 退出码 N」既有前缀（BUG-20261217-013 口径）；
+// 「测试未执行」轮次追加说明（BUG-20261218-012），与「有用例失败」可区分。
+function f_fulltestFailReason(cmd, r) {
+  const prefix = `${cmd.label} 退出码 ${r.status}`;
+  return f_isTestsNotRun(r, cmd)
+    ? `${prefix}，测试未执行（输出里没有任何 TAP 用例结果，测试进程未启动，常见为 pretest 阶段失败）`
+    : prefix;
+}
+
+// 私有：全量测试日志头的注记行——目前只有「测试未执行」轮次需要注明（BUG-20261218-012），
+// 其余轮次不注记、日志头保持既有形态。
+function f_fulltestTraceNote(r, cmd) {
+  return f_isTestsNotRun(r, cmd)
+    ? '测试未执行：进程非 0 退出且输出里没有任何 TAP 用例结果，测试阶段没有执行'
+    : null;
 }
 
 // 私有：发起一轮全量测试并等待结束，真实结果写 loop.fulltestRun。同一轮已有运行中记录或已完成
@@ -1483,29 +1702,59 @@ function f_writeFullTestLog(dataDir, { commit, startedAt, stdout, stderr }) {
 // 任务一致：最多两轮、只重跑失败用例、30 分钟总时限的剩余预算内执行）——两轮内全部转通过整轮
 // 按通过留痕，两轮后仍有失败按失败留痕；重跑轮次、转通过名单与注记随 fulltestRun 留痕
 //（rerun 子对象），重跑期间进度先落账再执行（loop check 可见轮次与文件进度）。
+// REQ-20261216-012 SPEC-01 / SPEC-06：SwiftPM 项目按受检目录模式执行全量命令；模式判定注明
+//（清单无法读取或解析）随日志与留痕记录带出。首轮 swift 全量失败时解析输出中的 ✘ 用例行得到
+// 失败方法清单随留痕记录（swiftFailures）；显式重跑（--rerun）对每个失败方法经所用模式的范围
+// 入口逐方法执行（README SPEC-06 命令形态），重跑轮次、逐方法命令与结果记入留痕与日志，全部
+// 转通过整轮按通过留痕、仍失败按真实退出码留痕失败（f_rerunSwiftMethods）。
+// BUG-20261218-012：npm 分支非 0 退出且输出没有任何 TAP 用例行（测试进程未启动，如 pretest
+// lint 失败）的轮次，留痕加「测试未执行」标记——reason 保留「命令 退出码 N」前缀并追加说明，
+// notice 与日志头随之写明「测试未执行」（f_fulltestNotice / f_writeFullTestLog）。
 async function f_runRoundFullTest(dataDir, { force = false } = {}) {
   const existing = f_readLoopState(dataDir).fulltestRun;
   if (!force && existing && ['running', 'passed', 'failed'].includes(existing.status)) return existing;
   const projectRoot = i_projectRootOfBoard(dataDir);
+  // BUG-20261215-004：发起项目根全量测试前先核对依赖一致性——实装版本与锁文件声明不一致（含未
+  // 安装）时不拉起测试进程，按既有 start-failed 口径留痕原因（点名包、两个版本与修复命令）；
+  // 一致或项目无清单 / 无锁文件时静默放行（EXPECT-04 / EXPECT-05）。SwiftPM 项目无 npm 清单时
+  // 判定一致，静默放行。
+  const deps = i_depsConsistencyOf(projectRoot);
+  if (!deps.ok) {
+    const reason = i_depsConsistencyMessage(deps.problems);
+    const record = { status: 'start-failed', startedAt: f_nowIso(), endedAt: f_nowIso(), reason: reason.slice(0, f_REASON_MAX_CHARS) };
+    f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
+    return record;
+  }
   const startedAt = f_nowIso();
   const commit = f_devHeadCommit(projectRoot);
   const running = { status: 'running', commit, startedAt };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: running });
+  // REQ-20261216-012 SPEC-06：Swift 项目的显式重跑不经全量命令——对上一轮留痕的失败方法逐方法
+  // 经所用模式的范围入口执行（真实重跑，不重复拉起刚失败过的全量）。
+  const swift = i_swiftModeOf(projectRoot);
+  if (swift.swiftpm && force && existing && existing.status === 'failed' && Array.isArray(existing.swiftFailures) && existing.swiftFailures.length) {
+    return await f_rerunSwiftMethods(dataDir, { projectRoot, running, mode: swift.mode, methods: existing.swiftFailures, prevLogPath: existing.logPath || null });
+  }
   const firstStartedMs = Date.now();
-  const r = await f_npmTest(projectRoot);
+  const cmd = f_fulltestCommandOf(projectRoot);
+  const modeNote = cmd.swift && cmd.swift.note ? cmd.swift.note : null;
+  const r = await f_runFullTestCommand(projectRoot, cmd);
   if (r.startFailed) {
     const record = { ...running, status: 'start-failed', endedAt: f_nowIso(), reason: String(r.reason || '').slice(0, f_REASON_MAX_CHARS) };
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
     return record;
   }
-  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr });
+  const logPath = f_writeFullTestLog(dataDir, { commit, startedAt, stdout: r.stdout, stderr: r.stderr, label: cmd.label, modeNote, note: f_fulltestTraceNote(r, cmd) });
   if (r.status === 0) {
-    const record = { ...running, status: 'passed', endedAt: f_nowIso(), logPath };
+    const record = { ...running, status: 'passed', endedAt: f_nowIso(), logPath, ...(modeNote ? { modeNote } : {}) };
     f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
     return record;
   }
-  // 首轮失败：解析失败用例并发起失败用例重跑（清单为空或全都没有文件位置时不发起，按首轮失败留痕）
-  const failures = i_parseTapFailures(`${r.stdout}\n${r.stderr}`);
+  // 首轮失败：Node 项目解析 TAP 失败用例并发起失败用例重跑（清单为空或全都没有文件位置时不发起，
+  // 按首轮失败留痕）；Swift 项目解析 ✘ 用例行得到失败方法清单随留痕记录，逐方法重跑在显式
+  // --rerun 时发起（SPEC-06），首轮按真实失败留痕。
+  const swiftMethods = cmd.command === 'swift' ? i_parseSwiftFailures(`${r.stdout}\n${r.stderr}`) : [];
+  const failures = cmd.command === 'npm' ? i_parseTapFailures(`${r.stdout}\n${r.stderr}`) : [];
   let rerun = null;
   if (failures.length && failures.some((f) => f && f.file)) {
     rerun = await i_rerunTestFailures({
@@ -1522,17 +1771,119 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
     });
     f_appendRerunLog(projectRoot, logPath, rerun, failures);
   }
-  const passed = !failures.length; // 重跑转通过后清单为空：整轮按通过处理
+  // 整轮按通过处理的唯一形态：发起过失败用例重跑且重跑后清单清空（全部转通过）；npm 分支其余
+  // 非 0 退出一律按失败留痕——含解析不出任何 TAP 失败用例的轮次（如 pretest lint 失败，测试进程
+  // 未启动），不得凭「无失败用例清单」伪装成通过（REQ-20261215-002；BUG-20261217-013）；
+  // swift 命令的输出不解析 TAP，按真实退出码留痕。
+  const passed = cmd.command === 'npm' ? Boolean(rerun && !failures.length) : r.status === 0;
   const rerunTrace = rerun
     ? { rounds: rerun.rounds, passedOnRerun: rerun.passedOnRerun, notes: rerun.notes, stillFailed: failures.length }
     : null;
+  // REQ-20261215-001 SPEC-02 / SPEC-04 / SPEC-06：整轮按通过处理且有用例重跑转通过时，收尾为
+  // 每个转通过用例登记（或追加）一条转通过自动 Bug（与定时任务通路共用同一实现）；结论不改判
+  //（SPEC-05），关联单号并入 fulltestRun 留痕（经 loop check 的 fulltest 字段可读），登记 /
+  // 退回失败原因一并留痕。当次运行编号取全量测试日志文件名（SPEC-04 完善口径：与日志位置
+  // 同源，不新增字段）；被测提交用首轮发起时捕获的 dev HEAD（commit），日志路径为相对项目根
+  // 的留痕路径原文。
+  let bugRegistration = null;
+  if (passed && rerun && Array.isArray(rerun.passedOnRerun) && rerun.passedOnRerun.length) {
+    bugRegistration = i_ensureRerunPassBug({
+      dataDir,
+      projectRoot,
+      intro: '看板在开发合回 dev 后自动发起的全量测试中，该用例首轮失败、失败用例重跑时转通过，整轮按通过处理，由看板自动登记。',
+      runRef: path.basename(logPath),
+      outputLine: `- 输出位置：全量测试日志 ${logPath}`,
+      commit,
+      cases: rerun.passedOnRerun,
+    });
+  }
   const record = {
     ...running,
     status: passed ? 'passed' : 'failed',
     endedAt: f_nowIso(),
     logPath,
     ...(rerunTrace ? { rerun: rerunTrace } : {}),
-    ...(passed ? {} : { reason: `npm test 退出码 ${r.status}` }),
+    ...(modeNote ? { modeNote } : {}),
+    ...(swiftMethods.length ? { swiftFailures: swiftMethods } : {}),
+    ...(bugRegistration && bugRegistration.bugIds.length ? { bugIds: bugRegistration.bugIds } : {}),
+    ...(bugRegistration && bugRegistration.error ? { bugError: bugRegistration.error } : {}),
+    ...(bugRegistration && bugRegistration.returnError ? { bugReturnError: bugRegistration.returnError } : {}),
+    ...(passed ? {} : { reason: f_fulltestFailReason(cmd, r) }),
+    // BUG-20261218-012：npm 分支非 0 退出且输出没有任何 TAP 用例行（测试进程未启动，如 pretest
+    // lint 失败）时加「测试未执行」标记——留痕 reason、notice（f_fulltestNotice）与日志头注记
+    // 据此写明「测试未执行」，与「有用例失败」的轮次可区分；其余失败轮次不带标记，文案不变。
+    ...(!passed && f_isTestsNotRun(r, cmd) ? { testsNotRun: true } : {}),
+  };
+  f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
+  return record;
+}
+
+// 私有（REQ-20261216-012 SPEC-06）：Swift 项目全量失败后的显式重跑——对上一轮留痕的失败方法
+// 逐方法经所用模式的范围入口执行（V1 `swift test --filter 目标.方法`、V2 `swift package
+// --disable-sandbox atb-lintest --filter 目标.方法`，目标推导不出时实参退化为仅方法名）。最多
+// 两轮、只重跑仍失败的方法；判定不只看退出码——输出无该方法 ✔/✘ 执行记录仍判失败（零匹配
+// 不假通过，与合回验证同口径）。重跑轮次、逐方法命令与结果追加进上一轮全量日志（无上一轮日志
+// 时新建），随留痕记录 rerun 子对象留痕；全部转通过整轮按通过留痕，仍失败按真实退出码留痕失败。
+async function f_rerunSwiftMethods(dataDir, { projectRoot, running, mode, methods, prevLogPath }) {
+  const prefix = i_swiftFullCommandOf(mode).args; // 所用模式的全量形态（后接 --filter 构成范围入口）
+  const target = i_swiftRangeTargetOf(projectRoot);
+  const passedOnRerun = [];
+  const commandLines = [];
+  const notes = [];
+  let pending = [...methods];
+  let rounds = 0;
+  let lastExitCode = null;
+  const maxRounds = 2;
+  while (rounds < maxRounds && pending.length) {
+    rounds += 1;
+    const stillFailed = [];
+    for (const method of pending) {
+      const filter = target ? `${target}.${method}` : method;
+      const args = [...prefix, '--filter', filter];
+      const label = i_swiftLabel(args);
+      const r = await f_runFullTestCommand(projectRoot, { command: 'swift', args, label });
+      commandLines.push(label);
+      lastExitCode = r.startFailed ? null : r.status;
+      const executed = i_swiftRangeExecuted(`${r.stdout}\n${r.stderr}`, method, mode);
+      if (!r.startFailed && r.status === 0 && executed) {
+        passedOnRerun.push({ name: filter, round: rounds });
+      } else {
+        stillFailed.push(method);
+        notes.push(r.startFailed
+          ? `${label} 进程无法启动：${String(r.reason || '').slice(0, 120)}`
+          : `${label} 退出码 ${r.status}${executed ? '' : '（输出无该方法的执行记录，零匹配）'}`);
+      }
+    }
+    pending = stillFailed;
+  }
+  const stillFailedCount = pending.length;
+  const summaryLines = [
+    '',
+    `---- Swift 失败方法重跑（显式 --rerun，${rounds} 轮，转通过 ${passedOnRerun.length} 个，仍失败 ${stillFailedCount} 个）----`,
+    ...passedOnRerun.map((c) => `转通过：${c.name} · 第 ${c.round} 轮`),
+    ...commandLines.map((line) => `重跑命令：${line}`),
+    ...notes.map((n) => `注记：${n}`),
+    '',
+  ];
+  // 重跑结论追加进上一轮全量日志；上一轮日志缺失（异常清理）时新建一份重跑日志，逐方法命令与
+  // 结果仍有原文可查。
+  let logPath = prevLogPath;
+  try {
+    if (logPath) fs.appendFileSync(path.join(projectRoot, logPath), summaryLines.join('\n'));
+    else {
+      logPath = f_writeFullTestLog(dataDir, { commit: running.commit, startedAt: running.startedAt, stdout: summaryLines.join('\n'), stderr: '', label: 'swift 失败方法重跑（逐方法范围执行）', modeNote: null });
+    }
+  } catch (e) {
+    console.warn(`Swift 重跑摘要追加日志失败（不改变留痕结果）：${e && e.message ? e.message : e}`);
+  }
+  const passed = stillFailedCount === 0;
+  const record = {
+    ...running,
+    status: passed ? 'passed' : 'failed',
+    endedAt: f_nowIso(),
+    logPath,
+    rerun: { rounds, passedOnRerun, notes: notes.map((n) => i_clipReasonKeepEnds(n, 160)), stillFailed: stillFailedCount },
+    ...(passed ? {} : { reason: `失败方法重跑 ${rounds} 轮后仍失败 ${stillFailedCount} 个（${i_swiftLabel([...prefix, '--filter'])}… 最后退出码 ${lastExitCode ?? '无'}）` }),
   };
   f_saveLoopState(dataDir, { ...f_readLoopState(dataDir), fulltestRun: record });
   return record;
@@ -1571,7 +1922,7 @@ function f_rerunView(rerun, status) {
 }
 
 // 私有：全量测试留痕记录的核对响应视图（≤2KiB 口径：只留状态、被测提交、原因摘要、日志路径
-// 与重跑信息——重跑经 f_rerunView 截断）。
+// 与重跑信息——重跑经 f_rerunView 截断；modeNote 为 Swift 模式判定的注明，REQ-20261216-012）。
 function f_fulltestView(record) {
   const rerun = f_rerunView(record.rerun, record.status);
   return {
@@ -1580,7 +1931,14 @@ function f_fulltestView(record) {
     ...(record.reason ? { reason: i_clipReasonKeepEnds(record.reason, 120) } : {}),
     ...(record.logPath ? { logPath: record.logPath } : {}),
     ...(record.startedAt ? { startedAt: record.startedAt } : {}),
+    ...(record.modeNote ? { modeNote: i_clipReasonKeepEnds(record.modeNote, 160) } : {}),
+    ...(Array.isArray(record.swiftFailures) && record.swiftFailures.length ? { swiftFailures: record.swiftFailures.slice(0, 8) } : {}),
     ...(rerun ? { rerun } : {}),
+    // REQ-20261215-001 SPEC-04：本轮为重跑转通过用例登记 / 追加的 Bug 单号与失败原因，经
+    // loop check 的 fulltest 字段直接可读（无登记时不出字段，与既有留痕形态兼容）
+    ...(Array.isArray(record.bugIds) && record.bugIds.length ? { bugIds: record.bugIds } : {}),
+    ...(record.bugError ? { bugError: i_clipReasonKeepEnds(record.bugError, 120) } : {}),
+    ...(record.bugReturnError ? { bugReturnError: i_clipReasonKeepEnds(record.bugReturnError, 120) } : {}),
   };
 }
 
@@ -1603,14 +1961,41 @@ function f_rerunNoticeTail(record) {
 }
 
 // 私有：全量测试留痕状态的人话说明（mergeback 返回与 check notice 共用口径）。
-function f_fulltestNotice(record) {
+// BUG-20261217-014：unmerged 传入非空的「合回失败未处理」运行视图时，「待合回条目已逐条处理完」
+// 不成立——优先点名未合回条目（条目号 / 运行号可对上）、说明被测 dev 不含这些条目，并给出处理入口
+// （atb run autocommit / 任务页确认）；共用本函数的两处出口（mergeback 返回与 loop check）同时如实。
+// 不传或传空数组时保持既有文案（此时无遗留失败条目，原话为真）。
+function f_fulltestNotice(record, unmerged = null) {
   const status = record ? record.status : null;
   const rerunTail = f_rerunNoticeTail(record);
+  // BUG-20261218-012：「测试未执行」轮次（非 0 退出且无任何 TAP 用例结果，测试进程未启动）的
+  // notice 在「真实失败」后附说明，调度方不读日志原文也能识别这轮没有跑测试；不带标记的失败
+  // 轮次 notice 一字不变。
+  const notRunTail = status === 'failed' && record && record.testsNotRun
+    ? '（测试未执行：输出里没有任何 TAP 用例结果，测试进程未启动）'
+    : '';
+  if (Array.isArray(unmerged) && unmerged.length) {
+    const list = unmerged.map((r) => `${r.itemId}（${r.runId}）${r.reason ? `：${r.reason}` : ''}`).join('、');
+    const entry = '用 atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续，处理完后重新执行 atb loop mergeback';
+    if (status === 'start-failed') {
+      return `${unmerged.length} 条合回失败未处理（${list}）：全量测试启动失败（${record.reason}），合回清单未归档；${entry}`;
+    }
+    if (status === 'failed') {
+      return `${unmerged.length} 条合回失败未处理（${list}）：已留痕的全量测试真实失败${notRunTail}且被测 dev 不含这些条目，合回尚未完成；${entry}`;
+    }
+    if (status === 'passed') {
+      return `${unmerged.length} 条合回失败未处理（${list}）：已留痕的全量测试真实通过但被测 dev 不含这些条目，合回尚未完成；${entry}`;
+    }
+    if (status === 'running') {
+      return `${unmerged.length} 条合回失败未处理（${list}）：运行中的全量测试不含这些条目，合回尚未完成；${entry}`;
+    }
+    return `${unmerged.length} 条合回失败未处理（${list}）：全量测试未发起，被测 dev 不含这些条目，合回尚未完成；${entry}`;
+  }
   if (status === 'start-failed') {
     return `全量测试启动失败（${record.reason}）：本轮保持待全量测试，合回清单未归档；重新执行 atb loop mergeback 可重试启动`;
   }
   if (status === 'failed') {
-    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实失败${rerunTail}：红灯能直接修复的就地修复后经 atb loop fulltest --rerun 复测，需要人工确认或重新分析的登记 Bug；处置后按真实结果用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档`;
+    return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实失败${notRunTail}${rerunTail}：红灯能直接修复的就地修复后经 atb loop fulltest --rerun 复测，需要人工确认或重新分析的登记 Bug；处置后按真实结果用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档`;
   }
   if (status === 'passed') {
     return `待合回条目已逐条处理完，全量测试已由 ATB 自动发起并真实通过${rerunTail}：用 atb loop fulltest --result pass --summary "摘要" 留痕归档，loop 回空闲后可开新一轮`;
@@ -1629,6 +2014,9 @@ function f_fulltestNotice(record) {
 //（不再要求合回子代理自己跑 npm test），真实结果留痕在 loop.fulltestRun。
 export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   owner = owner || i_actor();
+  // BUG-20261218-013：合回执行前校验执行构建与项目（或承载服务）同源，不一致拒绝（非 0 退出）
+  // 且不动账本与 loop 相位；校验先于任何合回动作。
+  await i_assertDispatchBuildConsistency(dataDir, { action: '合回' });
   f_ensureDispatch(dataDir);
   i_assertNoImplAttention(dataDir);
   const lockPath = path.join(dataDir, 'runtime', '.locks', 'impl-sem.lock');
@@ -1639,6 +2027,17 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
       // BUG-20261212-010：同一轮已有完成的真实测试结果时不再发起（重复 / 恢复调度原样返回）；
       // 无已完成结果（未发起、启动失败或中断残留）时继续走合回路径重试发起。
       if (loop.fulltestRun && ['passed', 'failed'].includes(loop.fulltestRun.status)) {
+        // BUG-20261217-014：还有合回失败的条目挂着时不能说「合回已完成」——本轮一条未碰，
+        // 返回点名这些条目与处理入口，说明已留痕的测试结果不含它们；无遗留失败时保持既有文案。
+        const unmerged = f_unmergedView(dataDir);
+        if (unmerged.length) {
+          return {
+            stop: 'fulltest',
+            unmerged,
+            unmergedCount: unmerged.length,
+            notice: f_fulltestNotice(loop.fulltestRun, unmerged),
+          };
+        }
         return { stop: 'fulltest', notice: '合回已完成，本轮全量测试已由 ATB 发起并留有真实结果：用 atb loop check 查看 fulltest 字段，处置后用 atb loop fulltest --result pass|fail --summary "摘要" 留痕归档' };
       }
     }
@@ -1675,6 +2074,10 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   }
   // BUG-20261212-010：合回结束即由 ATB 在项目根（合回后的 dev 版本）发起一次全量测试并等待结束，
   // 真实退出结果 / 被测提交 / 日志路径留痕在 loop.fulltestRun；启动失败保留待全量测试相位。
+  // BUG-20261217-014：本轮没有处理任何待合回条目（重跑场景）而仍有合回失败的运行在场时，
+  // 「已逐条处理完」不成立——返回点名这些条目（unmerged 字段）与处理入口，notice 说明被测
+  // dev 不含这些条目；本轮确实逐条处理过条目时不附加（REQ-20261212-001 SC-05 口径照旧）。
+  const unmerged = results.length ? [] : f_unmergedView(dataDir);
   const fulltest = await f_runRoundFullTest(dataDir);
   return {
     ok: true,
@@ -1682,8 +2085,9 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
     merged: results.filter((r) => r.state === 'merged').length,
     failed: results.filter((r) => r.state === 'failed').length,
     results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state, ...(r.reason ? { reason: r.reason } : {}) })),
+    ...(unmerged.length ? { unmerged, unmergedCount: unmerged.length } : {}),
     ...(fulltest ? { fulltest: f_fulltestView(fulltest) } : {}),
-    notice: f_fulltestNotice(fulltest),
+    notice: f_fulltestNotice(fulltest, unmerged),
   };
 }
 
@@ -1691,15 +2095,49 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
 // 由 ATB 在项目根重新发起一次 npm test 并留真实结果（新结果取代旧结果）；不带 --rerun 是处置
 // 完毕后的归档留痕——必须有已完成的真实测试结果支撑，且申报 result 与最近一次真实结果一致，
 // 否则拒绝（不合回清单归档、不回空闲）。归档后合回清单计数清零，loop 回 idle、可开新一轮。
+// BUG-20261217-015：不经串行合回的合入（run autocommit 重试、并发度 1 上报即合回、确认补交）也要
+// 有对「合入后 dev」的全量测试留痕入口——空闲下的 --rerun 放行为补测：账本无待合回 / 合回失败的
+// 未归档运行，且 dev 与最近一次全量测试留痕的被测提交不一致（留痕缺失本身视为有未覆盖合入，允许
+// 首次补测）时，相位先置待全量测试再走同一发起核心；dev 与留痕被测提交一致（无新合入）时维持拒绝，
+// 不发起无意义复测。归档留痕（--result）仍只在待全量测试相位；待全量测试相位内的现行行为一律不变。
 export async function i_loopFulltest(dataDir, { result = null, summary = '', by = null, rerun = false } = {}) {
+  // BUG-20261218-013：--rerun 会真实发起全量测试并写判定留痕——发起前校验执行构建与项目
+  //（或承载服务）同源，不一致拒绝且不推进 loop 相位、不发起测试进程。归档留痕（--result）
+  // 不发起测试进程，不在校验范围。
+  if (rerun) {
+    await i_assertDispatchBuildConsistency(dataDir, { action: '全量测试复测' });
+  }
   f_ensureDispatch(dataDir);
   const loop = f_readLoopState(dataDir);
   if (loop.phase !== 'fulltest') {
-    throw new i_AtbError('当前不在「待全量测试」相位：全量测试留痕只在串行合回（atb loop mergeback）处理完待合回条目之后记录');
+    if (!rerun) {
+      throw new i_AtbError('当前不在「待全量测试」相位：全量测试留痕只在串行合回（atb loop mergeback）处理完待合回条目之后记录');
+    }
+    // 合回相位或账本还有待合回 / 合回失败的未归档运行时不补测：合回流程收尾会自动发起全量测试
+    const openMergeRuns = f_mergeRuns(dataDir).filter((r) => r.merge.state === 'pending' || r.merge.state === 'failed');
+    if (loop.phase === 'mergeback' || openMergeRuns.length) {
+      const why = loop.phase === 'mergeback' ? '串行合回尚未结束' : `账本还有 ${openMergeRuns.length} 条待合回 / 合回失败的未归档运行`;
+      throw new i_AtbError(`当前不在「待全量测试」相位：${why}，请先执行 atb loop mergeback（合回完成后 ATB 会自动发起全量测试）`);
+    }
+    // 空闲且合回清单已清：dev 与最近一次留痕的被测提交一致（无新合入）时维持拒绝；被测提交读不到
+    // 时不阻塞（与留痕「读不到时留空」同口径），放行补测
+    const traced = (loop.fulltestRun && loop.fulltestRun.commit) ? loop.fulltestRun
+      : (loop.fulltest && loop.fulltest.commit) ? loop.fulltest : null;
+    const head = traced ? f_devHeadCommit(i_projectRootOfBoard(dataDir)) : null;
+    if (traced && head && head === traced.commit) {
+      throw new i_AtbError(`当前不在「待全量测试」相位：dev（${head.slice(0, 12)}）与最近一次全量测试留痕的被测提交一致，没有未覆盖的新合入，无需补测`);
+    }
+    f_saveLoopState(dataDir, { ...loop, phase: 'fulltest' });
   }
   if (rerun) {
     const record = await f_runRoundFullTest(dataDir, { force: true });
-    return { ok: true, rerun: true, fulltest: f_fulltestView(record), notice: f_fulltestNotice(record) };
+    // BUG-20261215-004：复测被依赖一致性核对拦下时（测试进程未发起），CLI 以失败结束并点名
+    // 四要素；留痕已按 start-failed + reason 记入 loop 状态（loop check 可见）。
+    if (record.status === 'start-failed' && String(record.reason || '').startsWith(i_DEPS_CONSISTENCY_PREFIX)) {
+      throw new i_AtbError(record.reason);
+    }
+    // BUG-20261217-014：显式复测时若仍有合回失败的运行在场，notice 同样如实点名（被测 dev 不含这些条目）。
+    return { ok: true, rerun: true, fulltest: f_fulltestView(record), notice: f_fulltestNotice(record, f_unmergedView(dataDir)) };
   }
   if (result !== 'pass' && result !== 'fail') {
     throw new i_AtbError('fulltest 的 --result 必须是 pass 或 fail');

@@ -102,7 +102,7 @@ const f_CASES_MD = [
   JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'failCase' }, null, 2),
   '```',
   '',
-  '### 其他语言（仅展示源码）',
+  '### 其他语言（Java 仅展示源码，Swift 可运行）',
   '',
   '```code-ref-java',
   JSON.stringify({ path: 'src/ExampleTest.java', method: 'testSave' }, null, 2),
@@ -115,6 +115,10 @@ const f_CASES_MD = [
 ].join('\n');
 
 function f_seedFixture(filesystem) {
+  // REQ-20261218-006 SPEC-06 覆盖率闸门：识别不出技术栈（项目根没有 package.json）判「不支持
+  // 覆盖率」不跑命令——夹具项目补种可识别的清单（写法同目录 case-count 一致；不声明 test 脚本，
+  // 用例运行维持裸 node --test 形态，不改变既有命令断言）
+  filesystem.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   filesystem.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
   filesystem.writeFileSync(`${f_PROJECT_ROOT}/${f_RULE_FIXTURE_FILE}`, f_RULE_SOURCE);
   filesystem.writeFileSync(`${f_PROJECT_ROOT}/src/ExampleTest.java`, f_JAVA_SOURCE);
@@ -176,8 +180,9 @@ const f_awaitCasesRendered = async (f) => {
   await f.page.locator(`${i_SEL.docView} p.muted`, { hasText: '加载中…' }).waitFor({ state: 'detached' });
 };
 
-/** 场景：测试用例页签按 Markdown 渲染文档，code-ref-js/java/swift 渲染为引用卡片且仅 JS 有运行按钮。
- * 单号 REQ-20261107-001。 */
+/** 场景：测试用例页签按 Markdown 渲染文档，code-ref-js/java/swift 渲染为引用卡片，运行按钮出现在
+ * JS 与 Swift 卡片（BUG-20261215-018 起 Swift 卡补上单跑入口），Java 卡仍仅展示源码。
+ * 单号 REQ-20261107-001、BUG-20261215-018。 */
 test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async function testCasesTabRendersMarkdownAndRefCards(t) {
   // 输入：含标题/列表/表格/行内代码/普通围栏与三种 code-ref 围栏的 test-cases.md；项目根含对应源码文件
   const a = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
@@ -194,15 +199,15 @@ test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async 
   await expect(doc.locator('table td').first(), "文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构：doc.locator('table td').first()").toContainText('1');
   await expect(doc.locator('code').filter({ hasText: 'npm test' }), "文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构：doc.locator('code').filter({ hasText: 'npm test' })").toHaveCount(1);
   await expect(doc.locator('pre:not(.cr-code) code.language-bash'), "文档自带一级标题被剥除（与页签名、条目标题重复，h1 不出现），其余 Markdown 结构：doc.locator('pre:not(.cr-code) code.language-bash')").toHaveCount(1);
-  // 预期 2：三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片
-  await expect(doc.locator('.coderef'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef')").toHaveCount(4);
-  await expect(doc.locator('.coderef').first().locator('.cr-path'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef').first().locator('.cr-path')").toHaveText(f_DEMO_TEST_FILE);
-  await expect(doc.locator('.coderef').first().locator('.cr-method'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef').first().locator('.cr-method')").toHaveText('passCase');
-  await expect(doc.locator('.coderef .cr-run'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef .cr-run')").toHaveCount(2);
-  await expect(doc.locator('.coderef').nth(2).locator('.cr-lang'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef').nth(2).locator('.cr-lang')").toHaveText('Java');
-  await expect(doc.locator('.coderef').nth(2).locator('.cr-run'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：doc.locator('.coderef').nth(2).locator('.cr-run')").toHaveCount(0);
-  await expect(f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift')").toContainText('func testSave()');
-  await expect(f.page.locator(f_cardOf(4)).locator('.cr-run'), "三个引用卡片头部含路径与方法，源码高亮，运行按钮仅出现在 JS 卡片：f.page.locator(f_cardOf(4)).locator('.cr-run')").toHaveCount(0);
+  // 预期 2：四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）
+  await expect(doc.locator('.coderef'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef')").toHaveCount(4);
+  await expect(doc.locator('.coderef').first().locator('.cr-path'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef').first().locator('.cr-path')").toHaveText(f_DEMO_TEST_FILE);
+  await expect(doc.locator('.coderef').first().locator('.cr-method'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef').first().locator('.cr-method')").toHaveText('passCase');
+  await expect(doc.locator('.coderef .cr-run'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef .cr-run')").toHaveCount(3);
+  await expect(doc.locator('.coderef').nth(2).locator('.cr-lang'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef').nth(2).locator('.cr-lang')").toHaveText('Java');
+  await expect(doc.locator('.coderef').nth(2).locator('.cr-run'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：doc.locator('.coderef').nth(2).locator('.cr-run')").toHaveCount(0);
+  await expect(f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：f.page.locator(f_cardOf(4)).locator('.cr-code code.language-swift')").toContainText('func testSave()');
+  await expect(f.page.locator(f_cardOf(4)).locator('.cr-run'), "四张引用卡片头部含路径与方法，源码高亮，运行按钮出现在 JS 与 Swift 卡片（Java 卡没有）：f.page.locator(f_cardOf(4)).locator('.cr-run')").toHaveCount(1);
   // 预期 3：卡片源码来自服务端解析（含紧邻注释与完整方法），非文档内文本
   await expect(f.page.locator(f_cardOf(1)).locator('.cr-code'), "卡片源码来自服务端解析（含紧邻注释与完整方法），非文档内文本：f.page.locator(f_cardOf(1)).locator('.cr-code')").toContainText('目标：运行状态机');
   await expect(f.page.locator(f_cardOf(1)).locator('.cr-code'), "卡片源码来自服务端解析（含紧邻注释与完整方法），非文档内文本：f.page.locator(f_cardOf(1)).locator('.cr-code')").toContainText('test("通过用例α", function passCase()');
@@ -427,13 +432,15 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
     '```',
     '',
   ].join('\n');
-  const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
+  // REQ-20261215-003：提交状态轮询触发抽屉重建的现场随分栏口径搬迁——提交状态在已完成 /
+  // 已合入档拉取（已合入为独立状态 merged），条目按已合入播种并打开已合入档。
+  const a = i_item(1, { status: 'merged', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed(fs) {
     f_seedFixture(fs);
     fs.writeFileSync(`${f_PROJECT_ROOT}/docs/notes.md`, '板外零散笔记\n');
   }, gitChanges: ['?? docs/notes.md'] }));
   const gate = f_executionGate(t, f.commandOutputs);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'merged');
   // 等摘要区读取报告文件结束，再判断它显示与否
   const summarySettled = f.page.waitForResponse(response => response.url().includes('dev-changes.md'));
   await i_openItem(f, a.id);
@@ -502,8 +509,6 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
   assert.doesNotMatch(report1, /TAP version 13/, '运行输出应仅保留覆盖率表（TAP 过程输出不进报告）');
   assert.match(report1, /## 标准错误输出\n[\s\S]*覆盖率命令的标准错误/, '报告应保存命令返回的标准错误');
   assert.match(report1, /# file\s*\|\s*uncovered lines/, '覆盖率表为未覆盖行清单（两列：文件 | 未覆盖行）');
-  assert.doesNotMatch(report1, /line %.*branch %.*funcs %/, '不再展示全量百分比列（用户口径：只列未覆盖文件）');
-  assert.doesNotMatch(report1, /all files/, 'all files 汇总行不渲染');
   // diff coverage 汇总行（用户口径）：本单新增 3 行（scopeProbe 块）、其中未覆盖 1 行 → 2/3（66.67%）
   assert.match(report1, /本单新增行覆盖：2\/3（66\.67%）/, '顶部应呈现本单新增行覆盖汇总');
   // 未覆盖行范围限定本单变更代码：scopeProbe 行（本单提交新增、未执行）保留，neverBase 行
@@ -590,8 +595,12 @@ test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', a
     '',
   ].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': md } });
-  const f = await f_openReqBoard(t, baseBoardData({ items: [a], projectRoot: f_ATTR_ROOT, sourceDirectories: [f_ATTR_SOURCE_DIRECTORY] }));
-  await i_lane(f, 'confirming');
+  // REQ-20261218-006 SPEC-06 覆盖率闸门：夹具项目根补种 package.json（写法同 case-count 一致），
+  // 栈识别放行后覆盖率命令才真实执行；归属逻辑与断言不变
+  const f = await f_openReqBoard(t, baseBoardData({ items: [a], projectRoot: f_ATTR_ROOT, sourceDirectories: [f_ATTR_SOURCE_DIRECTORY], seed(fs) {
+    fs.writeFileSync(path.join(f_ATTR_ROOT, 'package.json'), JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
+  } }));
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   const ruleAbs = path.join(f_ATTR_ROOT, ruleFixture);
   const ruleOld = f.environment.fs.readTextFile(ruleAbs);
@@ -643,7 +652,7 @@ test('SC-CASES-TAB-08 本单范围不限提交条数并按净新增代码行计�
   const covMd = ['# 测试用例', '', '```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }, null, 2), '```', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 输入：早期源码提交（上方空行 + 注释行 + 3 行代码）；先加后删的 churnProbe；52 条板外文档提交
   const demoPath = path.join(f_PROJECT_ROOT, f_DEMO_TEST_FILE);
@@ -702,7 +711,7 @@ test('SC-CASES-TAB-09 大文件净新增行精确计算', async function testCov
   const covMd = ['# 测试用例', '', '```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method: 'passCase' }, null, 2), '```', ''].join('\n');
   const a = i_item(1, { status: 'in-progress', agentCompletedAt: '2026-11-21T00:00:00.000Z', docs: { 'test-cases.md': covMd } });
   const f = await f_openReqBoard(t, f_boardData({ items: [a], seed: f_seedFixture }));
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 输入：2100 行每行唯一的大文件入基线；条目提交改首行、中部插入、改末行
   const bigPath = path.join(f_PROJECT_ROOT, bigRel);

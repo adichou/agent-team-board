@@ -1,7 +1,6 @@
 // REQ-20261211-004 用例耗时告警例外登记 — SPEC-05 清单管理与 SPEC-08 容错（浏览器黑盒，装配见共享 helper）。
 // 覆盖面：清单查看与修改并留痕（SC-10）、撤销登记留痕且下一轮回到 2000 判定（SC-11）、
 // 非 git 仓库登记不阻断（SC-12，兼 SPEC-08）。
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 
 import assert from 'node:assert/strict';
@@ -59,10 +58,17 @@ const f_NPM_TEST_ARGVS = [];
 function f_setupNpm(fs, outputs) {
   (fs.writeTextFile ?? fs.writeFileSync.bind(fs))('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } }));
   let index = 0;
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // lint 段即时通过，序列只按测试段消耗
+ // lint 段即时通过，序列只按测试段消耗
       const item = outputs[Math.min(index, outputs.length - 1)];
       index += 1;
       if (item.recordArgv) f_NPM_TEST_ARGVS.push([...argv]);
@@ -77,7 +83,7 @@ function f_setupNpm(fs, outputs) {
       if (item.stdout) proc.stdout.write(item.stdout);
       proc.emit('exit', item.exitCode ?? 0, null);
       proc.emit('close', item.exitCode ?? 0, null);
-    },
+      },
   });
 }
 
@@ -130,16 +136,6 @@ async function f_registerException(f, region, caseName, { limit, reason }) {
 // 结果，不能作为文件列表观测通道）
 const f_gitLogSubjects = (f) => String(f.environment.git.i_run(['log', '--format=%s']).stdout || '');
 const f_gitLastFiles = (f) => String(f.environment.git.i_run(['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD']).stdout || '');
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {

@@ -22,6 +22,8 @@ import { i_listVersions, i_mutateVersion, i_readVersion } from './build-store.mj
 import { i_versionNumberOf } from './publish-flow.mjs';
 import { i_scrubSecrets } from './beta-store.mjs';
 import { i_createRealAdapter as createRealAppleAdapter, i_findXcodeProject, i_makeAscJwt, i_ascGet, i_ascRequest, i_readAscCredentials, i_deriveDefaultExportOptions, i_pruneBetaBuildDirs, i_parsePbxprojTargets, i_parseEntitlementsCapabilities, i_reconcileCapabilities, i_ASC_FIXABLE_CAPABILITIES } from './beta-apple.mjs';
+// 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后由测试推进。
+import { setTimeout } from 'litenvi-node/lite-timer.mjs';
 
 const f_nowIso = () => new Date().toISOString();
 const f_sleep = (ms) => new Promise((r) => setTimeout(r, ms));

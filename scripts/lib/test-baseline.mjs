@@ -29,7 +29,11 @@ import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_readRefineStates } from './refine-states.mjs';
 import { i_readStatus, i_resolveItemDir, i_writeJsonAtomic } from './core-base.mjs';
+import { i_resolveTestDirs } from './commit-store.mjs';
 
+// 旧口径缺省目录（BUG-20261217-019）：仅剩 i_isTestFilePath 未传解析目录时的兼容形态使用
+//（上报拦截的用例登记检查沿用既有 scripts/tests 范围）；基线留存范围改由 i_resolveTestDirs
+// 统一解析（项目配置声明 ∪ 任务设置，都解析不到回落 scripts/tests，缺省值集中在 commit-store）。
 const f_TEST_DIR = 'scripts/tests';
 // 单文件留存上限：测试源码远小于此值；超限文件不留原文，检视涉及时按基线缺失处理
 const f_OBJECT_MAX_BYTES = 8 * 1024 * 1024;
@@ -44,9 +48,18 @@ const f_REASON_REQUEUED = '开发中途退回已计划后重新认领';
 const f_DETAIL_REQUEUED = '撤单重排或待人工决策复工后，被退回轮次的改动已混入工作区，无法再区分它们与开发前已有内容。';
 const f_REASON_DAMAGED = '基线记录损坏或原文缺失';
 
-// 内部：测试文件判定——scripts/tests/ 下的文件（与开发代码变更报告的测试分类同一边界）。
-export function i_isTestFilePath(p) {
-  return typeof p === 'string' && p.length > f_TEST_DIR.length && p.startsWith(`${f_TEST_DIR}/`);
+// 内部：测试文件判定——落在给定测试目录（i_resolveTestDirs 的解析结果）之下的文件（与开发
+// 代码变更报告的测试分类同一边界，BUG-20261217-019）。未传目录清单时沿旧口径只认 scripts/tests/
+// 前缀（既有调用方 case-registration 的用例登记检查范围保持不变）。
+export function i_isTestFilePath(p, testDirs = null) {
+  if (!Array.isArray(testDirs)) {
+    return typeof p === 'string' && p.length > f_TEST_DIR.length && p.startsWith(`${f_TEST_DIR}/`);
+  }
+  const rel = String(p || '');
+  return testDirs.some((d) => {
+    const dir = String(d || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    return Boolean(dir) && (rel === dir || rel.startsWith(`${dir}/`));
+  });
 }
 
 function f_git(root, args) {
@@ -142,16 +155,17 @@ function f_retainObject({ dataDir, projectRoot, rel, known, verifyKnown = false 
 //（快照已列）取并集；工作区已删除的已跟踪文件视为开发开始时不存在于工作区。只有未暂存的删除
 //（状态码第二位为 D）在这里跳过；暂存删除（D ）、合并冲突里本方已删（DU）等状态下文件已不在
 // 磁盘上却仍在索引里，会照样列入清单并记为读不到（ENOENT）——这类条目读取时按「留存时不存在」
-// 处理，不算留存失败（见 f_isAbsentEntry）。
-function f_retainFiles({ dataDir, projectRoot, snapshot }) {
-  const listed = f_git(projectRoot, ['ls-files', '--', f_TEST_DIR]);
+// 处理，不算留存失败（见 f_isAbsentEntry）。留存范围是 i_resolveTestDirs 解析出的测试目录
+//（BUG-20261217-019：项目声明目录并入留存范围，不只看 scripts/tests）。
+function f_retainFiles({ dataDir, projectRoot, snapshot, testDirs }) {
+  const listed = f_git(projectRoot, ['ls-files', '--', ...testDirs]);
   if (listed.status !== 0) throw new Error(`git ls-files 失败：${String(listed.stderr || listed.stdout || '').trim().slice(0, 200)}`);
   const files = {};
   const untracked = snapshot.untracked || {};
   const trackedHashes = snapshot.trackedHashes || {};
   const entries = snapshot.entries || {};
-  const paths = new Set(String(listed.stdout || '').split('\n').filter((p) => p && i_isTestFilePath(p)));
-  for (const p of Object.keys(entries)) if (i_isTestFilePath(p)) paths.add(p);
+  const paths = new Set(String(listed.stdout || '').split('\n').filter((p) => p && i_isTestFilePath(p, testDirs)));
+  for (const p of Object.keys(entries)) if (i_isTestFilePath(p, testDirs)) paths.add(p);
   for (const p of paths) {
     const code = entries[p];
     if (typeof code === 'string' && code[1] === 'D') continue;
@@ -200,7 +214,7 @@ function f_collectGarbage(dataDir) {
 // 用例误判为本单删除。下列情形一律保留条目、上报时照常拦截：本单在分支上提交过该文件的改动或
 // 删除（工作区版本与目标分支对不上）；本单在工作区里删了或改了目标分支仍保留的文件（状态条目
 // 还在）；文件只存在于本单工作分支、目标分支上从来没有（如分析阶段产出、尚未合回的用例文件）。
-function f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles, baselineSync, snapshot }) {
+function f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles, baselineSync, snapshot, testDirs }) {
   if (!baselineSync) return previousFiles;
   const { targetTip } = baselineSync;
   const head = f_git(projectRoot, ['rev-parse', 'HEAD']);
@@ -212,7 +226,7 @@ function f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles, baselineSyn
   };
   const files = { ...previousFiles };
   for (const [rel, entry] of Object.entries(previousFiles)) {
-    if (!entry?.object || !i_isTestFilePath(rel) || snapshot.entries[rel]) continue;
+    if (!entry?.object || !i_isTestFilePath(rel, testDirs) || snapshot.entries[rel]) continue;
     const inHead = f_blobHash(headTip, rel);
     const onTarget = f_blobHash(targetTip, rel);
     if (inHead == null) {
@@ -247,11 +261,12 @@ export function i_captureTestBaseline({ dataDir, projectRoot, itemId, owner = nu
     if (previous && previous.cycleKey === cycle.key) return previous; // 同周期续认：保留最早基线
     const refineRunId = f_refineRunIdOf(dataDir, itemId);
     const reanalyzed = previous != null && refineRunId != null && previous.refineRunId !== refineRunId;
+    const testDirs = i_resolveTestDirs(projectRoot); // 留存范围与提交分组、报告分类同一解析（BUG-20261217-019）
     // 非干净周期且上一份记录存在时沿用其文件版本（可能是空清单：老格式重排记录或当轮留存失败，
     // 如实沿用，不把中途工作区内容补拍成基线）；其余（干净周期 / 无记录可沿用 / 已重新分析）重新留存
     const files = (cycle.clean || previous == null || reanalyzed)
-      ? f_retainFiles({ dataDir, projectRoot, snapshot })
-      : f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles: previous.files, baselineSync, snapshot });
+      ? f_retainFiles({ dataDir, projectRoot, snapshot, testDirs })
+      : f_refreshSyncedFiles({ dataDir, projectRoot, previousFiles: previous.files, baselineSync, snapshot, testDirs });
     const record = {
       version: f_RECORD_VERSION,
       itemId,

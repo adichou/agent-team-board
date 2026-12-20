@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>强制删除有条目工作区的条目 · 交互演示</title>
+<style>
+/* 可调参数集中在 :root：配色沿用看板页面的浅色 / 深色变量，演示与产品观感一致。 */
+:root {
+  color-scheme: light;
+  --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #5b6880; --border: #dfe5ee;
+  --primary: #2563eb; --on-primary: #ffffff;
+  --danger: #c81e1e; --on-danger: #ffffff;
+  --warn-bg: #fdf1f1; --warn-line: #f0b4b4; --warn-text: #9b1c1c;
+  --ok-bg: #e8f6ed; --ok-text: #13703a;
+  --soft: rgba(127, 140, 170, 0.14); --soft-strong: rgba(127, 140, 170, 0.26);
+  --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  --backdrop: rgba(10, 16, 26, 0.45);
+  --radius: 8px; --radius-lg: 14px;
+  --font: system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #9aa8bd; --border: #2a3446;
+    --primary: #3b82f6; --on-primary: #ffffff;
+    --danger: #f87171; --on-danger: #1b1015;
+    --warn-bg: #2b1a1c; --warn-line: #7f3236; --warn-text: #fca5a5;
+    --ok-bg: #12271a; --ok-text: #86efac;
+    --soft: rgba(154, 168, 189, 0.16); --soft-strong: rgba(154, 168, 189, 0.28);
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+    --backdrop: rgba(0, 0, 0, 0.62);
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #9aa8bd; --border: #2a3446;
+  --primary: #3b82f6; --on-primary: #ffffff;
+  --danger: #f87171; --on-danger: #1b1015;
+  --warn-bg: #2b1a1c; --warn-line: #7f3236; --warn-text: #fca5a5;
+  --ok-bg: #12271a; --ok-text: #86efac;
+  --soft: rgba(154, 168, 189, 0.16); --soft-strong: rgba(154, 168, 189, 0.28);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+  --backdrop: rgba(0, 0, 0, 0.62);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.6 var(--font); }
+h1, h2, h3, p, ul, ol { margin: 0; }
+button, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--mono); font-size: 12px; }
+
+.demo-bar {
+  padding: 18px 22px 14px; border-bottom: 1px solid var(--border); background: var(--panel);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.demo-bar h1 { font-size: 18px; }
+.demo-bar > p { color: var(--muted); max-width: 980px; }
+.controls { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; }
+.control { display: flex; align-items: center; gap: 8px; }
+.control > label, .control > span { color: var(--muted); font-size: 13px; }
+.segment { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+.segment button { border: 0; background: transparent; padding: 5px 14px; cursor: pointer; color: var(--muted); }
+.segment button[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); }
+select { padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.check { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.plain-btn { border: 1px solid var(--border); background: var(--panel); border-radius: 8px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.plain-btn:hover { border-color: var(--soft-strong); }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; padding: 18px 22px 30px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+
+.stage { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.board { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow); }
+.lane-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.lane-head h2 { font-size: 15px; }
+.lane-head .count { background: var(--soft); border-radius: 999px; padding: 1px 9px; font-size: 12px; color: var(--muted); }
+.lane-head p { color: var(--muted); font-size: 13px; }
+.cards { display: flex; flex-direction: column; gap: 10px; }
+.card { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; align-items: center; gap: 10px; background: var(--panel); }
+.card.main { border-color: var(--soft-strong); }
+.card .title { flex: 1; min-width: 0; }
+.card .title strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .meta { color: var(--muted); font-size: 12px; }
+.chip { font-size: 12px; border-radius: 999px; padding: 2px 10px; background: var(--soft); color: var(--muted); white-space: nowrap; }
+.chip.parked { background: var(--soft); color: var(--muted); }
+.chip.busy { background: var(--soft-strong); color: var(--text); }
+.icon-btn { border: 1px solid var(--border); background: var(--panel); border-radius: 8px; width: 32px; height: 30px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.icon-btn:hover:not(:disabled) { color: var(--danger); border-color: var(--warn-line); }
+.icon-btn:disabled { opacity: 0.5; cursor: default; }
+.icon { display: block; }
+
+.facts { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow); }
+.facts h2 { font-size: 15px; margin-bottom: 6px; }
+.facts p { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+th { background: var(--soft); font-weight: 600; white-space: nowrap; }
+td .mono { word-break: break-all; }
+.yes { color: var(--ok-text); font-weight: 600; }
+.no { color: var(--warn-text); font-weight: 600; }
+.mismatch { color: var(--warn-text); }
+
+.notes { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow); font-size: 13px; }
+.notes h2 { font-size: 14px; margin: 14px 0 6px; }
+.notes h2:first-child { margin-top: 0; }
+.notes p, .notes li { color: var(--muted); }
+.notes ul, .notes ol { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+
+.modal-wrap { position: fixed; inset: 0; background: var(--backdrop); display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; z-index: 40; }
+.modal { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); width: 520px; max-width: 100%; padding: 18px; }
+.confirm-title { font-weight: 700; font-size: 15px; margin-bottom: 10px; }
+.confirm-message { color: var(--text); margin-bottom: 8px; }
+.confirm-sub { color: var(--muted); margin-bottom: 8px; font-size: 13px; }
+.confirm-detail { font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--soft); border-radius: 6px; padding: 4px 8px; margin-top: 6px; word-break: break-all; }
+.confirm-path { font-family: var(--mono); font-size: 12px; background: var(--soft); border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; word-break: break-all; cursor: pointer; }
+.confirm-worktree { background: var(--soft); border-radius: 6px; padding: 6px 10px; margin-bottom: 8px; font-size: 13px; word-break: break-all; }
+.confirm-worktree .confirm-worktree-path { font-family: var(--mono); font-size: 12px; }
+.modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--border); background: var(--panel); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.btn:hover { border-color: var(--soft-strong); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 10px 16px; max-width: min(760px, calc(100vw - 32px)); display: none; z-index: 50; }
+.toast.show { display: block; }
+.toast.err { border-color: var(--warn-line); background: var(--warn-bg); color: var(--warn-text); }
+.toast ul { margin: 6px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="icon-trash" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M6.5 4V2.8h3V4M4 4l.7 9.2a1 1 0 0 0 1 .8h4.6a1 1 0 0 0 1-.8L12 4M6.6 7v3.8M9.4 7v3.8"/></symbol>
+    <symbol id="icon-reset" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.5"/></symbol>
+  </defs>
+</svg>
+
+<header class="demo-bar">
+  <h1>强制删除有条目工作区的条目 · 交互演示</h1>
+  <p>还原 REQ-20261126-005 交付的删除核对与「无法删除」对话框，并演示本单新增的能力：被拦后可以走「强制删除 → 危险二次确认」一次删净条目与工作区。最上面这一栏的切换器只用于说明设计，不是要加进产品的控件。</p>
+  <div class="controls">
+    <div class="control">
+      <label for="mode">对照</label>
+      <div class="segment" role="group" aria-label="对照">
+        <button type="button" id="modeBefore" aria-pressed="false">修改前</button><button type="button" id="modeAfter" aria-pressed="true">修改后</button>
+      </div>
+    </div>
+    <div class="control">
+      <label for="scenario">示例条目的工作区状态</label>
+      <select id="scenario">
+        <option value="dirty">有未提交改动</option>
+        <option value="unique">有未合入 dev 的独有提交</option>
+        <option value="invalid">工作区目录无效</option>
+        <option value="git">Git 拒绝清理（强制也拦）</option>
+      </select>
+    </div>
+    <div class="control">
+      <span id="langLabel">产品文案</span>
+      <div class="segment" role="group" aria-labelledby="langLabel">
+        <button type="button" id="langZh" aria-pressed="true">中文</button><button type="button" id="langEn" aria-pressed="false">English</button>
+      </div>
+    </div>
+    <div class="control">
+      <span id="themeLabel">主题</span>
+      <div class="segment" role="group" aria-labelledby="themeLabel">
+        <button type="button" data-theme-btn="auto" aria-pressed="true">跟随系统</button><button type="button" data-theme-btn="light" aria-pressed="false">浅色</button><button type="button" data-theme-btn="dark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+    <button type="button" class="plain-btn" id="reset"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#icon-reset"></use></svg><span data-i18n="reset">重置演示</span></button>
+  </div>
+</header>
+
+<div class="layout">
+  <main class="stage">
+    <section class="board" aria-labelledby="laneTitle">
+      <div class="lane-head">
+        <h2 id="laneTitle"><span data-i18n="lane">待接受</span> <span class="count" id="laneCount">2</span></h2>
+        <p data-i18n="laneHint">点示例卡片上的垃圾桶，走一遍删除与强制删除。</p>
+      </div>
+      <div class="cards" id="cards"></div>
+      <div class="empty" id="empty" hidden>
+        <h3 data-i18n="emptyTitle">待接受暂无条目</h3>
+        <p data-i18n="emptyBody">示例条目已删除。点「重置演示」恢复。</p>
+      </div>
+    </section>
+
+    <section class="facts" aria-labelledby="factsTitle">
+      <h2 id="factsTitle" data-i18n="factsTitle">后台事实：磁盘与 Git 里留下了什么</h2>
+      <p data-i18n="factsHint">真实产品不显示这一栏，用来对照看板操作的实际结果。强制删除后，四样东西都应消失。</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr>
+            <th scope="col" data-i18n="factItem">条目</th>
+            <th scope="col" data-i18n="factDir">工作区目录</th>
+            <th scope="col" data-i18n="factWork">工作分支</th>
+            <th scope="col" data-i18n="factBookmark">书签分支</th>
+            <th scope="col" data-i18n="factRecord">记录</th>
+            <th scope="col" data-i18n="factNote">说明</th>
+          </tr></thead>
+          <tbody id="factsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <aside class="notes" aria-labelledby="notesTitle">
+    <h2 id="notesTitle" data-i18n="painTitle">被拦之后，今天只能手工清场</h2>
+    <p data-i18n="painBody">工作区有未交付内容时删除被拦是对的（防误删）；问题是放弃内容的出口只有终端手工 Git 操作，看板里没有一键放行。</p>
+    <h2 data-i18n="addTitle">本单新增的三步</h2>
+    <ol>
+      <li data-i18n="addStep1">「无法删除」对话框多一个危险的「强制删除」按钮。</li>
+      <li data-i18n="addStep2">点它弹出危险二次确认，写清将丢弃什么（未提交改动、未合入提交、整个工作区目录与条目）。</li>
+      <li data-i18n="addStep3">确认后带 force 参数一次删净；取消则什么都不动。Git 故障时强制也拦，现场保留。</li>
+    </ol>
+    <h2 data-i18n="useTitle">怎么用这个演示</h2>
+    <ul>
+      <li data-i18n="useStep1">切换工作区状态与「修改前 / 修改后」，对比对话框里有没有「强制删除」。</li>
+      <li data-i18n="useStep2">「Git 拒绝清理」状态下，修改后同样拦——强制不绕过 Git 故障。</li>
+      <li data-i18n="useStep3">演示提示不自动消失，方便对照；路径可点击复制（演示环境只作展示）。</li>
+    </ul>
+  </aside>
+</div>
+
+<div id="overlayRoot"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // 示例数据：路径、分支名都是演示用的假数据。
+  var WT_ROOT = '/Users/demo/Documents/src/agent-team-board-worktrees';
+  var SEED = [
+    { id: 'REQ-20261216-013', title: '支持强制删除有条目工作区的条目', hasWt: true, main: true },
+    { id: 'REQ-20261216-014', title: '示例：没有关联工作区的待接受需求', hasWt: false, main: false },
+  ];
+
+  // 产品文案：中文原文与英文对照（条目标题属于用户数据，不随语言切换）。
+  var T = {
+    zh: {
+      lane: '待接受', emptyTitle: '待接受暂无条目', emptyBody: '示例条目已删除。点「重置演示」恢复。',
+      laneHint: '点示例卡片上的垃圾桶，走一遍删除与强制删除。',
+      reset: '重置演示',
+      factsTitle: '后台事实：磁盘与 Git 里留下了什么',
+      factsHint: '真实产品不显示这一栏，用来对照看板操作的实际结果。强制删除后，四样东西都应消失。',
+      factItem: '条目', factDir: '工作区目录', factWork: '工作分支', factBookmark: '书签分支', factRecord: '记录', factNote: '说明',
+      painTitle: '被拦之后，今天只能手工清场',
+      painBody: '工作区有未交付内容时删除被拦是对的（防误删）；问题是放弃内容的出口只有终端手工 Git 操作，看板里没有一键放行。',
+      addTitle: '本单新增的三步',
+      addStep1: '「无法删除」对话框多一个危险的「强制删除」按钮。',
+      addStep2: '点它弹出危险二次确认，写清将丢弃什么（未提交改动、未合入提交、整个工作区目录与条目）。',
+      addStep3: '确认后带 force 参数一次删净；取消则什么都不动。Git 故障时强制也拦，现场保留。',
+      useTitle: '怎么用这个演示',
+      useStep1: '切换工作区状态与「修改前 / 修改后」，对比对话框里有没有「强制删除」。',
+      useStep2: '「Git 拒绝清理」状态下，修改后同样拦——强制不绕过 Git 故障。',
+      useStep3: '演示提示不自动消失，方便对照；路径可点击复制（演示环境只作展示）。',
+      parkedFlag: '已停放 · 批量完善后驳回',
+      deleteLabel: function (id) { return '删除 ' + id; },
+      deleteTitle: '删除（仅待接受，移除整个条目目录且不可恢复）',
+      busy: '删除中',
+      confirmTitle: function (id) { return '删除 ' + id + '？'; },
+      confirmBody: function (id) { return '「' + id + '」仍在待接受阶段；删除将移除整个条目目录（含全部文档），不可恢复，并将同步产生一条 git 提交留痕。'; },
+      confirmOk: '删除', cancel: '取消',
+      wtHint: '该条目有关联的独立工作区，删除时将一并清理：',
+      blockTitle: function (id) { return '无法删除 ' + id; },
+      copyPath: '复制工作区路径',
+      blockGuide: '条目与工作区均已保留，处理后可回到原入口重新删除。',
+      forceBtn: '强制删除',
+      forceConfirmTitle: function (id) { return '强制删除 ' + id + '？'; },
+      forceConfirmBody: '将丢弃该条目工作区里的全部未提交改动，以及工作分支、书签分支上尚未合入目标分支的提交；整个工作区目录连同条目一并删除，不可恢复。',
+      gitFailDetail: 'fatal: unable to remove worktree: Git 进程持有锁（演示模拟）',
+      gitFailReason: 'Git 清理工作区失败',
+      dirtyReason: '工作区里有未提交改动（含未跟踪文件），暂时无法删除',
+      uniqueReason: '工作区里有尚未合入目标分支的独有提交（书签分支可能存有尚未采纳的分析产出）',
+      invalidReason: '工作区目录无效（不是有效的 git 工作区）',
+      copiedTo: function (p) { return '已复制 ' + p + '（演示）'; },
+      successMsg: function (id) { return '✓ 已删除 ' + id + '，已清理关联工作区（演示）；强制删除亦同此提示，后台事实可对照。'; },
+      gitFailToast: '强制删除仍被 Git 故障拦下，条目与工作区保留（演示）',
+      factGone: '已删除', factKept: '在', factAbsence: '无',
+      scenarioNote: {
+        dirty: '未提交改动：notes.txt + 文档修改',
+        unique: '书签分支有 2 个未合入提交',
+        invalid: '目录还在，.git 指针失效',
+        git: 'Git 命令失败（演示模拟）',
+      },
+    },
+    en: {
+      lane: 'Submitted', emptyTitle: 'No submitted items', emptyBody: 'The sample item was deleted. Reset the demo to restore it.',
+      laneHint: 'Click the trash icon on the sample card to walk through delete and force delete.',
+      reset: 'Reset demo',
+      factsTitle: 'Behind the scenes: what remains on disk and in Git',
+      factsHint: 'Not part of the real product; compare actual results after each action. After a force delete nothing should remain.',
+      factItem: 'Item', factDir: 'Workspace dir', factWork: 'Work branch', factBookmark: 'Bookmark', factRecord: 'Record', factNote: 'Note',
+      painTitle: 'Blocked today means manual cleanup',
+      painBody: 'Blocking deletes with undelivered workspace content is right; what is missing is an explicit one-click way to give up the content.',
+      addTitle: 'Three additions in this item',
+      addStep1: 'A danger "Force delete" button in the blocked dialog.',
+      addStep2: 'A danger confirmation spelling out what is discarded (uncommitted changes, unmerged commits, the whole workspace and the item).',
+      addStep3: 'Confirming sends force and removes everything at once; cancel changes nothing. Git failures still block under force.',
+      useTitle: 'How to use this demo',
+      useStep1: 'Switch workspace states and Before/After to compare the dialogs.',
+      useStep2: 'With "Git refuses", force is still blocked — force never bypasses Git failures.',
+      useStep3: 'Toasts stay until dismissed; paths are clickable (demo only).',
+      parkedFlag: 'Parked · rejected after refine',
+      deleteLabel: function (id) { return 'Delete ' + id; },
+      deleteTitle: 'Delete (submitted only; removes the whole item directory, cannot be undone)',
+      busy: 'Deleting',
+      confirmTitle: function (id) { return 'Delete ' + id + '?'; },
+      confirmBody: function (id) { return '"' + id + '" is still submitted; deleting removes the whole item directory (all documents), cannot be undone, and leaves one git commit as a trace.'; },
+      confirmOk: 'Delete', cancel: 'Cancel',
+      wtHint: 'This item has a separate workspace that will be removed along with it:',
+      blockTitle: function (id) { return 'Cannot delete ' + id; },
+      copyPath: 'Copy workspace path',
+      blockGuide: 'The item and its workspace are all kept; after handling it you can delete again from the same entry.',
+      forceBtn: 'Force delete',
+      forceConfirmTitle: function (id) { return 'Force delete ' + id + '?'; },
+      forceConfirmBody: 'This discards all uncommitted changes in the item workspace and commits on the work and bookmark branches not yet merged into the target branch; the whole workspace directory is removed together with the item. This cannot be undone.',
+      gitFailDetail: 'fatal: unable to remove worktree: index.lock held (simulated)',
+      gitFailReason: 'Git failed to clean up the workspace',
+      dirtyReason: 'The workspace has uncommitted changes (including untracked files)',
+      uniqueReason: 'The workspace has commits not yet merged into the target branch (the bookmark branch may hold unadopted analysis output)',
+      invalidReason: 'The workspace directory is invalid (no longer a valid git worktree)',
+      copiedTo: function (p) { return 'Copied ' + p + ' (demo)'; },
+      successMsg: function (id) { return '✓ Deleted ' + id + ', separate workspace removed (demo); force delete shows the same toast — compare the facts table.'; },
+      gitFailToast: 'Force delete is still blocked by the Git failure; item and workspace kept (demo)',
+      factGone: 'removed', factKept: 'kept', factAbsence: 'none',
+      scenarioNote: {
+        dirty: 'Uncommitted: notes.txt + doc edit',
+        unique: 'Bookmark has 2 unmerged commits',
+        invalid: 'Directory exists, .git pointer broken',
+        git: 'Git command fails (simulated)',
+      },
+    },
+  };
+
+  var lang = 'zh';
+  var modeAfter = true; // 修改后（含强制删除入口）
+  var scenario = 'dirty';
+  var deleted = { main: false };
+  var busy = false;
+  var dialogOpen = false;
+
+  function t(key) { return T[lang][key]; }
+  function tf(key) { return T[lang][key]; }
+  function $(id) { return document.getElementById(id); }
+
+  function setPressed(btn, on) { btn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+
+  // 主题切换：auto / light / dark（写 data-theme，auto 时移除）。
+  document.querySelectorAll('[data-theme-btn]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var v = btn.getAttribute('data-theme-btn');
+      if (v === 'auto') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', v);
+      document.querySelectorAll('[data-theme-btn]').forEach(function (b) { setPressed(b, b === btn); });
+    });
+  });
+
+  function applyLang() {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n');
+      var v = T[lang][key];
+      if (typeof v === 'string') el.textContent = v;
+    });
+    setPressed($('langZh'), lang === 'zh');
+    setPressed($('langEn'), lang === 'en');
+    renderCards(); renderFacts(); // 重绘携带文案的动态区域
+    if (dialogOpen) { closeOverlays(); toast(lang === 'zh' ? '已切换语言，演示对话框已关闭；重置后可重新走流程' : 'Language switched; dialogs closed. Reset to replay the flow.'); }
+  }
+  $('langZh').addEventListener('click', function () { lang = 'zh'; applyLang(); });
+  $('langEn').addEventListener('click', function () { lang = 'en'; applyLang(); });
+  $('modeBefore').addEventListener('click', function () { modeAfter = false; setPressed($('modeBefore'), true); setPressed($('modeAfter'), false); renderFacts(); });
+  $('modeAfter').addEventListener('click', function () { modeAfter = true; setPressed($('modeBefore'), false); setPressed($('modeAfter'), true); renderFacts(); });
+  $('scenario').addEventListener('change', function () { scenario = this.value; renderFacts(); });
+  $('reset').addEventListener('click', function () { deleted.main = false; busy = false; closeOverlays(); renderCards(); renderFacts(); toast(lang === 'zh' ? '演示已重置' : 'Demo reset'); });
+
+  function toast(msg, isErr) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (isErr ? ' err' : '');
+    el.onclick = function () { el.className = 'toast'; };
+  }
+
+  function closeOverlays() { $('overlayRoot').innerHTML = ''; dialogOpen = false; }
+
+  function renderCards() {
+    var box = $('cards');
+    box.innerHTML = '';
+    var shown = SEED.filter(function (it) { return !(it.main && deleted.main); });
+    shown.forEach(function (it) {
+      var card = document.createElement('div');
+      card.className = 'card' + (it.main ? ' main' : '');
+      var title = document.createElement('div');
+      title.className = 'title';
+      var st = document.createElement('strong');
+      st.textContent = it.title;
+      var meta = document.createElement('span');
+      meta.className = 'meta mono';
+      meta.textContent = it.id + (it.main ? ' · ' + T[lang].scenarioNote[scenario] : '');
+      title.appendChild(st); title.appendChild(meta);
+      card.appendChild(title);
+      if (it.main && it.hasWt) {
+        var chip = document.createElement('span');
+        chip.className = 'chip parked';
+        chip.textContent = t('parkedFlag');
+        card.appendChild(chip);
+      }
+      if (it.main && busy) {
+        var bchip = document.createElement('span');
+        bchip.className = 'chip busy';
+        bchip.textContent = t('busy');
+        card.appendChild(bchip);
+      }
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'icon-btn';
+      btn.setAttribute('aria-label', tf('deleteLabel')(it.id));
+      btn.title = t('deleteTitle');
+      btn.disabled = busy && it.main;
+      btn.innerHTML = '<svg class="icon" width="16" height="16" aria-hidden="true"><use href="#icon-trash"></use></svg>';
+      btn.addEventListener('click', function () { startDelete(it); });
+      card.appendChild(btn);
+      box.appendChild(card);
+    });
+    $('laneCount').textContent = String(shown.length);
+    $('empty').hidden = shown.length > 0;
+  }
+
+  // 后台事实表：四样东西的存留 + 说明。git 状态独立标记（故障注入中）。
+  var gitFault = false;
+  function renderFacts() {
+    var body = $('factsBody');
+    body.innerHTML = '';
+    SEED.forEach(function (it) {
+      if (!it.hasWt) return;
+      var gone = it.main && deleted.main;
+      var yes = '<span class="yes">' + t('factKept') + '</span>';
+      var no = '<span class="no">' + t('factAbsence') + '</span>';
+      var note = gone
+        ? (scenario === 'git' && !modeAfter ? '' : (it.main && modeAfter ? (lang === 'zh' ? '删除时一并清理' : 'removed with the item') : ''))
+        : '<span class="mono">' + t('scenarioNote')[scenario] + '</span>';
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td><span class="mono">' + it.id + '</span></td>'
+        + '<td>' + (gone ? no : yes) + ' <span class="mono">' + WT_ROOT + '/' + it.id + '</span></td>'
+        + '<td>' + (gone ? no : yes) + ' <span class="mono">atb/' + it.id + '</span></td>'
+        + '<td>' + (gone ? no : yes) + ' <span class="mono">atb/parked/' + it.id + '</span></td>'
+        + '<td>' + (gone ? no : yes) + '</td>'
+        + '<td>' + note + '</td>';
+      body.appendChild(tr);
+    });
+  }
+
+  // 通用弹层：返回 { box, close }；同时只开一层。
+  function openModal(build) {
+    closeOverlays();
+    dialogOpen = true;
+    var wrap = document.createElement('div');
+    wrap.className = 'modal-wrap';
+    var box = document.createElement('div');
+    box.className = 'modal confirm-box';
+    wrap.appendChild(box);
+    var close = function () { closeOverlays(); };
+    wrap.addEventListener('click', function (e) { if (e.target === wrap) close(); });
+    build(box, close);
+    $('overlayRoot').appendChild(wrap);
+    return { box: box, close: close };
+  }
+
+  function btnRow(box, close, buttons) {
+    var foot = document.createElement('div');
+    foot.className = 'modal-foot';
+    buttons.forEach(function (spec) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn' + (spec.kind ? ' ' + spec.kind : '');
+      b.textContent = spec.text;
+      if (spec.attrs) Object.keys(spec.attrs).forEach(function (k) { b.setAttribute(k, spec.attrs[k]); });
+      b.addEventListener('click', function () { spec.onClick(close); });
+      foot.appendChild(b);
+    });
+    box.appendChild(foot);
+  }
+
+  // 第一步：删除确认框（与现状一致，含工作区提示行）。
+  function startDelete(it) {
+    openModal(function (box, close) {
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      var h = document.createElement('div');
+      h.className = 'confirm-title';
+      h.textContent = tf('confirmTitle')(it.id);
+      box.appendChild(h);
+      var m = document.createElement('div');
+      m.className = 'confirm-message';
+      m.textContent = tf('confirmBody')(it.id);
+      box.appendChild(m);
+      var w = document.createElement('div');
+      w.className = 'confirm-worktree';
+      w.setAttribute('data-confirm-worktree', '');
+      w.textContent = t('wtHint');
+      var p = document.createElement('span');
+      p.className = 'confirm-worktree-path';
+      p.textContent = WT_ROOT + '/' + it.id;
+      w.appendChild(p);
+      box.appendChild(w);
+      btnRow(box, close, [
+        { text: t('cancel'), onClick: function () { close(); } },
+        { text: t('confirmOk'), kind: 'danger', onClick: function () { close(); doDelete(it); } },
+      ]);
+    });
+  }
+
+  // 第二步：删除执行 → 被拦（弹「无法删除」）或成功。git 故障状态下始终拦。
+  function doDelete(it) {
+    busy = true;
+    renderCards();
+    setTimeout(function () {
+      busy = false;
+      var blockedReason = scenario === 'git' ? t('gitFailReason')
+        : scenario === 'dirty' ? t('dirtyReason')
+        : scenario === 'unique' ? t('uniqueReason')
+        : t('invalidReason');
+      // 演示简化：示例条目工作区总有未交付内容或故障，普通删除一律被拦；
+      // 真实产品中干净工作区随删除一并清理（见 REQ-20261126-005）。
+      openBlocked(it, blockedReason, scenario === 'git' ? t('gitFailDetail') : null);
+    }, 350);
+  }
+
+  // 「无法删除」对话框：修改后新增「强制删除」入口（修改前没有，用于对照）。
+  function openBlocked(it, reasonText, detail) {
+    openModal(function (box, close) {
+      box.setAttribute('data-delete-blocked', '');
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      var h = document.createElement('div');
+      h.className = 'confirm-title';
+      h.textContent = tf('blockTitle')(it.id);
+      box.appendChild(h);
+      var r = document.createElement('div');
+      r.className = 'confirm-message';
+      r.setAttribute('data-block-reason', '');
+      r.textContent = reasonText;
+      if (detail) {
+        var d = document.createElement('div');
+        d.className = 'confirm-detail';
+        d.textContent = detail;
+        r.appendChild(d);
+      }
+      box.appendChild(r);
+      var p = document.createElement('div');
+      p.className = 'confirm-path';
+      p.setAttribute('data-block-path', '');
+      p.textContent = WT_ROOT + '/' + it.id;
+      p.title = t('copyPath');
+      p.addEventListener('click', function () { toast(tf('copiedTo')(WT_ROOT + '/' + it.id)); });
+      box.appendChild(p);
+      var g = document.createElement('div');
+      g.className = 'confirm-sub';
+      g.textContent = t('blockGuide');
+      box.appendChild(g);
+      var buttons = [
+        { text: t('copyPath'), attrs: { 'data-delete-copy-path': '' }, onClick: function () { toast(tf('copiedTo')(WT_ROOT + '/' + it.id)); } },
+      ];
+      if (modeAfter) buttons.push({ text: t('forceBtn'), kind: 'danger', attrs: { 'data-delete-force': '' }, onClick: function () { openForceConfirm(it); } });
+      buttons.push({ text: t('cancel'), onClick: function () { close(); } });
+      btnRow(box, close, buttons);
+    });
+  }
+
+  // 第三步：危险二次确认。确认 → 强制成功（Git 故障时仍拦）；取消 → 现场不动。
+  function openForceConfirm(it) {
+    openModal(function (box, close) {
+      box.setAttribute('data-delete-force-confirm', '');
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      var h = document.createElement('div');
+      h.className = 'confirm-title';
+      h.textContent = tf('forceConfirmTitle')(it.id);
+      box.appendChild(h);
+      var m = document.createElement('div');
+      m.className = 'confirm-message';
+      m.textContent = t('forceConfirmBody');
+      box.appendChild(m);
+      var s = document.createElement('div');
+      s.className = 'confirm-sub mono';
+      s.textContent = WT_ROOT + '/' + it.id;
+      box.appendChild(s);
+      btnRow(box, close, [
+        { text: t('cancel'), onClick: function () { close(); toast(lang === 'zh' ? '已取消：条目与工作区原样保留' : 'Cancelled: item and workspace untouched'); } },
+        { text: t('forceBtn'), kind: 'danger', attrs: { 'data-force-confirm-ok': '' }, onClick: function () { close(); forceDelete(it); } },
+      ]);
+    });
+  }
+
+  function forceDelete(it) {
+    if (scenario === 'git') {
+      // SPEC-04：Git 执行失败时强制也不绕过，现场保留。
+      toast(t('gitFailToast'), true);
+      renderFacts();
+      return;
+    }
+    busy = true;
+    renderCards();
+    setTimeout(function () {
+      busy = false;
+      deleted.main = true;
+      toast(tf('successMsg')(it.id));
+      renderCards();
+      renderFacts();
+    }, 450);
+  }
+
+  renderCards();
+  renderFacts();
+})();
+</script>
+</body>
+</html>

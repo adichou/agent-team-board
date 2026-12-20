@@ -6,34 +6,13 @@
 // 触发分钟内」的实际情形相悖，预期 2 断言失败（红灯）。与 BUG-20261211-005 的 cron 用例不同，
 // 定时发布模块无自排定时器、tick 只挂请求：虚拟时钟一步推进期间没有检查落在触发分钟内，构造
 // 「服务在运行但分钟内没检查到」无需文件边界注入。
-// 真实页面与生产前后端；环境边界只用 litenvi-node（lite-timer 虚拟时钟经 node:module register
-// hook 遮蔽注入 scripts/lib/scheduled-release.mjs，与 scheduled-release-skip-req-20261210-013
+// 真实页面与生产前后端；环境边界只用 litenvi-node（scripts/lib/scheduled-release.mjs 的时间绑定
+// 显式导入自 litenvi-node/lite-timer.mjs、走 lite-timer 虚拟时钟，与 scheduled-release-skip-req-20261210-013
 // 用例同型装配；lite-fs 内存卷承载设置分区与触发留痕），不替换自研业务函数、不预置业务结果。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：定时发布模块的时间绑定改走注入的 lite-timer（未 t_mock 时与原生一致）。
-const f_SR_MODULE = new URL('../../../lib/scheduled-release.mjs', import.meta.url).href;
-const f_TIMER_SOURCE = import.meta.resolve('litenvi-node/lite-timer.mjs');
-const f_timerPrepend = `
-import liteTimer from ${JSON.stringify(f_TIMER_SOURCE)};
-export const setTimeout = liteTimer.setTimeout;
-export const clearTimeout = liteTimer.clearTimeout;
-export const setInterval = liteTimer.setInterval;
-export const clearInterval = liteTimer.clearInterval;
-export const Date = liteTimer.Date;
-`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  if (url === ${JSON.stringify(f_SR_MODULE)}) {
-    const result = await next(url, context);
-    return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  }
-  return next(url, context);
-}`), { parentURL: import.meta.url });
 
 const f_SETTINGS_FILE = `${i_BOARD_ROOT}/runtime/tasks/settings.json`;
 const f_STATE_FILE = `${i_BOARD_ROOT}/runtime/scheduled-release/state.json`;
@@ -74,8 +53,8 @@ async function f_advanceTo(ms) {
  * 场景：服务运行中错过定时发布触发点时留痕原因按实际情形写准（EXPECT-01）——看板服务自模块
  * 加载起持续运行，触发分钟内没有任何请求、触发分钟后经公开接口发起检查，从
  * runtime/scheduled-release/state.json 的 lastSkip.reason 独立读取留痕事实。
- * 输入：【时钟】lite-timer 从固定纪元 mock（scheduled-release.mjs 的时间绑定经遮蔽注入落到虚拟
- * 时钟，模块随服务启动加载，加载时刻=纪元早于触发点）；【页面】打开看板（纪元为周五 08:00，
+ * 输入：【时钟】lite-timer 从固定纪元 mock（scheduled-release.mjs 的时间绑定显式导入自
+ * lite-timer、落到虚拟时钟，模块随服务启动加载，加载时刻=纪元早于触发点）；【页面】打开看板（纪元为周五 08:00，
  * 下一个触发点为周六 09:00）；【文件】播种设置分区（每 1 周）与留痕基线（已处理到 12-05）；
  * 【操作】虚拟时钟一步推进到周六 09:05（跨过触发分钟，期间无请求、分钟内无任何检查），再经
  * GET /api/build/state 发起检查（到期 tick 挂在该请求上、先于路由同步执行）。

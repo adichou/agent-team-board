@@ -1,29 +1,14 @@
 // REQ-20261203-003 AI 测试（QA）补充用例：对照规格补缺失用例 + 头脑风暴补路径分支（只增不改）。
 // 装配与 cron-coverage-duration-req-20261203-003.test.mjs 同型：浏览器黑盒用例（lite 链：真实页面 +
 // 生产前后端）；npm / node 用户命令经 lite-cmd-mgr 替身返回受控 TAP（命令边界，不替换解析、
-// 基准比较、告警与落账逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs
-// 注入 lite-timer 遮蔽绑定；ATB_CRON_TICK_MS=100 加速到期检查。
-// 覆盖面：覆盖率报告按「分支」列取值（SPEC-03）、0% 与 100% 边界（SPEC-03/SPEC-04）、
-// 连续多次真实运行的基准选取（跳过失败运行；失败态照常记录并展示覆盖率与耗时，SPEC-04/SPEC-06）、
-// 嵌套（缩进）用例的耗时统计（SPEC-06）、刚超过 2 秒与多条告警（SPEC-06）、历史展开里的覆盖率行
+// 基准比较、告警与落账逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=100 加速到期检查。 覆盖面：覆盖率报告按「分支」列取值（SPEC-03）、0% 与 100% 边界（SPEC-03/SPEC-04）、 连续多次真实运行的基准选取（跳过失败运行；失败态照常记录并展示覆盖率与耗时，SPEC-04/SPEC-06）、 嵌套（缩进）用例的耗时统计（SPEC-06）、刚超过 2 秒与多条告警（SPEC-06）、历史展开里的覆盖率行
 // 与耗时告警块（界面设计）、基准按两位小数比较（SPEC-04）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -46,13 +31,28 @@ const f_createTask = (f) =>
   f.environment.http.request('POST', `/api/cron-tasks?project=${encodeURIComponent(i_PROJECT_ROOT)}`, { name: '夜间全量测试', cron: '* * * * *', enabled: true });
 
 // npm 用户命令替身：每次执行依次返回 outputs 队列里的一条输出（用尽后重复最后一条），退出码同取
-function f_setupNpmSequence(fs, outputs) {
+function f_setupNpmSequence(fs, outputs, rerun = null) {
   (fs.writeTextFile ?? fs.writeFileSync.bind(fs))('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
   let index = 0;
-  mgr.t_defineUserCommand('npm', {
+  // REQ-20261218-006 SPEC-03：静态检查段（eslint 替身）即时通过，序列只按覆盖率测试段（node 替身）消耗
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null);
+      proc.emit('close', 0, null);
+    },
+  });
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // REQ-20261209-001 两段编排：lint 段即时通过，序列只按测试段消耗
+      // 失败重跑调用（--test-name-pattern）按固定输出回应，不消耗序列（REQ-20261218-006 SPEC-03：
+      // 覆盖率测试段与失败重跑都经 node 命令，按实参形态分流）
+      if (rerun && argv.includes('--test-name-pattern')) {
+        proc.stdout.write(rerun.stdout);
+        proc.emit('exit', rerun.exitCode ?? 0, null);
+        proc.emit('close', rerun.exitCode ?? 0, null);
+        return;
+      }
       const item = outputs[Math.min(index, outputs.length - 1)];
       index += 1;
       // REQ-20261211-004 SPEC-01：按收到的 --test-reporter-destination 参数把 node:test 事件流
@@ -77,17 +77,6 @@ function f_setupNpmSequence(fs, outputs) {
 }
 
 // node 用户命令替身（失败重跑轮）：恒返回指定 TAP 与退出码
-function f_setupNodeRerun(stdout, exitCode = 0) {
-  mgr.t_defineUserCommand('node', {
-    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
-    i_run(argv, ctx, proc) {
-      proc.stdout.write(stdout);
-      proc.emit('exit', exitCode, null);
-      proc.emit('close', exitCode, null);
-    },
-  });
-}
-
 // 一条通过的用例块（indent 为缩进层数，模拟嵌套在文件 / 套件下的用例行）
 const f_case = (name, durationMs, indent = '') =>
   `${indent}ok 1 - ${name}\n${indent}  ---\n${indent}  duration_ms: ${durationMs}\n${indent}  ...`;
@@ -139,7 +128,7 @@ const f_historyRun = (id, triggerAt, { coverage = null, slowCases = null } = {})
   durationMs: 60_000,
   lint: { ok: true, error: '' },
   test: { ran: true, pass: 40, fail: 0, output: 'TAP version 13\n# tests 40\n# pass 40\n# fail 0\n' },
-  summary: 'npm test 通过（通过 40 · 失败 0）',
+  summary: '覆盖率测试通过（通过 40 · 失败 0）',
   failures: [],
   excludedCount: 0,
   bugIds: [],
@@ -265,8 +254,7 @@ test('QA-CV-11 失败运行照常记录展示覆盖率与耗时但不作基准',
         ] },
       { exitCode: 0, stdout: f_tap({ cases: [f_case('QA-OK-08 第三次用例', 10)], columns: ['79.00', '79.00', '79.00'] }),
         events: [{ file: 'scripts/tests/qa/third.test.mjs', name: 'QA-OK-08 第三次用例', durationMs: 10 }] },
-    ]);
-    f_setupNodeRerun(`TAP version 13\nnot ok 1 - ${failingName}\n  ---\n  location: './scripts/tests/ui/tasks/qa-fail.test.mjs:1:1'\n  message: 重跑仍失败\n  ...\n1..1\n# pass 0\n# fail 1\n`, 1);
+    ], { stdout: `TAP version 13\nnot ok 1 - ${failingName}\n  ---\n  location: './scripts/tests/ui/tasks/qa-fail.test.mjs:1:1'\n  message: 重跑仍失败\n  ...\n1..1\n# pass 0\n# fail 1\n`, exitCode: 1 });
   } });
   await f_ensureTask(f);
   const first = await f_runOnce(f, ['ok']);

@@ -1,0 +1,155 @@
+// BUG-20261217-005 用例（SC-02）：CLI 入口模块加载慢于装配等待预算时装配不得放弃。
+// 根因（证据：runtime/dispatch/fulltest-2026-12-16T20-13-03-977Z.log 与本单对照实验）：litenvi
+// 对每次 spawn 用 litenviRun 查询串穿透 ESM 缓存，atb CLI 与守护 server.mjs 各自全量重载模块图
+//（88 个 lib 模块 + 57/36 条顶层 import），自然冷加载即需上百毫秒真实时间；而拨动驱动的固定拍数
+// 约 30～90 毫秒真实时间就耗尽——CLI 加载远未完成时装配就放弃，全量测试批量红灯。
+// 装配放弃后在途 serve 仍继续执行，门面还原后外溢真实世界（实测重启真实 8888 看板并遗留真实
+// 守护进程，即全量日志「版本过旧…自动重启」「复用现有实例：8888」的来源）；本用例带防外溢围栏
+//（f_fenceOutstandingCli：门面还原前等在途 serve 落定）。
+// 等待方式（REQ-20261217-008 修订）：装配等待改为真实时钟窗口（解冻 → 纯等退出 → 重冻结），不设
+// 预算、无放弃分支——慢加载只是真实时间多花一段，等待等到 CLI 真正退出；拨动等待与 20 秒守护
+// 竞赛退役（真实定时器竞赛被 lint 清零，挂死由运行器按文件预算兜底）。
+// 环境边界：lite 五门面 + lite-timer 全部 t_mock（与 serve-boot-frozen-clock-bug-20261211-009
+// 同构装配），CLI 经安装得到的 atb 命令启动（i_installedAtbEnv），守护与探活走内存世界，不
+// Mock 自研业务步骤；「慢加载」经 node:module register 装载钩子在模块边界注入确定次数的事件
+// 循环轮转（不睡真实时间、不替身业务函数——真实模块加载照常执行；与本文件其它 register 用法
+// 一样只在模块边界加观测，不注入任何业务绑定）。SC-01（守护慢加载）在 serve-guard-slow-load
+// 同号文件，SC-03 在 ui/board。
+import assert from 'node:assert/strict';
+import { register } from 'node:module';
+import { test } from 'node:test';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import liteFs from 'litenvi-node/lite-fs.mjs';
+import os from 'litenvi-node/lite-os.mjs';
+import liteHttp from 'litenvi-node/lite-http.mjs';
+import liteServer from 'litenvi-node/lite-server.mjs';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
+import liteTimer from 'litenvi-node/lite-timer.mjs';
+import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
+import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
+import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_waitForServeClose } from '../../lib/serve-clock.mjs';
+// 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 atb bin 的虚拟执行，os 供进程门面
+t_installNodeCommands();
+t_installOsCommands();
+
+// 慢加载注入（模块边界，真实加载照常执行）：装载钩子对命中的模块按轮转数配置先空转指定次数的
+// 事件循环，再交还默认装载器。配置经状态文件传递——Node 22 起 register 装载钩子跑在独立线程，
+// globalThis 不共享（本单对照实验实测：钩子线程读到的恒为空配置），文件是测试与钩子线程的
+// 协调通道：spawn 前写入、收尾删除（删除后钩子按 0 处理）。注入目标是模块加载这一
+// 「真实世界的异步工作」本身——与高负载下拉慢模块加载等价，但不依赖机器负载、可确定性复现；
+// 不使用固定睡眠（时间行为不由真实睡眠模拟）。
+const f_STATE_FILE = path.join(os.tmpdir(), `atb-serve-slow-load-cli-${process.pid}.json`); // 进程内唯一，不跨文件泄漏
+register('data:text/javascript,' + encodeURIComponent(`
+import fs from 'node:fs';
+export async function load(url, context, next) {
+  const pathname = String(url).split('?')[0];
+  const suffix = pathname.endsWith('/scripts/atb.mjs') ? 'atb' : pathname.endsWith('/scripts/server.mjs') ? 'server' : null;
+  let turns = 0;
+  if (suffix) {
+    try { turns = Number(JSON.parse(fs.readFileSync('${f_STATE_FILE}', 'utf8'))[suffix]) || 0; } catch { turns = 0; }
+  }
+  for (let i = 0; i < turns; i++) await new Promise((resolve) => setImmediate(resolve));
+  return next(url, context);
+}`), { parentURL: import.meta.url });
+
+// 私有：登记慢加载轮转数（spawn 前调用）。先强制还原 lite-fs（幂等）保证直写真实盘——不依赖
+// 上一用例收尾还原是否成功；省略的键按 0 处理。
+function f_armSlowLoad(turns) {
+  liteFs.t_unmock();
+  liteFs.writeFileSync(f_STATE_FILE, JSON.stringify({ atb: 0, server: 0, ...turns }));
+}
+// 私有：撤销慢加载（用例收尾调用）：删除状态文件，钩子读不到即按 0 处理；须在 lite-fs 还原后调用
+function f_disarmSlowLoad() {
+  liteFs.rmSync(f_STATE_FILE, { force: true });
+}
+
+const f_EPOCH = Date.parse('2026-11-25T10:00:30.000Z'); // 与 serve-boot-frozen-clock 装配同纪元
+const f_ROOT = '/mock/project';
+const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // 仓库真实盘：serve/server 源码走真实读取
+const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs'))); // lite 框架真实盘
+// 轮转数取值依据（确定性红线推导，REQ-20261217-008 修订后保留）：注入 4000 次轮转在拨动时代
+// 确定性超过 60 拍预算（红灯不依赖机器负载）；真实时钟窗口下它等价于一段确定的额外加载耗时，
+// 装配等待照常等到 CLI 加载完成——护栏从「预算内不放弃」变为「等待等到真实加载完成」。
+const f_SLOW_TURNS = 4000;
+
+// 私有：取一个真实空闲端口（真实 http Server 绑定后关闭，先于门面 mock），供内存看板声明监听
+async function f_freePort() {
+  const socket = liteServer.createServer();
+  await new Promise((resolve, reject) => { socket.once('error', reject); socket.listen(0, '127.0.0.1', resolve); });
+  const port = socket.address().port;
+  await new Promise((resolve) => socket.close(resolve));
+  return port;
+}
+
+// 私有：经 http 门面向看板发 JSON 请求，返回状态码与解析后的 JSON
+function f_request(port, pathname) {
+  return new Promise((resolve, reject) => {
+    const request = liteHttp.request({ hostname: '127.0.0.1', port, path: pathname, method: 'GET' }, (response) => {
+      let text = '';
+      response.on('data', (chunk) => { text += chunk; });
+      response.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(text); } catch { json = null; }
+        resolve({ status: response.statusCode, json });
+      });
+      response.on('error', reject);
+    });
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+// 私有：装配与 serve-boot-frozen-clock 同构的 bin 内存世界并 spawn `atb serve`，返回关闭等待。
+// 本装配只搭世界、记账与拉起 CLI，不做等待、不做断言；慢加载轮转数由用例先行登记。
+async function f_serveWorld(t) {
+  const port = await f_freePort();
+  t.after(() => {
+    liteTimer.t_unmock();
+    liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();
+    f_disarmSlowLoad(); // 慢加载逐例撤销（lite-fs 已还原，删除真实状态文件），不污染后续用例
+  });
+  liteFs.t_mock({ exclude: [f_REPO, f_LIB] });
+  liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
+  liteProcess.t_mock({ cwd: f_ROOT });
+  liteTimer.t_mock({ now: f_EPOCH });
+  liteFs.mkdirSync('/tmp', { recursive: true }); // serve 守护日志 openSync('/tmp/...','a') 需父目录存在
+  liteFs.mkdirSync(`${f_ROOT}/agent-team-board/data`, { recursive: true }); // boot 期 dataDirFrom 须命中板根
+  liteFs.writeFileSync('/mock/registry.json', JSON.stringify({ version: 1, projects: [f_ROOT] }));
+  const cli = liteChildProcess.spawn('atb', ['serve'], { cwd: f_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: '/mock/registry.json' }) });
+  let stderr = '';
+  cli.stderr.on('data', (chunk) => { stderr += chunk; });
+  return { port, cli, stderrText: () => stderr, closing: i_waitForServeClose(cli) };
+}
+
+// 私有：防外溢围栏——若装配等待异常未等到退出，在途 CLI 会在门面还原后落到真实世界继续跑完
+//（对照实验实测：重启真实 8888 看板、遗留真实守护进程）。围栏在门面仍被内存世界接管的窗口内
+// 解冻时钟（在途 CLI 的等待走原生定时器）等它真正退出，再交由 t.after 还原门面。新等法下装配
+// 等待已等到退出（exitCode 已置位），围栏即时通过、零等待——兜底保留（REQ-20261217-008 SPEC-06）。
+async function f_fenceOutstandingCli(t, cli) {
+  if (cli.exitCode !== null || cli.signalCode !== null) return; // 已退出：无需围栏
+  liteTimer.t_unmock(); // 解冻时钟（幂等）：在途 CLI 的轮询等待在内存世界内自然走完
+  await liteChildProcess.waitForClose(cli);
+}
+
+/**
+ * 场景：CLI 入口模块加载慢于拨动时代的固定拍数预算（确定性等价注入：atb.mjs 装载先空转
+ * 4000 次事件循环轮转再真实加载，拨动时代超过 60 拍 × 约 25 轮转的驱动预算，装配提前放弃）。
+ * 输入：【文件】内存卷板根骨架与注册表；【命令】atb serve（i_installedAtbEnv 安装链，冻结时钟
+ * 后 spawn）；【模块】atb.mjs 慢加载注入。
+ * 预期：装配等待（共享解冻窗口，不设预算）等到 CLI 完成加载、冷启动成功并以 code 0 退出，时钟
+ * 回到用例起点，健康接口 200。
+ * 单号：BUG-20261217-005（SC-02）· REQ-20261217-008（等待方式修订）
+ */
+test('SC-02 CLI 模块慢加载时装配等待等到真实加载完成而非固定拍数放弃', async function testSlowCliLoadStillAssembles(t) {
+  f_armSlowLoad({ atb: f_SLOW_TURNS }); // 注入：CLI 入口模块慢加载
+  const world = await f_serveWorld(t);
+  const closed = await world.closing; // 共享解冻等待：慢加载在真实时钟下走完，等到退出才返回
+  await f_fenceOutstandingCli(t, world.cli); // 防外溢兜底：已退出即零等待通过
+  assert.deepEqual(closed, { code: 0, signal: null }, `CLI 加载完成后 serve 应冷启动成功并退出：${world.stderrText().slice(0, 2000)}`);
+  assert.equal(liteTimer.now(), f_EPOCH, '等待返回后虚拟时钟应冻结回用例起点');
+  const health = await f_request(world.port, '/api/health');
+  assert.equal(health.status, 200, '装配等待完成后看板健康接口应可用');
+});

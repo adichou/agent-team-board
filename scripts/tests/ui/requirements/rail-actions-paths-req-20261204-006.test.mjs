@@ -141,7 +141,7 @@ test('SC-07 无候选时 AI 快捷入口禁用并保留原因说明、紧贴排�
       `${lane} 档：入口应紧贴排序按钮正上方（间距 ${(sort.top - quick.bottom).toFixed(1)}px 应在 0～14px）`);
   }
   // 待测试档原是「AI 测试」入口档；REQ-20261210-011 AI 测试下线后与开发中档同为非入口档，入口整体隐藏
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   assert.equal((await f_part(f.page, 'laneQuickEntry')).visible, false, '待测试档不再有 AI 快捷入口（REQ-20261210-011 下线），应隐藏而非留禁用死按钮');
   await i_lane(f, 'developing');
   assert.equal((await f_part(f.page, 'laneQuickEntry')).visible, false, '开发中档不是入口档，入口应隐藏而非留禁用死按钮');

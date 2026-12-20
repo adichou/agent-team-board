@@ -1,17 +1,21 @@
 'use strict';
 // REQ-20261107-001 测试用例引用块增强层（模式对齐 md-rich.js）：条目详情「测试用例」页签渲染后
-// 把 code-ref-js / code-ref-java / code-ref-swift 围栏替换为方法源码引用卡片。
+// 把 code-ref-<语言> 围栏替换为方法源码引用卡片（语言清单取自栈目录 + 本地 java 豁免，
+// REQ-20261218-004 SPEC-02）。
 // - 解析：围栏内 JSON（path/method 必填且为非空字符串）；JSON 无效或字段缺失 → 块级错误卡，
 //   其余块与整页不受影响。语言由围栏后缀决定（js/java/swift），JSON 内不填 language 与行号。
 // - 源码：GET /api/testing/case-source（服务端按看板当前所选项目根解析唯一方法，返回紧邻
 //   方法级注释 + 方法原文）；文件不存在/路径越界/方法缺失或不唯一/解析失败 → 块级错误卡。
 //   每次页签激活重新渲染重新读取，不使用文档缓存（代码移位后仍定位当前源码）。
-// - 运行（仅 runnable 的 JS 块）：POST /api/testing/case-run → 状态机 空闲→运行中（按钮禁用
-//   防重复）→ 通过（绿色 ✓，可再次运行）/ 失败（「错误详情」tips）。再次运行先清除上次结果；
-//   运行状态挂在各自卡片元素上，不同块/条目/项目互不串联；结果不改变条目状态。
+// - 运行（runnable 的 JS 块；解析成功的 Swift 块——BUG-20261215-018，服务端 Swift 解析只做
+//   展示切片、恒 runnable:false，单跑可运行性由本入口按语言判定；Java 块仍仅展示源码）：
+//   POST /api/testing/case-run → 状态机 空闲→运行中（按钮禁用防重复）→ 通过（绿色 ✓，可再次
+//   运行）/ 失败（「错误详情」tips）。再次运行先清除上次结果；运行状态挂在各自卡片元素上，
+//   不同块/条目/项目互不串联；结果不改变条目状态。
 // - 运行全部（页签内存在可运行 JS 卡时，工具栏挂在条目详情头部需求标题行右侧宿主，靠右
 //   对齐；页签切换由 app.js 清空宿主）：按文档顺序逐卡复用同一
-//   case-run 接口真实运行（Java/Swift 卡不参与），运行中工具栏与全部运行按钮禁用、进度
+//   case-run 接口真实运行（显式限定 JS 卡——Swift 卡有单跑按钮但不参与批量运行，BUG-20261215-018；
+//   Java 卡不参与），运行中工具栏与全部运行按钮禁用、进度
 //   逐卡推进；结果逐卡归属（与单跑同态）。完成后存在失败时显示 ↑/↓ 失败导航：按当前失败
 //   集循环跳转（wrap-around）、scrollIntoView 滚动定位并短暂高亮（cr-flash）；失败集按
 //   data-runall-result 标记实时求值（单跑复跑后导航随之自愈），全部通过时导航隐藏。页签
@@ -27,11 +31,34 @@ function f_t99(s) {
   try { const I = globalThis.ATBI18N; return I && typeof I.t === 'function' ? I.t(s) : s; } catch { return s; }
 }
 
-// 围栏 class → 语言（language-code-ref-<lang>）；不支持的围栏后缀返回 null（不处理）。
-function f_langOf(code) {
+// 本地豁免语言（人工作答 q1）：栈目录语言清单暂无 Java parser 时，已有 code-ref-java 围栏保留
+// 现有展示卡片与反馈，不退回普通 Markdown 代码块（豁免项留待后续 Java parser 条目消除）。
+const f_LANG_EXEMPT = ['java'];
+// 栈语言清单拉取失败时的兜底（与服务端栈目录一致的缺省；正常路径以服务端返回为准）。
+const f_DEFAULT_LANGS = ['js', 'ts', 'swift'];
+
+// 栈语言清单（REQ-20261218-004 SPEC-02）：围栏白名单不再各写一份，向服务端取栈目录语言清单
+// 拼接（GET /api/testing/case-languages），本地只保留 java 豁免。会话内缓存一份。
+let f_languagesPromise = null;
+function f_loadLanguages() {
+  if (!f_languagesPromise) {
+    f_languagesPromise = fetch('/api/testing/case-languages')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body) => (Array.isArray(body && body.languages) && body.languages.length
+        ? { languages: body.languages.map((s) => String(s).toLowerCase()), exemptions: f_LANG_EXEMPT }
+        : { languages: f_DEFAULT_LANGS, exemptions: f_LANG_EXEMPT }))
+      .catch(() => ({ languages: f_DEFAULT_LANGS, exemptions: f_LANG_EXEMPT }));
+  }
+  return f_languagesPromise;
+}
+
+// 围栏 class → 语言（language-code-ref-<lang>）；allowed 为本次允许的围栏语言（栈目录语言清单
+// + 本地豁免），不支持的围栏后缀返回 null（不处理）。
+function f_langOf(code, allowed) {
   const cls = (typeof code.getAttribute === 'function' && code.getAttribute('class')) || '';
-  const m = /(?:^|\s)language-code-ref-(js|java|swift)\b/i.exec(cls);
-  return m ? m[1].toLowerCase() : null;
+  const m = /(?:^|\s)language-code-ref-([A-Za-z][A-Za-z0-9-]*)\b/i.exec(cls);
+  const lang = m ? m[1].toLowerCase() : null;
+  return lang && allowed.includes(lang) ? lang : null;
 }
 
 // 围栏内文本 → { path, method }；JSON 无效或字段缺失返回 null。
@@ -104,14 +131,14 @@ function f_buildCard(pre, lang, ref, opts, entries, onSettle) {
   title.appendChild(f_el('span', 'cr-sep', '·'));
   title.appendChild(f_el('span', 'cr-method', ref.method));
   head.appendChild(title);
-  head.appendChild(f_el('span', 'cr-lang', { js: 'JS', java: 'Java', swift: 'Swift' }[lang] || lang));
+  head.appendChild(f_el('span', 'cr-lang', { js: 'JS', ts: 'TS', java: 'Java', swift: 'Swift' }[lang] || lang));
   const acts = f_el('span', 'cr-acts');
   const state = f_el('span', 'cr-state');
   acts.appendChild(state);
   head.appendChild(acts);
   card.appendChild(head);
   pre.replaceWith(card);
-  const entry = { card, runBtn: null, runFileBtn: null, state, ref };
+  const entry = { card, lang, runBtn: null, runFileBtn: null, state, ref };
   // REQ-20261203-001 显式「运行整个文件」操作：不依赖方法源码解析（源码解析失败也可用），
   // 请求带 wholeFile: true 由服务端按文件类型选运行器整文件运行。
   const runFileBtn = f_el('button', 'btn small cr-runfile');
@@ -126,7 +153,9 @@ function f_buildCard(pre, lang, ref, opts, entries, onSettle) {
     if (!r.ok) throw new Error(body.error || `${r.status}`);
     if (!card.isConnected) return;
     card.appendChild(f_codeBlock(body.code || '', lang));
-    if (body.runnable === true && lang === 'js') {
+    // BUG-20261215-018：Swift 卡源码解析成功后同样挂「运行」按钮（服务端 Swift 解析只负责展示
+    // 切片、恒 runnable:false，单跑可运行性按语言在此判定）；JS 卡仍要求具名用例（runnable）；Java 卡不挂。
+    if ((lang === 'js' && body.runnable === true) || lang === 'swift') {
       const runBtn = f_el('button', 'btn small cr-run');
       runBtn.type = 'button';
       runBtn.textContent = f_t99('运行');
@@ -297,7 +326,7 @@ function f_buildToolbar(container, runnableEntries, opts) {
 // 推进。页签重渲染（工具栏被摘除）即中止剩余循环，不再请求也不回写界面。
 async function f_startRunAll(ctx, entries, opts) {
   if (ctx.running) return;
-  const live = entries.filter((e) => e.card.isConnected && e.runBtn);
+  const live = entries.filter((e) => e.card.isConnected && e.runBtn && e.lang === 'js'); // 运行全部显式限定 JS 卡（EXPECT-06，Swift 卡不参与）
   if (!live.length) return;
   ctx.running = true;
   for (const e of live) {
@@ -348,15 +377,38 @@ async function f_startRunAll(ctx, entries, opts) {
 
 // ---------- 测试报告第一块：覆盖率报告只读展示（生成统一由基本信息「代码检视」按钮触发） ----------
 
+// REQ-20261218-006：最近一次覆盖率生成的「本栈不支持覆盖率」结果（条目 id → 原因）——生成接口
+//（/api/testing/case-report 回包 coverage.unsupported）经 f_setCoverageUnsupported 记录，覆盖率
+// 报告区域渲染空态时据此明确提示（README 界面设计：报告区域提示本栈不支持覆盖率、不显示覆盖率
+// 数字）。展示层内存态，不落盘：刷新页面或生成成功后清除，回退既有空态。
+const f_coverageUnsupported = new Map();
+function f_setCoverageUnsupported(itemId, reason) {
+  const key = String(itemId ?? '');
+  if (!key) return;
+  if (reason) f_coverageUnsupported.set(key, String(reason));
+  else f_coverageUnsupported.delete(key);
+}
+
 // 渲染覆盖率报告（Markdown 预览——opts.renderMarkdown 由 View 注入站点渲染管线；未注入时
 // 降级为纯文本 pre）或空态指引到容器。restoreScroll：抽屉重建前的滚动位置（数字时在内容
 // 渲染后恢复——报告异步渲染，重建保位须待内容落定；未传时保持当前滚动位置不动）。
+// REQ-20261218-006：最近一次生成返回「本栈不支持覆盖率」且尚无报告文件时，空态改为该提示与
+// 原因（f_setCoverageUnsupported 记录，见上）。
 function f_renderCoverageReport(container, text, opts = {}, restoreScroll = null) {
   if (!container || !container.isConnected) return;
   const scroller = typeof container.closest === 'function' ? container.closest('.drawer-body') : null;
   const prevTop = scroller ? scroller.scrollTop : 0;
   container.replaceChildren();
-  if (text == null) {
+  const unsupportedReason = text == null ? f_coverageUnsupported.get(String(opts.item ?? '')) : null;
+  if (text == null && unsupportedReason) {
+    const empty = f_el('p', 'muted');
+    empty.setAttribute('data-coverage-unsupported', '1');
+    empty.textContent = f_t99('本栈不支持覆盖率');
+    container.appendChild(empty);
+    const hint = f_el('p', 'muted');
+    hint.textContent = unsupportedReason;
+    container.appendChild(hint);
+  } else if (text == null) {
     const empty = f_el('p', 'muted');
     empty.setAttribute('data-coverage-empty', '1');
     empty.textContent = f_t99('尚未生成覆盖率报告');
@@ -471,7 +523,7 @@ function f_openTips(card) {
     pre.textContent = text || f_t99('（无）');
     bodyEl.appendChild(pre);
   };
-  sec(f_t99('断言失败说明'), run.error);
+  sec(f_t99('断言失败说明'), f_t99(run.error || '')); // 服务端静态提示（如「文件中未发现测试方法」）经词典现译（BUG-20261215-018）
   sec(f_t99('错误堆栈'), run.stderr);
   sec(f_t99('标准输出 / 错误输出'), run.stdout);
   box.appendChild(bodyEl);
@@ -482,8 +534,10 @@ function f_openTips(card) {
 
 // ---------- 对外入口 ----------
 
-function f_enhance(container, opts = {}) {
+async function f_enhance(container, opts = {}) {
   if (!container || typeof container.querySelectorAll !== 'function' || typeof document === 'undefined' || !document.createElement) return;
+  const { languages } = await f_loadLanguages();
+  if (!container.isConnected) return; // 等待语言清单期间容器已重渲染：放弃本轮
   const entries = [];
   let pending = 0; // 待落定的引用块（含源码解析失败——失败块同样计数落定）
   let settled = false;
@@ -491,11 +545,12 @@ function f_enhance(container, opts = {}) {
     pending -= 1;
     if (pending === 0 && !settled) {
       settled = true;
-      f_buildToolbar(container, entries.filter((e) => e.runBtn), opts); // 存在可运行 JS 卡才显示工具栏
+      f_buildToolbar(container, entries.filter((e) => e.runBtn && e.lang === 'js'), opts); // 存在可运行 JS 卡才显示工具栏（Swift 卡有单跑但不参与批量，BUG-20261215-018）
     }
   };
+  const allowed = [...languages, ...f_LANG_EXEMPT];
   for (const code of Array.from(container.querySelectorAll('pre > code'))) {
-    const lang = f_langOf(code);
+    const lang = f_langOf(code, allowed);
     if (!lang) continue;
     const pre = code.parentElement;
     if (!pre || (typeof pre.getAttribute === 'function' && pre.getAttribute('data-case-ref') != null)) continue;
@@ -510,7 +565,7 @@ function f_enhance(container, opts = {}) {
   }
 }
 
-const ATBCaseRef = { enhance: f_enhance, enhanceCoverage: f_enhanceCoverage, parseRef: f_parseRef, langOf: f_langOf };
+const ATBCaseRef = { enhance: f_enhance, enhanceCoverage: f_enhanceCoverage, parseRef: f_parseRef, langOf: f_langOf, setCoverageUnsupported: f_setCoverageUnsupported };
 
 if (typeof window !== 'undefined') window.ATBCaseRef = ATBCaseRef;
 globalThis.ATBCaseRef = ATBCaseRef;

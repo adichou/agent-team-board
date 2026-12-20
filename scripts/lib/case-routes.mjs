@@ -18,16 +18,35 @@ import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_runCoverage } from './case-coverage.mjs';
 import { i_runDevChanges } from './case-dev-changes.mjs';
 import { i_worktreeView } from './worktree.mjs';
+// REQ-20261218-004 SPEC-02：前端围栏白名单的栈语言清单来源（静态路由）
+import { i_stackLanguages } from './stack-support/lang-router.mjs';
 
-// 私有：项目声明的 Python 运行命令（任务设置 testing.pythonCommand；设置不可读回缺省 python3）。
-function f_projectPythonCommand(root) {
+// 私有：任务设置 testing 分区的 Swift 目标推导声明（testDirs / swiftTargets，BUG-20261215-018
+// 用例运行入口与合回验证同一读取口径）；设置不可读回空数组（目标推导沿缺省约定退化）。
+function f_projectSwiftTesting(root) {
   try {
     const dataDir = i_dataDirFrom(root);
-    if (!dataDir) return 'python3';
-    const cmd = i_loadTaskSettings(dataDir).testing.pythonCommand;
-    return typeof cmd === 'string' && cmd.trim() ? cmd.trim() : 'python3';
+    if (!dataDir) return { testDirs: [], swiftTargets: [] };
+    const testing = i_loadTaskSettings(dataDir).testing;
+    return {
+      testDirs: Array.isArray(testing.testDirs) ? testing.testDirs : [],
+      swiftTargets: Array.isArray(testing.swiftTargets) ? testing.swiftTargets : [],
+    };
   } catch {
-    return 'python3';
+    return { testDirs: [], swiftTargets: [] };
+  }
+}
+
+// 私有：项目声明的 TypeScript 测试命令（任务设置 testing.tsTestCommand，REQ-20261216-009；
+// 单条运行入口与合回验证 / 确认复验同一读取口径；设置不可读回空串——跟随清单推断）。
+function f_projectTsTestCommand(root) {
+  try {
+    const dataDir = i_dataDirFrom(root);
+    if (!dataDir) return '';
+    const cmd = i_loadTaskSettings(dataDir).testing.tsTestCommand;
+    return typeof cmd === 'string' ? cmd.trim() : '';
+  } catch {
+    return '';
   }
 }
 
@@ -72,8 +91,13 @@ function f_resolveCaseRoot(u) {
 }
 
 export async function i_handleCaseApiRoutes(req, res, u, pathname) {
-  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage' && pathname !== '/api/testing/case-report') return false;
+  if (pathname !== '/api/testing/case-source' && pathname !== '/api/testing/case-run' && pathname !== '/api/testing/case-coverage' && pathname !== '/api/testing/case-report' && pathname !== '/api/testing/case-languages') return false;
   try {
+    // REQ-20261218-004 SPEC-02：栈目录语言清单（前端围栏白名单不再各写一份；java 豁免在前端本地）
+    if (req.method === 'GET' && pathname === '/api/testing/case-languages') {
+      f_sendJson(res, 200, { languages: i_stackLanguages() });
+      return true;
+    }
     if (req.method === 'GET' && pathname === '/api/testing/case-source') {
       const root = f_resolveCaseRoot(u);
       const rel = u.searchParams.get('path');
@@ -102,9 +126,13 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
         root,
         path: body.path,
         method: body.method,
-        // REQ-20261203-001：显式「运行整个文件」操作按文件类型选运行器；Python 命令取项目声明
+        // REQ-20261203-001：显式「运行整个文件」操作按文件类型选运行器；REQ-20261218-001 起
+        // Python 命令配置随 Python 运行器下线移除（.py 由运行入口按「没有对应运行器」拒绝）；
+        // Swift 目标推导声明取任务设置 testing 分区（BUG-20261215-018）；REQ-20261216-009：
+        // TypeScript 运行器声明取任务设置 testing 分区（单跑与合回验证 / 确认复验同源）
         wholeFile: body.wholeFile === true,
-        pythonCommand: f_projectPythonCommand(root),
+        tsTestCommand: f_projectTsTestCommand(root),
+        ...f_projectSwiftTesting(root),
       });
       if (!result.ok) {
         f_sendJson(res, 400, { error: result.error, phase: result.phase });
@@ -123,8 +151,10 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
       const dataDir = i_dataDirFrom(root);
       if (!dataDir) throw new Error('项目尚未初始化看板数据目录');
       const { dir: itemDir } = i_resolveItemDir(dataDir, body.item); // 非法编号 / 不存在在此抛错（400）
+      // REQ-20261218-006：回包统一带 coverage 字段（与 /api/testing/case-report 同形）；栈不支持
+      // 覆盖率时 coverage.unsupported=true 且 error 说明原因（HTTP 仍 200，不是请求错误）
       const result = await i_runCoverage({ root, itemDir, itemId: body.item });
-      f_sendJson(res, 200, result);
+      f_sendJson(res, 200, { coverage: result });
       return true;
     }
     // REQ-20261031-001 测试报告一键生成：先出开发代码变更（快，纯 git 分析），再跑覆盖率

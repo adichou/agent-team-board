@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>删除条目后的确认记录</title>
+<style>
+body { font: 16px system-ui; background: #edf2f8; color: #1b273c; margin: 0; }
+main { max-width: 720px; margin: 2rem auto; padding: 1rem; }
+section { background: white; padding: 1rem 1.25rem; border-radius: 10px; margin-top: 1rem; }
+button, select { font: inherit; padding: .45rem .6rem; }
+</style>
+<main>
+<label>演示状态 <select id="state">
+<option value="ready">删除前</option><option value="broken">旧版删除后</option><option value="deleted">修复后删除完成</option><option value="loading">正在删除</option><option value="error">删除失败</option>
+</select></label>
+<button id="erase">模拟删除条目</button>
+<section>
+<h1 id="heading"></h1>
+<p id="feedback" role="status"></p>
+<article id="card"><h2>示例条目</h2><p>AI 分析 · 已确认续跑</p></article>
+<details id="history" hidden><summary>查看历史记录</summary><p>原答复：按当前项目范围。关闭原因：条目已删除。</p></details>
+</section>
+</main>
+<script>
+const state = document.querySelector('#state');
+const button = document.querySelector('#erase');
+const heading = document.querySelector('#heading');
+const feedback = document.querySelector('#feedback');
+const card = document.querySelector('#card');
+const history = document.querySelector('#history');
+const messages = { deleted: '暂无活动确认。', loading: '正在删除条目…', error: '条目删除失败，请重试。' };
+function render() {
+  const mode = state.value;
+  const active = mode !== 'deleted';
+  heading.textContent = '待人工确认（活动 ' + Number(active) + '）';
+  card.hidden = !active;
+  history.hidden = active;
+  button.disabled = mode === 'deleted' || mode === 'loading';
+  feedback.textContent = messages[mode] || '';
+}
+button.onclick = () => { state.value = 'deleted'; render(); };
+state.onchange = render;
+render();
+</script>

@@ -85,7 +85,9 @@ function f_devChangesPayload(fixture, item) {
  * passCase；【命令】覆盖率命令返回整份文件的真实形态 TAP（2 例：1 过 1 败）与全绿覆盖率表；
  * 【界面】待测试条目详情点「代码检视」。
  * 预期：coverage-report.md 用例统计为「用例总数 1 · 通过 1 · 失败 0」——未登记的失败用例β不进
- * 统计行；统计节按登记口径注明；三节顺序与标准错误输出节保持既有结构。
+ * 统计行；统计节按登记口径注明；三节顺序与标准错误输出节保持既有结构；覆盖率输出带覆盖率表时
+ * 覆盖率节保留表格原文、不显示全绿空态提示（REQ-20261218-006 展示行为修订，2026-12-18 用户裁定
+ * 改测试断言，见 BUG-20261218-017）。
  * 单号：BUG-20261126-001（EXPECT-01）。 */
 test('SC-01 覆盖率统计只计登记用例', async function test_SC_01_覆盖率统计只计登记用例(t) {
   const casesMd = ['# 测试用例', '', '登记口径素材：只登记 passCase，同文件的 failCase 不属于本条目登记。', '', f_refBlock('passCase')].join('\n');
@@ -94,7 +96,7 @@ test('SC-01 覆盖率统计只计登记用例', async function test_SC_01_覆盖
     fs.writeFileSync(`${f_PROJECT_ROOT}/${f_DEMO_TEST_FILE}`, f_DEMO_SOURCE);
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   }, coverage: { status: 1, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'not ok 2 - 失败用例β'], tests: 2, pass: 1, fail: 1 }) } });
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
@@ -110,10 +112,13 @@ test('SC-01 覆盖率统计只计登记用例', async function test_SC_01_覆盖
   const coverageAt = report.indexOf('## 覆盖率');
   assert.ok(statsAt !== -1 && coverageAt > statsAt, `报告应有用例统计节且在覆盖率节之前：\n${report}`);
   assert.match(report.slice(statsAt, coverageAt), /登记/, '用例统计节内应注明按登记用例统计的口径：\n' + report);
-  // 预期 3（EXPECT-03 保持）：三节结构与覆盖率表、标准错误输出不变
+  // 预期 3（EXPECT-03 保持；覆盖率节展示行为按 REQ-20261218-006 修订，2026-12-18 用户裁定改
+  // 测试断言、见 BUG-20261218-017）：三节结构与标准错误输出不变；覆盖率输出带覆盖率表时报告
+  // 保留表格原文，全绿也不显示「无未覆盖行」空态提示——空态只属于输出里没有覆盖率表的情形
   const stderrAt = report.indexOf('## 标准错误输出');
   assert.ok(stderrAt > coverageAt, `三节顺序应为用例统计 → 覆盖率 → 标准错误输出：\n${report}`);
-  assert.match(report, /（无未覆盖行——本单新增行均已覆盖或无本单新增行）/, '覆盖率全绿且无未覆盖新增行时，应显示明确的空态：\n' + report);
+  assert.match(report.slice(coverageAt, stderrAt), /# all files\s*\|/, '覆盖率输出带表时覆盖率节应保留表格原文：\n' + report);
+  assert.doesNotMatch(report, /（无未覆盖行——本单新增行均已覆盖或无本单新增行）/, '覆盖率输出带表时不再显示全绿空态提示（REQ-20261218-006 展示行为修订）：\n' + report);
   assert.match(report, /## 标准错误输出\n\n````text\n（无）\n````/, '标准错误输出节应保持既有结构：\n' + report);
 });
 
@@ -132,7 +137,7 @@ test('SC-02 检视用例总数只计登记用例', async function test_SC_02_检
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   }, coverage: { status: 0, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'ok 2 - 失败用例β'], tests: 2, pass: 2, fail: 0 }) } });
   f_commitExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
@@ -164,7 +169,7 @@ test('SC-03 失效登记引用不计入总数并注明', async function test_SC_
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   }, coverage: { status: 0, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'ok 2 - 失败用例β'], tests: 2, pass: 2, fail: 0 }) } });
   f_commitExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // BUG-20261202-005：「代码检视」页签已去掉，报告只在基本信息摘要区显示；等生成结束后回到基本信息再读摘要区
@@ -199,7 +204,7 @@ test('SC-04 无登记引用时说明原因不出示其他口径数字', async fu
     fs.writeFileSync(`${f_PROJECT_ROOT}/package.json`, JSON.stringify({ name: 'demo', version: '1.0.0', type: 'module', dependencies: {} }, null, 2) + '\n');
   } });
   f_commitExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   // 覆盖率因无登记引用拒绝生成（既有行为），检视报告照常生成——以留痕提交为完成信号
@@ -241,7 +246,7 @@ test('SC-05 无登记引用时页面在原位置说明原因', async function te
   } });
   f_commitExtraTest(f, a.id);
   f_reviseExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 基线：生成前没有检视报告，页面上也没有「测试用例变更」一行
   assert.equal(f.environment.fs.exists(`${f_itemDirectory(a)}/dev-changes.md`), false, '生成前不应已有检视报告');
@@ -288,7 +293,7 @@ test('SC-06 失效登记引用时页面注明个数与方法名', async function
   }, coverage: { status: 0, stderr: '', stdout: f_coverageStdout({ tapRows: ['ok 1 - 通过用例α', 'ok 2 - 失败用例β'], tests: 2, pass: 2, fail: 0 }) } });
   f_commitExtraTest(f, a.id);
   f_reviseExtraTest(f, a.id);
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, a.id);
   // 基线：登记引用共 3 个，其中 2 个指向不存在的方法
   assert.equal(f.environment.fs.exists(`${f_PROJECT_ROOT}/scripts/tests/demo.test.mjs`), true, '夹具测试文件应已就位');

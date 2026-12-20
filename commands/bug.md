@@ -4,7 +4,7 @@ argument-hint: <Bug 描述>
 skills: atb-req
 ---
 
-按 [atb-req](../skills/atb-req/SKILL.md) skill 的数据规范登记 Bug，Bug 描述取自用户本条输入
+按 atb-req 技能（`agent-team-board/runtime/skills/atb-req/SKILL.md`，项目根相对路径；文件不存在时先执行第 1 步的 init 刷新生成）的数据规范登记 Bug，Bug 描述取自用户本条输入
 （`/bug` 后的参数；未给出则先向用户询问，不要自行编造）：
 
 步骤：

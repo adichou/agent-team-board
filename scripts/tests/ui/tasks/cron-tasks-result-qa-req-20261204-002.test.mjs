@@ -3,25 +3,13 @@
 // 空摘要的旧记录（SPEC-01）；英文下 lint 失败 / 排除计数 / 覆盖率下降 / 耗时告警各行不残留中文（SPEC-08）；
 // 运行记录被裁剪时服务端真实拒绝（SPEC-10）；重试再次失败后仍可重试（SPEC-10）；两行同时读取互不干扰
 //（SPEC-11）；运行期间上一轮明细可读、结束后不重复读取与首次运行没有历史（SPEC-09）；改名与删除任务时
-// 展开状态与归属（SPEC-05 / SPEC-12）。装配口径同本单另三个文件：npm 用户命令替身、lite-timer 时钟注入、
-// HTTP 门面故障注入、账本文件在用例内改写（文件系统边界）。不 Mock 任何自研业务函数。
+// 展开状态与归属（SPEC-05 / SPEC-12）。装配口径同本单另三个文件：npm 用户命令替身、lite-timer 虚拟时钟、 HTTP 门面故障注入、账本文件在用例内改写（文件系统边界）。不 Mock 任何自研业务函数。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_openBoard, i_runPollCycle } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与本单 cron-tasks-result-run 同型装配）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_TASKS_FILE = `${i_BOARD_ROOT}/runtime/cron/tasks.json`;
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
@@ -107,20 +95,22 @@ const f_seedEnglish = (fs) => f_seed(fs, [
 // npm 用户命令替身：记录每次 argv；gate 非空时挂起等测试释放（模拟长跑的定时测试）
 function f_setupNpm(options) {
   options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
     i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
+    i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
       options.calls.push([...argv]);
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段即时通过
-        proc.emit('exit', 0, null);
-        proc.emit('close', 0, null);
-        return;
-      }
       if (options.stdout) proc.stdout.write(options.stdout);
       if (options.gate) { options.gate.push(proc); return; }
       proc.emit('exit', 0, null);
       proc.emit('close', 0, null);
-    },
+      },
   });
 }
 

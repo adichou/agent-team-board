@@ -13,6 +13,9 @@ import path from 'node:path';
 import fs from 'litenvi-node/lite-fs.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+// 心跳定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生 setInterval，
+// 测试冻结时钟后心跳只在 t_advanceMs 推进时触发。
+import { setInterval } from 'litenvi-node/lite-timer.mjs';
 import { i_dataDirFrom } from './core-base.mjs';
 
 // 阈值每次记录时读取：现场可用环境变量随时调参，无需重启即对新记录生效。
@@ -96,6 +99,19 @@ function f_recordSyncCommand(command, ms) {
     command,
     ms,
     requestId,
+  });
+}
+
+// 包内接口：异步查询降级留痕（BUG-20261219-013）——提交状态索引的 git log 改走异步子进程后，
+// 查询失败 / 超时只降级为仅账本聚合（不再冻结服务），但现场排障需要知道当次索引不完整，
+// 写 kind:"degrade" 记录（命令、原因；请求 ID 取自当前异步上下文，无请求上下文时为 null）。
+export function i_noteQueryDegradation(command, reason) {
+  f_append({
+    kind: 'degrade',
+    at: new Date().toISOString(),
+    command,
+    reason,
+    requestId: f_requestStorage.getStore()?.requestId ?? null,
   });
 }
 

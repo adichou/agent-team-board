@@ -7,6 +7,8 @@
 //   （busyId 防打断 / 失败保留旧值）、详情写入、核验触发与任务态读取、保留挂起、草稿作答、
 //   挂起原因归类。面板业务编排（seq 迟到丢弃 / busy / 显式归属校验）归本模块；DOM 归 View。
 import { i_fetchApi, i_fetchApiResponse } from './http.mjs';
+// REQ-20261217-001 SPEC-03：模块间互调改具名导入，不再经 window.ATBActions 全局。
+import { i_tasksActions } from './tasks.mjs';
 
 const f_call = (components, pathname, opts = {}) =>
   i_fetchApiResponse(pathname, opts, components.state.project);
@@ -233,7 +235,7 @@ function f_createConfirmInteractionActions(components) {
     if (disabled || state.confirms.busyId) return;
     let r;
     try {
-      r = await window.ATBActions.confirms.triggerVerify(confirmComponents(), id); // 任务句柄解析在 action
+      r = await i_confirmsActions.triggerVerify(confirmComponents(), id); // 任务句柄解析在 action
     } catch (e) {
       toast(`核验未启动：${e.message}`, true);
       return;
@@ -271,7 +273,7 @@ function f_createConfirmInteractionActions(components) {
       await new Promise((resolve) => setTimeout(resolve, 1000));
       let task = null;
       try {
-        task = await window.ATBActions.confirms.fetchTaskState(confirmComponents(), id); // 任务态读取委托 action
+        task = await i_confirmsActions.fetchTaskState(confirmComponents(), id); // 任务态读取委托 action
       } catch { task = null; }
       if (!task) {
         // 任务句柄尚未落账（刚触发）或服务瞬断：10 秒内容忍轮询，之后放弃观察
@@ -298,7 +300,7 @@ function f_createConfirmInteractionActions(components) {
     confirmSide.busy = true;
     setConfirmButtonsDisabled(true);
     try {
-      const r = await window.ATBActions.confirms.answerPending(confirmComponents(), d.itemId, answers); // 草稿作答委托 action
+      const r = await i_confirmsActions.answerPending(confirmComponents(), d.itemId, answers); // 草稿作答委托 action
       if (mine()) {
         if (r.ready) confirmPanelMsg('草稿已保存：必答已齐，可「确认并继续」');
         else confirmPanelMsg(`草稿已保存（缺 ${(r.missing || []).join('、')}）：保存草稿不解除阻塞`);
@@ -340,7 +342,7 @@ function f_createConfirmInteractionActions(components) {
       confirmSide.busy = true;
       setConfirmButtonsDisabled(true);
       try {
-        await window.ATBActions.confirms.answerPending(confirmComponents(), d.itemId, answers);
+        await i_confirmsActions.answerPending(confirmComponents(), d.itemId, answers);
       } catch (e) {
         if (stillMine()) {
           confirmPanelMsg(`作答保存失败：${confirmReqErr(e)}`, true);
@@ -373,7 +375,7 @@ function f_createConfirmInteractionActions(components) {
         : { version: d.questionsVersion };
       // BUG-20260915-008：开发侧确认改异步任务——POST 立即返回任务句柄（补交后的测试复验
       // 不再冻结面板），此处轮询至终态后按结果回填；分析侧维持同步确认。
-      let r = await window.ATBActions.confirms.continuePending(confirmComponents(), d.itemId, body); // 确认继续委托 action
+      let r = await i_confirmsActions.continuePending(confirmComponents(), d.itemId, body); // 确认继续委托 action
       if (isDev && r.accepted) {
         await refreshConfirms(true); // 卡片/面板立即显示运行中进度
         // BUG-20260918-004：观察窗口随任务超时口径（不再固定 600 秒时代余量）；
@@ -446,7 +448,7 @@ function f_createConfirmInteractionActions(components) {
     confirmSide.busy = true;
     setConfirmButtonsDisabled(true);
     try {
-      await window.ATBActions.confirms.keepPending(confirmComponents(), d.itemId, note);
+      await i_confirmsActions.keepPending(confirmComponents(), d.itemId, note);
       if (mine()) confirmPanelMsg('已保持挂起：现场与队列暂停保留（取消队列须显式终止任务或恢复领取）');
       toast(`已保持挂起 ${d.itemId}`);
       await refreshConfirms(true);
@@ -488,7 +490,7 @@ function f_createConfirmInteractionActions(components) {
     setConfirmCancelBusy(true);
     let released = false;
     try {
-      await window.ATBActions.confirms.releasePending(confirmComponents(), d.itemId, note); // 解除挂起委托 action
+      await i_confirmsActions.releasePending(confirmComponents(), d.itemId, note); // 解除挂起委托 action
       released = true;
       if (mine()) {
         confirmPanelMsg(`已解除挂起：${d.itemId}：记录已作废，队列已恢复派发；条目仍为开发中，可退回已计划或继续处理`);
@@ -517,7 +519,7 @@ function f_createConfirmInteractionActions(components) {
     confirms.resume.set(d.itemId, { status: 'fetching', prompt: null, error: null });
     renderConfirmResumeCard(d);
     try {
-      const r = await window.ATBActions.tasks.resumeRefinePrompt({ state }, batchId);
+      const r = await i_tasksActions.resumeRefinePrompt({ state }, batchId);
       if (!mine()) return;
       const prompt = String(r?.batch?.prompt || '').trim();
       if (!prompt) {
@@ -564,7 +566,7 @@ function f_createConfirmInteractionActions(components) {
     setConfirmButtonsDisabled(true);
     if (btn) btn.disabled = true;
     try {
-      const r = await window.ATBActions.confirms.fetchConfirmAnswersFile(confirmComponents(), d.itemId);
+      const r = await i_confirmsActions.fetchConfirmAnswersFile(confirmComponents(), d.itemId);
       if (!mine()) return;
       const answers = r.answers || {};
       let filled = 0;

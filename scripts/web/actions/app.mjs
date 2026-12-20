@@ -1,5 +1,19 @@
+// REQ-20261217-001 SPEC-03：跨域互调不再经 window.ATBActions 全局——app 域是依赖叶子（不静态
+// 导入其他业务域，避免 import 环），装配所需的各域对象由 application 装配层经 components.domains
+// 下发（见 f_createAppActions 的 domains 解构），函数体内运行期取值，行为与原先一致。
+
+// REQ-20261217-001 SPEC-03：经典脚本构建 / 命令模块（build.js 挂载的 window.pkg_ATBBuild 与
+// commands.js 挂载的 window.pkg_ATBCommands）句柄改为装配期注入——ES 模块不能 import 经典脚本，
+// 也不允许再经页面全局消费。View 装配层（app.js）在装配动作实例前调用 wireClassicViews 注入；
+// 注入前后的 optional chaining 行为与原先直读 window.pkg_ATB* 等价（未注入即 undefined，跳过联动）。
+let buildView = null;
+let commandsView = null;
+function f_wireClassicViews({ buildView: buildHandle, commandsView: commandsHandle } = {}) {
+  buildView = buildHandle || null;
+  commandsView = commandsHandle || null;
+}
+
 const f_SEARCH_DEBOUNCE_MS = 250;
-const f_REFINE_PARALLEL_LIMIT = 3;
 const CONFIRM_TASK_STAGES = {
   continue: [['verify', '核验'], ['supplement', '补交'], ['test', '测试'], ['restore', '恢复队列']],
   verify: [['verify', '核验'], ['test', '测试']],
@@ -157,6 +171,9 @@ function f_createPanelStates() {
 // View 只提供输入、确认和展示能力；业务分支与请求收敛由 action 管理。
 function f_createAppActions(components) {
   const {
+    // REQ-20261217-001 SPEC-03：跨域互调所用的各域对象由 application 装配层下发（app 域是依赖
+    // 叶子，不静态导入业务域），键与 bridge.mjs 聚合对象一致。
+    domains,
     state,
     projPanel,
     editSide,
@@ -286,12 +303,12 @@ function f_createAppActions(components) {
     return state.acceptance.pending || state.plan.pending || state.impl.pending || state.reject.pending;
   }
   function operableInCurrentLane() {
-    return [...window.ATBActions.items.submittedItems({ state }), ...window.ATBActions.items.planCandidates({ state }), ...window.ATBActions.items.implCandidates({ state })].filter((it) => window.ATBActions.board.laneOf(it) === state.reqFilter);
+    return [...domains.items.submittedItems({ state }), ...domains.items.planCandidates({ state }), ...domains.items.implCandidates({ state })].filter((it) => domains.board.laneOf(it) === state.reqFilter);
   }
   function selectOperable() {
     if (anyBatchPending())
       return;
-    const key = window.ATBActions.items.LANE_SELECTION[state.reqFilter];
+    const key = domains.items.LANE_SELECTION[state.reqFilter];
     if (!key)
       return;
     state[key].selected = new Set(operableInCurrentLane().map((it) => it.id));
@@ -302,7 +319,7 @@ function f_createAppActions(components) {
   function deselectOperable() {
     if (anyBatchPending())
       return;
-    const key = window.ATBActions.items.LANE_SELECTION[state.reqFilter];
+    const key = domains.items.LANE_SELECTION[state.reqFilter];
     if (!key)
       return;
     state[key].selected = new Set();
@@ -311,14 +328,14 @@ function f_createAppActions(components) {
     syncImpl(false);
   }
   function visibleItems() {
-    const sorted = window.ATBActions.items.searchVisibleItems({ state }, window.ATBActions.board.filterBoardItems({ state }, state.board?.items || []));
+    const sorted = domains.items.searchVisibleItems({ state }, domains.board.filterBoardItems({ state }, state.board?.items || []));
     if (state.reqFilter === 'done' && sorted.length > f_REQ_DONE_LIST_LIMIT) { // REQ-20261207-002：搜索不再放宽已完成档列表上限
       return sorted.slice(0, f_REQ_DONE_LIST_LIMIT);
     }
     return sorted;
   }
   async function i_fetchDirEntries(dirPath) {
-    const j = await window.ATBActions.project.fetchDirEntries({ state }, dirPath);
+    const j = await domains.project.fetchDirEntries({ state }, dirPath);
     return j.entries; // [{ name, dir, size, mtime }]，目录在前、文件在后（服务端排序）
   }
   async function toggleHoldTimeline(id) {
@@ -329,7 +346,7 @@ function f_createAppActions(components) {
     }
     try {
       // 展开读取委托 action（事件写入 events 映射 + 展开集合，渲染回调驱动）
-      await window.ATBActions.holds.loadHoldTimeline(holdComponents(), id);
+      await domains.holds.loadHoldTimeline(holdComponents(), id);
     }
     catch (e) {
       toast(`进展记录读取失败：${e.message}`, true);
@@ -382,7 +399,7 @@ function f_createAppActions(components) {
       // REQ-20261210-011：AI 测试页签已下线，残留 'test' 模式同样在此归一为 develop）
       state.batch.mode = 'develop';
       // 委托 action：当前轮收敛（签名变化才重绘）；确认区随轮询刷新（独立于批次签名）
-      await window.ATBActions.tasks.refreshBatchData(taskComponents());
+      await domains.tasks.refreshBatchData(taskComponents());
       await refreshConfirms(); // REQ-20260914-001
     }
     catch (e) {
@@ -393,12 +410,12 @@ function f_createAppActions(components) {
     if (!force && state.tasks.settings)
       return;
     // 加载态/错误/设置收敛全部入状态容器（action）
-    await window.ATBActions.settings.refreshTaskSettingsData({ state });
+    await domains.settings.refreshTaskSettingsData({ state });
   }
   async function refreshRefine() {
     try {
       // 当前轮 + 候选拼装收敛（签名变化才重绘）；确认区随轮询刷新（独立签名）
-      await window.ATBActions.tasks.refreshRefineData(taskComponents());
+      await domains.tasks.refreshRefineData(taskComponents());
       await refreshConfirms();
     }
     catch (e) {
@@ -408,7 +425,7 @@ function f_createAppActions(components) {
   async function refreshSummary() {
     try {
       // 收敛 + 签名变化才重绘（仅总结子面板）
-      await window.ATBActions.tasks.refreshDocsSummaryData(taskComponents());
+      await domains.tasks.refreshDocsSummaryData(taskComponents());
     }
     catch (e) {
       toast(e.message, true);
@@ -417,7 +434,7 @@ function f_createAppActions(components) {
   async function refreshTranslate() {
     try {
       // 收敛 + 签名变化才重绘（仅翻译子面板）
-      await window.ATBActions.tasks.refreshDocsTranslateData(taskComponents());
+      await domains.tasks.refreshDocsTranslateData(taskComponents());
     }
     catch (e) {
       toast(e.message, true);
@@ -428,7 +445,7 @@ function f_createAppActions(components) {
     try {
       // 收敛委托 action（refreshDispatchData）：status/runs 并行拉取、settings/models/inherit
       // 惰性加载、签名剪枝与渲染回调由 action 驱动
-      await window.ATBActions.dispatch.refreshDispatchData(taskComponents());
+      await domains.dispatch.refreshDispatchData(taskComponents());
       await refreshCodexPending();
       // 详情打开时增量拉日志（不整板重渲染，避免滚动位置被打断）
       if (c.detail && (c.detail.logName === 'events' || c.detail.logName === 'stderr')) {
@@ -441,7 +458,7 @@ function f_createAppActions(components) {
   }
   async function openRunDetail(runId) {
     try {
-      const run = await window.ATBActions.dispatch.fetchDispatchRun({ state }, runId);
+      const run = await domains.dispatch.fetchDispatchRun({ state }, runId);
       state.codex.detail = { runId, run, logName: 'summary', logData: '', logOffset: 0, logEof: false, testReport: null };
       renderBatchDrawer();
       await switchRunLog('summary');
@@ -460,7 +477,7 @@ function f_createAppActions(components) {
     d.logEof = false;
     if (name === 'report') {
       try {
-        const r = await window.ATBActions.items.loadItemDoc({ state }, d.run.itemId, 'test-report.md');
+        const r = await domains.items.loadItemDoc({ state }, d.run.itemId, 'test-report.md');
         d.testReport = r.content;
       }
       catch {
@@ -479,7 +496,7 @@ function f_createAppActions(components) {
     if (projPanel.preview && projPanel.preview.input === raw)
       return runProjInit(raw); // 第二步：确认执行
     setProjBusy(true, '解析中…');
-    const r = await window.ATBActions.project.previewInit(projectComponents(), raw);
+    const r = await domains.project.previewInit(projectComponents(), raw);
     showProjTarget('');
     if (!r.ok) {
       setProjBusy(false);
@@ -502,7 +519,7 @@ function f_createAppActions(components) {
   }
   async function runProjInit(raw) {
     setProjBusy(true, '初始化中…');
-    const r = await window.ATBActions.project.initProject(projectComponents(), raw);
+    const r = await domains.project.initProject(projectComponents(), raw);
     setProjBusy(false);
     if (!r.ok) {
       projNotice(`初始化失败：${r.error}`, true);
@@ -511,7 +528,7 @@ function f_createAppActions(components) {
     closeProjPanel();
     // BUG-20261014-002：git 环境性失败已由服务端降级放行——就绪态如实警示（复核通道失败
     // gitReady=null 不阻断成功呈现），看板照常切换可用
-    const review = await window.ATBActions.project.gitWorkflowReview(projectComponents());
+    const review = await domains.project.gitWorkflowReview(projectComponents());
     toast(review.gitReady === false
       ? `⚠ Git 工作流未就绪：${review.gitDetail}`
       : `✓ 已初始化并切换到 ${shortProject(r.root)}（${r.dataDir}）`);
@@ -520,7 +537,7 @@ function f_createAppActions(components) {
     setProjBusy(true, '导入中…');
     // 导入委托 action：requireInitialized 语义（未初始化目录由服务端拒绝并提示改用初始化）、
     // 注册表收敛与落位切换均在 action 内完成；existed 由 action 按导入前列表判定。
-    const r = await window.ATBActions.project.importProject(projectComponents(), raw);
+    const r = await domains.project.importProject(projectComponents(), raw);
     setProjBusy(false);
     if (!r.ok) {
       projNotice(`导入失败：${r.error}`, true);
@@ -543,7 +560,7 @@ function f_createAppActions(components) {
     }
     // BUG-20261014-001：宽松三形态前置门（POSIX/盘符/UNC），确定性判定在服务端——
     // 原 POSIX 前缀硬判定在 Windows 上误拦盘符路径，请求根本发不出去
-    if (!window.ATBActions.project.isLikelyAbsolutePath(raw)) {
+    if (!domains.project.isLikelyAbsolutePath(raw)) {
       projNotice('路径必须是绝对路径', true);
       return;
     }
@@ -558,7 +575,7 @@ function f_createAppActions(components) {
     setProjBusy(true, '移出中…');
     // 移出委托 action：注册表收敛、选择器重绘与当前项目被移出后的切换/清空落位均在 action 内完成
     // （仅从列表移出，目录与文档保留，之后可重新导入）。
-    const r = await window.ATBActions.project.removeProjectFromList(projectComponents(), p);
+    const r = await domains.project.removeProjectFromList(projectComponents(), p);
     setProjBusy(false);
     if (!r.ok) {
       projNotice(`移出失败：${r.error}`, true);
@@ -576,7 +593,7 @@ function f_createAppActions(components) {
     setProjBusy(true, '移出中…');
     // 批量移出委托 action：注册表收敛、选择器重绘与当前项目被移出后的切换/清空落位均在
     // action 内完成（服务端确认时逐项重新核实候选）；本函数只承接结果呈现与移出后复扫。
-    const { removed = [], skipped = [], failed = [], ...result } = await window.ATBActions.project.removeMissingDirectories(projectComponents(), list);
+    const { removed = [], skipped = [], failed = [], ...result } = await domains.project.removeMissingDirectories(projectComponents(), list);
     setProjBusy(false);
     if (!result.ok) {
       projNotice(`批量移出失败：${result.error}`, true);
@@ -601,7 +618,7 @@ function f_createAppActions(components) {
       return;
     // 扫描编排委托 action（扫描态写入 projPanel.scan，onScanStart 回调负责旧确认区失效与
     // 检测中提示）；结束后按最新扫描态重绘摘要条与列表行，失败就近说明（不沿用旧结果）。
-    const r = await window.ATBActions.project.scanProjectDirectories(projectComponents(), { silent });
+    const r = await domains.project.scanProjectDirectories(projectComponents(), { silent });
     if (!r.ok)
       projNotice(`检测失败：${r.error}（批量移出不可用，请重新检测）`, true);
     renderProjScanBar();
@@ -613,7 +630,7 @@ function f_createAppActions(components) {
     if (!silent)
       setConfirmPanelView('loading');
     try {
-      const d = await window.ATBActions.confirms.loadConfirmDetailData(confirmComponents(), id); // 详情纯读在 action
+      const d = await domains.confirms.loadConfirmDetailData(confirmComponents(), id); // 详情纯读在 action
       if (!confirmSide.open || token !== confirmSide.seq)
         return; // 迟到丢弃（detail 落账在守卫后）
       state.confirms.detail.set(id, d);
@@ -660,7 +677,7 @@ function f_createAppActions(components) {
     if (state.board?.initialized)
       renderBoard();
     await refreshDrawer();
-    window.ATBActions.board.saveViewSnapshot({ state });
+    domains.board.saveViewSnapshot({ state });
   }
   function closeDrawer() {
     closeDocCtxMenu(); // BUG-20261204-009 恢复：抽屉关闭收起右键菜单
@@ -669,7 +686,7 @@ function f_createAppActions(components) {
     state.listSig = '';
     if (state.board?.initialized)
       renderBoard();
-    window.ATBActions.board.saveViewSnapshot({ state });
+    domains.board.saveViewSnapshot({ state });
   }
   function openEditPanel(id, it, opener) {
     editSide.open = true;
@@ -748,11 +765,11 @@ function f_createAppActions(components) {
     if (v !== 'status')
       closeDrawer();
     if (v === 'commands')
-      window.pkg_ATBCommands?.enter(state.project);
+      commandsView?.enter(state.project);
     if (v === 'build')
-      window.pkg_ATBBuild?.enter(state.project);
+      buildView?.enter(state.project);
     if (v === 'build')
-      window.pkg_ATBBuild?.setQuery(state.search.q);
+      buildView?.setQuery(state.search.q);
     ensureSearchForView();
     syncProjectUrl();
     if (v === 'runs') {
@@ -765,11 +782,11 @@ function f_createAppActions(components) {
       // 「读取中… / 读取失败：原因 / 正常面板」，不用再从占位态等一轮请求；数据照常走签名剪枝。
       // develop / codex 模式不预取：上面 refreshBatch 已按模式拉过当前轮数据，避免重复请求。
       if (state.batch.mode !== 'develop' && state.batch.mode !== 'codex')
-        void window.ATBActions.tasks.refreshBatchData(taskComponents());
+        void domains.tasks.refreshBatchData(taskComponents());
     }
     if (v === 'settings')
       renderSettingsView();
-    window.ATBActions.board.saveViewSnapshot({ state });
+    domains.board.saveViewSnapshot({ state });
   }
   function setProjBusy(on, label) {
     projPanel.busy = on;
@@ -808,7 +825,7 @@ function f_createAppActions(components) {
   async function toggleDispatch(enabled, restore) {
     const project = state.project, codex = state.codex;
     try {
-      await window.ATBActions.dispatch.toggleCodexDispatch({ state }, enabled);
+      await domains.dispatch.toggleCodexDispatch({ state }, enabled);
       if (state.project !== project || state.codex !== codex)
         return;
       toast(enabled ? '✓ 自动派发已开启：将串行处理已计划条目（最旧优先）' : '已关闭自动派发：当前执行完成后停止派发');
@@ -826,7 +843,7 @@ function f_createAppActions(components) {
     const project = state.project, codex = state.codex;
     const payload = { ...input, cliPath: String(input.cliPath || '').trim() || null, timeoutMin: Number(input.timeoutMin) || 60, retries: Number(input.retries) || 0, modelSelection: normalizeModelSelection(input.modelSelection) };
     try {
-      const r = await window.ATBActions.dispatch.saveDispatchSettings({ state }, payload);
+      const r = await domains.dispatch.saveDispatchSettings({ state }, payload);
       if (state.project !== project || state.codex !== codex)
         return;
       codex.settings = r.settings;
@@ -842,7 +859,7 @@ function f_createAppActions(components) {
   async function preflightDispatch() {
     const project = state.project, codex = state.codex;
     try {
-      const result = await window.ATBActions.dispatch.fetchDispatchPreflight({ state });
+      const result = await domains.dispatch.fetchDispatchPreflight({ state });
       if (state.project !== project || state.codex !== codex)
         return;
       codex.preflight = result;
@@ -861,7 +878,7 @@ function f_createAppActions(components) {
     codex.probing = true;
     busy(true);
     try {
-      const result = await window.ATBActions.dispatch.probeDispatchModel({ state }, normalizeModelSelection(input));
+      const result = await domains.dispatch.probeDispatchModel({ state }, normalizeModelSelection(input));
       if (mine())
         codex.modelProbe = result;
     }
@@ -875,7 +892,7 @@ function f_createAppActions(components) {
     if (!mine())
       return;
     try {
-      const settings = await window.ATBActions.dispatch.fetchDispatchSettings({ state });
+      const settings = await domains.dispatch.fetchDispatchSettings({ state });
       if (mine())
         codex.settings = settings.settings;
     }
@@ -892,7 +909,7 @@ function f_createAppActions(components) {
     if (state.project !== project || state.codex !== codex)
       return;
     try {
-      const r = await window.ATBActions.dispatch.stopCodexRun({ state });
+      const r = await domains.dispatch.stopCodexRun({ state });
       if (state.project !== project || state.codex !== codex)
         return;
       toast(r.ok ? '停止请求已发出：显示「停止中」，确认回收后转为已中断' : (r.error || '无法停止'), !r.ok);
@@ -907,7 +924,7 @@ function f_createAppActions(components) {
   async function moreCodexRuns() {
     const codex = state.codex, project = state.project;
     try {
-      const r = await window.ATBActions.dispatch.fetchDispatchRuns({ state }, codex.runs.length);
+      const r = await domains.dispatch.fetchDispatchRuns({ state }, codex.runs.length);
       if (state.project !== project || state.codex !== codex)
         return;
       codex.runs.push(...r.items);
@@ -930,7 +947,7 @@ function f_createAppActions(components) {
       return;
     }
     try {
-      const r = await window.ATBActions.dispatch.resumeDispatchItem({ state }, codex.detail.runId);
+      const r = await domains.dispatch.resumeDispatchItem({ state }, codex.detail.runId);
       if (state.project !== project || state.codex !== codex)
         return;
       if (r.ok) {
@@ -957,7 +974,7 @@ function f_createAppActions(components) {
     busy(true);
     const mine = () => state.project === project && state.codex === codex;
     try {
-      const r = await window.ATBActions.dispatch.retryDispatchItem({ state }, runId, normalizeModelSelection(input));
+      const r = await domains.dispatch.retryDispatchItem({ state }, runId, normalizeModelSelection(input));
       if (!mine())
         return;
       if (r.ok) {
@@ -999,11 +1016,11 @@ function f_createAppActions(components) {
     const mine = () => state.codex === codex && state.project === project;
     busy(true);
     try {
-      const inherit = await window.ATBActions.dispatch.fetchCodexModelInherit({ state });
+      const inherit = await domains.dispatch.fetchCodexModelInherit({ state });
       if (!mine())
         return;
       codex.inherit = inherit;
-      const models = await window.ATBActions.dispatch.fetchCodexModels({ state }, true);
+      const models = await domains.dispatch.fetchCodexModels({ state }, true);
       if (mine())
         codex.models = models;
     }
@@ -1025,7 +1042,7 @@ function f_createAppActions(components) {
   }
   async function readRunLog(runId, name, manual = false) {
     try {
-      const r = await window.ATBActions.dispatch.appendRunLogData({ state }, runId, name, { manual });
+      const r = await domains.dispatch.appendRunLogData({ state }, runId, name, { manual });
       if (!r.skipped)
         paintRunLog(state.codex.detail);
     }
@@ -1035,14 +1052,22 @@ function f_createAppActions(components) {
     }
   }
   function i_cxModelInfo(modelId) {
-    return window.ATBActions.tasks.cxModelInfo({ state }, modelId); // 模型目录查询归任务域（薄壳）
+    return domains.tasks.cxModelInfo({ state }, modelId); // 模型目录查询归任务域（薄壳）
   }
   // REQ-20261031-001：litenvi 是否引入改由项目清单推导，保存面只剩完善流转开关。
-  async function i_saveTaskSettings(enabled, status, busy) {
+  // REQ-20261216-003：完善流转开关与两路并发度一起提交（concurrency 分区）——数字输入的
+  // 字符串值转数字后提交；空值 / 非法值由服务端整体拒绝，错误就近提示、输入保留可改后重试。
+  async function i_saveTaskSettings(enabled, concurrency, status, busy) {
     const project = state.project, tasks = state.tasks;
     busy(true);
     try {
-      await window.ATBActions.settings.saveTaskSettingsFlow({ state }, { refine: { autoPlanAfterDone: !!enabled } });
+      await domains.settings.saveTaskSettingsFlow({ state }, {
+        refine: { autoPlanAfterDone: !!enabled },
+        concurrency: {
+          refine: Number(concurrency && concurrency.refine),
+          develop: Number(concurrency && concurrency.develop),
+        },
+      });
       if (state.project !== project || state.tasks !== tasks)
         return;
       status('已保存，仅对后续启动的任务生效');
@@ -1084,7 +1109,7 @@ function f_createAppActions(components) {
     busy(true);
     status('正在迁移…');
     try {
-      const r = await window.ATBActions.project.migrateLayout({ state }, project);
+      const r = await domains.project.migrateLayout({ state }, project);
       if (!mine())
         return;
       layout.busy = false;
@@ -1125,7 +1150,7 @@ function f_createAppActions(components) {
     busy(true);
     status('正在切换至 dev 分支…');
     try {
-      await window.ATBActions.git.switchDevBranch({ state });
+      await domains.git.switchDevBranch({ state });
       if (!mine())
         return;
       git.busy = false;
@@ -1154,7 +1179,7 @@ function f_createAppActions(components) {
   }
   async function boot(urlParams) {
     initialize();
-    state.reqSort = window.ATBActions.board.loadReqSort({ state }); // 排序偏好恢复委托 action（桥已就绪；REQ-20260908-002）
+    state.reqSort = domains.board.loadReqSort({ state }); // 排序偏好恢复委托 action（桥已就绪；REQ-20260908-002）
     // 项目定位：URL 深链（/board 带入的会话项目）> 上次选择 > 服务端默认项目
     // BUG-20260921-011：首帧即渲染项目选择器占位（加载中 / 已知项目名），不再等健康检查
     // 与首轮数据完成——配合 .project-sel 固定宽度，刷新期间选择器不空白塌缩、模块页签不横移
@@ -1163,10 +1188,15 @@ function f_createAppActions(components) {
     // 注册表重拉委托 action（refreshProjectRegistry 内含 loading→ok/empty/error 状态机与
     // 选择器/目标条回调）；失败返回 null，项目定位回退 URL / 上次选择。
     const h = await refreshHealth();
-    const bootActions = window.ATBActions.project.createProjectBootActions({ views: VIEWS });
+    const bootActions = domains.project.createProjectBootActions({ views: VIEWS });
     state.project = bootActions.resolveInitialProject(urlParams, h);
     renderProjectSel(); // 数据（或失败态）一到即渲染，不排队等首轮 poll 与快照恢复
-    window.ATBActions.project.rememberProjectChoice(state.project);
+    domains.project.rememberProjectChoice(state.project);
+    // BUG-20261217-016：注册表重拉触发的标题绘制早于项目落定（当时 state.project 尚未就绪，
+    // 标题还是固定全名「Agent Team Board」）——项目落定后补一次标题重绘，标题收敛为当前项目名；
+    // 标题只随当前项目（健康载荷不再参与标题，h 仅供反馈入口等健康消费方）；项目切换链路绘制时
+    // 项目已就绪，不受影响。
+    projectComponents().renderProjectTitle();
     // BUG-20261211-002：反馈入口显隐按「当前项目是否 ATB 项目」判定，而首帧注册表重拉发生在
     // 项目定位之前（state.project 尚未就绪，atbRoots 判定拿不到当前项目）——深链直开 ATB 项目
     // 自身时入口会先错误显示。项目落定后按同一健康载荷补一次显隐刷新；项目切换链路本就随
@@ -1182,7 +1212,7 @@ function f_createAppActions(components) {
     await poll();
     // REQ-20260910-001：Cmd+R 刷新回到刷新前——首轮数据到位后应用本项目会话快照
     // （恢复目标失效时静默回落；此后行为与现状完全一致，后续交互持续更新快照）
-    const restored = await applyViewSnapshot(window.ATBActions.board.readViewSnapshot(state.project));
+    const restored = await applyViewSnapshot(domains.board.readViewSnapshot(state.project));
     viewParam = bootActions.resolveInitialView(urlParams, restored); // URL 深链优先，其次快照模块，最后默认需求模块
     // BUG-20261021-002：快照已重开详情抽屉时不得再渲染空态引导——applyViewSnapshot 内 openDrawer 已
     // 落定 drawer.itemJson 签名，此处覆盖 DOM 后轮询 refreshDrawer 因签名相同剪枝不重绘，详情永久丢失。
@@ -1199,7 +1229,7 @@ function f_createAppActions(components) {
   }
   async function initializeBoard() {
     try {
-      await window.ATBActions.project.runBoardInit({ state });
+      await domains.project.runBoardInit({ state });
       toast('✓ 已初始化 agent-team-board/');
       state.knownIds = null;
       await refreshHealth();
@@ -1221,7 +1251,7 @@ function f_createAppActions(components) {
   function setSelection(kind, id, selected) {
     if (anyBatchPending())
       return;
-    const candidates = { acceptance: window.ATBActions.items.submittedItems, plan: window.ATBActions.items.planCandidates, impl: window.ATBActions.items.implCandidates };
+    const candidates = { acceptance: domains.items.submittedItems, plan: domains.items.planCandidates, impl: domains.items.implCandidates };
     if (!candidates[kind] || !candidates[kind]({ state }).some((it) => it.id === id))
       return;
     if (selected)
@@ -1261,10 +1291,10 @@ function f_createAppActions(components) {
     const it = state.drawer.item;
     // BUG-20261102-007：校验通过后须经 items 纯映射归一旧页签名（test-cases.md → cases）再落状态——
     // 此前原样返回旧值，快照恢复 / 深链被判有效却与当前页签序列恒不匹配，无任何页签选中。
-    const canonical = window.ATBActions.items.normalizeDrawerTab(tab);
+    const canonical = domains.items.normalizeDrawerTab(tab);
     // REQ-20261107-003：界面演示页签失效（演示文件被删除后刷新详情）回落「说明」；
     // 其余失效页签维持「基本信息」回落。
-    const value = it && window.ATBActions.items.drawerTabValid(tab, it, { worktree: window.ATBActions.app.wtDrawerSourceOf?.(it.id) === 'worktree' })
+    const value = it && domains.items.drawerTabValid(tab, it, { worktree: i_appActions.wtDrawerSourceOf?.(it.id) === 'worktree' })
       ? canonical
       : (canonical === 'ui-demo' ? 'README.md' : 'info');
     state.drawer.tab = value;
@@ -1284,7 +1314,7 @@ function f_createAppActions(components) {
       drawer.doc = null;
       return { phase: 'loading' };
     }
-    const worktree = window.ATBActions.app.wtDrawerSourceOf?.(drawer.id) === 'worktree';
+    const worktree = i_appActions.wtDrawerSourceOf?.(drawer.id) === 'worktree';
     if (tab === 'test-report.md') {
       drawer.doc = null;
       const docs = worktree ? it?.worktree?.docs : it?.docs;
@@ -1296,8 +1326,8 @@ function f_createAppActions(components) {
     if (worktree) return { phase: 'loading' };
     // REQ-20261107-001：结构化页签（cases）按 backing 文档存在性判定，且不走缓存——
     // 每次激活重新读取渲染，引用块展示当前源码（方法位移后仍定位同一方法）。
-    if (window.ATBActions.items.DRAWER_STRUCTURED_TABS.includes(tab)) {
-      if (!(it?.docs || []).includes(window.ATBActions.items.backingDocOf(tab))) {
+    if (domains.items.DRAWER_STRUCTURED_TABS.includes(tab)) {
+      if (!(it?.docs || []).includes(domains.items.backingDocOf(tab))) {
         drawer.doc = null;
         return { phase: 'absent' };
       }
@@ -1324,7 +1354,7 @@ function f_createAppActions(components) {
     if (!id || drawer.item?.type !== 'requirement')
       return;
     try {
-      const res = await window.ATBActions.items.fetchItemTickets({ state }, id);
+      const res = await domains.items.fetchItemTickets({ state }, id);
       if (state.drawer !== drawer || state.project !== project)
         return;
       render(res);
@@ -1335,7 +1365,7 @@ function f_createAppActions(components) {
   }
   function setBatchMode(mode) {
     state.batch.mode = mode;
-    window.ATBActions.board.saveViewSnapshot({ state });
+    domains.board.saveViewSnapshot({ state });
     renderBatchDrawer();
     if (mode === 'summary')
       refreshSummary();
@@ -1368,7 +1398,7 @@ function f_createAppActions(components) {
     return { c, runs, hidden, moreAvailable: (c.runs || []).length < c.runsTotal };
   }
   function codexCurrentModel(cur) {
-    const phase = window.ATBActions.dispatch.CX_PHASE_LABEL[cur.phase] || cur.phase;
+    const phase = domains.dispatch.CX_PHASE_LABEL[cur.phase] || cur.phase;
     const stopping = cur.cancelRequested || cur.stopping;
     return { phase, stopping };
   }
@@ -1406,7 +1436,7 @@ function f_createAppActions(components) {
     const counts = data.counts || {};
     const rec = data.current;
     // REQ-20260909-011：终态「启动新一轮」去 Agent 化——无候选时禁用并说明原因（不靠接口报错兜底）
-    const nextCandidates = window.ATBActions.items.plannedQueue({ state }).length > 0;
+    const nextCandidates = domains.items.plannedQueue({ state }).length > 0;
     // REQ-20260908-026：终态（已终止/已结束）不显示暂停/恢复控件，待处理记 0
     const terminal = b.aborted || b.status === 'finished';
     const batchDone = b.status === 'finished' && (counts.remaining ?? 0) === 0;
@@ -1427,9 +1457,9 @@ function f_createAppActions(components) {
       ...p,
       failed: p.status === 'error',
       // 行内跳转需要项目根：把所属项目 root 附到每条任务上（错误行无任务，不受影响）
-      matched: (p.tasks || []).map((t) => ({ ...t, root: p.root })).filter((t) => (g.statusFilter === 'all' || window.ATBActions.tasks.globalTaskStatusKey(t) === g.statusFilter)
-        && (g.kindFilter === 'all' || window.ATBActions.tasks.globalTaskKind(t).kind === g.kindFilter) // BUG-20260911-007：类型筛选经兜底 kind（缺 kind / 未知 kind 的简报按批次号前缀归类，不静默丢失）
-        && window.ATBActions.tasks.globalTaskMatches(t, p, q)),
+      matched: (p.tasks || []).map((t) => ({ ...t, root: p.root })).filter((t) => (g.statusFilter === 'all' || domains.tasks.globalTaskStatusKey(t) === g.statusFilter)
+        && (g.kindFilter === 'all' || domains.tasks.globalTaskKind(t).kind === g.kindFilter) // BUG-20260911-007：类型筛选经兜底 kind（缺 kind / 未知 kind 的简报按批次号前缀归类，不静默丢失）
+        && domains.tasks.globalTaskMatches(t, p, q)),
     }));
     const taskTotal = filtered.reduce((n, p) => n + p.matched.length, 0);
     const hasTasks = projects.some((p) => (p.tasks || []).length > 0);
@@ -1452,7 +1482,7 @@ function f_createAppActions(components) {
   }
   function pruneImplSelection(notify = true) {
     const m = state.impl;
-    const eligible = new Set(window.ATBActions.items.implCandidates({ state }).map((it) => it.id));
+    const eligible = new Set(domains.items.implCandidates({ state }).map((it) => it.id));
     const removed = [...m.selected].filter((id) => !eligible.has(id));
     for (const id of removed)
       m.selected.delete(id);
@@ -1463,7 +1493,7 @@ function f_createAppActions(components) {
   }
   function prunePlanSelection(notify = true) {
     const m = state.plan;
-    const eligible = new Set(window.ATBActions.items.planCandidates({ state }).map((it) => it.id));
+    const eligible = new Set(domains.items.planCandidates({ state }).map((it) => it.id));
     const removed = [...m.selected].filter((id) => !eligible.has(id));
     for (const id of removed)
       m.selected.delete(id);
@@ -1474,7 +1504,7 @@ function f_createAppActions(components) {
   }
   function selectionModel() {
     const a = state.acceptance;
-    const eligible = new Set(window.ATBActions.items.submittedItems({ state }).map((it) => it.id));
+    const eligible = new Set(domains.items.submittedItems({ state }).map((it) => it.id));
     for (const id of a.selected)
       if (!eligible.has(id))
         a.selected.delete(id);
@@ -1482,14 +1512,14 @@ function f_createAppActions(components) {
     // 零选择整体隐藏无空占位；计数与动作仍按 REQ-20260908-027 档位隔离口径收窄。
     const lane = state.reqFilter;
     const plan = state.plan;
-    const cur = window.ATBActions.items.currentLaneSelection({ state });
+    const cur = domains.items.currentLaneSelection({ state });
     const curCount = cur ? cur.size : 0;
     const busy = anyBatchPending();
     return { a, lane, plan, cur, curCount, busy };
   }
   function laneQuickModel(lane = state.reqFilter) {
     const refineCands = (state.board?.items || []).filter((it) => it.status === 'accepted' && it.refineState !== 'refined');
-    const devCands = window.ATBActions.items.plannedQueue({ state });
+    const devCands = domains.items.plannedQueue({ state });
     const conf = lane === 'accepted'
       ? {
         // BUG-20261206-001：入口改图标按钮，label 不再带「▶」前缀也不渲染为可见文字，
@@ -1508,7 +1538,7 @@ function f_createAppActions(components) {
             ? '点击即创建 AI 开发任务并复制主调度提示词（不跳转任务页）：范围为已计划队列（最旧优先），与勾选无关'
             : '暂无已计划候选：请先在看板接受条目并「移入计划」',
         }
-        // 待测试档无 AI 快捷入口（REQ-20261210-011 下线后整体隐藏，不留灰置占位）
+        // 已上报档（随 REQ-20261215-003 并入开发中档）无 AI 快捷入口（REQ-20261210-011 下线后整体隐藏，不留灰置占位）
         : null;
     return conf;
   }
@@ -1579,7 +1609,7 @@ function f_createAppActions(components) {
       clearTimeout(state.global.qTimer);
       state.global.qTimer = null;
     }
-    window.ATBActions.board.saveViewSnapshot({ state });
+    domains.board.saveViewSnapshot({ state });
   }
   function setGlobalQuery(value, immediate = false) {
     const g = state.global;
@@ -1589,7 +1619,7 @@ function f_createAppActions(components) {
     }
     const settle = () => {
       g.q = String(value || '').trim();
-      window.ATBActions.board.saveViewSnapshot({ state });
+      domains.board.saveViewSnapshot({ state });
       renderGlobalView();
     };
     if (!String(value || '').trim() || immediate)
@@ -1601,13 +1631,13 @@ function f_createAppActions(components) {
       }, searchDebounceMs);
   }
   function setGlobalFilter(key) {
-    if (window.ATBActions.tasks.GLOBAL_STATUS_FILTERS.some((f) => f.key === key))
+    if (domains.tasks.GLOBAL_STATUS_FILTERS.some((f) => f.key === key))
       state.global.statusFilter = key;
-    else if (window.ATBActions.tasks.GLOBAL_KIND_FILTERS.some((f) => f.key === key))
+    else if (domains.tasks.GLOBAL_KIND_FILTERS.some((f) => f.key === key))
       state.global.kindFilter = key;
     else
       return;
-    window.ATBActions.board.saveViewSnapshot({ state });
+    domains.board.saveViewSnapshot({ state });
     renderGlobalView();
   }
   function rememberGlobalSignature(sig) {
@@ -1618,7 +1648,7 @@ function f_createAppActions(components) {
       pane = 'overview';
     const store = scope === 'refine' ? state.refine : state.batch;
     store.pane = pane;
-    window.ATBActions.board.saveViewSnapshot({ state });
+    domains.board.saveViewSnapshot({ state });
     return pane;
   }
   function invalidateCommitStatus() {
@@ -1661,7 +1691,7 @@ function f_createAppActions(components) {
     return null;
   }
   function prepareShot(shot, count) {
-    const error = window.ATBActions.items.shotValidate(shot.name, shot.size, count);
+    const error = domains.items.shotValidate(shot.name, shot.size, count);
     if (error)
       return { error };
     const dataUrl = String(shot.dataUrl || ''), comma = dataUrl.indexOf(',');
@@ -1681,7 +1711,11 @@ function f_createAppActions(components) {
     }
   }
   function itemPresentation(it = {}) {
-    return { submitted: it.status === 'submitted', accepted: it.status === 'accepted', planned: it.status === 'planned', developing: it.status === 'in-progress', done: it.status === 'done', isRequirement: it.type === 'requirement', testFlag: !!it.agentCompletedAt && it.status !== 'done', refining: it.refineState === 'refining', holding: !!(it.hold && it.hold.state === 'holding'), confirmWaiting: !!it.confirm && it.confirm.state === 'waiting', confirmDevelop: it.confirm?.kind === 'develop', commitVisible: it.status === 'done' || (it.status === 'in-progress' && !!it.agentCompletedAt), actionLayout: ({ submitted: 'submitted', accepted: 'accepted', planned: 'planned', 'in-progress': 'in-progress', done: 'done' })[it.status] || null };
+    // REQ-20261215-003：已合入（merged）是独立状态——merged 布尔与专属 actionLayout 供抽屉
+    // 操作区归位（只留取消合入类入口）；testFlag（「待测试」小旗）随「待测试」口径退出整体
+    // 移除（已上报未合入就是开发中，上报只是条目信息，不另加专门标记）；提交状态可见面
+    // （commitVisible）把 merged 纳入（已合入卡片照常显示提交状态，SPEC-12）。
+    return { submitted: it.status === 'submitted', accepted: it.status === 'accepted', planned: it.status === 'planned', developing: it.status === 'in-progress', merged: it.status === 'merged', done: it.status === 'done', isRequirement: it.type === 'requirement', testFlag: false, refining: it.refineState === 'refining', holding: !!(it.hold && it.hold.state === 'holding'), confirmWaiting: !!it.confirm && it.confirm.state === 'waiting', confirmDevelop: it.confirm?.kind === 'develop', commitVisible: it.status === 'done' || it.status === 'merged' || (it.status === 'in-progress' && !!it.agentCompletedAt), actionLayout: ({ submitted: 'submitted', accepted: 'accepted', planned: 'planned', 'in-progress': 'in-progress', merged: 'merged', done: 'done' })[it.status] || null };
   }
   function confirmPresentation(c = {}) {
     const isDev = c.kind === 'develop', taskRunning = !!(c.task && c.task.status === 'running');
@@ -1703,7 +1737,7 @@ function f_createAppActions(components) {
   }
   async function refreshGitState() {
     try {
-      await window.ATBActions.git.refreshBranchState({ state }); // 加载态 / 数据 / 错误收敛在 action
+      await domains.git.refreshBranchState({ state }); // 加载态 / 数据 / 错误收敛在 action
     }
     catch (error) {
       console.debug('git 分支状态刷新失败：保留现有面板状态', error); // 错误展示已在 action 内收敛，此处仅防编排层异常
@@ -1713,7 +1747,7 @@ function f_createAppActions(components) {
     if (!state.project)
       return;
     try {
-      await window.ATBActions.settings.refreshLayoutStateData({ state }, state.project); // 布局检测收敛在 action
+      await domains.settings.refreshLayoutStateData({ state }, state.project); // 布局检测收敛在 action
     }
     catch (error) {
       console.debug('布局状态刷新失败：保留现有布局', error); // 轮询刷新失败属预期，下轮再试
@@ -1721,7 +1755,7 @@ function f_createAppActions(components) {
   }
   async function refreshCodexPending() {
     try {
-      const r = await window.ATBActions.dispatch.refreshDispatchPending({ state });
+      const r = await domains.dispatch.refreshDispatchPending({ state });
       showDispatchBadge(r);
       return r.changed;
     }
@@ -1732,7 +1766,7 @@ function f_createAppActions(components) {
   async function loadConfirmDiff(itemId, path, display) {
     const side = confirmSide, seq = side.seq, project = state.project;
     try {
-      const result = await window.ATBActions.confirms.loadDiff(confirmComponents(), itemId, path);
+      const result = await domains.confirms.loadDiff(confirmComponents(), itemId, path);
       if (side.seq !== seq || state.project !== project)
         return;
       display({ phase: 'ready', diff: result.diff || '' });
@@ -1792,16 +1826,16 @@ function f_createAppActions(components) {
     return (state.confirms.data?.items || []).filter((c) => kind ? c.kind === kind && c.state === 'waiting' : c.state === 'waiting' || c.state === 'confirmed');
   }
   function boardListExtent() {
-    const laneTotal = (state.board?.items || []).filter((it) => window.ATBActions.board.laneOf(it) === state.reqFilter).length;
+    const laneTotal = (state.board?.items || []).filter((it) => domains.board.laneOf(it) === state.reqFilter).length;
     // REQ-20261207-002：搜索不再影响已完成档上限口径
     return { laneTotal, doneCapped: state.reqFilter === 'done' && laneTotal > f_REQ_DONE_LIST_LIMIT, limit: f_REQ_DONE_LIST_LIMIT };
   }
   function boardRenderSignature(items) {
-    // REQ-20261211-009 SPEC-02：提交状态只在「已完成 / 待测试」两档拉取——徽标可见口径
-    // （itemPresentation.commitVisible：done，或 in-progress 且已上报）两档一致，签名同样按
-    // 两档取提交数据。只取 done 时，待测试档切档后立即拉取到数不改变签名，卡片「未提交」
-    // 标记不会随立即拉取消失（旧实现靠开机每轮拉取的数据已在缓存 + 切档本身改变签名掩盖）。
-    const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done' || (it.status === 'in-progress' && !!it.agentCompletedAt))
+    // REQ-20261211-009 SPEC-02：提交状态只在徽标可见的档位拉取——徽标可见口径
+    // （itemPresentation.commitVisible：done / merged，或 in-progress 且已上报——REQ-20261215-003
+    // 把已合入纳入）签名同样按这批条目取提交数据。只取 done 时，已合入档切档后立即拉取到数
+    // 不改变签名，卡片「未提交」标记不会随立即拉取消失。
+    const commitParts = [state.commitStatus.error || '', items.filter((it) => it.status === 'done' || it.status === 'merged' || (it.status === 'in-progress' && !!it.agentCompletedAt))
         .map((it) => [it.id, (state.commitStatus.map[it.id]?.commits || []).join(',')])];
     // 领取 / 合回后卡片徽标在下一拍重绘（徽标是纯展示派生，不改动其他签名口径）。
     // BUG-20261204-004：工作区标注（独立工作区 / 已停放 / 已合回清理待处理）同理进签名——解除清理记录
@@ -1816,7 +1850,7 @@ function f_createAppActions(components) {
     return `${pathname}${pathname.includes('?') ? '&' : '?'}project=${encodeURIComponent(project)}`;
   }
   function selectionControls() {
-    const a = state.acceptance, p = state.plan, r = state.reject, i = state.impl, lane = state.reqFilter, cur = window.ATBActions.items.currentLaneSelection({ state }), count = cur?.size || 0, busy = anyBatchPending(), selectable = !!window.ATBActions.items.LANE_SELECTION[lane];
+    const a = state.acceptance, p = state.plan, r = state.reject, i = state.impl, lane = state.reqFilter, cur = domains.items.currentLaneSelection({ state }), count = cur?.size || 0, busy = anyBatchPending(), selectable = !!domains.items.LANE_SELECTION[lane];
     return { acceptDisabled: a.pending || a.selected.size === 0, planDisabled: p.pending || r.pending || p.selected.size === 0, rejectDisabled: r.pending || p.pending || p.selected.size === 0, removeDisabled: i.pending || i.selected.size === 0, resultMods: lane === 'submitted' ? [a] : lane === 'accepted' ? [p, r] : lane === 'planned' ? [i] : [], selectable, selectDisabled: busy || !selectable || operableInCurrentLane().length === 0, deselectDisabled: busy || count === 0 };
   }
   function canOpenNewForm() {
@@ -1913,7 +1947,7 @@ function f_createAppActions(components) {
     const src = String((c.error && (c.error.full || c.error.summary)) || c.reason || '');
     const reason = String(c.reason || ''), full = String((c.error && c.error.full) || '').trim();
     const body = reason && full && reason !== full ? `${reason}\n${full}` : (full || reason);
-    return { classification: src ? window.ATBActions.confirms.classifySuspendReason(src, c.lockProbe, c.staleLockCleared) : null, body, n: [...body].length };
+    return { classification: src ? domains.confirms.classifySuspendReason(src, c.lockProbe, c.staleLockCleared) : null, body, n: [...body].length };
   }
   function confirmResumeModel(d) {
     if (!d || d.kind === 'develop' || !confirmSide.open || confirmSide.id !== d.itemId)
@@ -1952,7 +1986,7 @@ function f_createAppActions(components) {
   }
   function shotControls(type) {
     const { shots, busy } = shotDraft();
-    return { shots, busy, count: shots.length, pickDisabled: busy || shots.length >= window.ATBActions.items.SHOT_MAX_COUNT, pasteAllowed: !busy && type !== 'ask' };
+    return { shots, busy, count: shots.length, pickDisabled: busy || shots.length >= domains.items.SHOT_MAX_COUNT, pasteAllowed: !busy && type !== 'ask' };
   }
   // REQ-20261210-008 反馈面板截图草稿：独立于新建表单草稿（state.newForm）——面板打开复位、
   // 提交成功清空，两类草稿互不混入；校验复用 items 域 shotValidate（prepareShot 同一套）。
@@ -1984,7 +2018,7 @@ function f_createAppActions(components) {
   }
   function feedbackShotControls() {
     const { shots, busy } = feedbackShotDraft();
-    return { shots, busy, count: shots.length, pickDisabled: busy || shots.length >= window.ATBActions.items.SHOT_MAX_COUNT };
+    return { shots, busy, count: shots.length, pickDisabled: busy || shots.length >= domains.items.SHOT_MAX_COUNT };
   }
   function gitWorkflowModel() {
     const g = state.git, d = g.data || { isRepo: false, branch: null, devExists: false };
@@ -2030,15 +2064,15 @@ function f_createAppActions(components) {
   }
   function resetModulesForProject(p) {
     if (state.view === 'commands')
-      window.pkg_ATBCommands?.enter(p);
+      commandsView?.enter(p);
     // BUG-20261026-002：停在设置视图时切项目，设置各分区按新项目重新装配——旧项目在途
     // 读取的加载态不再滞留（保存按钮不永久禁用），开关/表单回新项目默认值
     if (state.view === 'settings')
       renderSettingsView();
   }
   async function openBuildRelease(id) {
-    await window.pkg_ATBBuild?.openReleaseTab(id);
-    await window.pkg_ATBBuild?.refreshReleasePane();
+    await buildView?.openReleaseTab(id);
+    await buildView?.refreshReleasePane();
   }
   async function openDocumentHit(id, name) {
     await openDrawer(id);
@@ -2097,7 +2131,7 @@ function f_createAppActions(components) {
       records = d?.records || [];
     } else {
       const d = state.batchData;
-      queue = d?.batch ? (d.pending || []) : window.ATBActions.items.plannedQueue({ state }).map((it) => ({ id: it.id, title: it.title }));
+      queue = d?.batch ? (d.pending || []) : domains.items.plannedQueue({ state }).map((it) => ({ id: it.id, title: it.title }));
       records = d?.records || [];
     }
     return { queue, records };
@@ -2108,7 +2142,7 @@ function f_createAppActions(components) {
     await openBuildRelease(id);
   }
   function devStartModel() {
-    const queue = window.ATBActions.items.plannedQueue({ state });
+    const queue = domains.items.plannedQueue({ state });
     return { queue, enabled: queue.length > 0, previewIds: queue.slice(0, 3).map(it => it.id), overflow: queue.length > 3 };
   }
   function refineStartModel(data = state.refine.data) {
@@ -2120,13 +2154,13 @@ function f_createAppActions(components) {
     return (state.holds.events.get(itemId) || []).slice().reverse().map(e => ({ ...e, label: labels[e.kind] || e.kind }));
   }
   function attemptPresentation(record) {
-    return { retryable: window.ATBActions.tasks.runRecordRetryable(record), cancelledNote: record.cancelled ? window.ATBActions.tasks.CANCELLED_NOTE_LABEL[record.cancelled.kind] || '已取消' : '', attempt: Number(record.attempt || 1) };
+    return { retryable: domains.tasks.runRecordRetryable(record), cancelledNote: record.cancelled ? domains.tasks.CANCELLED_NOTE_LABEL[record.cancelled.kind] || '已取消' : '', attempt: Number(record.attempt || 1) };
   }
   function modelCatalog() {
     return state.codex.models?.ok ? state.codex.models.models : [];
   }
   function inheritPresentation() {
-    const inh = state.codex.inherit, i = inh?.inherit || {}, sources = i.sources || {}, labels = window.ATBActions.dispatch.CX_SOURCE_LABEL;
+    const inh = state.codex.inherit, i = inh?.inherit || {}, sources = i.sources || {}, labels = domains.dispatch.CX_SOURCE_LABEL;
     return { inh, i, loaded: !!inh, resolved: !!i.modelId, missing: (i.unresolved || []).join('、') || '模型', modelSource: labels[sources.model] || sources.model || '未知', effortSource: labels[sources.reasoningEffort] || '未设置' };
   }
   function runDetailPresentation(run) {
@@ -2136,7 +2170,7 @@ function f_createAppActions(components) {
     return confirmSide.attr instanceof Map ? confirmSide.attr.get(path) || null : null;
   }
   function restoreModule(name, snap) {
-    const modules = { build: window.pkg_ATBBuild };
+    const modules = { build: buildView };
     return modules[name]?.restoreView?.(snap);
   }
   function dispatchConfiguration() {
@@ -2161,26 +2195,26 @@ function f_createAppActions(components) {
   async function refreshConfirms(force = false) {
     if (!state.batch?.open)
       return;
-    await window.ATBActions.confirms.refreshConfirmList(confirmComponents(), { force });
+    await domains.confirms.refreshConfirmList(confirmComponents(), { force });
   }
   function globalRowPresentation(task) {
-    const { kind, inferred } = window.ATBActions.tasks.globalTaskKind(task);
-    const label = window.ATBActions.tasks.GLOBAL_KIND_LABEL[kind] || '未知类型';
+    const { kind, inferred } = domains.tasks.globalTaskKind(task);
+    const label = domains.tasks.GLOBAL_KIND_LABEL[kind] || '未知类型';
     const raw = task?.kind;
     return { kind, inferred, label, unknown: kind === 'unknown', rawLabel: raw == null || raw === '' ? '缺失' : `原始值 ${raw}`, documentTask: kind === 'summary' || kind === 'translate' };
   }
   function changeRequirementFilter(value) {
-    const lane = window.ATBActions.board.setReqFilter({ state }, value);
+    const lane = domains.board.setReqFilter({ state }, value);
     if (!lane) return;
     renderBoard();
-    // REQ-20261211-009 SPEC-02：切到「已完成 / 待测试」档时立即拉取提交状态，不等下一个
+    // REQ-20261211-009 SPEC-02：切到「已完成 / 已合入」档时立即拉取提交状态，不等下一个
     // 2 秒节拍，卡片「未提交」标记及时出现；离开两档不清空已拿到的数据（切回即走本入口）。
-    if (window.ATBActions.board.COMMIT_LANES.includes(lane)) void refreshCommitStatus();
-    window.ATBActions.board.saveViewSnapshot({ state });
+    if (domains.board.COMMIT_LANES.includes(lane)) void refreshCommitStatus();
+    domains.board.saveViewSnapshot({ state });
     return lane;
   }
   function changeRequirementSort(value) {
-    window.ATBActions.board.setReqSort({ state }, value);
+    domains.board.setReqSort({ state }, value);
     return poll();
   }
   function taskSettingsModel(settings = state.tasks.settings) {
@@ -2209,7 +2243,7 @@ function f_createAppActions(components) {
     return String(state.search?.q || '').trim().toLowerCase();
   }
   function developmentStartModel(data = state.batchData) {
-    return { stats: data?.stats || { candidates: 0, blocked: 0 }, queue: window.ATBActions.items.plannedQueue({ state }).map(it => ({ id: it.id, title: it.title })) };
+    return { stats: data?.stats || { candidates: 0, blocked: 0 }, queue: domains.items.plannedQueue({ state }).map(it => ({ id: it.id, title: it.title })) };
   }
   function newProjectPresentation() {
     const canCreate = newProjTargetConfirmed();
@@ -2448,4 +2482,4 @@ function f_createAppActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REFINE_PARALLEL_LIMIT: f_REFINE_PARALLEL_LIMIT, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions };
+export const i_appActions = { SEARCH_DEBOUNCE_MS: f_SEARCH_DEBOUNCE_MS, REQ_DONE_LIST_LIMIT: f_REQ_DONE_LIST_LIMIT, createState: f_createState, createAppActions: f_createAppActions, wireClassicViews: f_wireClassicViews };

@@ -49,8 +49,10 @@ function f_readJson(file) {
 // ---------- 设置（自动派发配置；禁止任何密钥类字段） ----------
 
 const SECRET_KEY_RE = /(api[-_]?(key|token)|secret|password|credential|bearer)/i;
-// REQ-20261212-001：devConcurrency = 同一项目开发 loop 同时在途的开发子代理上限（1～3，缺省 3）
-const SETTING_RANGE = { timeoutMin: [5, 240], retries: [0, 3], devConcurrency: [1, 3] };
+// REQ-20261212-001：devConcurrency = 同一项目开发 loop 同时在途的开发子代理上限（缺省 3）。
+// REQ-20261216-003：校验上限随任务设置「AI 开发并发度」放宽到 10——设置模块保存的 4～10
+// 不被本旧通道校验拒绝或回退（该派发设置入口已下线，存量值仍作为任务设置未保存时的回退生效）。
+const SETTING_RANGE = { timeoutMin: [5, 240], retries: [0, 3], devConcurrency: [1, 10] };
 
 function f_defaultSettings() {
   return {

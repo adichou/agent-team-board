@@ -1,33 +1,24 @@
 // BUG-20261204-007 定时测试整轮耗时：QA 补充路径分支用例（AI 测试轮，只增用例）。
 // 与同目录 cron-duration-whole-round-bug-20261204-007.test.mjs 的三条已确认用例互补，覆盖它们没走到的分支：
 // 全量直接通过（无重跑）、任务行 / 历史行 / 复制文本三个显示点、运行中「—」、重跑超时收口、lint 失败提 Bug、
-// 输出截断提 Bug、npm 启动失败、人工终止后迟到回调、跨天、多文件分组重跑。断言口径与已确认用例一致：
+// 输出截断提 Bug、覆盖率命令启动失败、人工终止后迟到回调、跨天、多文件分组重跑。断言口径与已确认用例一致：
 // 终态 durationMs ≈ finishedAt − startedAt（±1 秒）。
-// 环境边界经 litenvi-node：npm 用户命令替身挂起全量进程（命令边界）、node --test 替身闸门挂起重跑、
-// node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定，各阶段耗时用 t_advanceMs 推进。
-// 每轮重跑推进 5 分钟，先于 BUG-20261204-006 的每轮 10 分钟虚拟超时放行（超时场景用例除外，它就是要触发超时）。
-// 入口装配：atb serve（bin）+ 首页 /?project=/mock/project。
+// 环境边界经 litenvi-node：栈命令替身按段分支挂起与放行（REQ-20261218-006 SPEC-03 修订接线——静态
+// 检查段 eslint 形态、覆盖率测试段 node 栈命令形态；lint 失败 / 输出截断 / 启动失败三个分支的注入点
+// 相应改为独立段：静态检查段失败（SC-QA-05）、覆盖率命令输出截断（SC-QA-06）、覆盖率命令启动失败
+//（SC-QA-07））、node --test 替身闸门挂起重跑、
+// scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生），各阶段耗时用 t_advanceMs 推进。 每轮重跑推进 5 分钟，先于 BUG-20261204-006 的每轮 10 分钟虚拟超时放行（超时场景用例除外，它就是要触发超时）。 入口装配：atb serve（bin）+ 首页 /?project=/mock/project。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_clipboard, i_openBoard } from '../../lib/lite-board.mjs';
 
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
-
 const f_RUNS_FILE = `${i_BOARD_ROOT}/runtime/cron/runs.json`;
 const f_BUGS_DIR = `${i_BOARD_ROOT}/data/bugs`;
 const f_EPOCH = Date.parse('2026-12-04T09:30:05.000Z'); // 现场实测那轮的开始时刻（虚拟时钟纪元）
-const f_FULL_MS = 600_000;       // 全量 npm test 阶段：10 分钟
+const f_FULL_MS = 600_000;       // 覆盖率测试段（或静态检查段）：10 分钟
 const f_RERUN_MS = 300_000;      // 每轮失败重跑：5 分钟（小于每轮 10 分钟虚拟超时）
 const f_TOLERANCE_MS = 1000;     // README 验收：耗时与 finishedAt − startedAt 误差 1 秒以内
 const f_RERUN_TIMEOUT_MS = 10 * 60_000; // BUG-20261204-006：每轮重跑的虚拟超时
@@ -133,15 +124,24 @@ const f_LINT_ERROR_OUTPUT = [
 // 输出截断：超过保存上限（12 万字符）且保存范围内没有任何用例行
 const f_TRUNCATED_OUTPUT = Array.from({ length: 6000 }, (_, i) => `  ${i}:1  error  too many errors  no-undef`).join('\n');
 
-// npm 用户命令替身：把全量进程停在挂起态（不发 exit/close），由测试推进虚拟时钟后放行（命令边界替身）
-function f_setupNpmGated(fs, gate) {
-  fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-  mgr.t_defineUserCommand('npm', {
+// 栈命令替身（REQ-20261218-006 SPEC-03 两段命令形态）：把被闸门的段停在挂起态（不发 exit/close），
+// 由测试推进虚拟时钟后放行（命令边界替身）。gate 挂覆盖率测试段（栈目录 node 命令）；lintGate 非空时
+// 挂静态检查段（清单 lint 脚本步骤 eslint 形态），否则静态检查段即时通过。
+function f_setupStackGated(fs, gate, lintGate = null) {
+  fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // 清单声明脚本：生产侧不读脚本名，lint 步骤取自栈 lint 方法
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      if (lintGate) { lintGate.push(proc); return; } // SC-QA-05：闸门挂静态检查段（lint 失败在检查段触发）
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // REQ-20261209-001 两段编排：lint 段即时通过，闸门只挂测试段
+ // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），闸门只挂该段
       gate.push(proc);
-    },
+      },
   });
 }
 
@@ -159,7 +159,7 @@ function f_setupRerunGated(t, calls) {
   const gates = [];
   const node = mgr.command('node');
   node.t_onRun((call) => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     calls.push([...call.argv]);
     return new Promise((resolve) => gates.push(resolve));
   });
@@ -170,7 +170,7 @@ function f_setupRerunGated(t, calls) {
   return gates;
 }
 
-// 时钟遮蔽：虚拟时钟固定纪元起步，用例结束卸载
+// 时钟：lite-timer 从固定纪元 mock（虚拟时钟），用例结束卸载
 async function f_mockClock(t, epoch = f_EPOCH) {
   liteTimer.t_mock({ now: epoch });
   t.after(() => { liteTimer.t_unmock(); });
@@ -191,11 +191,20 @@ async function f_createAndTrigger(f) {
   return triggered.json.runId;
 }
 
-// 等全量进程进入挂起，推进 10 分钟后按给定输出与退出码放行
+// 等覆盖率测试段进入挂起，推进 10 分钟后按给定输出与退出码放行
 async function f_fullStage(npmGate, code, stdout) {
-  await expect.poll(() => npmGate.length, { timeout: 15_000, message: '全量 npm test 应进入挂起' }).toBe(1);
+  await expect.poll(() => npmGate.length, { timeout: 15_000, message: '覆盖率测试段应进入挂起' }).toBe(1);
   await liteTimer.t_advanceMs(f_FULL_MS);
   f_releaseNpm(npmGate, code, stdout);
+}
+
+// SC-QA-05 驱动（REQ-20261218-006 SPEC-03 分段语义）：等静态检查段进入挂起，推进 10 分钟后按给定
+// 输出与退出码放行——lint 失败改在静态检查段独立触发（旧形态经「npm test 前置检查」，两段编排后
+// 静态检查是独立命令段）
+async function f_lintStage(lintGate, code, stdout) {
+  await expect.poll(() => lintGate.length, { timeout: 15_000, message: '静态检查段应进入挂起' }).toBe(1);
+  await liteTimer.t_advanceMs(f_FULL_MS);
+  f_releaseNpm(lintGate, code, stdout);
 }
 
 // 等第 index 轮（从 1 数）重跑进入挂起，推进 5 分钟后按给定结果放行
@@ -223,7 +232,7 @@ test('SC-QA-01 全量直接通过的一轮耗时等于全量阶段', async funct
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -253,7 +262,7 @@ test('SC-QA-02 任务行历史行与复制文本显示整轮耗时', async funct
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -297,7 +306,7 @@ test('SC-QA-03 重跑挂起期间不显示偏小的固定耗时', async function
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -332,7 +341,7 @@ test('SC-QA-04 重跑超时收口的一轮耗时覆盖整轮', async function te
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -351,20 +360,24 @@ test('SC-QA-04 重跑超时收口的一轮耗时覆盖整轮', async function te
 });
 
 /**
- * 场景：lint 失败（npm test 非零退出、没有任何 TAP 行）并自动提 Bug 的一轮。
- * 输入：【命令】npm 替身挂起全量后以 lint 报错输出、退出码 1 放行；【时钟】全量推进 10 分钟。
+ * 场景：静态检查段失败（清单 lint 脚本步骤退出非 0、输出没有任何 TAP 行）并自动提 Bug 的一轮
+ *（REQ-20261218-006 SPEC-03 修订驱动：旧形态 lint 失败经「npm test 前置检查」触发，两段编排后
+ * 静态检查是独立命令段，lint 失败改在该段触发）。
+ * 输入：【命令】栈命令替身——静态检查段挂起后以 lint 报错输出、退出码 1 放行；【时钟】静态检查段
+ * 推进 10 分钟。
  * 预期：终态 failed、测试未运行、自动提 1 条 Bug；durationMs 与 finishedAt − startedAt 相差不超过 1 秒；
  * 自动 Bug 正文「当次运行」行耗时与账本 durationMs 相差不超过 1 秒。
  * 单号 BUG-20261204-007（EXPECT-01，lint 失败提 Bug 分支）。 */
 test('SC-QA-05 lint失败自动提Bug的一轮耗时与账本一致', async function test_SC_QA_05_lint_failure_duration_matches_ledger(t) {
   await f_mockClock(t);
   const npmGate = [];
+  const lintGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate, lintGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
-  await f_fullStage(npmGate, 1, f_LINT_ERROR_OUTPUT);
+  await f_lintStage(lintGate, 1, f_LINT_ERROR_OUTPUT);
   await expect.poll(() => f_runById(f, runId)?.status, { timeout: 15_000, message: 'lint 失败应落失败终态' }).toBe('failed');
 
   const run = f_runById(f, runId);
@@ -380,8 +393,11 @@ test('SC-QA-05 lint失败自动提Bug的一轮耗时与账本一致', async func
 });
 
 /**
- * 场景：输出超过保存上限被截断、保存范围内没有任何用例行，自动提 Bug 的一轮（BUG-20261201-003 路径）。
- * 输入：【命令】npm 替身挂起全量后以 12 万字符以上的 lint 报错、退出码 1 放行；【时钟】全量推进 10 分钟。
+ * 场景：覆盖率测试段输出超过保存上限被截断、保存范围内没有任何用例行，自动提 Bug 的一轮
+ *（BUG-20261201-003 路径；REQ-20261218-006 SPEC-03 修订驱动：截断注入点从「npm test 前置 lint
+ * 输出」改为覆盖率命令输出，静态检查段在两段编排下独立先行通过）。
+ * 输入：【命令】栈命令替身挂起覆盖率测试段后以 12 万字符以上的报错、退出码 1 放行；【时钟】覆盖率
+ * 测试段推进 10 分钟。
  * 预期：终态 failed、自动提 1 条 Bug；durationMs 与 finishedAt − startedAt 相差不超过 1 秒；
  * 自动 Bug 正文「当次运行」行耗时与账本 durationMs 相差不超过 1 秒。
  * 单号 BUG-20261204-007（EXPECT-01，输出截断提 Bug 分支）。 */
@@ -389,7 +405,7 @@ test('SC-QA-06 输出截断自动提Bug的一轮耗时与账本一致', async fu
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
   f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -397,7 +413,7 @@ test('SC-QA-06 输出截断自动提Bug的一轮耗时与账本一致', async fu
   await expect.poll(() => f_runById(f, runId)?.status, { timeout: 15_000, message: '输出截断应落失败终态' }).toBe('failed');
 
   const run = f_runById(f, runId);
-  assert.equal(run.lint.ok, null, '场景前提：截断路径 lint 结果应记未知');
+  assert.equal(run.lint.ok, true, '场景前提：静态检查段应已独立通过（两段编排，REQ-20261218-006 SPEC-03）');
   assert.equal(f_bugDirs(f).length, 1, '场景前提：输出截断应自动提 1 条 Bug');
   f_assertWhole(run, f_FULL_MS, '输出截断轮');
   const bugReadme = f.environment.fs.readTextFile(`${f_BUGS_DIR}/${f_bugDirs(f)[0]}/README.md`);
@@ -408,27 +424,29 @@ test('SC-QA-06 输出截断自动提Bug的一轮耗时与账本一致', async fu
 });
 
 /**
- * 场景：npm test 进程启动失败（环境级，如找不到 npm）的一轮。
- * 输入：【命令】npm 替身挂起后直接发 error 事件（启动失败）；【时钟】固定纪元。
+ * 场景：覆盖率测试段进程启动失败（环境级，如命令无法发起）的一轮（REQ-20261218-006 SPEC-03 修订
+ * 驱动：旧形态注入点为「npm test 启动失败」，两段编排后启动失败落在覆盖率命令段）。
+ * 输入：【命令】栈命令替身挂起覆盖率测试段后直接发 error 事件（启动失败）；【时钟】固定纪元。
  * 预期：终态 failed、测试未运行、不提 Bug；durationMs 与 finishedAt − startedAt 相差不超过 1 秒（不为负、不为空）。
  * 单号 BUG-20261204-007（EXPECT-01 边界，启动失败分支）。 */
-test('SC-QA-07 npm启动失败的一轮耗时与账本一致', async function test_SC_QA_07_spawn_error_duration_matches_ledger(t) {
+test('SC-QA-07 覆盖率命令启动失败的一轮耗时与账本一致', async function test_SC_QA_07_spawn_error_duration_matches_ledger(t) {
   await f_mockClock(t);
   const npmGate = [];
-  const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
-  f_setupRerunGated(t, rerunCalls);
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
+  // 不装重跑闸门钩子（本例启动失败即收尾、到不了重跑）：node 命令钩子会把替身的 error 事件经
+  // runBuiltin 包装转成「退出码 1 + stderr」回包，只有无钩子的直连替身才能把 error 作为启动失败
+  // 送达进程边界（生产 spawnSegment 的 child.on('error')）
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
-  await expect.poll(() => npmGate.length, { timeout: 15_000, message: '全量 npm test 应进入挂起' }).toBe(1);
-  for (const proc of npmGate.splice(0)) proc.emit('error', new Error('spawn npm ENOENT'));
+  await expect.poll(() => npmGate.length, { timeout: 15_000, message: '覆盖率测试段应进入挂起' }).toBe(1);
+  for (const proc of npmGate.splice(0)) proc.emit('error', new Error('spawn node ENOENT'));
   await expect.poll(() => f_runById(f, runId)?.status, { timeout: 15_000, message: '启动失败应落失败终态' }).toBe('failed');
 
   const run = f_runById(f, runId);
   assert.equal(run.test.ran, false, '场景前提：启动失败时测试未运行');
-  assert.match(run.lint.error, /启动失败/, '场景前提：应记为 npm test 启动失败');
+  assert.match(run.lint.error, /启动失败/, '场景前提：应记为覆盖率命令启动失败');
   assert.equal((run.bugIds ?? []).length, 0, '场景前提：启动失败不提 Bug');
-  f_assertWhole(run, 0, 'npm 启动失败轮');
+  f_assertWhole(run, 0, '覆盖率命令启动失败轮');
 });
 
 /**
@@ -442,7 +460,7 @@ test('SC-QA-08 重跑期间人工终止后迟到结果不改写耗时', async fu
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -478,7 +496,7 @@ test('SC-QA-09 跨天的一轮耗时覆盖整轮', async function test_SC_QA_09_
   await f_mockClock(t, Date.parse('2026-12-04T23:55:00.000Z'));
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);
@@ -502,7 +520,7 @@ test('SC-QA-10 多文件分组重跑的一轮耗时覆盖整轮', async function
   await f_mockClock(t);
   const npmGate = [];
   const rerunCalls = [];
-  const f = await i_openBoard(t, { setup({ fs }) { f_setupNpmGated(fs, npmGate); } });
+  const f = await i_openBoard(t, { setup({ fs }) { f_setupStackGated(fs, npmGate); } });
   const rerunGates = f_setupRerunGated(t, rerunCalls);
   t.after(() => f_releaseNpm(npmGate, 1, ''));
   const runId = await f_createAndTrigger(f);

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { i_buildPublishApi } from './lib/build-publish-api.mjs';
+import { i_readManifestLanguage } from './lib/stack-support/lang-router.mjs';
 import { i_withBrowserVendorResource } from './lib/browser-timer-resource.mjs';
 // Status Board 本地服务 —— 零依赖 Node http，默认端口 8888。
 // 单服务多项目：所有数据 API 支持 ?project=<项目根绝对路径>，
@@ -17,27 +18,39 @@ import crypto from 'node:crypto';
 
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
+// 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后
+// 服务端定时器由测试推进。时间读取保持全局 Date（真实时钟）：健康接口的 startedAt 与磁盘代码
+// mtime 同用一条真实时钟线比较版本新旧，落到虚拟时钟会把正常服务误判为版本过旧。
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 // 进程环境面门面：cwd 默认透传真实 process.cwd()（生产行为不变）；lite 世界 liteProcess.mock 后
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
-import { i_AtbError, i_attachMergeStates, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_cancelPublish, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_cancelPublish, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
+// REQ-20261215-003：已合入独立状态——服务启动 / 看板轮询时的存量迁移（SPEC-06）
+import { i_migrateLegacyMergedItems } from './lib/merged-status.mjs';
 // REQ-20261126-002 反馈渠道：整单不落回滚时按条目目录反查状态文件（基础层公开接口，与 core 同源）
 import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 // REQ-20261211-007 需求特性开关：登记清单只读接口（版本计划创建面板提示区数据源）
 import { i_readFeatureFlagRegistry } from './lib/feature-flags.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
-import { i_autoAssociationIndex, i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndex, i_itemMergedIntoDev, i_resolveMainBranch } from './lib/git-flow.mjs';
+import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndexAsync, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
-import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_addItems, i_assertUnpublished, i_beginMerge, i_createVersion, i_deleteVersion, i_finishMerge, i_isReleased, i_listVersions, i_mutateVersion, i_occupiedItemMap, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_removeItems, i_saveDocLangs, i_saveInfo, i_saveMergeBaseline, i_saveMergeDeps, i_saveMergeReplays, i_setItemCommit } from './lib/build-store.mjs';
-import { i_analyzePublishIsolation, i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_docsMergeManaged, i_findMislabeledCommits, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_mergeIsolatedIntoMain, i_precheckMerge, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
+import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_assertUnpublished, i_createVersion, i_deleteVersion, i_isReleased, i_listVersions, i_mutateVersion, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_saveDocLangs } from './lib/build-store.mjs';
+import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
+// BUG-20261218-013：构建身份（构建根 + git 提交 / 脏标记 + package.json 真实版本）经 /api/health
+// 下发，与 CLI 侧同源同口径（调度执行入口的同源校验以 health.build.root 为服务侧对照面）。
+import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
+// REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
+import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedContext, i_mergedScope, i_registerMergeStabilityRefreshOnMerged, i_sweepVersionStability } from './lib/release-stability.mjs';
+import { i_changelogSection, i_declareFiles, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
 import { i_assertBetaRebuildable, i_assertPlanVersion, i_betaView, i_completeBeta, i_createBetaAdapter, i_fixBetaCapabilities, i_planVersionOf, i_recoverBeta, i_runBetaPush, i_runStorefront, i_storefrontView, i_syncWhatsNewFromChangelog } from './lib/beta-flow.mjs';
 import { i_layoutState, i_migrateLayout as migrateLayout__migrateLayout } from './lib/migrate-layout.mjs';
-import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
+import { i_abortRefineLoop, i_checkRefineLoop, i_latestAnalysisTestResult, i_listRefineLoopRuns, i_refineLoopBrief, i_refineAutoPlanOn, i_refineCandidates, i_refineLoopPrompt, i_refineParallelLimit, i_resetRefineLoop, i_resumeAfterAnalysisConfirm } from './lib/refine-store.mjs';
 import { i_createSummaryRun, i_finishSummaryRun, i_getSummaryRun, i_latestSummaryRun, i_summaryBrief, i_summaryMarksForVer, i_summaryRunView, i_unfinishedSummaryRuns } from './lib/docs-summary-store.mjs';
 // REQ-20260921-012：发布文档 AI 翻译执行账本（独立锁 translate.lock，与总结/分析/开发互斥隔离）。
 import { i_createTranslateRun, i_finishTranslateRun, i_getTranslateRun, i_latestTranslateRun, i_translateBrief, i_translateMarksForVer, i_translateRunView, i_unfinishedTranslateRuns } from './lib/docs-translate-store.mjs';
@@ -62,6 +75,8 @@ import { i_cleanupTaskOf, i_recoverAbandonedCleanupTask, i_recoverCleanupTasks, 
 import { i_loadTaskSettings, i_normalizePromptForDisplay, i_saveTaskSettings } from './lib/task-settings.mjs';
 // REQ-20261214-004 V1/V2 模式分区：展示分区（enabled/mode/source）与保存后的代办方向判定
 import { i_litenviPartitionView, i_litenviRequirementResult } from './lib/litenvi-policy.mjs';
+// REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与 atb deps 命令共用同一核心模块）
+import { i_applyDepDebug, i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20260920-004 命令模块：命令注册表（白名单唯一事实源，测试校验与 atb.mjs 命令面同步）
 import { i_EXCLUDED_PREFIXES, i_validateRunRequest, i_visibleGroups } from './lib/cli-registry.mjs';
 // REQ-20261007-001 开发测试规范 API：独立模块路由（createServer 回调在跨站防护后优先分派；
@@ -148,6 +163,61 @@ const MIME = {
 function f_sendJson(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(obj));
+}
+
+// BUG-20261219-009：版本稳定性重判定挪到响应返回之后执行——新建条目、条目状态流转两个接口
+// 此前同步等全部版本的合入判定跑完才回包（逐提交 Git 检查年代曾达 30 秒级，判定期间看板单进程
+// 全部请求排队）。setTimeout(…, 0) 把清扫排到当前请求处理完、响应已写回之后的下一轮事件循环
+// 执行（lite-timer 门面不提供 setImmediate，0ms 延时等效；lint 禁直接调全局定时器），接口在
+// 判定完成前即可返回（README SC-6 / SC-8）；判定不被取消，结果照常落盘，失败留日志、
+// 由下一次读取的兜底判定自愈（BUG-20261219-001 口径不变）。
+function f_sweepStabilityAfterResponse(dataDir, root, why) {
+  setTimeout(() => {
+    try {
+      i_sweepVersionStability(dataDir, root);
+    } catch (error) {
+      console.error(`版本稳定性重判定失败（${why}，不阻断，待读取兜底）：${error && error.message ? error.message : error}`);
+    }
+  });
+}
+
+// REQ-20261218-001 SPEC-03 / REQ-20261218-014 SPEC-07：项目技术栈识别（每次现算、不落盘）——
+// 项目根有 package.json 认 node；先读 package.json 的 atb.language 显式声明（js → 仅 node，
+// ts → node + typescript，并标记 languageDeclared=true），无声明或非法声明时回落按
+// dependencies / devDependencies 是否声明 typescript 判断；有 Package.swift 或
+// *.xcodeproj / *.xcworkspace 认 swift。清单损坏 / 目录不可读按未识别处理，不在识别层放大故障。
+function f_detectTaskStacks(projectRoot) {
+  const stacks = [];
+  let languageDeclared = false;
+  let pkg = null;
+  try {
+    pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
+  } catch {
+    pkg = null; // 无清单或损坏：不识别 node / typescript
+  }
+  if (pkg && typeof pkg === 'object' && !Array.isArray(pkg)) {
+    stacks.push('node');
+    const langInfo = i_readManifestLanguage(projectRoot);
+    if (langInfo.declared === 'js') {
+      languageDeclared = true;
+    } else if (langInfo.declared === 'ts') {
+      stacks.push('typescript');
+      languageDeclared = true;
+    } else {
+      const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+      if (Object.hasOwn(deps, 'typescript')) stacks.push('typescript');
+    }
+  }
+  let hasSwift = false;
+  try {
+    hasSwift = fs.existsSync(path.join(projectRoot, 'Package.swift'))
+      || fs.readdirSync(projectRoot).some((name) => /\.(xcodeproj|xcworkspace)$/.test(name));
+  } catch (e) {
+    // 目录不可读：不识别 swift，不在识别层放大故障（留痕后按未识别处理）
+    console.warn(`技术栈识别读取项目目录失败（按未识别 swift 处理）：${e.message}`);
+  }
+  if (hasSwift) stacks.push('swift');
+  return { stacks, languageDeclared };
 }
 
 // ---------- BUG-20260907-005：/api/* 跨站防护（CSRF / DNS rebinding） ----------
@@ -1237,17 +1307,35 @@ const refineRunners = new Map(); // 项目根 → runner
 
 
 // REQ-20260913-001 构建模块接口（版本管理 + 分支浏览与同步；绑定 ?project=）：
+// REQ-20261215-004 起版本计划按版本号组织：候选 / 手选条目 / 挑选合并机制整体删除
+//（GET /api/build/candidates、POST /api/build/version/{save,items,merge} 端点不再注册，
+// 请求落入未知接口统一 404），版本范围自动为当前已合入条目。
 //   GET  /api/build/state             汇总：initialized / isRepo / currentBranch / versions（merging 恢复后读取；
-//                                    BUG-20260917-001：每版本附 release 发布汇总，任一 succeeded 发布运行 → published）
-//   GET  /api/build/candidates        条目 ↔ commit 候选（core.listItems ∪ itemCommitStatusIndex；
-//                                    REQ-20261210-003：仅「待测试中已合入」条目进入候选——
-//                                    状态待测试（开发中且已上报）且关联提交（账本核验 ∪ 主题
-//                                    归属）已全部合回 dev；已完成 / 未合入 / 未上报不进候选；
-//                                    BUG-20260914-004：已纳入任一版本的条目一并收窄，
-//                                    totalCandidates=占用过滤前候选总数供前端区分空态；
-//                                    REQ-20260927-002：每条附 commitMeta（账本核验 ∪ 主题
-//                                    末尾单号严格归属，自动关联集）与 broadCommits（宽口径
-//                                    命中），均按 git 历史旧→新排序，供前端整组自动关联）
+//                                    BUG-20260917-001：每版本附 release 发布汇总，任一 succeeded 发布运行 → published；
+//                                    REQ-20261215-004：每版本附 stability 稳定性落盘结果（无落盘时按
+//                                    「创建即观察」口径补判定，SPEC-10）；未发布版本 items 动态装配为
+//                                    当前已合入条目、已发布版本读 items.json（SPEC-03 / SPEC-24））
+//   GET  /api/build/changelog         REQ-20261215-004（SPEC-05 / SPEC-06）：?id= 版本计划编号，
+//                                    可选 &lang=en；按版本号取项目根 CHANGELOG.md（英文
+//                                    CHANGELOG_en.md）对应段；没有该版本号段返回 missing:true
+//   GET  /api/build/release-diff      REQ-20261215-004（SPEC-17 / SPEC-18）：?id= 版本计划编号；
+//                                    以 main 为基准列 dev 相对 main 的发布文件对比，按
+//                                    配置变更 / 公开接口变更 / 产品文档变更三类分组；
+//                                    REQ-20261216-018：三类识别改为技术栈默认规则（读项目
+//                                    package.json / Package.swift）+ 手动补充，另返回
+//                                    extra（未归类变更文件）/ manual（补充清单）/ stack（识别
+//                                    结果与提示）；可选 &path= 取单文件行内差异
+//   POST /api/build/release-diff/prompt  REQ-20261216-017（SPEC-02）：body { id=版本计划编号 }；
+//                                    服务端按版本计划生成变更分析提示词，返回 { prompt }
+//                                    （前端不自行拼装业务事实；编号非法 / 不存在 → 400）
+//   POST /api/build/release-diff/declare    REQ-20261216-018：补充 / 改分类（{ paths, category }）；
+//                                    REQ-20261218-017：看板条目数据目录（agent-team-board/data）
+//                                    下的路径拒绝（400）
+//   POST /api/build/release-diff/undeclare  REQ-20261216-018：移出补充清单（{ paths }）
+//   POST /api/build/release-diff/preview-dir REQ-20261218-017（SPEC-02 / SPEC-03）：按目录
+//                                    预览变更文件（{ id, directory } → { directory, paths,
+//                                    total }，含子目录；清单对比同源、看板数据目录已排除；
+//                                    无匹配返回空清单，不写任何数据）
 //   GET  /api/build/feature-flags     REQ-20261211-007 特性开关登记清单（只读）：登记文件缺失按
 //                                    空清单（{ flags: [] }）；损坏返回 200 + { error }（面板
 //                                    失败态，不阻断版本计划创建）
@@ -1263,16 +1351,9 @@ const refineRunners = new Map(); // 项目根 → runner
 //                                    回退 BUG-20260920-002 为主分支引入的 main∪dev 双支并集
 //                                    （heads / mergeBase / side 载荷字段随之不再下发；
 //                                    BUG-20260921-006 起 dev 侧已是单支口径））
-//   POST /api/build/version           创建版本计划（至少一个条目，每条带 40 位 commit；
-//                                    REQ-20261210-003：候选范围外（已完成 / 未合入 / 未上报）条目
-//                                    拒绝纳入；BUG-20260914-004：已纳入任一版本的条目拒绝纳入，数据层兜底）
-//   POST /api/build/version/save      编辑版本名称与描述（merging 锁定）
-//   POST /api/build/version/items     条目增删与换选 commit（add / remove / commit；merging/merged 锁增删；
-//                                    add 同受 REQ-20261210-003 / BUG-20260914-004 口径约束）
-//   （POST /api/build/version/add-dependencies 已随 REQ-20260926-002 下线：不再引导一键纳入
-//    全部未选祖先，未知接口统一 404）
-//   POST /api/build/version/merge     挑选合并到 main（REQ-20260926-002：无文档门禁、共享提交
-//                                    按 hash 去重只执行一次；临时工作树 cherry-pick 重放，不触碰当前工作区）
+//   POST /api/build/version           创建版本计划（REQ-20261215-004 SPEC-01 ～ SPEC-03：只填版本号；
+//                                    范围自动为当前已合入条目；创建即判定稳定性并落盘，稳定触发
+//                                    第 1 次发布检查需求）
 //   POST /api/build/version/delete    删除版本（REQ-20260913-004 显式确认后调用；draft/failed/merged 可删，
 //                                    merging 409 拒绝；整目录移除，前端删除后统一刷新）
 //   POST /api/build/sync             与远端同步（BUG-20260914-011：fetch --all --prune 后推送
@@ -1299,86 +1380,59 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     return dataDir;
   };
-  // REQ-20261210-003（SC-4）：版本纳入范围的服务端兜底（与候选口径一致，页面控件无法表达
-  // 非法输入，属服务契约）——已完成 / 开发中未上报条目、未合入或无关联提交的待测试条目均
-  // 拒绝并说明原因；占用（已被其他版本纳入）由数据层 f_assertNotOccupied 既有口径兜底。
-  const assertCandidateScope = (boardItem, merged) => {
-    if (!(boardItem.status === 'in-progress' && !!boardItem.agentCompletedAt)) {
-      throw new i_AtbError(`条目 ${boardItem.id} 不在候选范围（当前状态：${boardItem.status || '未知'}）：仅待测试中已合入（已上报且关联提交已合回 dev）的需求单 / Bug 单可纳入版本计划`);
-    }
-    if (merged !== true) {
-      throw new i_AtbError(`条目 ${boardItem.id} 尚未合入 dev（无已合回 dev 的关联提交）：仅待测试中已合入的需求单 / Bug 单可纳入版本计划`);
-    }
+  // REQ-20261215-004：已发布版本条目清单固化文件（items.json）读取——缺失 / 损坏返回 null，
+  // 读取方回退版本记录自带清单（不虚构固化结果）。
+  const f_readVersionItemsJson = (board, id) => {
+    try {
+      const raw = fs.readFileSync(path.join(board, 'runtime', 'builds', 'versions', String(id || ''), 'items.json'), 'utf8');
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed?.items) ? parsed.items : null;
+    } catch { return null; }
   };
 
   if (req.method === 'GET' && pathname === '/api/build/state') {
     if (!dataDir) return f_sendJson(res, 200, { initialized: false });
     try { i_recoverMerging(dataDir); } catch (error) { console.error(`合并中断恢复跳过（数据目录异常，不阻塞读取）：${error && error.message ? error.message : error}`); }
     const branches = i_listBranches(root);
-    // REQ-20260916-007：version.json 自动入库取消（版本账本属应用数据本地留存），版本管理提交
-    // 状态随之下线；BUG-20260918-002：item 类闭环同口径下线，版本列表不再装配管理提交状态。
-    // BUG-20260917-001：按 bldId 附各版本发布汇总（→ release.published），供左侧版本卡片显示
-    // 「已发布」标识；随列表一次装配返回（无逐版本请求）；发布记录读取异常降级为无标识
-    //（release:null），不阻塞构建模块 state。REQ-20260929-002：汇总口径迁至 build-store
-    //（版本计划确认态 ∪ 存量 succeeded 运行并集）。
+    // BUG-20260917-001：按 bldId 附各版本发布汇总（→ release.published）；读取异常降级为无标识。
     let releaseMap = new Map();
-    try { releaseMap = i_publishedByBld(dataDir); } catch { releaseMap = new Map(); } // 发布记录读取异常：按空映射降级（卡片不显示发布标识），不阻塞构建 state
+    try { releaseMap = i_publishedByBld(dataDir); } catch { releaseMap = new Map(); }
+    // REQ-20261215-004（SPEC-10）：读取兜底——stability 落盘缺失（按「创建即观察」口径补判定，
+    // 稳定同样触发第 1 次发布检查需求）或与当前条目状态不一致（陈旧，BUG-20261219-001：典型为
+    // CLI 合回落账遗留的旧未稳定判定）时重新判定并落盘；判定一致时零写入（stability.at 与版本
+    // 记录 updatedAt 保持原值），单版本失败不阻塞读取。（SPEC-03 / SPEC-24）未发布版本的范围
+    // 自动为当前已合入条目（动态装配）；已发布版本读版本计划目录 items.json 固化结果（缺失回退
+    // 版本记录自带清单）。BUG-20261219-009：整次读取共用一份项目级判定上下文（关联索引与
+    // dev 可达集合各查一次，合入判定为项目级结论），项目级 Git 查询次数不随版本数增长。
+    const ctx = i_mergedContext(dataDir, root);
+    const versions = [];
+    for (const v0 of i_listVersions(dataDir)) {
+      let v = v0;
+      try { v = i_backfillVersionStability(dataDir, root, v0, { ctx }) || v0; } catch (error) { console.error(`版本 ${v0 && v0.id} 稳定性兜底判定失败（不阻塞读取）：${error && error.message ? error.message : error}`); }
+      const released = i_isReleased(v, dataDir);
+      let items = v.items;
+      if (!released) {
+        try { items = i_mergedScope(dataDir, root, ctx); } catch (error) { console.error(`版本 ${v.id} 范围装配失败（保留计划清单）：${error && error.message ? error.message : error}`); }
+      } else {
+        const fixed = f_readVersionItemsJson(dataDir, v.id);
+        if (fixed) items = fixed;
+      }
+      versions.push({
+        ...v,
+        items,
+        released,
+        // REQ-20260922-006 发布时间：顶层 releasedAt（存量已推送计划按 release.pushedAt 回退）。
+        releasedAt: v.releasedAt || (v.release && v.release.pushedAt) || null,
+        release: releaseMap.get(v.id) || null,
+      });
+    }
     return f_sendJson(res, 200, {
       initialized: true,
       isRepo: branches.isRepo,
       currentBranch: branches.current,
-      // BUG-20260928-005：随列表附带 released（正式发布 = 发布按钮二次确认后一键发布链路
-      // start 落账 version.json release.confirmedAt）——卡片行内键（AI 完善 / 合并入 main）与
-      // 详情条目锁的锁定基准以该时点为准；仅推送（pushedAt）不锁定；release 字段仍为产品
-      // 发布汇总（不改既有语义）。
-      versions: i_listVersions(dataDir).map((v) => ({
-        ...v,
-        released: i_isReleased(v, dataDir),
-        // REQ-20260922-006 发布时间：顶层 releasedAt（推送成功时写入）；存量已推送计划
-        // 无该字段时按 release.pushedAt 回退（列表装配处统一计算，前端不再兜底）。注意
-        // release 键随后被产品发布汇总覆盖，推送事实只经 releasedAt 透出（pushed 键随
-        // BUG-20260928-005 改为 released——正式发布确认口径）。
-        releasedAt: v.releasedAt || (v.release && v.release.pushedAt) || null,
-        release: releaseMap.get(v.id) || null,
-      })),
+      versions,
       statusLabels: i_VERSION_STATUS_LABEL,
     });
-  }
-  if (req.method === 'GET' && pathname === '/api/build/candidates') {
-    const board = requireBoard();
-    const idx = i_itemCommitStatusIndex(board, root);
-    // REQ-20260927-002：提交三口径索引——账本核验 ∪ 主题末尾单号严格归属为自动关联集
-    //（commitMeta），其余宽口径命中单独下发（broadCommits），供前端勾选条目即整组自动
-    // 关联与「另有 N 个宽口径命中未关联」折叠展示；均按 git 历史旧→新排序。
-    const assoc = i_autoAssociationIndex(board, root);
-    // REQ-20261210-003：候选范围改为「待测试中已合入」——状态待测试（开发中且已上报）且
-    // 关联提交（账本核验 ∪ 主题归属，与 REQ-20261210-002 徽标同源）已全部合回 dev 的条目；
-    // 已完成、未合入、无关联提交与开发中未上报条目不再进入候选。BUG-20260914-004：已纳入
-    // 任一版本（draft/merging/merged/failed 任一状态）的条目一并收窄——「新建版本」与
-    // 「添加条目」两面板共用本接口，口径保持一致。totalCandidates 为占用过滤前的候选总数，
-    // 供前端区分「无待测试已合入条目」与「候选均已被版本占用」两种空态。
-    const merged = i_itemMergedIntoDev(board, root);
-    const occupied = i_occupiedItemMap(board);
-    const inScope = i_listItems(board).filter((it) => it.status === 'in-progress' && it.agentCompletedAt && merged.get(it.id) === true);
-    const items = inScope
-      .filter((it) => !occupied.has(it.id))
-      .map((it) => {
-        const rec = idx.get(it.id);
-        const a = assoc.get(it.id);
-        return {
-          itemId: it.id,
-          title: it.title || '',
-          status: it.status,
-          agentCompletedAt: it.agentCompletedAt || null,
-          type: it.type,
-          commits: rec ? [...rec.commits] : [],
-          lastCommittedAt: rec ? rec.lastCommittedAt : null,
-          // REQ-20260927-002：自动关联集（hash/subject/source）与宽口径命中（hash/subject）
-          commitMeta: a ? a.auto.map((x) => ({ ...x })) : [],
-          broadCommits: a ? a.broad.map((x) => ({ ...x })) : [],
-        };
-      });
-    return f_sendJson(res, 200, { items, totalCandidates: inScope.length });
   }
   // REQ-20261211-007（SC-4）：特性开关登记清单只读接口——版本计划创建面板的提示区数据源。
   // 文件缺失按空清单（面板空态不显示提示区）；文件损坏不当作接口故障（200 + error 字段，
@@ -1415,244 +1469,102 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       offset: u.searchParams.get('offset'),
     }));
   }
+  // REQ-20261215-004（SPEC-01 ～ SPEC-03）：创建版本计划只填版本号——不再填名称、不再手选
+  // 条目；范围自动为当前已合入条目（待测试中已合入，含全部关联提交）。创建即判定稳定性并
+  // 落盘（SPEC-10）；创建时就已稳定的同样触发第 1 次发布检查需求（SPEC-11）。判定失败不
+  // 阻断创建（留日志，下一次条目状态变化或读取兜底重新判定）。
   if (req.method === 'POST' && pathname === '/api/build/version') {
     return runPost(async (body) => {
       const board = requireBoard();
       if (!i_isGitRepo(root)) throw new i_AtbError('项目不是 git 仓库：请先初始化 git（可经 atb init），再创建版本计划');
-      const boardItems = new Map(i_listItems(board).map((it) => [it.id, it]));
-      const titles = new Map(i_listItems(board).map((it) => [it.id, it.title]));
-      const items = Array.isArray(body.items) ? body.items : [];
-      // REQ-20261210-003：与候选口径一致——已完成、未合入、无关联提交与开发中未上报条目
-      // 拒绝纳入版本（数据口径兜底）；占用由 i_createVersion 既有校验兜底。
-      const merged = i_itemMergedIntoDev(board, root);
-      for (const it of items) {
-        const id = String(it?.itemId || '');
-        const boardItem = boardItems.get(id);
-        if (!boardItem) {
-          throw new i_AtbError(`条目 ${id || '（空）'} 不在本看板中，无法纳入版本`);
-        }
-        assertCandidateScope(boardItem, merged.get(id));
-      }
+      const scope = i_mergedScope(board, root);
       const version = i_createVersion(board, {
-        name: body.name,
-        items: items.map((it) => ({ ...it, title: titles.get(String(it?.itemId || '')) || '' })),
+        items: scope,
         // REQ-20260916-005：版本计划合并目标按主分支解析结果记录（仅 master 历史仓库
-        // 为 'master'；两者皆无时缺省 main，实际合并前置校验会按补建口径处理）。
+        // 为 'master'；两者皆无时缺省 main，发布合并按补建口径处理）。
         targetBranch: i_resolveMainBranch(root) || i_TARGET_BRANCH,
         // REQ-20260922-006：版本号（x.y.z）可选传入；空 / 缺省由数据层自动分配，
         // 非法格式与重复由数据层校验报错（AtbError → 400）。
         version: body.version,
         by: 'board',
       });
-      return f_sendJson(res, 201, { version });
+      try { i_evaluateVersionStability(board, root, version, { atCreate: true }); } catch (error) { console.error(`版本 ${version.id} 创建时稳定性判定失败（不阻断创建）：${error && error.message ? error.message : error}`); }
+      return f_sendJson(res, 200, { version: i_readVersion(board, version.id) });
     });
   }
-  if (req.method === 'POST' && pathname === '/api/build/version/save') {
+  // REQ-20261215-004（SPEC-05 / SPEC-06）：变更记录引用——按版本号取项目根 CHANGELOG.md
+  //（英文界面读 CHANGELOG_en.md）对应段；只读引用、不提供编辑。没有该版本号段返回
+  // missing:true（页面显示「变更记录尚未生成」），不带任何变更内容。
+  // REQ-20261218-015：对应语言文件不存在时按语言回退读另一语言文件（数据层口径见
+  // i_changelogSection）；成功响应带 file 字段（实际读到的文件名），页面标题的来源文件名据此展示。
+  if (req.method === 'GET' && pathname === '/api/build/changelog') {
+    const board = requireBoard();
+    const id = u.searchParams.get('id') || '';
+    const lang = u.searchParams.get('lang') || '';
+    const v = i_readVersion(board, id);
+    const section = i_changelogSection(root, v.version, lang);
+    if (section.missing) return f_sendJson(res, 200, { missing: true });
+    return f_sendJson(res, 200, { text: section.text, file: section.file });
+  }
+  // REQ-20261215-004（SPEC-17 / SPEC-18）：清单对比——以 main 为基准列 dev 相对 main 的
+  // 发布文件对比，按 配置变更 / 公开接口变更 / 产品文档变更 三类分组；内部实现与开发用
+  // 测试不列入。可选 &path= 取单文件行内差异（面板内直接展示，不用弹层）。
+  // BUG-20261218-021：比较基准经 i_releaseAnchorsOf 解析——未发布版本保持「目标分支 vs dev」
+  // 实时口径；已发布版本按发布锚点（发布前 main 提交 / 相邻版本标签）还原发布时差异，
+  // 无法还原时单文件差异返回空串（无可比内容，页面由提示行说明）。
+  // 版本计划编号非法 / 不存在由数据层报错（400）。
+  if (req.method === 'GET' && pathname === '/api/build/release-diff') {
+    const board = requireBoard();
+    const id = u.searchParams.get('id') || '';
+    const filePath = u.searchParams.get('path');
+    if (filePath != null) {
+      const v = i_readVersion(board, id);
+      const anchors = i_releaseAnchorsOf(board, root, v);
+      const text = anchors.mode === 'unavailable' ? '' : i_releaseDiffFileText(root, { mainRef: anchors.mainRef, devRef: anchors.devRef, path: filePath });
+      return f_sendJson(res, 200, { path: filePath, text });
+    }
+    return f_sendJson(res, 200, i_releaseDiffOfVersion(board, root, id));
+  }
+
+  // REQ-20261216-017（SPEC-02）：清单对比「复制分析提示词」——服务端按版本计划生成变更分析
+  // 提示词，返回 { prompt }；版本计划编号非法 / 不存在由数据层报错（400，与 GET release-diff
+  // 同口径）。只读生成、无写副作用，不走 runPost 的已发布守卫（已发布版本在界面随只读锁
+  // 禁用入口；接口本身不修改任何数据）。
+  if (req.method === 'POST' && pathname === '/api/build/release-diff/prompt') {
+    const board = requireBoard();
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    return f_sendJson(res, 200, i_releaseDiffPrompt(board, root, String(body.id || '')));
+  }
+
+  // REQ-20261216-018（SPEC-05 ～ SPEC-07）：清单对比手动补充声明——按项目落盘、跨版本沿用。
+  //   POST /api/build/release-diff/declare    { paths: [...], category } 添加 / 改分类
+  //   POST /api/build/release-diff/undeclare  { paths: [...] } 移出补充清单
+  // 路径只收仓库根相对（绝对 / 含 .. 拒绝 400）；补充清单不绑定版本计划，与已发布校验无关。
+  if (req.method === 'POST' && pathname === '/api/build/release-diff/declare') {
     return runPost((body) => {
       const board = requireBoard();
-      return f_sendJson(res, 200, { version: i_saveInfo(board, body.id, { name: body.name, description: body.description }) });
+      return f_sendJson(res, 200, i_declareFiles(board, root, Array.isArray(body.paths) ? body.paths : [], String(body.category || '')));
     });
   }
-  if (req.method === 'POST' && pathname === '/api/build/version/items') {
+  if (req.method === 'POST' && pathname === '/api/build/release-diff/undeclare') {
     return runPost((body) => {
       const board = requireBoard();
-      const v = i_readVersion(board, body.id);
-      if (body.action === 'add') {
-        const itemsAll = i_listItems(board);
-        const byId = new Map(itemsAll.map((it) => [it.id, it]));
-        const titles = new Map(itemsAll.map((it) => [it.id, it.title]));
-        const items = (Array.isArray(body.items) ? body.items : []).map((it) => ({ ...it, title: titles.get(String(it?.itemId || '')) || v.items.find((x) => x.itemId === it?.itemId)?.title || '' }));
-        // REQ-20261210-003：「添加条目」与新建版本同口径——已完成、未合入、无关联提交与
-        // 开发中未上报条目拒绝加入（占用由 i_addItems 既有校验兜底）
-        const merged = i_itemMergedIntoDev(board, root);
-        for (const it of items) {
-          const boardItem = byId.get(String(it?.itemId || ''));
-          if (boardItem) assertCandidateScope(boardItem, merged.get(String(it?.itemId || '')));
-        }
-        return f_sendJson(res, 200, { version: i_addItems(board, body.id, items) });
-      }
-      if (body.action === 'remove') {
-        return f_sendJson(res, 200, { version: i_removeItems(board, body.id, body.itemIds) });
-      }
-      if (body.action === 'commit') {
-        return f_sendJson(res, 200, { version: i_setItemCommit(board, body.id, body.itemId, body.commit) });
-      }
-      throw new i_AtbError('action 必须是 add / remove / commit');
+      return f_sendJson(res, 200, i_undeclareFiles(board, root, Array.isArray(body.paths) ? body.paths : []));
     });
   }
-  // REQ-20260926-002：「一键加入所有依赖提交」随流程简化下线——不将未选祖先自动认定为
-  // 必须加入的功能依赖，移除该引导；端点不再注册（请求落入未知接口统一 404），前端
-  // 一键加入入口一并移除（见 web/build.js）。
-  if (req.method === 'POST' && pathname === '/api/build/version/merge') {
-    return runPost((body) => {
-      const board = requireBoard();
-      const v = i_readVersion(board, body.id);
-      if (v.status === 'merging') {
-        throw new i_BuildConflictError('版本正在合并中，请勿重复触发');
-      }
-      // BUG-20260928-005：锁定基准 = 发布确认（正式发布）——merged（含已推送未确认）允许
-      // 为补入条目重开合并（增量：已并入提交幂等记成功）；发布确认后拒绝。
-      // BUG-20260928-015：isReleased 传数据目录兜底——确认对应发布运行 failed / canceled
-      // 时不构成正式发布（不按「已正式发布」拦截）。
-      if (i_isReleased(v, board)) {
-        throw new i_BuildConflictError('版本已正式发布，不可再合并（如需调整请新建版本）');
-      }
-      // REQ-20260920-003 发布前置：工作目录必须在 dev（main / 其他分支 / detached 一律阻止，
-      // 提示自行切回 dev；不自动切分支，也不经隔离执行绕过）
-      i_assertOnDev(root);
-      // REQ-20260926-002 流程重排：挑选合并不再要求先完成发布文档（先合入功能，再依据实际
-      // 合入内容编写文档）；条目与提交是多对多关系，共享提交不再判混合阻断（按 hash 去重
-      // 只执行一次），原 assertMergeDocsGate 与 analysis.blocked 前置随流程移除。
-      // 影响分析：未选祖先提示与共享提交说明（不再阻断；notes 随响应透出供前端展示）
-      // REQ-20260927-004：传入版本语言集与自定义文档清单，发布文档提交分类按版本口径判定
-      const analysis = i_analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs });
-      // 前置校验（只读，不改版本状态：主分支缺失 / 提交缺失在此明确报 400）
-      i_precheckMerge(root, v.items);
-      i_beginMerge(board, v.id, { baseBranch: i_listBranches(root).current });
-      // REQ-20261213-004：第一次合并开始时把合并前的 main 头记进版本记录 merge.baselineMainSha
-      //（发布自动检查「依赖版本是否存在」的比较基线）。字段已存在则不覆盖——重试与 merged
-      // 版本补入条目的增量合并都保持第一次的基线（重试时 main 可能已带着前一次合进去的一部分
-      // 提交，重记会把这部分带进来的依赖当成「基线就有」而逃过检查）。落账失败不阻塞合并
-      //（发布检查按「无基线」口径回退确认 main 全部依赖）。
-      try {
-        const head = liteChildProcess.spawnSync('git', ['rev-parse', '--verify', `refs/heads/${i_resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
-        if (head.status === 0) i_saveMergeBaseline(board, v.id, head.stdout);
-      } catch (e) {
-        console.warn(`合并基线落账失败（不阻塞合并，发布检查按无基线口径处理）：${e.message}`);
-      }
-      let version;
-      try {
-        // REQ-20260920-003 隔离合并：cherry-pick 重放只发布所选提交自身变更，不夹带未选祖先；
-        // 冲突即中止并说明原因；重试只补未合并条目（幂等续传）。
-        // BUG-20260921-015：一条目多提交逐提交展开并按 Git 依赖顺序重放；既有 replays 证据
-        // 一并传入（已重放提交幂等记成功，不重复 cherry-pick）。
-        // BUG-20261208-004 误标恢复（EXPECT-04/05）：条目已标已合并但其提交既非 main 祖先、
-        // 也无已进 main 的重放记录时，重开合并把这些提交重新入队自动重放，不因「已合并」标记
-        // 被跳过；误标提交集合随合并传入，重放失败时由合并层点名误标历史与被依赖条目。
-        // BUG-20261209-002（EXPECT-04）重放证据不限版本计划：合并传入的重放记录取跨计划汇总
-        // ——当前计划 merge.replays 优先，其余计划按原始提交号去重补齐（版本列表 BLD 编号倒序
-        // = 较新计划优先）。实际场景：99e69313 → 353504e7 的重放记录在 1.0.0（BLD-20260927-001）
-        // 计划里，2.0.0 计划没有——只查当前计划时「重放副本已在 main」的提交仍被当成未入选。
-        // 汇总供误标探测与依赖查找共用：候选排除、幂等续传据此认出已进 main 的重放副本；
-        // 读取异常降级为当前计划记录（best-effort，不阻塞合并）。
-        const f_replayRows = (vv) => (Array.isArray(vv?.merge?.replays) ? vv.merge.replays : [])
-          .filter((r0) => r0 && r0.original && r0.replayed);
-        let replaysAll = f_replayRows(v);
-        try {
-          const f_seen = new Set(replaysAll.map((r0) => String(r0.original).toLowerCase()));
-          for (const other of i_listVersions(board)) {
-            if (other.id === v.id) continue;
-            for (const r0 of f_replayRows(other)) {
-              const key = String(r0.original).toLowerCase();
-              if (f_seen.has(key)) continue;
-              f_seen.add(key);
-              replaysAll.push(r0);
-            }
-          }
-        } catch {
-          replaysAll = [...f_replayRows(v)]; // 版本计划读取异常：降级回当前计划记录
-        }
-        const mislabeled = i_findMislabeledCommits(root, v.items, replaysAll);
-        const f_itemCommits = (x) => [...new Set((Array.isArray(x?.commits) && x.commits.length ? x.commits : (x?.commit ? [x.commit] : [])).map((h) => String(h || '').trim().toLowerCase()).filter(Boolean))];
-        const pending = v.items.filter((x) => !x.mergedAt || f_itemCommits(x).some((c) => mislabeled.has(c)));
-        // BUG-20261209-006（EXPECT-01 / EXPECT-02）：条目占用映射（条目号 → { versionId,
-        // released }）——released 标记所在版本状态为「已合并」（status='merged'，含重试补条目
-        // 重开的当前版本，按重试前读取的 v.status 判定）或「已发布」（i_isReleased，发布确认
-        // 且对应运行非失败 / 取消）；EXPECT-02 条件 2「当前版本或其他版本都算」由包含当前版本
-        // 的收集覆盖。读取异常降级为 null（合并层从严：不自动纳入、按原口径点名，不阻塞合并）。
-        let occupiedItems = null;
-        try {
-          occupiedItems = new Map();
-          const f_absorbOccupancy = (vv) => {
-            const released = vv.status === 'merged' || i_isReleased(vv, board);
-            for (const it of vv.items || []) {
-              if (!it?.itemId) continue;
-              const prev = occupiedItems.get(it.itemId);
-              if (!prev) { occupiedItems.set(it.itemId, { versionId: vv.id, released }); continue; }
-              if (released && !prev.released) occupiedItems.set(it.itemId, { versionId: vv.id, released: true });
-            }
-          };
-          f_absorbOccupancy(v);
-          for (const other of i_listVersions(board)) {
-            if (other.id === v.id) continue;
-            f_absorbOccupancy(other);
-          }
-        } catch {
-          occupiedItems = null; // 版本计划读取异常：降级为无映射（从严走点名报错口径）
-        }
-        // BUG-20261209-007 文档合并托管：文档合并已完成（v.docsMerge 落账）时，文档合并带入
-        // main 的文件（发布文档提交 + 技能文档提交的实际变更文件）不再参与挑选合并的三方比对
-        // ——这些文件的最终版已随文档合并进入 main，重放早先改过它们的历史提交只会因「找不到
-        // 当时的旧文字」误报冲突（EXPECT-01）。管理路径按文件级映射到依据提交（main 上的
-        // 文档 / 技能重放提交，发布包含性核验可消费）：技能文档以 v.docsSkills 落账为提交来源、
-        // docsMerge.replays 对应行为重放证据；读取异常降级为 null（不托管、照常比对——从严
-        // 不静默丢改动，EXPECT-02 文档合并未做时行为不变）。
-        let docsManaged = null;
-        try {
-          if (v.docsMerge && v.docsMerge.commitHash) {
-            const f_dmByOriginal = new Map((v.docsMerge.replays || [])
-              .filter((r0) => r0 && r0.original && r0.replayed)
-              .map((r0) => [String(r0.original).toLowerCase(), String(r0.replayed).toLowerCase()]));
-            docsManaged = i_docsMergeManaged(root, {
-              docsCommitHash: v.docsMerge.commitHash,
-              skillsCommitHash: (v.docsSkills && v.docsSkills.commitHash) || null,
-              docsBasis: f_dmByOriginal.get(String(v.docsMerge.commitHash).toLowerCase()) || v.docsMerge.replayedHash || null,
-              skillsBasis: (v.docsSkills && v.docsSkills.commitHash) ? (f_dmByOriginal.get(String(v.docsSkills.commitHash).toLowerCase()) || null) : null,
-            });
-          }
-        } catch {
-          docsManaged = null; // 托管集合读取异常：降级为不托管（照常比对，从严口径）
-        }
-        // REQ-20261208-003：看板现存条目号集合作归属判定依据（编号仍存在的未选祖先不自动
-        // 纳入，合并失败点名诊断）；语言集与自定义文档随版本传入，发布文档祖先判定同源。
-        const knownItems = new Set(i_listItems(board).map((it) => String(it.id || '')));
-        const r = i_mergeIsolatedIntoMain(root, {
-          versionId: v.id,
-          versionName: v.name,
-          items: pending,
-          replays: replaysAll,
-          knownItems,
-          langs: v.langs,
-          customDocs: v.customDocs,
-          mislabeled,
-          occupiedItems,
-          docsManaged,
-        });
-        // REQ-20260915-002：全量合并成功时记录最终主分支头（作为发布冻结证据；
-        // 旧计划无 merge.mainSha 时按「候选 + 额外提交」口径展示）。
-        // REQ-20260916-005：主分支头按解析结果读取（仅 master 历史仓库为 master 头）。
-        // BUG-20260921-015：逐提交结果按条目聚合判定（任一提交失败即条目未全并）。
-        const itemOk = new Map();
-        for (const x of r.results || []) {
-          itemOk.set(x.itemId, itemOk.get(x.itemId) !== false && x.ok === true);
-        }
-        // BUG-20261208-004：已合并标记只在「无未进 main 的误标提交」时才算数（误标条目按本轮
-        // 重放结果判定，重放失败不因旧 mergedAt 误判为已合并）。
-        const allMerged = v.items.every((it) => (it.mergedAt && !f_itemCommits(it).some((c) => mislabeled.has(c))) || itemOk.get(it.itemId) === true);
-        let mainSha = null;
-        if (allMerged) {
-          const sha = liteChildProcess.spawnSync('git', ['rev-parse', `refs/heads/${i_resolveMainBranch(root) || 'main'}`], { cwd: root, encoding: 'utf8', timeout: 15000 });
-          if (sha.status === 0) mainSha = sha.stdout.trim();
-        }
-        version = i_finishMerge(board, v.id, { results: r.results, mainSha });
-        version.mergeWarnings = r.warnings || [];
-        if ((r.replays || []).length) version = i_saveMergeReplays(board, v.id, r.replays);
-        // REQ-20261208-003：依赖纳入留账（成功 / 冲突失败都落——已重放成功的纳入提交保留证据
-        // 供重试续传；发布创建的「额外提交」排除清单经 merge.replays 的 dep 行自动覆盖）
-        if ((r.depsIncluded || []).length) version = i_saveMergeDeps(board, v.id, r.depsIncluded);
-      } catch (e) {
-        // 合并执行中异常（如工作树创建失败）：未覆盖的条目按失败落盘，版本置 failed 可重试
-        const done = new Set(v.items.filter((x) => x.mergedAt).map((x) => x.itemId));
-        version = i_finishMerge(board, v.id, {
-          results: v.items.filter((x) => !done.has(x.itemId)).map((x) => ({ itemId: x.itemId, ok: false, error: String(e.message || e).slice(0, 300) })),
-        });
-        version.mergeWarnings = [String(e.message || e).slice(0, 300)];
-      }
-      // REQ-20260916-007：版本计划账本（version.json）属应用数据，本地留存——合并成功后的
-      // 自动入库整体取消（「同内容双分支提交」机制废弃），仅返回版本状态。
-      return f_sendJson(res, 200, { version, analysis: { notes: analysis.notes, perItem: analysis.perItem } });
-    });
+
+  // REQ-20261218-017（SPEC-02 ～ SPEC-03）：清单对比「按目录批量添加」的目录预览——
+  // body { id=版本计划编号, directory=仓库根相对目录 }，返回 { directory, paths, total }
+  //（新增 / 修改 / 删除沿用对比里的路径与状态，含子目录与删除文件旧路径；看板数据目录已在
+  // 对比层排除）。只读、无写副作用，不走 runPost 的已发布守卫（同 prompt 口径）；空值 /
+  // 越界 / 看板目录 / 目录不存在由数据层报错（400），目录存在但无匹配变更返回空清单
+  //（界面显示空态、确认不可用）。
+  if (req.method === 'POST' && pathname === '/api/build/release-diff/preview-dir') {
+    const board = requireBoard();
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    return f_sendJson(res, 200, i_releaseDiffPreviewDir(board, root, String(body.id || ''), String(body.directory || '')));
   }
+
   // REQ-20260913-004 删除版本：POST + JSON 范式（对齐 /api/batch/delete）。透传数据层结果与
   // 错误（BuildConflictError → 409，经 runPost）；删除后的最新版本状态由前端统一刷新 /state。
   if (req.method === 'POST' && pathname === '/api/build/version/delete') {
@@ -1837,22 +1749,6 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     return i_apiDocsView(i_latestApiDocsRun(dir, v.id), detect, { finalizedFiles: done });
   };
 
-  // GET /api/build/merge-analysis?id=：逐提交合并影响分析（BUG-20261207-004 拆分入口）——
-  // 仅供「挑选合并」步进入时按需拉取；响应形状与 publish-plan 的 mergeAnalysis / analysisError
-  // 字段一致。合并执行（POST /api/build/version/merge）内部的分析装配不受本端点影响。
-  if (req.method === 'GET' && pathname === '/api/build/merge-analysis') {
-    const board = requireBoard();
-    const v = i_readVersion(board, String(u.searchParams.get('id') || ''));
-    let analysis = null;
-    let analysisError = null;
-    // REQ-20260927-004：传入版本语言集与自定义文档清单，发布文档提交分类按版本口径判定
-    try { analysis = i_analyzePublishIsolation(root, v.items, { langs: v.langs, customDocs: v.customDocs }); } catch (e) { analysisError = String(e.message || e); }
-    return f_sendJson(res, 200, {
-      mergeAnalysis: analysis ? { notes: analysis.notes, perItem: analysis.perItem, shared: analysis.shared, docAncestors: analysis.docAncestors } : null,
-      analysisError,
-    });
-  }
-
   // GET /api/build/publish-plan?id=：五步导航装配（版本号 / 步骤门禁 / 文档状态 / AI 总结与
   // 官网提示词 / 合并影响分析 / 当前分支与主分支 / 发布状态），只读。
   // REQ-20260921-008：新增 docsFlow（八文件四态求值：未总结/正在总结/已总结待审核/已审核）与
@@ -1865,10 +1761,8 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     try { i_recoverBeta(board); } catch (error) { console.error(`内测中断恢复跳过（不阻塞总览，版本记录读取由下方兜底）：${error && error.message ? error.message : error}`); }
     let v = i_readVersion(board, String(u.searchParams.get('id') || ''));
     const docsEval = i_evaluateDocsState(v, docReadFile);
-    // BUG-20261207-004（EXPECT-01/02/05）：流程数据装配不再执行逐提交合并影响分析——
-    // 该分析按提交数逐个起 git log（上千提交时装配被拖到分钟级），只在「挑选合并」步
-    // 真正需要；分析改由 GET /api/build/merge-analysis 在进入合并步时按需拉取，
-    // 合并执行（POST /api/build/version/merge）前的分析装配保持不变。
+    // REQ-20261215-004：逐提交合并影响分析随「挑选合并」机制删除——本装配不再计算，
+    // mergeAnalysis / analysisError 恒空（发布改由一键发布十三步动作清单执行）。
     const mergeAnalysis = null;
     const analysisError = null;
     const branches = i_listBranches(root);
@@ -1951,7 +1845,7 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
 
   // GET /api/build/doc-licenses：REQ-20260922-005 主流开源协议目录（元数据 + SPDX 标准文本）。
   // 静态内置数据，不依赖看板 / 版本状态与网络（弹框「选择开源协议」打开时拉取一次）；
-  // 写入不设新接口——前端确认后走既有 /api/build/docs/save 白名单通道（file=LICENSE.md）。
+  // 写入不设新接口——前端确认后走既有 /api/build/docs/save 白名单通道（file=LICENSE，单文件类恒无扩展名）。
   if (req.method === 'GET' && pathname === '/api/build/doc-licenses') {
     return f_sendJson(res, 200, { licenses: i_licenseCatalogView() });
   }
@@ -2841,8 +2735,10 @@ function f_startConfirmTask({ dataDir, root, itemId, action, params }) {
         // REQ-20261110-002：只跑本单涉及用例——确认闭环现算的测试文件列表经 testFiles 透传
         // （执行器按文件类型分组选运行器；无涉及用例时执行器自行 skipped）
         testFiles,
-        // REQ-20261203-001：Python 运行命令取项目任务设置声明（缺省 python3）
-        pythonCommand: i_loadTaskSettings(dataDir).testing.pythonCommand,
+        // REQ-20261216-009：TypeScript 测试命令取项目任务设置声明（留空跟随清单 tsx 推断）；
+        // REQ-20261218-001 起 Python 运行命令配置随 Python 运行器下线移除（.py 按「没有对应
+        // 运行器」跳过）
+        tsTestCommand: i_loadTaskSettings(dataDir).testing.tsTestCommand,
       });
       const onStage = (stage) => touch({ stage });
       let r;
@@ -3063,10 +2959,18 @@ async function f_handleCronApi(req, res, u, pathname, root, dataDir) {
 async function f_handleApi(req, res, u, pathname) {
   // ---- 与项目无关 ----
   if (req.method === 'GET' && pathname === '/api/health') {
+    // BUG-20261218-013 构建身份：构建根（scripts/ 上级的真实路径）+ git 提交 / 脏标记 +
+    // package.json 真实版本，与本仓库 CLI 侧同源同口径（scripts/lib/build-consistency.mjs）——
+    // 同机多构建并存时（同版本号、行为不同），health 从此可区分「这个服务来自哪份代码」。
+    const buildIdentity = i_executingBuildIdentity();
     return f_sendJson(res, 200, {
       ok: true,
       port: PORT,
-      version: '0.1.1',
+      // BUG-20261218-013：version 改读构建自身 package.json 的真实版本（读不到为 null），
+      // 替代写死的 0.1.1——旧值与 package.json 版本和实际代码都无关，无法区分两份构建。
+      version: buildIdentity.version,
+      // BUG-20261218-013：构建身份随健康载荷下发，调度执行入口与人工排障以此为对照面。
+      build: { root: buildIdentity.root, commit: buildIdentity.commit, dirty: buildIdentity.dirty },
       // BUG-20260907-017：暴露进程 pid 与启动时间——服务为常驻进程、路由集启动时固化，
       // 静态前端却实时读盘；代码更新后旧进程缺新接口（如 /api/refine/*）而前端已更新，
       // 出现「未知接口」报错。atb serve 据此识别版本过旧并自动重启。
@@ -3314,7 +3218,12 @@ async function f_handleApi(req, res, u, pathname) {
   //（留警告，下个请求按同一判定重试）；错过不补跑的留痕语义在 scheduled-release 模块内。
   if (dataDir) {
     try {
-      i_scheduledReleaseTick({ projectRoot: root, dataDir });
+      const scheduled = i_scheduledReleaseTick({ projectRoot: root, dataDir });
+      // REQ-20261215-004（SPEC-10）：定时发布新建版本计划同样触发稳定性判定与落盘
+      //（创建即稳定时触发第 1 次发布检查需求；失败留日志不阻断本次请求）。
+      if (scheduled && scheduled.handled && scheduled.created) {
+        try { i_sweepVersionStability(dataDir, root); } catch (e) { console.warn(`定时发布计划稳定性判定失败（${root}）：`, e && e.message ? e.message : e); }
+      }
     } catch (e) {
       console.warn(`定时发布到期检查失败（${root}）：`, e && e.message ? e.message : e);
     }
@@ -3478,8 +3387,13 @@ async function f_handleApi(req, res, u, pathname) {
     const settings = i_loadTaskSettings(dataDir);
     // REQ-20261214-004：读取带出 V1/V2 模式分区——人工指定值 enabled 之外补当前生效模式 mode
     // 与来源 source（清单推导现算，不落盘）；读取不产生任何代办创建
+    // REQ-20261218-001 SPEC-03：响应顶层带技术栈识别结果 stacks（现算不落盘，取值 'node' /
+    // 'typescript' / 'swift'）——设置页「测试运行器」分区按识别结果决定显示哪些配置项
+    const detected = f_detectTaskStacks(root);
     return f_sendJson(res, 200, {
       settings: { ...settings, litenvi: i_litenviPartitionView(root, settings.litenvi.enabled) },
+      stacks: detected.stacks,
+      languageDeclared: detected.languageDeclared,
     });
   }
   if (req.method === 'POST' && pathname === '/api/tasks/settings') {
@@ -3491,14 +3405,21 @@ async function f_handleApi(req, res, u, pathname) {
     // 依赖）——省略时保留既有值，enabled 非布尔且非 null 时由保存层整体拒绝（不产生半截配置）。
     const settings = i_saveTaskSettings(dataDir, {
       refine: body.refine ?? undefined,
-      // REQ-20261203-001：测试运行器分区（声明测试目录 / Swift target / scheme / destination /
-      // Python 命令）——省略时保留既有值，非法值由保存层整体拒绝
+      // REQ-20261203-001：测试运行器分区（声明测试目录 / Swift target / TypeScript 测试命令；
+      // scheme / destination 等隐藏字段省略时保留既有值，非法值由保存层整体拒绝）
       testing: body.testing ?? undefined,
       // REQ-20261210-013：定时发布分区（enabled + intervalWeeks 1～4 周）——省略时保留既有值，
       // 非法值由保存层整体拒绝（不产生半截配置，既有分区不受影响——SC-11）
       scheduledRelease: body.scheduledRelease ?? undefined,
       // REQ-20261214-004：V1/V2 模式人工指定值——省略时保留既有值，非法值整体拒绝
       litenvi: body.litenvi ?? undefined,
+      // REQ-20261216-003：并发度分区（AI 分析 / 开发两路 1～10，子键可局部提交）——省略时保留
+      // 既有值，任一路非法由保存层整体拒绝（不产生半截配置，既有分区不受影响）
+      concurrency: body.concurrency ?? undefined,
+      // REQ-20261216-004：依赖库调试分区（三方库父目录 + 各库开关，子键可局部提交）——省略时
+      // 保留既有值，父目录非字符串或开关值非布尔由保存层整体拒绝（400 说明指明 depDebug，
+      // 不落盘、既有分区不受影响）
+      depDebug: body.depDebug ?? undefined,
     });
     // REQ-20261214-004：代办只在「保存了模式」时判定——本次请求携带 litenvi 分区才按保存后的
     // 生效模式对照清单实际做方向判定（需要引入 add / 移除 remove 时带出草稿，看板前端经既有
@@ -3510,6 +3431,37 @@ async function f_handleApi(req, res, u, pathname) {
       settings: { ...settings, litenvi: i_litenviPartitionView(root, settings.litenvi.enabled) },
       ...(litenviSaved ? { litenviResult: i_litenviRequirementResult(root, settings.litenvi.enabled) } : {}),
     });
+  }
+
+  // REQ-20261216-004 依赖库本地调试：清单识别（只读，识别结果现算不落盘）——设置页「依赖库
+  // 调试」面板与 atb deps list --json 共用同一视图（stacks / xcodeOnly / deps 同构）。
+  if (req.method === 'GET' && pathname === '/api/dep-debug/list') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    return f_sendJson(res, 200, { ok: true, ...i_depDebugView(root, dataDir) });
+  }
+  // 开关动作（与设置页开关、atb deps debug 同一通道）：按需执行机制命令（npm install --no-save /
+  // npm install / swift package edit / end-edit；磁盘已是要的状态时零命令直接成功——
+  // BUG-20261217-027）再落盘 depDebug.deps；失败（含前置不满足）抛
+  // i_AtbError → 统一 400 人话说明，开关保持原状。
+  if (req.method === 'POST' && pathname === '/api/dep-debug/toggle') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name) throw new i_AtbError('缺少库名 name：请指明要切换调试模式的依赖库');
+    if (typeof body.on !== 'boolean') throw new i_AtbError('on 必须是布尔值（true=打开调试模式，false=关闭调试模式）');
+    const dep = i_setDepDebug(root, dataDir, name, body.on);
+    return f_sendJson(res, 200, { ok: true, dep });
+  }
+  // 统一应用（设置页「保存」入口，BUG-20261217-022）：请求体 deps 是「打算调试哪些库」的完整表态
+  // { 库名: true/false }，没提到的库沿用已保存的开关。Node 栈所有要打开的库放进同一条
+  // npm install --no-save，避免逐库执行时后一条冲掉前一条的链接；执行后回读校验，有库不是链接
+  // 则整批不落盘（统一 400 人话说明，点名库名）。
+  if (req.method === 'POST' && pathname === '/api/dep-debug/apply') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const deps = body && body.deps;
+    if (!deps || typeof deps !== 'object' || Array.isArray(deps)) throw new i_AtbError('缺少调试开关 deps：请传入 { 库名: true/false }');
+    return f_sendJson(res, 200, { ok: true, ...i_applyDepDebug(root, dataDir, deps) });
   }
 
   // REQ-20261210-013 提醒状态查询（只读，SC-7）：未发布定时发布计划的 pending / plan 与当前
@@ -3571,6 +3523,10 @@ async function f_handleApi(req, res, u, pathname) {
         interrupted: 0,
         remaining: check.counts.remaining,
         blockedRuns: check.counts.blocked,
+        // BUG-20261217-001：合回计数随核对状态如实下发（README EXPECT-02 / SC-03）——
+        // 只补 counts 内两个数值字段，不追加顶层字段、面板不新增控件。
+        pendingMerge: check.counts.pendingMerge,
+        mergeFailed: check.counts.mergeFailed,
       },
       records: records.records,
       recordsTotal: records.total,
@@ -3644,7 +3600,10 @@ async function f_handleApi(req, res, u, pathname) {
     // running 同形，无运行时为 null）——AI 分析页签横幅据它显示 / 消失，不再请求定时任务接口；
     // 「没有当前轮」的精简响应同样携带（横幅取数走本接口，不区分有无当前轮）。
     const cronRun = i_cronRunningView(dataDir);
-    if (loopIdle) return f_sendJson(res, 200, { batch: null, stats, cronRun });
+    // REQ-20261216-003：AI 分析并发度生效值随响应下发生命（任务页「在途子代理 X/Y」分母与
+    // 悬停说明按生效值展示，不再用前端写死常量）
+    const refineConcurrency = i_refineParallelLimit(dataDir);
+    if (loopIdle) return f_sendJson(res, 200, { batch: null, stats, cronRun, refineConcurrency });
     const actives = (check.currents || []).map((a) => {
       let title = '';
       try { title = i_readStatus(i_resolveItemDir(dataDir, a.itemId).dir).title; } catch { title = ''; }
@@ -3671,6 +3630,7 @@ async function f_handleApi(req, res, u, pathname) {
       notice: check.notice ?? null,
       stats,
       cronRun,
+      refineConcurrency,
     });
   }
 
@@ -3695,15 +3655,24 @@ async function f_handleApi(req, res, u, pathname) {
   // 条目提交状态索引：REQ-20260911-009 索引（自动提交账本 ∪ git 历史消息含单号，一次
   // log 扫描）；一个 commit 可关联多个单号、一个单号可关联多个 commit（doc/test/业务分组）。
   // 索引整体为空时 statuses={}（全部「未提交」，不报错）。
+  // BUG-20261219-013：换异步缓存版索引——本接口挂「已完成 / 已合入」档 2 秒轮询链，原同步
+  // 全量 git log 占满事件循环、git 挂起时冻结服务；改 await 异步扫描（HEAD 变化失效的进程内
+  // 缓存，命中零 git log），git 失败 / 超时降级为仅账本聚合（perf.log kind:"degrade" 留痕）。
   if (req.method === 'GET' && pathname === '/api/commit/item-status') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const statuses = {};
-    for (const rec of i_itemCommitStatusIndex(dataDir, root).values()) {
+    for (const rec of (await i_itemCommitStatusIndexAsync(dataDir, root)).values()) {
       statuses[rec.itemId] = { commits: rec.commits, lastCommittedAt: rec.lastCommittedAt };
     }
     return f_sendJson(res, 200, { statuses });
   }
   if (req.method === 'GET' && pathname === '/api/board') {
+    // REQ-20261215-003 SPEC-06：看板每次聚合前跑一次存量迁移（幂等、零迁移时零写盘）——
+    // 服务启动后的首轮轮询即可把「开发中 + 已上报 + 合回账本」的存量条目归位到已合入档；
+    // 与启动时的全项目迁移同一入口（启动扫描之外的迟到落账由这里兜底）。
+    if (dataDir) {
+      try { i_migrateLegacyMergedItems(dataDir); } catch (error) { console.warn(`存量已合入迁移失败（不阻塞看板读取）：${error.message}`); }
+    }
     const data = i_boardData(root);
     // REQ-20261211-009 SPEC-03b：深链登记等未经 f_registerProject 的项目首次看板请求也把
     // 服务端补做定时器补齐（幂等 ensure，已在跑则原样返回）。
@@ -3757,9 +3726,8 @@ async function f_handleApi(req, res, u, pathname) {
           };
         }
       }
-      // REQ-20261210-002：待测试条目附加已合入 / 未合入判定（合回账本 phase=committed 留痕），
-      // 列表卡片徽标随轮询刷新；没有待测试条目时不读账本（core 内零额外开销）。
-      i_attachMergeStates(dataDir, data.items);
+      // REQ-20261215-003：已合入 / 未合入徽标随独立状态上线整体取消——列表卡片不再下发
+      // mergeState 推算字段（已合入由状态本身表达，未合入就是开发中）。
     }
     // REQ-20261211-009 SPEC-01：列表接口只下发卡片用到的字段——每个条目剥离 history 与
     // lastReport（列表页代码不读这两个字段，条目越多它们占载荷的比例越高；本仓库 795 条目
@@ -4045,6 +4013,10 @@ async function f_handleApi(req, res, u, pathname) {
     // REQ-20260927-001：创建即留痕——同步提交新条目目录（与终端 atb new / 删除留痕同口径：
     // 只 commit 不 push、路径限定不卷入其他改动；失败不阻断创建，201 照常返回，reason 随响应下发）
     const gc = i_commitItemCreation({ projectRoot: root, itemId: st.id, itemDir: i_resolveItemDir(dataDir, st.id).dir });
+    // REQ-20261215-004（SPEC-10）：新建条目（待接受，不影响稳定）同样触发一次稳定性重判定
+    //（事件驱动口径的创建事件；判定失败不阻断创建，留日志）。BUG-20261219-009 起判定挪到
+    // 响应返回之后执行，新建接口不再等判定跑完才回包。
+    f_sweepStabilityAfterResponse(dataDir, root, '新建条目后');
     return f_sendJson(res, 201, {
       ...st,
       gitCommit: gc.status === 'committed'
@@ -4145,6 +4117,15 @@ async function f_handleApi(req, res, u, pathname) {
       const id = decodeURIComponent(statusMatch[1]);
       const body = JSON.parse((await f_readBody(req)) || '{}');
       const current = i_getItemDetail(dataDir, id);
+      // REQ-20261215-003 SPEC-02：已合入是系统专属状态——网页状态接口一律拒绝（与 CLI / 守卫
+      // 同口径），说明只有系统能置；拦截在流转校验之前，条目状态零变化。
+      if (body.to === 'merged') {
+        return f_sendJson(res, 403, {
+          error:
+            `${id} 已合入是系统专属状态，不能置为已合入：只有系统在合回落账成功或存量迁移时自动置入` +
+            '（条目代码合回 dev 那一刻由收口流程写入，人工与 Agent 均无入口）',
+        });
+      }
       if (!f_boardTransitionAllowed(current.status, body.to)) {
         return f_sendJson(res, 403, {
           error:
@@ -4153,7 +4134,10 @@ async function f_handleApi(req, res, u, pathname) {
               // REQ-20261210-012：驳回完成边已移除，网页端给出与状态机同口径的专属指引
               : current.status === 'done' && body.to === 'in-progress'
                 ? `${id} 已完成，不允许驳回完成：已完成条目的代码已合入并随版本发布，如需回退请在详情使用「取消发布」`
-                : `网页端不允许 ${current.status} → ${body.to}`,
+                // REQ-20261215-003 SPEC-03：已合入没有退回边，网页端指引「取消合入」
+                : current.status === 'merged'
+                  ? `${id} 已合入 dev，不能退回：已合入条目没有退回边，置为已完成也只能由发布流程自动处理；如需放弃本次合入请在详情使用「取消合入」`
+                  : `网页端不允许 ${current.status} → ${body.to}`,
         });
       }
       // BUG-20260918-002：确认完成只做状态流转——不再采集管理文件基线、不执行任何 git 提交
@@ -4174,6 +4158,11 @@ async function f_handleApi(req, res, u, pathname) {
           console.error(`退回已接受停放工作区失败（不阻断流转）：${error.message}`);
         }
       }
+      // REQ-20261215-004（SPEC-10 / SPEC-11 / SPEC-12）：条目状态变化驱动版本稳定性重判定——
+      // 对全部未发布版本重新判定并落盘 version.json；从不稳定变为稳定时自动创建下一条发布
+      // 检查需求（待接受）。判定失败不阻断状态流转（留日志，下一次状态变化或读取兜底）。
+      // BUG-20261219-009 起判定挪到响应返回之后执行，状态流转接口不再等判定跑完才回包。
+      f_sweepStabilityAfterResponse(dataDir, root, '状态流转后');
       return f_sendJson(res, 200, st);
     }
 
@@ -4259,11 +4248,15 @@ async function f_handleApi(req, res, u, pathname) {
   if (itemMatch && req.method === 'DELETE') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
     const id = decodeURIComponent(itemMatch[1]);
+    // REQ-20261216-013：请求体 JSON {"force": true} 走强制删除（与终端 --force 同一实现、
+    // 同口径）；不带该参数（或非 true）维持现状。无请求体时按 {} 解析，既有无体请求不受影响。
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const force = body.force === true;
     // REQ-20261126-005：工作区核对或清理不通过时以 409 回应带回 blocked（原因代码 + 工作区
     // 路径），页面据此弹「无法删除」对话框；其余错误维持既有 400/500 口径。
     let r;
     try {
-      r = i_deleteItem(dataDir, id, { by: 'board', projectRoot: root });
+      r = i_deleteItem(dataDir, id, { by: 'board', force, projectRoot: root });
     } catch (e) {
       if (e && e.blocked) return f_sendJson(res, 409, { ok: false, blocked: e.blocked });
       throw e;
@@ -4328,8 +4321,7 @@ async function f_handleApi(req, res, u, pathname) {
         };
       }
     }
-    // REQ-20261210-002：详情抽屉与列表卡片共用同一枚已合入 / 未合入徽标（同一判定数据源）
-    i_attachMergeStates(dataDir, [detail]);
+    // REQ-20261215-003：已合入 / 未合入徽标取消——详情不再下发 mergeState 推算字段。
     return f_sendJson(res, 200, detail);
   }
 
@@ -4484,9 +4476,28 @@ function f_onListening() {
   console.log(`  默认项目：${f_defaultProjectRoot()}`);
   console.log(`  数据：${i_dataDirFrom(f_defaultProjectRoot()) || '（未初始化，可在网页上点「初始化」）'}`);
   console.log(`  已知项目：${f_loadRegistry().projects.join(' ; ') || '（无）'}`);
-  // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）
+  // BUG-20261219-001：登记「合回落账置为已合入后刷新版本稳定性」钩子（幂等）——服务进程内的
+  // 确认补交与 cron 空闲补做合回走异步落账通路，不登记则旧判定无人刷新；CLI 侧由 atb.mjs
+  // 入口各自登记，两条入口覆盖全部合回通路。
+  i_registerMergeStabilityRefreshOnMerged();
+  // 服务重启恢复：对注册表各项目核对 Codex 自动派发账本/锁/进程/上报（不自动重派，默认等待人工）。
+  // BUG-20261218-001：只对已启用 Codex 自动派发的项目做启动恢复核对（读 runtime/dispatch/settings.json
+  // 的 codex.enabled，与调度器自身同一份数据、同一缺省口径）；未启用的项目不再在启动时创建并启动
+  // 调度器（入口已隐藏，避免每 4 秒空转的常驻定时器），改为 /api/dispatch/* 调用时按需懒建。
   for (const p of f_loadRegistry().projects) {
-    try { f_schedulerFor(p); } catch (e) { console.error(`  派发恢复核对失败（${p}）：${e.message}`); }
+    try {
+      const dd = i_dataDirFrom(p);
+      if (dd && i_loadSettings(dd).codex.enabled === true) f_schedulerFor(p);
+    } catch (e) { console.error(`  派发恢复核对失败（${p}）：${e.message}`); }
+    // REQ-20261215-003 SPEC-06：存量已合入迁移——服务启动时把「开发中 + 已上报 + 合回账本
+    // 有已提交记录」的条目置为已合入（幂等，重复启动不重复留痕；合回账本读不到的条目不动）。
+    try {
+      const dd = i_dataDirFrom(p);
+      if (dd) {
+        const mig = i_migrateLegacyMergedItems(dd);
+        if (mig.migrated.length) console.log(`  存量迁移：已合入 ${mig.migrated.join('、')}（${p}）`);
+      }
+    } catch (e) { console.error(`  存量已合入迁移失败（${p}）：${e.message}`); }
     // REQ-20261030-001 定时任务恢复：已有定时任务的项目重启后即恢复到期检查（错过触发点按
     // 账本留痕跳过不补跑，语义在 cron-tasks 模块内）；未配置任务或未初始化的项目静默跳过
     try {
@@ -4521,6 +4532,13 @@ function f_onListening() {
         if (n) console.log(`  已标记 ${n} 个运行中断的收口复验任务（${p}）：可重新发起复验`);
       }
     } catch (e) { console.error(`  收口复验任务恢复核对失败（${p}）：${e.message}`); }
+    // REQ-20261215-004（SPEC-10）：服务启动即对未发布版本计划重新判定稳定性并落盘——
+    // 停机期间发生的状态变化在下一次启动时补判定（从不稳定变稳定照常触发发布检查需求），
+    // 不依赖有人打开看板页面。判定失败留日志，不影响其余启动步骤与本次启动的可用性。
+    try {
+      const dd = i_dataDirFrom(p);
+      if (dd) i_sweepVersionStability(dd, p);
+    } catch (e) { console.error(`  版本稳定性启动判定失败（${p}）：${e.message}`); }
   }
 }
 

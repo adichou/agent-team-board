@@ -1,11 +1,7 @@
 // BUG-20261214-005 定时任务自动提 Bug：去重只认真正的失败记录 + 已合入的单不再被写入追加记录。
 // 浏览器黑盒用例（lite 链：真实页面 + 生产前后端，装配与 cron-auto-bug-return / cron-run-failure
 // 同型）。环境边界经 litenvi-node：npm 用户命令替身返回受控失败 TAP（命令边界，不替换解析、
-// 归属、提 Bug 逻辑）；重跑只截获 Node 测试进程；时钟边界经 node:module register hook 向
-// scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽绑定；ATB_CRON_TICK_MS=100 加速到期检查。
-// 既有自动 Bug 按运行时状态文件形状播种（只写初始条件：状态 + 正文标记与登记行 + 现场文件），
-// 追加 / 新建之后的变化全部由真实定时任务运行产生，独立观测走 README 文件、状态文件与运行账本。
-// 覆盖面（本单两例，与承接状态集的人工确认结果无关，选项 A / B 下预期一致）：
+// 归属、提 Bug 逻辑）；重跑只截获 Node 测试进程；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=100 加速到期检查。 既有自动 Bug 按运行时状态文件形状播种（只写初始条件：状态 + 正文标记与登记行 + 现场文件）， 追加 / 新建之后的变化全部由真实定时任务运行产生，独立观测走 README 文件、状态文件与运行账本。 覆盖面（本单两例，与承接状态集的人工确认结果无关，选项 A / B 下预期一致）：
 // SC-01 用例名只出现在旧单「结果摘要」的耗时告警清单里 → 不得命中去重，新建待接受 Bug
 //（EXPECT-03）；SC-02 已合入 dev 的旧单（合并账本 phase=committed）即使真复发也不被写入、
 // 不尝试退回，新建待接受 Bug 且运行记录无「已合入 dev，不能退回」（EXPECT-02）。
@@ -13,22 +9,11 @@
 // 人工确认，确认后再补对应用例；EXPECT-04 为既有行为保持，由 REQ-20261207-001 SC-RET-03 / 04
 // 护栏守护（README 豁免说明），本文件不重复登记。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；模块尚未创建时钩子静默不生效，红灯不受影响）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -54,18 +39,20 @@ const f_bugStateOf = (f, id) => f_readJson(f, `${i_BOARD_ROOT}/runtime/status/${
 // npm 用户命令替身：lint 段缺省即时通过，测试段返回受控失败（命令边界替身，不替换提 Bug 逻辑）
 function f_setupNpm(options) {
   options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } }));
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') {
-        proc.emit('exit', 0, null);
-        proc.emit('close', 0, null);
-        return;
-      }
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode, null);
       proc.emit('close', options.exitCode, null);
-    },
+      },
   });
 }
 
@@ -73,7 +60,7 @@ function f_setupNpm(options) {
 function f_setupRerun(t, response) {
   const node = mgr.command('node');
   node.t_onRun(call => {
-    if (!call.argv.includes('--test')) return undefined;
+    if (!call.argv.includes('--test') || call.argv.includes('--experimental-test-coverage')) return undefined; // 覆盖率段（栈命令，REQ-20261218-006 SPEC-03）不进重跑闸门，交回命令替身
     return response();
   });
   t.after(() => node.t_onRun(null));
@@ -223,16 +210,17 @@ test('SC-02 已合入旧单真复发不写入不退回并新建Bug', async funct
       f_setupRerun(t, () => ({ status: 1, stdout: f_TAP_FAIL(f_CASE_MERGED, '期望保存后可重读，实际读取为空（复发）'), stderr: '' }));
     },
   }));
-  // 基线：旧单是待测试（开发中 + 上报标记）+ 认领锁 + 合回留痕；列表接口按「已合入」识别
+  // 基线：旧单按「开发中 + 上报标记 + 合回留痕」播种；看板轮询即触发存量迁移——REQ-20261215-003
+  // 起已合入是独立状态（merged），mergeState 徽标字段随徽标取消一并下线，观测面换成状态本身
   const before = f_bugStateOf(f, f_OLD_ID);
-  assert.equal(before.status, 'in-progress', '基线：旧单应处于开发中');
-  assert.ok(before.agentCompletedAt, '基线：旧单应带上报标记（待测试）');
+  assert.equal(before.status, 'merged', '基线：旧单应被存量迁移置为已合入（打开看板即触发迁移，REQ-20261215-003）');
+  assert.ok(before.agentCompletedAt, '基线：旧单应带上报标记');
   assert.ok(f.environment.fs.exists(f_LOCK), '基线：认领锁应存在');
   assert.ok(f.environment.fs.exists(`${f_COMMITS_RUNS_DIR}/run-seed-merge-902/run.json`), '基线：合回账本留痕应存在');
   const board = await f.environment.http.request('GET', `/api/board?project=${encodeURIComponent(i_PROJECT_ROOT)}`);
   assert.equal(board.status, 200, `看板列表接口应可用：HTTP ${board.status}`);
   const seeded = (board.json?.items || []).find((it) => it.id === f_OLD_ID);
-  assert.equal(seeded?.mergeState, 'merged', `基线：播种的合并账本应被系统判为已合入：${JSON.stringify(seeded && seeded.mergeState)}`);
+  assert.equal(seeded?.status, 'merged', `基线：播种的合并账本应被系统迁移为已合入：${JSON.stringify(seeded && seeded.status)}`);
 
   const run = await f_runOnceToFailed(t, f);
 
@@ -246,7 +234,7 @@ test('SC-02 已合入旧单真复发不写入不退回并新建Bug', async funct
   // 预期 3：旧单零变化（README 逐字一致；状态、上报标记、认领锁不动）
   assert.equal(f_readBugReadme(f, f_OLD_ID), f_seed, '已合入旧单 README 不得被写入追加记录（应与运行前逐字一致）');
   const st = f_bugStateOf(f, f_OLD_ID);
-  assert.equal(st.status, 'in-progress', `已合入旧单状态不得变动：${st.status}`);
+  assert.equal(st.status, 'merged', `已合入旧单状态不得变动（保持已合入，REQ-20261215-003）：${st.status}`);
   assert.equal(st.owner, 'worker-a', '认领者不得清空');
   assert.ok(st.agentCompletedAt, '上报标记不得清除');
   assert.ok(f.environment.fs.exists(f_LOCK), '认领锁不得删除');

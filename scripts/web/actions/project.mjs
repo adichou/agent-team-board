@@ -98,8 +98,9 @@ function f_applyProjectList(components, list) {
 // 注册表重拉（带状态机）：loading 占位 → 就绪（ok/empty）或失败（error，选择器即重试入口）。
 // components 契约：renderProjectSel()（选择器重绘）、renderNewProjBanner(opts)（目标条同步）、
 // renderBetaBadge(health)（REQ-20261206-002 beta 徽标同步：health.mode=beta 渲染，default /
-// 读取失败移除——归 View 渲染，action 只透传健康载荷）、renderBetaTitle(health)（REQ-20261210-007
-// 标签页标题 beta 字样同步：同一健康结论、同一回调点，mode=beta 附加字样，其余回退）。
+// 读取失败移除——归 View 渲染，action 只透传健康载荷）、renderProjectTitle()（BUG-20261217-016
+// 标签页标题随当前项目重绘：同一回调点按当前项目派发标题事件，健康结论不再影响标题——
+// 绘制时项目已就绪：切换链路先改 state.project 再重拉，boot 的项目落定补绘由 boot 链路自行调用）。
 // 返回 /api/health 载荷（boot 提取 defaultProject 用）；失败返回 null（error 态已就地收敛）。
 async function f_refreshProjectRegistry(components) {
   const { state } = components;
@@ -114,7 +115,7 @@ async function f_refreshProjectRegistry(components) {
     state.projectsState = 'error';
   }
   components.renderBetaBadge?.(health); // 读取失败传 null：等同默认形态，徽标不渲染
-  components.renderBetaTitle?.(health); // REQ-20261210-007：读取失败传 null，标题回退无 beta 形态（与徽标同口径）
+  components.renderProjectTitle?.(); // BUG-20261217-016：标题只随当前项目（健康读取失败时标题同样按当前项目重绘，不再有回退形态）
   components.renderFeedbackEntry?.(health); // REQ-20261126-002：反馈入口显隐与目标条随健康载荷同步（null 恒隐藏，不排除 beta）
   components.renderProjectSel?.();
   components.renderNewProjBanner?.();
@@ -123,7 +124,8 @@ async function f_refreshProjectRegistry(components) {
 
 // 无项目空态收敛（移出最后一项）：清理当前项目选择与旧项目画面残留，回到需求模块引导卡。
 // components 契约：forgetProjectChoice()（清除记忆选择）、renderSearchHits()、closeDrawer()、
-// closeBatchDrawer()、renderProjectSel()、setView(view)、renderBoard()、poll()。
+// closeBatchDrawer()、renderProjectSel()、renderProjectTitle()（BUG-20261217-016：标题随当前项目
+// 清空补绘，收敛为固定全名「Agent Team Board」）、setView(view)、renderBoard()、poll()。
 async function f_resetToNoProject(components) {
   const { state } = components;
   state.project = null;
@@ -143,6 +145,7 @@ async function f_resetToNoProject(components) {
   state.batchData = null;
   state.batchSig = '';
   components.renderProjectSel?.();
+  components.renderProjectTitle?.(); // BUG-20261217-016：当前项目已清空，标题收敛为固定全名「Agent Team Board」
   components.setView?.('status');
   components.renderBoard?.();
   await components.poll?.(); // 服务器空态 /api/board → noProject 载荷，与本地合成态一致

@@ -10,11 +10,17 @@
 // 部分，耗尽即终止在跑重跑、后续组不再发起）、进度落账通道（onProgress 回调先于每组执行
 // 调用，由调用方写进各自的留痕面）。
 // 子进程经 lite-child_process 门面以独立进程组启动（detached，与定时任务、确认测试执行器
-// 同构），超时 / 预算耗尽按组整组终止、不留孤儿进程；定时器使用裸 setTimeout 标识（与
-// cron-tasks.mjs 同一环境边界约定，未注入遮蔽绑定时与原生行为一致）。
+// 同构），超时 / 预算耗尽按组整组终止、不留孤儿进程；定时器显式从 lite-timer 导入
+//（REQ-20261212-004 起取代「裸名 + 测试注入」约定，未 t_mock 时原样转发原生）。
 // 定时任务侧的重跑保持现有实现不动（本模块不回接 cron-tasks.mjs 的执行路径）。
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import { i_parseTapFailures } from './tap-parse.mjs';
+// BUG-20261218-011：JS 测试文件的重跑运行器经 JS 栈目录唯一事实源推导（项目 test 脚本为
+// node --test 形态且声明 TS 加载器时前置同一加载器），与 npm test 的失败现场口径一致；其余
+// 扩展名的重跑组维持既有裸 node --test（不在本单范围）。
+import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
+import { i_languageOfFilePath } from './stack-support/lang-router.mjs';
 
 // 最多两轮重跑（与定时任务 RERUN_MAX_ROUNDS 同值同义）。
 const f_RERUN_MAX_ROUNDS = 2;
@@ -63,13 +69,16 @@ function f_rerunDiagnose(spawns) {
   return text;
 }
 
-// 私有：执行一个文件组的重跑（node --test --test-name-pattern <正则> <文件>，在 projectRoot
-// 里执行）。timeoutMs 毫秒未结束时整组终止并返回 null（按未取得结果处理）；启动失败 / 进程级
+// 私有：执行一个文件组的重跑（<运行器> --test-name-pattern <正则> <文件>，在 projectRoot
+// 里执行；runner 为 BUG-20261218-011 按文件语言推导的运行器——JS 文件取 JS 栈推导结果，
+// 项目口径声明加载器时前置同一加载器，其余文件维持裸 node --test）。timeoutMs 毫秒未结束时
+// 整组终止并返回 null（按未取得结果处理）；启动失败 / 进程级
 // 错误返回 error 非空且 code 为 null；正常结束返回退出码与输出。
-async function f_runRerunGroup({ projectRoot, pattern, file, timeoutMs }) {
+async function f_runRerunGroup({ projectRoot, pattern, file, timeoutMs, runner }) {
+  const argv = [...runner.args, '--test-name-pattern', pattern, file];
   let child;
   try {
-    child = liteChildProcess.spawn('node', ['--test', '--test-name-pattern', pattern, file], {
+    child = liteChildProcess.spawn(runner.command, argv, {
       cwd: projectRoot,
       detached: process.platform !== 'win32',
     });
@@ -122,6 +131,10 @@ export async function i_rerunTestFailures({ projectRoot, failures, budgetLeftMs 
   if (!failures.some((f) => f && f.file)) {
     return { rounds: 0, passedOnRerun, notes, budgetExhausted, elapsedMs: 0 }; // 没有可按文件重跑的用例
   }
+  // BUG-20261218-011：JS 测试文件的重跑运行器按项目清单 test 脚本一次推导（重跑对齐 npm test
+  // 所用口径——清单声明加载器时前置同一加载器；显式任务设置声明面向登记用例运行入口，重跑侧
+  // 无该通道）。非 JS 文件的重跑组维持既有裸 node --test。
+  const jsRunner = i_jsTestRunnerOf(projectRoot);
   for (const f of failures) f.firstMessage = f.message; // 首轮现场（转通过留痕用）
   while (rounds < f_RERUN_MAX_ROUNDS && failures.length && !budgetExhausted) {
     rounds += 1;
@@ -154,7 +167,8 @@ export async function i_rerunTestFailures({ projectRoot, failures, budgetLeftMs 
       }
       const timeoutMs = remaining === null ? f_RERUN_TIMEOUT_MS : Math.min(f_RERUN_TIMEOUT_MS, remaining);
       const pattern = group.map((f) => `^${f_escapeRegex(f.name)}$`).join('|');
-      const res = await f_runRerunGroup({ projectRoot, pattern, file, timeoutMs });
+      const runner = i_languageOfFilePath(file) === 'js' ? jsRunner : { command: 'node', args: ['--test'] };
+      const res = await f_runRerunGroup({ projectRoot, pattern, file, timeoutMs, runner });
       if (res === null) {
         // 到点被整组终止：剩余预算紧于单文件上限时即预算耗尽（后续组与后续轮一并停止）
         if (remaining !== null && remaining <= f_RERUN_TIMEOUT_MS) budgetExhausted = true;

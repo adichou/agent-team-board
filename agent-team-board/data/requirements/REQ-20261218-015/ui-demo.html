@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261218-015 变更记录按界面语言自动切换演示</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2328; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: #59636e; font-size: 13px; margin: 0 0 16px; max-width: 880px; line-height: 1.6; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .bar .grouplabel { font-size: 13px; color: #59636e; margin-right: 2px; }
+  .bar button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid #d1d9e0; border-radius: 6px; background: #fff; cursor: pointer; color: #1f2328; }
+  .bar button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  #btnLang { font-weight: 600; }
+  .card { background: #fff; border: 1px solid #d1d9e0; border-radius: 8px; padding: 16px 18px; max-width: 880px; }
+  .card h4 { margin: 0 0 4px; font-size: 14px; }
+  .card .note { color: #59636e; font-size: 12px; margin: 0 0 10px; }
+  .bld-changelog-quote { border: 1px solid #e7ebef; border-radius: 6px; padding: 10px 14px; background: #fafbfc; font-size: 13px; line-height: 1.6; }
+  .bld-changelog-quote h2 { font-size: 15px; margin: 2px 0 8px; }
+  .bld-changelog-quote p { margin: 6px 0; }
+  .bld-changelog-quote ul { margin: 6px 0; padding-left: 20px; }
+  .bld-changelog-quote code { background: #eff1f3; border-radius: 4px; padding: 1px 5px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .muted { color: #59636e; }
+  .err { color: #cf222e; }
+  .legend { max-width: 880px; margin-top: 14px; font-size: 12px; color: #59636e; line-height: 1.8; }
+  .meta { max-width: 880px; margin-top: 8px; font-size: 12px; color: #59636e; }
+  .meta b { color: #1f2328; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>REQ-20261218-015 发布模块变更记录按界面语言自动切换</h1>
+  <p class="sub">界面演示：版本计划 →「基本信息」页签 → 变更记录区块。上方按钮切换「项目里有哪些 CHANGELOG 文件」，右侧按钮模拟看板右上角的语言切换（EN / 中）；下方区块按目标行为展示——界面语言决定读哪个文件，文件不存在才回退另一种语言，文件在但缺当前版本段不回退。标题中的来源文件名跟随实际展示的文件。</p>
+
+  <div class="bar">
+    <span class="grouplabel">项目里的 CHANGELOG 文件：</span>
+    <button id="fBoth" type="button">两个都有</button>
+    <button id="fZhOnly" type="button">只有 CHANGELOG.md</button>
+    <button id="fEnOnly" type="button">只有 CHANGELOG_en.md</button>
+    <button id="fEnNoSection" type="button">CHANGELOG_en.md 缺 2.0.2 段</button>
+    <button id="fNone" type="button">两个都没有</button>
+  </div>
+  <div class="bar">
+    <span class="grouplabel">界面语言：</span>
+    <button id="btnLang" type="button" title="模拟看板右上角语言切换按钮">EN</button>
+    <span class="grouplabel" id="langState"></span>
+  </div>
+
+  <div class="card">
+    <div class="meta">基本信息页签（版本计划 <b>BLD-20261008-001 · 2.0.2</b>）—— 仅示意变更记录区块</div>
+    <h4 id="quoteTitle"></h4>
+    <p class="note" id="quoteNote"></p>
+    <div id="quoteBody"></div>
+  </div>
+
+  <p class="legend">
+    覆盖状态说明：<br>
+    ① 「两个都有」+ 英文界面——读 CHANGELOG_en.md，标题显示「来自 CHANGELOG_en.md」（SPEC-01 / SPEC-05）；切回中文读 CHANGELOG.md，标题随之变化（SPEC-04）。<br>
+    ② 「只有 CHANGELOG.md」+ 英文界面——对应语言文件不存在，回退展示中文文件内容，标题显示实际来源 CHANGELOG.md（SPEC-02 / SPEC-05）。<br>
+    ③ 「只有 CHANGELOG_en.md」+ 中文界面——同理回退展示英文文件内容（SPEC-02）。<br>
+    ④ 「CHANGELOG_en.md 缺 2.0.2 段」+ 英文界面——文件存在但缺当前版本段，不回退，显示「未生成」（人工作答口径，SPEC-03）。<br>
+    ⑤ 「两个都没有」——任意界面语言都显示「未生成」（SPEC-03）。
+  </p>
+
+<script>
+'use strict';
+// 与仓库发布文档同形状的示例数据：标题噪声在前，多个版本段在后；2.0.2 为当前版本段。
+const ZH_FILE = '# 更新日志\n\n## 2.0.2 中文发布说明\n\n本版包含**重点修复**与 `atb report` 改进，详见[发布说明](https://example.com/release)。\n\n- 修复中文界面下的示例问题\n\n## 2.0.1 旧版本\n\n- 旧内容不应出现\n';
+const EN_FILE = '# Changelog\n\n## 2.0.2 English release notes\n\nThis release includes a **key fix** and `atb report` improvements. See the [release notes](https://example.com/release).\n\n- Sample fix visible only in English\n\n## 2.0.1 Old\n\n- old content\n';
+// 英文文件缺 2.0.2 段的形态：文件存在、只有旧版本段。
+const EN_FILE_NO_SECTION = '# Changelog\n\n## 2.0.1 Old\n\n- old content\n';
+
+// files：项目里实际存在的文件（null = 不存在）；lang：演示界面语言（zh / en）。
+const state = { files: { zh: ZH_FILE, en: EN_FILE }, lang: 'zh' };
+
+const TEXTS = {
+  zh: {
+    langBtn: 'EN', langState: '当前界面：中文（读 CHANGELOG.md）',
+    title: (file, ver) => `变更记录（来自 ${file} · ${ver}）`,
+    note: '本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。',
+    loading: '正在读取变更记录…', missing: '变更记录尚未生成',
+  },
+  en: {
+    langBtn: '中', langState: 'UI language: English (reads CHANGELOG_en.md)',
+    title: (file, ver) => `Changelog (from ${file} · ${ver})`,
+    note: 'This tab only quotes the changelog; it is generated per version by the release check request.',
+    loading: 'Loading changelog…', missing: 'Changelog entry not generated yet',
+  },
+};
+
+// 目标口径的取段规则：首选文件不存在才回退；文件在但缺段 → 未生成；两文件都缺 → 未生成。
+function resolveSection(files, lang) {
+  const preferZh = lang !== 'en';
+  const preferKey = preferZh ? 'zh' : 'en';
+  const otherKey = preferZh ? 'en' : 'zh';
+  const preferName = preferZh ? 'CHANGELOG.md' : 'CHANGELOG_en.md';
+  const otherName = preferZh ? 'CHANGELOG_en.md' : 'CHANGELOG.md';
+  const preferText = files[preferKey];
+  if (preferText == null) { // 首选文件不存在 → 回退另一语言文件
+    const otherText = files[otherKey];
+    if (otherText == null) return { missing: true };
+    const section = extractSection(otherText, '2.0.2');
+    if (section == null) return { missing: true };
+    return { text: section, file: otherName };
+  }
+  const section = extractSection(preferText, '2.0.2');
+  if (section == null) return { missing: true }; // 文件在但缺当前版本段 → 不回退
+  return { text: section, file: preferName };
+}
+
+// 与生产同口径的取段示意：版本标题到下一个版本标题之间。
+function extractSection(text, version) {
+  const lines = String(text || '').split('\n');
+  let start = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^##\s+/.test(lines[i]) && lines[i].includes(version)) { start = i; break; }
+  }
+  if (start < 0) return null;
+  let end = lines.length;
+  for (let j = start + 1; j < lines.length; j++) {
+    if (/^##\s+/.test(lines[j])) { end = j; break; }
+  }
+  return lines.slice(start, end).join('\n').trim();
+}
+
+// 演示用轻量 markdown 渲染（标题 / 粗体 / 行内代码 / 链接 / 列表），仅示意观感；
+// 产品实现沿用看板既有 marked 管线与净化口径（REQ-20261216-014），不以此为准。
+function renderMd(text) {
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const inline = (s) => esc(s)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+  const out = [];
+  let inList = false;
+  for (const line of String(text).split('\n')) {
+    if (/^##\s+/.test(line)) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<h2>${inline(line.replace(/^##\s+/, ''))}</h2>`); }
+    else if (/^-\s+/.test(line)) { if (!inList) { out.push('<ul>'); inList = true; } out.push(`<li>${inline(line.replace(/^-\s+/, ''))}</li>`); }
+    else if (line.trim()) { if (inList) { out.push('</ul>'); inList = false; } out.push(`<p>${inline(line)}</p>`); }
+  }
+  if (inList) out.push('</ul>');
+  return out.join('');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function paint() {
+  const t = TEXTS[state.lang];
+  const langBtn = document.getElementById('btnLang');
+  langBtn.textContent = t.langBtn;
+  document.getElementById('langState').textContent = t.langState;
+  document.documentElement.setAttribute('lang', state.lang === 'en' ? 'en' : 'zh-CN');
+  const result = resolveSection(state.files, state.lang);
+  document.getElementById('quoteTitle').textContent = result.missing
+    ? t.title('CHANGELOG.md', '2.0.2')
+    : t.title(result.file, '2.0.2');
+  document.getElementById('quoteNote').textContent = t.note;
+  document.getElementById('quoteBody').innerHTML = result.missing
+    ? `<p class="muted">${escHtml(t.missing)}</p>`
+    : `<div class="bld-changelog-quote">${renderMd(result.text)}</div>`;
+  // 文件清单按钮选中态
+  const fileButtons = [
+    ['fBoth', (f) => f.zh != null && f.en != null],
+    ['fZhOnly', (f) => f.zh != null && f.en == null],
+    ['fEnOnly', (f) => f.zh == null && f.en != null],
+    ['fNone', (f) => f.zh == null && f.en == null],
+  ];
+  for (const [id, match] of fileButtons) document.getElementById(id).classList.toggle('active', match(state.files));
+  document.getElementById('fEnNoSection').classList.toggle('active', state.files.en === EN_FILE_NO_SECTION);
+}
+
+function bind(id, fn) { document.getElementById(id).addEventListener('click', fn); }
+bind('fBoth', () => { state.files = { zh: ZH_FILE, en: EN_FILE }; paint(); });
+bind('fZhOnly', () => { state.files = { zh: ZH_FILE, en: null }; paint(); });
+bind('fEnOnly', () => { state.files = { zh: null, en: EN_FILE }; paint(); });
+bind('fEnNoSection', () => { state.files = { zh: ZH_FILE, en: EN_FILE_NO_SECTION }; paint(); });
+bind('fNone', () => { state.files = { zh: null, en: null }; paint(); });
+bind('btnLang', () => { state.lang = state.lang === 'zh' ? 'en' : 'zh'; paint(); });
+
+paint();
+</script>
+</body>
+</html>

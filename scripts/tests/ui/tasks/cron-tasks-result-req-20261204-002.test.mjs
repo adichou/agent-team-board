@@ -43,7 +43,7 @@ function f_run(id, overrides) {
     triggerAt: '2026-12-03T02:30:00.000Z', startedAt: '2026-12-03T02:30:01.000Z', finishedAt: '2026-12-03T02:42:04.000Z',
     status: 'ok', exitCode: 0, durationMs: 723_000, lint: { ok: true, error: '' },
     test: { ran: true, pass: 312, fail: 0, output: `OUTPUT_OF_${id}` },
-    summary: 'npm test 通过（通过 312 · 失败 0）', failures: [], excludedCount: 0, bugIds: [],
+    summary: '覆盖率测试通过（通过 312 · 失败 0）', failures: [], excludedCount: 0, bugIds: [],
     ...overrides,
   };
 }
@@ -57,7 +57,7 @@ function f_seedRichLatest(fs) {
   f_seedRuns(fs, [f_run('cr-latest', {
     trigger: 'manual', status: 'failed', exitCode: 1, durationMs: 723_000,
     test: { ran: true, pass: 310, fail: 5, output: 'TAP version 13\nnot ok 2 - SC-B-01 排序错误\nOUTPUT_TAIL_MARKER' },
-    summary: 'npm test 失败（保留 2 条失败用例 · 排除 2 条预期红灯）；第 1 轮重跑：1 条转通过',
+    summary: '覆盖率测试失败（保留 2 条失败用例 · 排除 2 条预期红灯）；第 1 轮重跑：1 条转通过',
     failures: [
       { name: 'SC-A-01 预期红灯', file: 'scripts/tests/req-20261101-003.test.mjs', message: 'AssertionError', itemId: 'REQ-20261101-003', itemStatus: 'planned', excluded: true, excludeReason: '归属条目已计划，预期红灯' },
       { name: 'SC-B-01 排序错误', file: 'scripts/tests/orphan-case.test.mjs', message: 'AssertionError', itemId: null, itemStatus: null, excluded: false, excludeReason: '' },
@@ -78,7 +78,7 @@ function f_seedFourRuns(fs) {
     f_run('cr-3', {
       triggerAt: '2026-12-03T02:30:00.000Z', trigger: 'manual', status: 'failed', exitCode: 1, durationMs: 791_000,
       test: { ran: true, pass: 305, fail: 3, output: 'OUTPUT_CR3' },
-      summary: 'npm test 失败（保留 1 条失败用例 · 排除 0 条预期红灯）；第 1 轮重跑未取得结果：相关用例按仍失败处理',
+      summary: '覆盖率测试失败（保留 1 条失败用例 · 排除 0 条预期红灯）；第 1 轮重跑未取得结果：相关用例按仍失败处理',
       failures: [{ name: 'SC-X-01 排序错误', file: 'scripts/tests/orphan-case.test.mjs', message: 'AssertionError', itemId: null, itemStatus: null, excluded: false, excludeReason: '' }],
       bugIds: ['BUG-20261124-001'],
     }),
@@ -108,7 +108,7 @@ function f_seedTwoRuns(fs) {
     f_run('cr-new', {
       trigger: 'manual', status: 'failed', exitCode: 1,
       test: { ran: true, pass: 305, fail: 3, output: 'OUTPUT_OF_cr-new' },
-      summary: 'npm test 失败（保留 3 条失败用例）',
+      summary: '覆盖率测试失败（保留 3 条失败用例）',
       failures: [1, 2, 3].map((n) => ({ name: `SC-N-0${n} 失败用例`, file: 'scripts/tests/orphan-case.test.mjs', message: 'AssertionError', itemId: null, itemStatus: null, excluded: false, excludeReason: '' })),
       coverage: { branch: 52.42, baseline: null, alert: false },
       slowCases: [{ name: 'SC-SLOW-01 慢用例', durationMs: 2450.5 }],
@@ -214,7 +214,7 @@ test('SC-02 最近一次摘要常显且查看输出就地展开明细', async fu
   const expectedLines = [
     '手动触发', '耗时 12m3s', '311 通过 / 2 失败', '已排除 2 条未开发条目的预期红灯',
     '分支覆盖率 52.42%（暂无比较基准）', '用例耗时告警：2 条用例超过上限', '保留失败用例 2 条',
-    '关联 Bug 2 条：BUG-20261120-001、BUG-20261120-002', 'npm test 失败（保留 2 条失败用例 · 排除 2 条预期红灯）',
+    '关联 Bug 2 条：BUG-20261120-001、BUG-20261120-002', '覆盖率测试失败（保留 2 条失败用例 · 排除 2 条预期红灯）',
   ];
   for (const line of expectedLines) assert.equal(summary.includes(line), true, `最近一次摘要应包含「${line}」：${summary}`);
   assert.equal(await region.getByText('失败', { exact: true }).count() >= 1, true, '最近一次摘要应有「失败」结果徽标');
@@ -270,7 +270,7 @@ test('SC-03 历史运行默认收起且某一轮明细按需读取', async funct
   assert.deepEqual(await f_runIds(region), ['cr-3', 'cr-2', 'cr-1'], '历史应从新到旧列出最近一次之前的各轮');
   const rowText = async (id) => f_text(region.locator(`[data-run-id="${id}"]`));
   const row3 = await rowText('cr-3');
-  for (const line of ['失败', '手动触发', '耗时 13m11s', 'npm test 失败（保留 1 条失败用例 · 排除 0 条预期红灯）']) {
+  for (const line of ['失败', '手动触发', '耗时 13m11s', '覆盖率测试失败（保留 1 条失败用例 · 排除 0 条预期红灯）']) {
     assert.equal(row3.includes(line), true, `cr-3 行应包含「${line}」：${row3}`);
   }
   assert.equal(row3.includes('第 1 轮重跑未取得结果'), false, `历史行只显示摘要首句：${row3}`);

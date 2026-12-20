@@ -44,7 +44,7 @@ test('SC-FACADE-03 复制完整提交号经剪贴板门面', async function test
   t.after(async () => { await liteBrowser.t_clipboard.t_unmock(); });
   // 输入：切到确认档（in-progress + 已上报条目在 confirming 档，默认「待接受」档下不在列表），
   // 打开详情，点「提交状态」开关展开（REQ-20261130-005：展开才读取，收起不渲染提交号），再双击提交号短号
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, item.id);
   const toggle = f.page.locator('#drawer [data-commit-toggle]').first();
   await expect(toggle, '详情应提供「提交状态」展开开关').toBeVisible();

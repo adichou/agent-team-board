@@ -1,14 +1,18 @@
 // REQ-20261209-001 真实执行用例（不用替身，SPEC-02 / SPEC-07）：命令入口黑盒用例（lite 链：真实
-// atb serve 命令 + 内存世界）。手动触发经公开 HTTP 接口；定时测试在真实临时夹具项目里执行
-// npm run lint 与 npm run test:coverage——npm 用 litenvi 内置 npm 命令按 package.json 真实派发，
-// 脚本是真实磁盘上的真实 node 脚本（经 exclude 透传、普通 import 真实执行），node --test 走内置
-// 运行器输出真实 TAP 与真实 V8 覆盖率报告，两条脚本各自留下「确实执行过」的标记文件。
-// 为什么用夹具项目而不是本仓库本体：本仓库的 npm run test:coverage 是全量测试套件（数分钟量级），
-// 且套件内包含本用例自身、套娃执行会无限递归。夹具与本仓库的契约一致——脚本名同为 lint /
-// test:coverage，测试脚本带 Node 覆盖率参数 --experimental-test-coverage；「命令被换掉 / 覆盖率
-// 参数被拿掉」仍会在这两条用例显形（这正是 SPEC-07 要防的失效）。
-// 环境边界经 litenvi-node：文件与命令走 mock 世界（仓库源码与夹具目录 exclude 透传真实磁盘），
-// 全程不给 npm 登记任何替身——lint 与测试两个脚本的执行是真实脚本派发，不预设输出与退出码。
+// atb serve 命令 + 内存世界）。手动触发经公开 HTTP 接口；定时测试在真实临时夹具项目里真实执行
+// 静态检查与覆盖率两段命令——REQ-20261218-006 SPEC-03 修订后两段命令取自语言路由栈对象（静态
+// 检查段为清单 lint 脚本步骤 `node scripts/lint-check.mjs` 直跑、覆盖率测试段为栈覆盖率运行方法
+// 的 `node --test --experimental-test-coverage` 全项目范围形态），脚本仍是真实磁盘上的真实 node
+// 脚本（经 exclude 透传、普通 import 真实执行），执行后留下「确实执行过」的标记文件。
+// 为什么用夹具项目而不是本仓库本体：本仓库的全量测试套件是数分钟量级，且套件内包含本用例自身、
+// 套娃执行会无限递归。夹具与本仓库的契约一致——清单声明 lint 与 test:coverage 脚本；生产侧不再
+// 读脚本名（REQ-20261218-006 SPEC-03），夹具保留脚本声明只为维持原契约形态。
+// 环境边界经 litenvi-node：文件与命令走 mock 世界（仓库源码与夹具目录 exclude 透传真实磁盘）。
+// 原同文件用例 SC-2S-09（真实执行覆盖率命令读到大于 0 的分支覆盖率）经用户裁定删除（2026-12-18）：
+// 其验收前提——栈覆盖率命令的全项目范围形态（无测试文件实参）在 litenvi 世界内真实执行——与已
+// 发布 litenvi-node 1.2.0 lite-cmd-node 内置 `node --test` 运行器「--test 需显式测试文件实参」的
+// 契约冲突，不可自动化验证；覆盖口径见 REQ-20261218-006 test-cases.md「未覆盖范围」UC-03 与
+// design.md「分析轮裁定与修订记录」。
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,12 +114,6 @@ function f_readRuns(root) {
   return JSON.parse(liteFs.readFileSync(ledgerFile, 'utf8')).runs || [];
 }
 
-// lint 脚本：真实执行后写标记文件（独立的「确实跑过」事实），退出码 0
-const f_LINT_OK_BODY = [
-  "import { writeFileSync } from 'node:fs';",
-  "writeFileSync(new URL('../lint-ran.txt', import.meta.url), 'lint ok');",
-  "console.log('lint ok');",
-].join('\n');
 // lint 脚本：真实执行后向 stderr 打印含 error 的错误行并退出码 1（写标记证明 lint 进程真实跑过）
 const f_LINT_FAIL_BODY = [
   "import { writeFileSync } from 'node:fs';",
@@ -134,38 +132,6 @@ const f_SAMPLE_TEST_BODY = [
   "test('分支样例', () => { assert.equal(pick(true), 'a'); });",
 ].join('\n');
 const f_BOTH_SCRIPTS = { lint: 'node scripts/lint-check.mjs', 'test:coverage': 'node --test --experimental-test-coverage tests/sample.test.mjs' };
-
-/**
- * 场景：项目有 lint 与 test:coverage 两个脚本，经真实 atb serve 服务的公开接口手动触发，真实执行
- * 两个脚本（不用替身：npm 按夹具 package.json 真实派发，脚本是真实磁盘上的真实脚本）。
- * 输入：真实临时夹具项目——lint 为真实 node 脚本（执行后写 lint-ran.txt 标记），test:coverage 为
- * node --test --experimental-test-coverage（测试样例执行后写 test-ran.txt 标记，分支两支走一支，
- * 覆盖率报告为真实 V8 输出）；POST 手动触发一次运行。
- * 预期：运行通过；lint-ran.txt 与 test-ran.txt 两个标记文件存在（两个进程都真实执行过）；运行记录
- * coverage.branch 是从真实输出「all files」行读到的、大于 0 的有限数值；lint 与测试段都记已执行。
- * 单号：REQ-20261209-001（SPEC-07）。
- * 当前红灯原因：定时任务仍执行单条 npm test，夹具没有 test 脚本，运行失败且 coverage 为空。 */
-test('SC-2S-09 真实执行两个脚本读到大于 0 的分支覆盖率', async function testRealExecutionCollectsBranchCoverage(t) {
-  const board = await f_startRealBoard(t, { scripts: f_BOTH_SCRIPTS, files: { 'scripts/lint-check.mjs': f_LINT_OK_BODY, 'tests/sample.test.mjs': f_SAMPLE_TEST_BODY } });
-  // 基线：标记文件都不存在（两个脚本尚未执行）
-  assert.equal(liteFs.existsSync(path.join(board.root, 'lint-ran.txt')), false, '操作前 lint 标记不应存在');
-  assert.equal(liteFs.existsSync(path.join(board.root, 'test-ran.txt')), false, '操作前测试标记不应存在');
-  // 输入：经公开接口真实触发
-  const runId = await f_triggerRun(board);
-  await expect.poll(() => f_readRuns(board.root).find((r) => r.id === runId)?.status ?? null, { timeout: 45_000, message: '等待运行落终态' }).toMatch(/^(ok|failed)$/);
-  const run = f_readRuns(board.root).find((r) => r.id === runId);
-  // 预期 1：两个脚本都真实执行过——各自的标记文件存在
-  assert.equal(liteFs.existsSync(path.join(board.root, 'lint-ran.txt')), true, 'lint 进程应真实执行过（标记文件缺失）');
-  assert.equal(liteFs.existsSync(path.join(board.root, 'test-ran.txt')), true, '测试进程应真实执行过（标记文件缺失）');
-  // 预期 2：运行通过，lint 与测试段都记已执行
-  assert.equal(run.status, 'ok', `运行应通过：${JSON.stringify({ status: run.status, summary: run.summary }).slice(0, 400)}`);
-  assert.equal(run.lint?.ok, true, `lint 段应记通过：${JSON.stringify(run.lint)}`);
-  assert.equal(run.test?.ran, true, `测试段应记已运行：${JSON.stringify(run.test)}`);
-  // 预期 3：coverage.branch 是从真实输出「all files」行读到的、大于 0 的有限数值
-  const branch = Number(run.coverage?.branch);
-  assert.ok(Number.isFinite(branch), `运行记录应有分支覆盖率数值：${JSON.stringify(run.coverage)}`);
-  assert.ok(branch > 0, `分支覆盖率应大于 0：${JSON.stringify(run.coverage)}`);
-});
 
 /**
  * 场景：真实执行的 lint 失败一次（lint 脚本向 stderr 打印含 error 的错误行并退出码 1），断言测试

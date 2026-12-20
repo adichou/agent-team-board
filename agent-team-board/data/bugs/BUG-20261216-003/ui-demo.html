@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261216-003 演示 — 发布检查弹窗各阶段形态与 #bldRelGo DOM 契约</title>
+<style>
+  /* 沿用看板既有主题变量（scripts/web/style.css :root 口径），单文件内联、无外网依赖 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c; --border: #e2e7ef;
+    --primary: #2563eb; --warn: #dc2626; --inprogress: #d97706; --done: #16a34a;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --warn-bg: #fef2f2; --accent-soft: rgba(79, 70, 229, 0.08);
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad; --border: #263041;
+      --primary: #3b82f6; --warn: #f87171; --inprogress: #fbbf24; --done: #4ade80;
+      --ok-bg: #052e1c; --ok-text: #6ee7b7; --info-bg: #172554; --info-text: #93c5fd;
+      --warn-bg: #2a1214; --accent-soft: rgba(129, 140, 248, 0.14);
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+  header h1 { font-size: 19px; margin: 6px 0 4px; }
+  header p.lead { margin: 0 0 6px; color: var(--muted); }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .card h2 { font-size: 14.5px; margin: 0 0 10px; }
+  .card h3 { font-size: 13px; margin: 14px 0 6px; }
+  /* 阶段切换器（交互入口） */
+  .phases { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+  .phase-btn {
+    appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 550; cursor: pointer;
+  }
+  .phase-btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+  .phase-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .phase-note { color: var(--muted); font-size: 12.5px; margin: 8px 0 0; }
+  /* 发布直线流程弹窗复刻（结构对齐 scripts/web/build.js renderPublishConfirm） */
+  .rel-modal-wrap { position: relative; inset: auto; background: rgba(10, 16, 26, 0.45); border-radius: 12px; padding: 28px 16px; display: flex; align-items: center; justify-content: center; margin-top: 12px; }
+  .rel-modal { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; width: min(560px, 100%); max-height: 62vh; overflow: auto; }
+  .rel-modal h3 { margin: 0 0 8px; font-size: 15px; }
+  .rel-modal-body { font-size: 13.5px; }
+  .rel-modal-body ul { margin: 6px 0; padding-left: 18px; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .btn {
+    appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 550; cursor: pointer;
+  }
+  .btn:hover { filter: brightness(1.04); border-color: var(--muted); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  .rel-form-err { color: var(--warn); margin: 6px 0 0; }
+  .bld-rel-checks li { margin: 3px 0; }
+  .bld-check-fail { color: var(--warn); }
+  .bld-check-adv { color: var(--inprogress); }
+  .bld-rel-plan { border: 1px dashed var(--border); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .bld-rel-plan ul { margin: 4px 0; padding-left: 18px; }
+  .field { display: block; }
+  .field input {
+    display: block; width: 100%; margin-top: 4px; padding: 7px 10px; font-size: 13.5px;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text);
+  }
+  .bld-rel-steps { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .bld-rel-steps li { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .bld-rel-step-icon { display: inline-block; width: 1.2em; text-align: center; color: var(--muted); }
+  .bld-rel-steps li[data-status="running"] { color: var(--info-text); font-weight: 600; }
+  .bld-rel-steps li[data-status="running"] .bld-rel-step-icon { color: var(--info-text); }
+  /* 契约面板 */
+  .probe { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 2px; }
+  .probe-chip { border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; }
+  .probe-chip.absent { background: var(--ok-bg); color: var(--ok-text); }
+  .probe-chip.present-disabled { background: var(--warn-bg); color: var(--warn); }
+  .probe-chip.present-active { background: var(--info-bg); color: var(--info-text); }
+  code { background: var(--accent-soft); border-radius: 4px; padding: 1px 5px; font-size: 12.5px; overflow-wrap: anywhere; }
+  .contract dt { font-weight: 600; margin-top: 8px; font-size: 13px; }
+  .contract dd { margin: 2px 0 0 0; color: var(--muted); font-size: 12.8px; }
+  .contrast { display: grid; gap: 10px; margin-top: 8px; }
+  .contrast .before { border: 1px solid var(--warn); border-radius: 8px; padding: 8px 10px; }
+  .contrast .before h4 { margin: 0 0 4px; color: var(--warn); font-size: 12.8px; }
+  .contrast .after { border: 1px solid var(--ok-text); border-radius: 8px; padding: 8px 10px; }
+  .contrast .after h4 { margin: 0 0 4px; color: var(--ok-text); font-size: 12.8px; }
+  .contrast p { margin: 0; font-size: 12.8px; }
+  .log { margin: 10px 0 0; padding: 8px 10px; background: var(--accent-soft); border-radius: 8px; font-size: 12.5px; min-height: 34px; }
+  .footnote { color: var(--muted); font-size: 12px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>发布检查弹窗：各阶段形态与 #bldRelGo DOM 契约</h1>
+    <p class="lead">BUG-20261216-003 演示。对照「缺陷现象（旧用例期望）」与「修复后状态（本单适配后契约）」：BUG-20261215-009 起，「发布前检查」过渡态的占位按钮不再携带主按钮 id（<code>bldRelGo</code>），主按钮只在检查终态出现。SC-BUILD-PUBLISH-03 的等待逻辑按此适配。</p>
+    <p class="meta">单文件交互演示（无外网依赖）：数据为演示样例，结构与文案对齐生产实现 <code>scripts/web/build.js renderPublishConfirm</code>。</p>
+  </header>
+
+  <div class="layout">
+    <section class="card">
+      <h2>弹窗复刻（可交互）</h2>
+      <div class="phases" id="phaseBar" role="tablist" aria-label="弹窗阶段切换">
+        <button class="phase-btn" data-phase="version" role="tab">1 补填版本号</button>
+        <button class="phase-btn" data-phase="checking" role="tab">2 检查中（过渡态）</button>
+        <button class="phase-btn" data-phase="confirm" role="tab">3 二次确认（终态）</button>
+        <button class="phase-btn" data-phase="failed-check" role="tab">4 检查未通过（终态）</button>
+        <button class="phase-btn" data-phase="publishing" role="tab">5 发布中（执行态）</button>
+      </div>
+      <p class="phase-note" id="phaseNote"></p>
+      <div id="modalHost"></div>
+      <div class="log" id="log" role="log" aria-live="polite">操作日志：等待操作…</div>
+    </section>
+
+    <aside class="card">
+      <h2>实时 DOM 探测</h2>
+      <div class="probe">
+        <span class="muted small">当前阶段：</span><strong id="probePhase">—</strong>
+      </div>
+      <div class="probe">
+        <span class="muted small"><code>document.querySelector('#bldRelGo')</code>：</span>
+        <span class="probe-chip absent" id="probeGo">—</span>
+      </div>
+      <div class="probe">
+        <span class="muted small"><code>#bldRelCancel</code>：</span>
+        <span class="probe-chip present-active" id="probeCancel">—</span>
+      </div>
+
+      <h3>各阶段 DOM 契约</h3>
+      <dl class="contract">
+        <dt>补填版本号</dt><dd>主按钮 <code>#bldRelGo</code>「开始检查」可点；取消可点。版本号为空点「开始检查」提示「请填写发行版本号」（空值校验）。</dd>
+        <dt>检查中（过渡态）</dt><dd><code>#bldRelGo</code> <strong>不存在</strong>；占位按钮「发布检查中…」禁用且不带 id；取消禁用（<code>flow.busy</code> 守护所有关闭路径）；<code>from-build</code> 恰好创建 1 次（防重复）。</dd>
+        <dt>二次确认（终态）</dt><dd><code>#bldRelGo</code>「确认发布」出现——人工确认闸口；检查不重复创建。</dd>
+        <dt>检查未通过（终态）</dt><dd>无主按钮（<code>#bldRelGo</code> 不存在）；「返回」关闭后可重新检查。</dd>
+        <dt>发布中（执行态）</dt><dd>唯一「存在但禁用」的 <code>#bldRelGo</code>「发布中…」；取消禁用，不可中断。</dd>
+      </dl>
+
+      <h3>缺陷现象 vs 修复后状态</h3>
+      <div class="contrast">
+        <div class="before">
+          <h4>修订前（缺陷现象：旧用例期望）</h4>
+          <p>SC-BUILD-PUBLISH-03 在检查中断言 <code>expect('#bldRelGo').toBeDisabled()</code>——过渡态已无该元素，等待 5 秒报 <code>element(s) not found</code>，全量测试连续两轮红灯（提交 6c4e4e67）。</p>
+        </div>
+        <div class="after">
+          <h4>修复后（本单适配后契约）</h4>
+          <p>检查中先断占位按钮可见（确认过渡态已呈现）再断 <code>#bldRelGo</code> 数量为 0；终态才等 <code>#bldRelGo</code>「确认发布」。业务保障（取消禁用、防重复创建）不变，用例绿灯。</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <p class="footnote">演示说明：本页只复刻形态与契约，用于用例适配与人工核对参考；真实流程以看板「构建 → 版本发布」与 <code>scripts/tests/ui/build/build-publish.test.mjs</code> 为准。检查标记（✓ / ✕ / △）为生产弹窗实际文本内容。</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var VER = '1.2.3';
+  var host = document.getElementById('modalHost');
+  var phaseBar = document.getElementById('phaseBar');
+  var phaseNote = document.getElementById('phaseNote');
+  var logEl = document.getElementById('log');
+  var probePhase = document.getElementById('probePhase');
+  var probeGo = document.getElementById('probeGo');
+  var probeCancel = document.getElementById('probeCancel');
+  var phase = 'version';
+  var simFail = false; // 「检查中」放行后走失败终态（覆盖失败状态）
+  var checksPass = [
+    { ok: true, label: '发布文档审核', detail: '9 份发布文档全部通过（演示数据）' },
+    { ok: true, label: '版本号 SemVer 校验', detail: '1.2.3' },
+    { ok: true, label: '合并入 main', detail: 'dev 领先 main 0 提交（演示数据）' },
+    { ok: true, label: 'npm 登录态', detail: 'demo-user（演示数据）' }
+  ];
+  var checksFail = [
+    { ok: true, label: '版本号 SemVer 校验', detail: '1.2.3' },
+    { ok: false, label: '发布文档审核', detail: '2 份文档未通过审核：GUIDE.md、FEATURES_en.md（演示数据）' },
+    { ok: false, label: '合并入 main', detail: 'dev 领先 main 3 提交，请先合并（演示数据）' }
+  ];
+  var NOTES = {
+    version: '正常流程起点：补填发行版本号后「开始检查」；版本号为空时给出行内错误（空值校验状态）。',
+    checking: '过渡态（加载中）：占位按钮禁用、无 id；此时等待 #bldRelGo 的旧断言会超时——本单适配的关键形态。',
+    confirm: '正常终态：#bldRelGo「确认发布」出现，人工确认后才发布（检查不等于授权）。',
+    'failed-check': '失败终态：缺口逐项列出、无主按钮，「返回」后可重新检查（不进入发布）。',
+    publishing: '执行态：唯一「存在但禁用」的 #bldRelGo（发布中…），不可取消、不可重复提交。'
+  };
+  function checksHtml(list) {
+    return '<ul class="bld-rel-checks">' + list.map(function (c) {
+      return '<li class="' + (c.ok ? '' : 'bld-check-fail') + '">' + (c.ok ? '✓' : '✕') +
+        ' <strong>' + c.label + '</strong>' + (c.detail ? ' <span class="muted small">' + c.detail + '</span>' : '') + '</li>';
+    }).join('') + '</ul>';
+  }
+  function modalHtml() {
+    if (phase === 'version') {
+      return '<div class="rel-modal" role="dialog" aria-label="发布（v' + VER + '）"><h3>发布（v' + VER + '）</h3>' +
+        '<div class="rel-modal-body"><label class="field">发行版本号（与版本显示名分开）' +
+        '<input id="bldRelVersion" value="' + VER + '" placeholder="1.2.0（实际对外发行号）"></label>' +
+        '<p id="verErr" class="rel-form-err" role="alert" hidden>请填写发行版本号（如 1.2.0）</p></div>' +
+        '<footer class="modal-foot"><button type="button" class="btn" id="bldRelCancel">取消</button>' +
+        '<button type="button" class="btn primary" id="bldRelGo">开始检查</button></footer></div>';
+    }
+    if (phase === 'checking') {
+      return '<div class="rel-modal" role="dialog" aria-label="发布前检查"><h3>发布前检查</h3>' +
+        '<div class="rel-modal-body"><p class="muted" role="status">正在按检查规则检查…</p></div>' +
+        '<footer class="modal-foot"><button type="button" class="btn" id="bldRelCancel" disabled>取消</button>' +
+        '<button type="button" class="btn primary" disabled>发布检查中…</button></footer></div>';
+    }
+    if (phase === 'confirm') {
+      return '<div class="rel-modal" role="dialog" aria-label="发布二次确认（v' + VER + '）"><h3>发布二次确认（v' + VER + '）</h3>' +
+        '<div class="rel-modal-body">' + checksHtml(checksPass) +
+        '<p>检查已全部通过。即将发布版本 v' + VER + '。</p>' +
+        '<div class="bld-rel-plan"><strong>发布计划</strong><ol><li>main 全量测试通过后写回版本号</li><li>推送 main、dev 各一次（不强制）</li><li>版本置为已发布</li></ol></div></div>' +
+        '<footer class="modal-foot"><button type="button" class="btn" id="bldRelCancel">取消</button>' +
+        '<button type="button" class="btn primary" id="bldRelGo">确认发布</button></footer></div>';
+    }
+    if (phase === 'failed-check') {
+      return '<div class="rel-modal" role="dialog" aria-label="检查未通过"><h3>检查未通过</h3>' +
+        '<div class="rel-modal-body">' + checksHtml(checksFail) +
+        '<p class="small">存在不通过项，本次不进入发布；请处理后重新点击「发布」。</p></div>' +
+        '<footer class="modal-foot"><button type="button" class="btn" id="bldRelBack">返回</button></footer></div>';
+    }
+    return '<div class="rel-modal" role="dialog" aria-label="发布（v' + VER + '）"><h3>发布（v' + VER + '）</h3>' +
+      '<div class="rel-modal-body"><p class="muted" role="status">正在执行发布动作…</p>' +
+      '<ul class="bld-rel-steps">' +
+      '<li data-status="done"><span class="bld-rel-step-icon">✓</span> <strong>main 全量测试</strong><span class="muted small">218 用例通过 · 96s（演示数据）</span></li>' +
+      '<li data-status="running"><span class="bld-rel-step-icon">…</span> <strong>写回版本号并提交</strong></li>' +
+      '<li data-status="done" hidden><span class="bld-rel-step-icon">✓</span> <strong>推送 main、dev</strong></li>' +
+      '</ul></div>' +
+      '<footer class="modal-foot"><button type="button" class="btn" id="bldRelCancel" disabled>取消</button>' +
+      '<button type="button" class="btn primary" id="bldRelGo" disabled>发布中…</button></footer></div>';
+  }
+  function log(msg) {
+    logEl.textContent = '操作日志：' + msg;
+  }
+  function probe() {
+    var go = document.querySelector('#bldRelGo');
+    var cancel = document.querySelector('#bldRelCancel');
+    probePhase.textContent = { version: '补填版本号', checking: '检查中（过渡态）', confirm: '二次确认（终态）', 'failed-check': '检查未通过（终态）', publishing: '发布中（执行态）' }[phase];
+    if (!go) {
+      probeGo.textContent = 'null（不存在）';
+      probeGo.className = 'probe-chip absent';
+    } else if (go.disabled) {
+      probeGo.textContent = '存在 · disabled「' + go.textContent.trim() + '」';
+      probeGo.className = 'probe-chip present-disabled';
+    } else {
+      probeGo.textContent = '存在 · 可点「' + go.textContent.trim() + '」';
+      probeGo.className = 'probe-chip present-active';
+    }
+    if (!cancel) {
+      probeCancel.textContent = 'null（本阶段无取消按钮）';
+      probeCancel.className = 'probe-chip present-disabled';
+    } else if (cancel.disabled) {
+      probeCancel.textContent = '存在 · disabled（关闭保护生效）';
+      probeCancel.className = 'probe-chip present-disabled';
+    } else {
+      probeCancel.textContent = '存在 · 可点';
+      probeCancel.className = 'probe-chip present-active';
+    }
+  }
+  function render() {
+    host.innerHTML = modalHtml();
+    probe();
+    phaseNote.textContent = NOTES[phase];
+    Array.prototype.forEach.call(phaseBar.querySelectorAll('.phase-btn'), function (b) {
+      var on = b.dataset.phase === phase;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    wire();
+  }
+  function goPhase(next, why) {
+    phase = next;
+    log(why);
+    render();
+  }
+  function wire() {
+    var go = document.querySelector('#bldRelGo');
+    var cancel = document.querySelector('#bldRelCancel');
+    var back = document.querySelector('#bldRelBack');
+    var input = document.querySelector('#bldRelVersion');
+    if (phase === 'version' && go) {
+      go.addEventListener('click', function () {
+        var val = (input.value || '').trim();
+        var err = document.getElementById('verErr');
+        if (!val) { err.hidden = false; log('版本号为空：行内提示「请填写发行版本号」，不发起检查（空值校验）'); return; }
+        err.hidden = true;
+        goPhase('checking', '点「开始检查」→ 进入检查中（过渡态）：注意 #bldRelGo 已不存在，占位按钮禁用；约 1.8 秒后自动放行检查响应');
+        window.setTimeout(function () {
+          if (phase !== 'checking') return;
+          goPhase(simFail ? 'failed-check' : 'confirm', '检查响应放行 → 进入' + (simFail ? '「检查未通过」失败终态（无主按钮）' : '「二次确认」终态（#bldRelGo「确认发布」出现）') + '；from-build 全程只创建 1 次');
+        }, 1800);
+      });
+    }
+    if (phase === 'checking') {
+      var hint = document.createElement('p');
+      hint.className = 'phase-note';
+      hint.innerHTML = '模拟测试闸门：响应挂起期间停留在本过渡态。';
+      var release = document.createElement('button');
+      release.type = 'button';
+      release.className = 'btn small';
+      release.textContent = simFail ? '放行检查响应（含未通过缺口）' : '放行检查响应';
+      release.addEventListener('click', function () {
+        goPhase(simFail ? 'failed-check' : 'confirm', '手动放行检查响应 → ' + (simFail ? '检查未通过（失败终态）' : '二次确认（正常终态）'));
+      });
+      hint.appendChild(release);
+      host.appendChild(hint);
+    }
+    if (cancel && !cancel.disabled) {
+      cancel.addEventListener('click', function () {
+        goPhase('version', '点「取消」→ 关闭弹窗回到补填版本号（终态可关；检查中该按钮禁用，点击不派发）');
+      });
+    }
+    if (back) {
+      back.addEventListener('click', function () {
+        goPhase('version', '点「返回」→ 关闭失败反馈回到补填版本号，可处理后重新检查');
+      });
+    }
+    if (phase === 'confirm' && go) {
+      go.addEventListener('click', function () {
+        goPhase('publishing', '点「确认发布」→ 发布执行态：#bldRelGo 存在但禁用（发布中…），唯一「存在且禁用」的阶段');
+      });
+    }
+  }
+  Array.prototype.forEach.call(phaseBar.querySelectorAll('.phase-btn'), function (b) {
+    b.addEventListener('click', function () {
+      goPhase(b.dataset.phase, '切换到「' + b.textContent.trim() + '」阶段');
+    });
+  });
+  // 额外入口：检查中放行时演示失败路径（覆盖失败状态切换）
+  phaseBar.insertAdjacentHTML('afterend',
+    '<p class="phase-note">想看失败路径：切到「检查中」后先勾选此处——<label class="small"><input type="checkbox" id="simFailChk"> 放行后走「检查未通过」</label></p>');
+  document.getElementById('simFailChk').addEventListener('change', function (e) {
+    simFail = e.target.checked;
+    log(simFail ? '已切换：下次检查放行将进入「检查未通过」失败终态' : '已切换：下次检查放行将进入「二次确认」正常终态');
+  });
+  render();
+  log('演示就绪：默认「补填版本号」阶段。点「开始检查」观察过渡态的 #bldRelGo 探测结果。');
+})();
+</script>
+</body>
+</html>

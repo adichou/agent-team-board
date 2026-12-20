@@ -1,28 +1,17 @@
 // REQ-20261213-006 行覆盖率统计（基准比较与下降告警）：
 // 浏览器黑盒用例（lite 链：真实页面 + 生产前后端）。装配与 cron-coverage-duration-req-20261203-003.test.mjs
 // 同型：npm 用户命令替身返回受控 TAP 输出与退出码（命令边界替身，不替换解析、比较、落账与展示
-// 逻辑）；时钟边界经 node:module register hook 向 scripts/lib/cron-tasks.mjs 注入 lite-timer 遮蔽
-// 绑定；ATB_CRON_TICK_MS=100 加速到期检查；历史运行经内存卷 runs.json 预置（coverage 字段按
-// REQ-20261213-006 规格的账本口径，含行覆盖率字段）。
-// 覆盖面：行覆盖率基准比较下降告警与持平未下降（SPEC-03）、基准按指标独立选取与两指标互不影响
-//（SPEC-03 / SCEN-01 / SCEN-02）、摘要卡行覆盖告警行与历史展开行覆盖告警行（SPEC-04 告警态）。
+// 逻辑）；时钟边界：scripts/lib/cron-tasks.mjs 显式从 litenvi-node/lite-timer.mjs 导入时间绑定
+//（未 t_mock 时透传原生）；ATB_CRON_TICK_MS=100 加速到期检查；历史运行经内存卷 runs.json 预置
+//（coverage 字段按 REQ-20261213-006 规格的账本口径，含行覆盖率字段）。覆盖面：行覆盖率基准比较
+// 下降告警与持平未下降（SPEC-03）、基准按指标独立选取与两指标互不影响（SPEC-03 / SCEN-01 /
+// SCEN-02）、摘要卡行覆盖告警行与历史展开行覆盖告警行（SPEC-04 告警态）。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -41,13 +30,18 @@ async function f_mockClock(t) {
   t.after(() => { liteTimer.t_unmock(); });
 }
 
-// npm 用户命令替身：lint 段即时通过；测试段返回受控 TAP 输出与退出码（REQ-20261209-001 两段编排）
-function f_setupNpm({ fs, stdout, exitCode = 0 }) {
+// 栈命令替身（REQ-20261218-006 SPEC-03）：eslint 替身即时通过（静态检查段），node 替身返回受控 TAP 输出与退出码（覆盖率测试段）
+function f_setupStackCommands({ fs, stdout, exitCode = 0 }) {
   (fs.writeTextFile ?? fs.writeFileSync.bind(fs))('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：lint 与 test:coverage 脚本配置
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过
+    },
+  });
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // REQ-20261209-001 两段编排：lint 段即时通过
       if (stdout) proc.stdout.write(stdout);
       proc.emit('exit', exitCode, null);
       proc.emit('close', exitCode, null);
@@ -97,7 +91,7 @@ const f_historyRun = (id, triggerAt, { coverage = null } = {}) => ({
   durationMs: 60_000,
   lint: { ok: true, error: '' },
   test: { ran: true, pass: 40, fail: 0, output: 'TAP version 13\n# tests 40\n# pass 40\n# fail 0\n' },
-  summary: 'npm test 通过（通过 40 · 失败 0）',
+  summary: '覆盖率测试通过（通过 40 · 失败 0）',
   failures: [],
   excludedCount: 0,
   bugIds: [],
@@ -134,7 +128,7 @@ test('LC-02 行覆盖率低于基准时告警且与分支结论互不影响', as
       f_historyRun('cr-lc-mid', '2026-12-02T12:00:00.000Z', { coverage: { branch: 76, line: 70, baseline: { runId: 'cr-lc-old', branch: 80 }, alert: true, lineBaseline: { runId: 'cr-lc-old', line: 75 }, lineAlert: true } }),
       f_historyRun('cr-lc-old', '2026-12-02T10:00:00.000Z', { coverage: { branch: 80, line: 75, baseline: null, alert: false, lineBaseline: null, lineAlert: false } }),
     ]);
-    f_setupNpm({ fs, stdout: f_passOutput({ cases: [f_case('LC-OK-02 行覆盖下降用例', 10)], columns: ['65.00', '80.00', '80.00'] }) });
+    f_setupStackCommands({ fs, stdout: f_passOutput({ cases: [f_case('LC-OK-02 行覆盖下降用例', 10)], columns: ['65.00', '80.00', '80.00'] }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);
@@ -176,7 +170,7 @@ test('LC-03 行覆盖率与基准持平不算下降', async function testCronLin
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
     f_seedRuns(fs, [f_historyRun('cr-lc-base', '2026-12-02T10:00:00.000Z', { coverage: { branch: 80, line: 75, baseline: null, alert: false, lineBaseline: null, lineAlert: false } })]);
-    f_setupNpm({ fs, stdout: f_passOutput({ cases: [f_case('LC-OK-03 行覆盖持平用例', 10)], columns: ['75.00', '80.00', '80.00'] }) });
+    f_setupStackCommands({ fs, stdout: f_passOutput({ cases: [f_case('LC-OK-03 行覆盖持平用例', 10)], columns: ['75.00', '80.00', '80.00'] }) });
   } });
   const created = await f_createTask(f);
   assert.ok(created.status === 200 || created.status === 201, `创建定时任务接口应成功：HTTP ${created.status}`);

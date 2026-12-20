@@ -9,7 +9,8 @@
   --accepted: #2563eb;
   --planned: #0891b2; /* 已计划（REQ-20260908-010）：青，介于已接受蓝与开发中橙之间 */
   --inprogress: #d97706;
-  --confirming: #7c3aed; /* 待确认列（REQ-20260906-013）：紫，与四态色均可区分 */
+  --merged: #0d9488; /* 已合入（REQ-20261215-003）：青绿，介于开发中橙与完成绿之间 */
+  --confirming: #7c3aed; /* 提示旗通用紫（原待确认列遗留变量名，仍被 .flag 等提示旗使用） */
   --done: #16a34a;
   --chip-req: #4f46e5;
   --chip-bug: #e11d48;
@@ -50,6 +51,7 @@
     --accepted: #60a5fa;
     --planned: #22d3ee;
     --inprogress: #fbbf24;
+    --merged: #2dd4bf;
     --confirming: #a78bfa;
     --done: #4ade80;
     --chip-req: #818cf8;
@@ -652,14 +654,15 @@ code {
 .card-accept-btn:disabled, .card-rename-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .accept-check:focus-visible, .accept-all input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* .s-* 只声明状态色变量：圆点取背景，文字取前景。
-   开发中/待测试为看板派生列（REQ-20260906-013；REQ-20260907-005 更名）：developing 沿用 --inprogress，
-   confirming 用独立紫；卡片/圆点的状态色 class（s-in-progress 等）不受影响 */
+   开发中为看板派生列（REQ-20260906-013；REQ-20260907-005 更名）：developing 沿用 --inprogress；
+   REQ-20261215-003：已合入（merged）为独立状态，用独立青绿；原 confirming（待测试）档随
+   「待测试」口径退出删除，样式与现有状态同款（圆点 / 状态文字取 --sc） */
 .s-submitted { --sc: var(--submitted); }
 .s-accepted { --sc: var(--accepted); }
 .s-planned { --sc: var(--planned); }
 .s-in-progress { --sc: var(--inprogress); }
 .s-developing { --sc: var(--inprogress); }
-.s-confirming { --sc: var(--confirming); }
+.s-merged { --sc: var(--merged); }
 .s-done { --sc: var(--done); }
 .state-dot {
   width: 9px; height: 9px;
@@ -696,25 +699,8 @@ span.state { color: var(--sc); font-weight: 650; }
   padding: 0 7px;
   flex: none;
 }
-/* REQ-20261210-002 已合入 / 未合入徽标：与 .flag 同款描边胶囊（未合入中性灰取 --muted，
-   已合入沿用完成绿配色，变量与 .flag.ok 同族）；类名独立（merge-flag），不占用既有 .flag——
-   既有用例按 .flag 定位「待测试」状态标记，混入新徽标会改变其断言对象。 */
-.merge-flag {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-  border: 1px solid currentColor;
-  border-radius: 99px;
-  padding: 0 7px;
-  flex: none;
-}
-.merge-flag.merge-flag-ok { background: var(--ok-bg); color: var(--ok-text); }
-/* 卡片首行与工作区标注同排：徽标可收缩省略（收缩权重远低于 .wt-flag 的 1000，让位优先由
-   长原因标注承担；完整语义在 title 提示里），不遮单号、不挤操作按钮（BUG-20261126-008 同口径） */
-.req-row .merge-flag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 详情「状态」行内联时不吃 margin-left:auto（徽标紧跟状态词，不推到行尾） */
-.meta-grid .merge-flag { margin-left: 8px; }
+/* REQ-20261215-003 SPEC-11：已合入 / 未合入徽标（merge-flag）随独立状态上线删除——
+   已合入由状态本身表达（状态行 / 已合入档），未合入就是开发中，不再渲染徽标。 */
 /* 取消合入弹窗的原因单选组：纵排选项行（选项行复用确认面板 .confirm-option 形态） */
 .cancel-merge-reasons { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px; }
 /* REQ-20260909-015 开源许可页签的许可警示标识：禁用红沿用 --warn，待确认黄沿用 --inprogress，
@@ -834,6 +820,11 @@ span.state { color: var(--sc); font-weight: 650; }
 /* REQ-20261124-007 基本信息「AI 开发前的用例执行情况」：网格底部只读整行，窄栏自动换行 */
 .meta-grid .analysis-test-row { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 10px; }
 .meta-grid .analysis-test-row .analysis-test-extra { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+/* REQ-20261218-012 基本信息「工作区状态」整行：状态词徽标 + 原因全文 + 路径行；徽标复用卡片
+   标注的 .flag 变体不新增配色，原因原样换行不截断，路径沿用 .wt-path-row / .wt-path 既有样式 */
+.meta-grid .wt-status-row { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 10px; }
+.meta-grid .wt-status-row .wt-status-detail { font-size: 12.5px; display: grid; gap: 4px; }
+.meta-grid .wt-status-row .wt-status-reason { overflow-wrap: anywhere; white-space: pre-wrap; }
 .notice {
   border-radius: 9px;
   padding: 9px 12px;
@@ -2248,6 +2239,20 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   outline-offset: -1px;
 }
 
+/* 设置模块「依赖库调试」分区（REQ-20261216-004）：依赖清单逐库行与失败状态红字 */
+.dep-debug-settings .dep-debug-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.dep-debug-settings .dep-debug-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px;
+}
+.dep-debug-settings .dep-debug-name { font-weight: 500; min-width: 120px; }
+.dep-debug-settings .dep-debug-dir {
+  flex: 1 1 auto; min-width: 160px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dep-debug-settings .dep-debug-row input[type="checkbox"] { margin-left: auto; }
+.dep-debug-settings .dep-status-err { color: var(--danger-text, #b3261e); }
+
 /* REQ-20260908-026 任务面板：计数行 / 待处理队列（最近 2 条）/ 本轮处理记录四列表格 */
 .task-stats {
   display: flex; gap: 18px; flex-wrap: wrap; align-items: baseline;
@@ -3194,10 +3199,15 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 }
 /* REQ-20261207-004 SPEC-05（2026-12-08 修订）：详情标题栏左右两栏——左（版本名称 + 元信息行）
    占满剩余宽度并可换行；右为「AI 完善 → 编辑 → 删除」三键操作行，靠右贴齐、不换行，窄屏整组
-   折到左栏下方（容器 flex-wrap 承接） */
+   折到左栏下方（容器 flex-wrap 承接）
+   REQ-20261218-016 SPEC-01 / SPEC-02：标题栏改为「版本名称 + 四页签 + 操作键」一组——页签收进
+   标题栏（SPEC-01），元信息行撤出标题栏（SPEC-02 改由基本信息正文展示）；h3 收窄为内容宽让
+   页签落在名称右侧同一行，窄屏由 flex-wrap 换行、页签保持可见可操作 */
 .rel-detail-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.rel-detail-head .bld-detail-head-main { flex: 1 1 auto; min-width: 0; }
-.rel-detail-head h3 { margin: 0 0 2px; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rel-detail-head .bld-detail-head-main { flex: 0 0 auto; min-width: 0; }
+.rel-detail-head h3 { margin: 0; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: fit-content; }
+.rel-detail-head .bld-step-nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rel-detail-head .bld-plan-acts { margin-left: auto; }
 .rel-stages { display: flex; flex-direction: column; gap: 2px; margin: 10px 0; }
 .rel-stage { font-size: 13px; padding: 3px 6px; border-radius: 6px; }
 .rel-stage .ic { display: inline-block; width: 1.2em; text-align: center; }
@@ -3231,6 +3241,11 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .rel-hints { text-align: left; max-width: 560px; margin: 10px auto; color: var(--inprogress); }
 .rel-empty-mini, .rel-loading { padding: 18px; text-align: center; }
 .rel-form-err { color: var(--warn); font-size: 13px; }
+/* 清单对比页签（REQ-20261215-004 / REQ-20261216-017）：说明文字与「复制分析提示词」按钮
+   同行两端排布（说明占满剩余宽度，按钮与成功 / 失败反馈贴右，窄屏折行） */
+.bld-diff-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.bld-diff-head .muted.small { flex: 1 1 auto; min-width: 0; margin: 0; }
+.bld-diff-prompt { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
 /* 新建侧拉面板（右侧贴边通高，先例：全局任务面板） */
 .rel-panel-mask { position: fixed; inset: 0; z-index: 60; }
 .rel-panel {
@@ -3327,6 +3342,13 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .bld-name, .bld-desc { cursor: pointer; border-radius: 6px; padding: 1px 4px; }
 .bld-name:hover, .bld-desc:hover { background: var(--bg); }
 .bld-desc { display: inline-block; font-size: 13.5px; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* REQ-20261216-014：基本信息页签的变更记录引用块按 markdown 渲染——容器加挂既有 .md 样式
+   （标题 / 列表 / 链接 / 行内代码沿用条目文档等位置的 markdown 展示风格，深浅色随主题变量）；
+   引用块属区块内引用上下文，标题字号在此再按上下文收一档（只改字号、不改语义层级） */
+.bld-changelog-quote.md { margin: 8px 0 0; }
+.bld-changelog-quote.md h1 { font-size: 15px; }
+.bld-changelog-quote.md h2 { font-size: 14px; }
+.bld-changelog-quote.md h3, .bld-changelog-quote.md h4 { font-size: 13px; }
 .bld-edit-row { display: flex; gap: 8px; align-items: flex-start; }
 .bld-edit-row .bld-name-input, .bld-edit-row .bld-desc-input {
   flex: 1; min-width: 0; font: inherit; padding: 5px 9px;
@@ -4072,6 +4094,80 @@ dl.bld-beta-facts dd { margin: 0; }
 .dv-notice { padding: 3px 8px; color: var(--warn); background: var(--info-bg); }
 .dv-cell-empty { display: block; }
 
+/* ===== REQ-20261216-016 清单对比：左文件列表 + 右差异详情分栏 =====
+   左栏按容器宽度约 24%（限制 200px ～ 320px），其余给右栏；文件按钮只带 A / M / D 徽标
+   （不再跟行内「新增 / 修改 / 删除」文字），路径目录部分淡色、文件名正常前景色；右栏差异
+   由 diff-view.js 语义渲染，行级样式复用上方 dv-* 一组。窄屏上下堆叠。 */
+.bld-diff-split {
+  display: grid;
+  grid-template-columns: minmax(0, clamp(200px, 24%, 320px)) minmax(0, 1fr);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 360px;
+}
+.bld-diff-list { min-width: 0; border-right: 1px solid var(--border); overflow: auto; max-height: 640px; padding: 6px 0; background: var(--panel); }
+.bld-diff-grp-h {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0;
+  border: 0; background: none; padding: 8px 10px 4px 12px; cursor: pointer;
+  text-align: left; font-weight: 600; font-size: 13px; color: var(--text);
+}
+.bld-diff-grp-h:hover { color: var(--primary); }
+.bld-diff-grp-h:focus-visible, .bld-diff-file:focus-visible, .bld-diff-retry:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.bld-diff-chev { color: var(--muted); flex: none; transition: transform 0.15s ease; }
+.bld-diff-grp[aria-expanded="false"] .bld-diff-chev { transform: rotate(-90deg); }
+.bld-diff-cnt { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.bld-diff-grp-body { padding: 2px 0 6px; }
+.bld-diff-grp-empty { color: var(--muted); font-size: 12px; margin: 2px 12px 6px 38px; }
+.bld-diff-file {
+  position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0;
+  border: 0; background: none; text-align: left; padding: 6px 8px 6px 12px; cursor: pointer; color: var(--text);
+}
+.bld-diff-file:hover { background: var(--viewrail-accent-soft); }
+.bld-diff-file[aria-selected="true"] { background: var(--viewrail-accent-soft); }
+.bld-diff-file[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--viewrail-accent); }
+.bld-diff-badge {
+  flex: none; width: 20px; height: 20px; border-radius: 5px; display: inline-grid; place-items: center;
+  font: 600 12px/1 var(--mono, ui-monospace, Menlo, Consolas, monospace);
+}
+.bld-diff-badge.A { color: var(--done); background: var(--dv-add-bg); }
+.bld-diff-badge.M { color: var(--inprogress); background: rgba(217, 119, 6, 0.14); }
+.bld-diff-badge.D { color: var(--warn); background: var(--dv-del-bg); }
+.bld-diff-path {
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12.5px;
+  color: var(--text); overflow-wrap: anywhere; line-height: 1.4; min-width: 0;
+}
+.bld-diff-dir { color: var(--muted); }
+.bld-diff-detail { display: flex; flex-direction: column; min-width: 0; background: var(--panel); }
+.bld-diff-dd-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.bld-diff-dd-path { font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace); font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+.bld-diff-dd-stat { margin-left: auto; font: 12px/1 var(--mono, ui-monospace, Menlo, Consolas, monospace); display: inline-flex; gap: 8px; flex: none; font-variant-numeric: tabular-nums; }
+.bld-diff-stat-add { color: var(--done); }
+.bld-diff-stat-del { color: var(--warn); }
+.bld-diff-dd-body {
+  flex: 1; overflow: auto; max-height: 600px; padding: 4px 0;
+  font-family: var(--mono, ui-monospace, Menlo, Consolas, monospace); font-size: 12px; line-height: 1.6;
+}
+.bld-diff-dd-none { margin: 14px; }
+.bld-diff-plain { margin: 0; padding: 10px 14px; white-space: pre; }
+.bld-diff-dd-empty { flex: 1; display: grid; place-content: center; text-align: center; color: var(--muted); gap: 8px; padding: 24px; }
+.bld-diff-dd-empty svg { color: var(--muted); opacity: 0.7; justify-self: center; }
+.bld-diff-dd-empty strong { color: var(--text); font-weight: 500; }
+.bld-diff-skel { margin: 16px 14px; display: grid; gap: 10px; }
+.bld-diff-skel i {
+  display: block; height: 12px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--border) 25%, var(--viewrail-accent-soft) 50%, var(--border) 75%);
+  background-size: 200% 100%; animation: bld-diff-sk 1.1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .bld-diff-skel i { animation: none; } .bld-diff-chev { transition: none; } }
+@keyframes bld-diff-sk { to { background-position: -200% 0; } }
+.bld-diff-dd-err { margin: 16px 14px; padding: 10px 12px; border-radius: 8px; background: var(--dv-del-bg); color: var(--warn); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bld-diff-retry { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 3px 12px; cursor: pointer; color: var(--text); }
+@media (max-width: 760px) {
+  .bld-diff-split { grid-template-columns: minmax(0, 1fr); }
+  .bld-diff-list { max-height: 260px; border-right: 0; border-bottom: 1px solid var(--border); }
+}
+
 /* ---------- REQ-20260920-003 发布五步流程：文档编写 / 合并 / 正式发布步 ---------- */
 /* 五步导航复用 .rel-tabs/.rel-tab；步内容纵向分节，节间留白，窄屏自然纵向堆叠 */
 .bld-docs-pane, .bld-merge-pane, .bld-release-pane { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
@@ -4330,7 +4426,7 @@ dl.bld-beta-facts dd { margin: 0; }
   0%, 100% { box-shadow: none; }
   50% { box-shadow: 0 0 0 2px var(--accent, #2563eb); }
 }
-/* REQ-20260922-005 选择开源协议弹框（AI 总结时 LICENSE.md 未编写触发）：宽 modal + 五列
+/* REQ-20260922-005 选择开源协议弹框（AI 总结时 LICENSE 未编写触发）：宽 modal + 五列
    对比表格（协议 / 定义 / 官网 / 优势 / 劣势），窄屏横向滚动不挤压；行选中高亮 + 单选 */
 .bld-license-wrap { z-index: 70; padding: 16px; }
 .bld-license-modal {
@@ -4865,3 +4961,52 @@ dl.bld-beta-facts dd { margin: 0; }
 .slow-exc-row { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
 .slow-exc-row .slow-exc-name { font-weight: 600; }
 .slow-exc-row .slow-exc-actions { margin-top: 4px; }
+
+/* ---------- REQ-20261216-018 清单对比：技术栈默认规则 + 手动补充（添加文件面板 / 补充标记） ---------- */
+/* 页首行：说明文案在左，「添加文件」按钮在右；识别提示（SPEC-08 / 解析失败）为弱化警示条 */
+.bld-diff-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.bld-diff-head p { margin: 0; min-width: 0; }
+.bld-diff-head .btn { flex: none; }
+.bld-diff-hint, .bld-diff-notice {
+  margin: 0; font-size: 12.5px; color: var(--inprogress);
+  border-left: 3px solid var(--warn, #d97706); padding-left: 8px; overflow-wrap: anywhere;
+}
+/* 分组标题行（016 折叠头 + 018 分组旁「＋」）：加号绝对定位在折叠头右侧，不改变 016 的
+   分组头 DOM（data-diff-grp 仍是 .bld-diff-grp 的直接子元素，折叠状态读父元素不受影响）；
+   变更行：文件按钮在左，补充标记 / 移出按钮在右（只挂在手动补充的行上——SPEC-07） */
+.bld-diff-grp { position: relative; }
+.bld-diff-grp .bld-diff-grp-h { padding-right: 30px; }
+.bld-diff-addgroup {
+  position: absolute; right: 2px; top: 4px; z-index: 1;
+  border: 0; background: none; color: var(--muted); cursor: pointer;
+  padding: 4px 6px; font-size: 14px; line-height: 1;
+}
+.bld-diff-addgroup:hover { color: var(--primary); }
+.bld-diff-filerow { display: flex; align-items: center; gap: 6px; min-width: 0; padding-right: 8px; }
+.bld-diff-filerow .bld-diff-file { flex: 1 1 auto; width: auto; min-width: 0; }
+.bld-diff-manual {
+  flex: none; padding: 0 6px; border-radius: 999px; font-size: 11px; white-space: nowrap;
+  background: var(--info-bg, #eff6ff); color: var(--info-text, #1d4ed8);
+}
+.bld-diff-remove { flex: none; }
+/* 添加文件面板：分类单选一行、候选勾选列表限高滚动、手填输入、历史列表与操作按钮 */
+.bld-diff-add-panel {
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;
+}
+.bld-diff-add-panel h4 { margin: 0; }
+.bld-diff-add-cats { display: flex; flex-wrap: wrap; gap: 12px; }
+.bld-diff-add-cat { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.bld-diff-add-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.bld-diff-add-file { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }
+.bld-diff-add-file code { overflow-wrap: anywhere; }
+.bld-diff-add-history { display: flex; flex-direction: column; gap: 2px; }
+.bld-diff-add-history p { margin: 0; }
+.bld-diff-add-histrow { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
+.bld-diff-add-histrow code { overflow-wrap: anywhere; }
+/* REQ-20261218-017：目录预览列表（路径 + 变更状态行），排版沿用候选 / 历史行的小字样式。 */
+.bld-diff-add-dirpreview { display: flex; flex-direction: column; gap: 2px; }
+.bld-diff-add-dirpreview p { margin: 0; }
+.bld-diff-add-dirrow { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
+.bld-diff-add-dirrow code { overflow-wrap: anywhere; }
+.bld-diff-add-acts { display: flex; justify-content: flex-end; gap: 8px; }

@@ -22,6 +22,8 @@ import liteHttp from 'litenvi-node/lite-http.mjs';
 const https = { request: liteHttp.httpsRequest, get: liteHttp.httpsGet };
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn } = liteChildProcess;
+// 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后由测试推进。
+import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import {
   i_scrubSecrets, i_pushEvidence, i_saveSkuMapping, i_readSkuMap, i_APPLE_STAGES,
 } from './beta-store.mjs';

@@ -25,7 +25,7 @@ There are plenty of mature requirements management tools on the market, but they
 #### Design Principles
 
 - **Human in the loop**: People handle the decisions—accepting, planning, and sign-off—while AI agents handle the execution—analysis, development, testing, and reporting. The board is the only collaboration interface between the two sides, and state transitions are made by the system, not by verbal agreement.
-- **Hard constraints over conventions**: The entry state machine is managed by the system (an agent's routine state operations are only claim and report), source code changes are protected by agent hook guards, and the development wrap-up is committed automatically by the system against the snapshot taken at claim time. Rules are not written into documents waiting for humans or AI to obey—they are written into the tooling and enforced.
+- **Hard constraints over conventions**: The entry state machine is managed by the system (an agent's routine state operations are only claim and report), source code changes are protected by agent hook guards, and the development wrap-up is committed by the system from the entry's dedicated worktree and merged back into dev. Rules are not written into documents waiting for humans or AI to obey—they are written into the tooling and enforced.
 - **Local-first**: One Node process plus one Git repository is all it takes to run—no external services, no account system. Data stays on your own machine, ready to back up, migrate, or audit at any time.
 - **Simplicity above everything**: In the old-school programming era, parallel development across many branches was a hard choice that invited complexity. In the era of the one-person company, two branches are enough: a single dev branch develops requirements in order, and the main branch archives released versions.
 - **Persistent memory**: Every requirement and bug entry is a document directory, every wrap-up is a Git commit, and every version is grounded in its commits. When something goes wrong, you can trace back layer by layer through entries, commits, and version plans. Just name an entry ID, and an agent can quickly recover its "memory"—whether in a brand-new session or across multiple collaborating agents.
@@ -110,55 +110,40 @@ The core of releasing a version is defining the scope, writing the documents, an
 2. Write the documents well, and you know how users will use your product.
 3. Lock the branch, and the version stays stable.
 
-So on the release board, feature iteration follows five steps: **select entries and commits → selective merge → documents and translation → document merge → release**.
+Since 2.0.2, the release board is organized around **version number + stability**: a release plan only asks for the version number, with the scope taken automatically from all currently merged entries; when a version turns stable, a release-check requirement is created automatically, and the release actions are consolidated into a one-click 13-step action checklist.
 
 ```mermaid
 flowchart LR
-    A["① Select entries and commits"] -->|"Define the scope"| B["② Selective merge"]
-    B -->|"Merge into main"| C["③ Documents and translation"]
-    C -->|"Review passed"| D["④ Document merge"]
-    D -->|"Lock the content"| E["⑤ Release"]
+    A["Code merged back to dev<br/>entry automatically set to Merged"] --> B["Plan asks only the version number<br/>scope auto-taken from merged entries"]
+    B --> C["Version turns stable<br/>release-check requirement auto-created"]
+    C --> D["AI development: version number into dev<br/>release documents reviewed file by file"]
+    D --> E["Human clicks Publish: 13-step checklist<br/>checks → tests → merge main → tag → push → published"]
+    E --> F["Merged entries in scope auto-complete"]
 ```
 
-By design, the five steps form a pipeline of "decreasing reversibility": the earlier a step, the easier it is to change; the later a step, the more irreversible it is. Decisions converge along this order, and the order must not be flipped.
+**Scope is defined by merged facts, not by words**. What a version contains is determined by "which entries have their code merged back into dev", not by requirement descriptions, manual selection, or whatever happens to exist on the dev branch. Creating a version only asks for the version number, and the scope is taken automatically from all currently merged entries; the moment you click "Publish", the scope is frozen into the run record — entries merged afterwards do not belong to this version. The "Items" tab of an unpublished version reflects the automatic scope in real time, and a published version reads the frozen result.
 
-**Scope is defined by commits, not by words**. What a version contains is determined by the selected wrap-up commits, not by requirement descriptions or by whatever happens to exist on the dev branch. Checking an entry automatically links all commits that belong to it; entries and commits stand in a many-to-many relationship. The selected commits are deduplicated by hash, so a commit linked to multiple entries is merged in only once. Unselected ancestors are no longer treated as functional dependencies that must be filled in—they serve as read-only reference only; commits with no effect on what lands in main (such as release document commits from older versions) are explicitly marked so they create no noise.
+**Stability drives the release check**. Stability is re-evaluated and persisted by the server as entry statuses change (the interface only reads the persisted result, with no dedicated polling; release-check requirements themselves never count as instability, avoiding a self-triggering loop): when a version turns from unstable to stable, the board automatically creates a release-check requirement (accepted on creation) for AI development to write the version number into dev in advance, review the release documents one by one, and record the conclusions. The version number therefore sits on dev before any release action, and publishing no longer writes it back — "writing the version number" is a prerequisite fact verified by checks, not a step inside the release.
 
-**Documents are written after the merge, grounded in what actually landed**. First the selective merge, then the documents, written from what actually landed in this version—documents describe the changes that are definitely going into main, not the planned ones. The default language is first summarized by AI and reviewed file by file by a human (optionally aided by AI proofreading); the other languages are translated by AI and then reviewed file by file; commits unlock only after every file passes review (since BUG-20260926-002 there is no longer an overall review-completion confirmation); when a default-language document is modified, its translations automatically go back to pending translation. Capabilities that were rolled back or whose entry points are hidden are written up as they actually are, not as planned.
+**Publishing is a one-click 13-step action checklist**. Clicking "Publish" runs, in order: four checks (version number written into dev, dependency versions published to the package registry, version number consistent with the remote, dev clean), then full tests on dev (failing cases are auto-retried once), a local package on dev, merging dev into main, full tests on main, a local package on main, tagging, pushing dev / main and the tag, marking the version plan as published, and publishing to the release target. Any failing step stops the run and keeps the later steps unexecuted; retries resume from the failed step, succeeded / skipped steps are never redone, and an interrupted run recovers from its records (the step that was running at interruption is marked failed) — the whole checklist is initiated by the single human action of clicking "Publish", and all remote actions run within that one initiation.
 
-**Merging replays the selection, and releasing never disturbs development**. The selected commits are cherry-picked onto main one by one in Git topological order (`-x` preserves tracing back to the original commits), and the before-and-after correspondence of the replay is recorded in the version plan; conflicts show the specific commits and files, execution can continue once they are resolved, and commits already applied successfully are not repeated. The merge happens in a temporary worktree, so daily development on dev is never interrupted by a release.
-
-**Pushing is the final human gate**. Pushing becomes possible only after the document merge has been recorded; pushing main cannot be undone, so it is triggered only by a human and never enters any automated flow. A release involves two manual actions—pushing to the remote and updating the website materials—each verified separately: merged locally does not mean published to the remote, nor does it mean the website has been updated. Once the push completes, the baseline is locked, and the version can no longer be merged into or refined—immutability is what guarantees the certainty of "released".
+**Review the manifest diff before publishing**. The "Manifest diff" tab of a version plan takes main as the baseline and groups this release's changes into config changes / public API changes / product-document changes; recognition rules come from the project's stack defaults, and files the rules miss are added manually by the integrator and persist across versions. Before publishing, a human reviews every change in the manifest diff, or copies a prompt with one click for an AI to analyze — the manifest diff is the human gate in front of the release actions.
 
 #### Technical Design
 
-Release capabilities are carried by three components: the version record `product-release-store` carries the five-step stage gates and is the single source of truth; document writing is advanced in phases by two independent stores, `docs-summary-store` and `docs-translate-store`, each with its own lock; Git operations converge into `product-release-git` and `build-git`, executed inside a temporary worktree.
+Release capabilities are carried by four components: stability evaluation and release-check creation live in `release-stability` (scope freezing via `i_mergedScope`, the release-check requirement template); the manifest diff lives in `release-inspect` (three-category diff against main); the one-click publish executor lives in `build-publish` (the 13 steps recorded step by step, commands executed through lite facades, stack-related steps taking their capabilities from the stack directory's `release-info` / `package-info`); run records and state live in `build-publish-store` (release runs, step statuses, the published scope frozen in `items.json`).
 
 ```mermaid
 flowchart TB
-    A["① Select entries and commits<br/>Version record · link snapshot"] --> B["② Selective merge<br/>cherry-pick onto main · hash dedup"]
-    B --> C["③ Documents and translation<br/>docs-summary → manual review<br/>docs-translate → per-file review"]
-    C -->|"All files reviewed · commits unlocked"| D["④ Document merge<br/>Document commits replayed into main · recorded"]
-    D --> E["⑤ Release<br/>Manual push · website materials update"]
-
-    DEV[("dev<br/>Wrap-up commits")] -.->|"Commit scope"| B
-    MAIN[("main<br/>Version archive")] -.->|"Replay target"| B
+    DEV[("dev<br/>wrap-up commits · version number written")] -->|"Stability evaluation"| RS["release-stability<br/>scope freeze · release-check requirement"]
+    RS -->|"AI development: version number · document review"| BP["build-publish<br/>13-step action checklist"]
+    BP -->|"Each step recorded"| STORE[("build-publish-store<br/>run records · items.json")]
+    BP -->|"Merge · tag · push"| MAIN[("main<br/>Version archive")]
+    RI["release-inspect manifest diff"] -.->|"Human review before publishing"| BP
 ```
 
-- Unified progress in the version record: the plan, the entry-and-commit link snapshot, merge results, document-phase progress, and document-merge evidence all live in the same version record, which can answer "which step is this version at" at any moment; merged facts are recorded at multiple layers, so plan edits cannot silently erase them.
-- A state machine for the document phase: summary, review, and translation unlock segment by segment, and document commits are allowed only after every file passes review (no overall review-completion step since BUG-20260926-002); documents are committed separately, then replayed into main and recorded by the "document merge" step; pushing is gated on the document merge being recorded.
-
-The branch and merge model: a release never touches dev's working directory, and main is advanced only inside a temporary worktree.
-
-```mermaid
-flowchart LR
-    DEV[("dev<br/>Daily working directory · wrap-up commits")] -->|"Selected commits · hash dedup"| WT["Temporary worktree<br/>cherry-pick in topological order"]
-    WT -->|"Replay correspondence into the version record"| MAIN[("main<br/>Version archive")]
-    MAIN -->|"Human-triggered only"| PUSH["Push to remote<br/>Version baseline locked"]
-```
-
-- Replay by selection: what enters the version is "the complete changes of the selected commits", decoupled from their position on dev; shared commits are replayed only once, the correspondence between original commits and their replays on main is traceable, and the attribution of any single commit can be followed directly.
-- dev and main keep closed responsibilities: dev only takes in development and never releases; main only releases and never develops; pushing main exists on exactly one channel—the release flow.
+- dev and main keep closed responsibilities: dev only takes in development and never releases; main only releases and never develops; merging, tagging, and pushing main exist on exactly one channel — the 13-step action checklist.
+- Published versions are immutable: when the version plan is marked as published, the scope is frozen (items.json) and the published version is read-only; merged entries auto-complete at step 12, and an entry has exactly one path to completion: merge back to dev → included in a version → the release succeeds.
 
 ## Quality Management
 
@@ -166,8 +151,8 @@ Quality management is not an inspection performed right before a release; it is 
 
 - **Tests first**: Every entry gets its tests written first and failing red, then passing green after implementation; test files are named after the entry ID (for example, bug-20260922-001.test.mjs), so every requirement or defect traces directly to its test cases.
 - **Regression baseline**: Before delivery, the full npm test suite must pass; existing behavior is pinned down by test cases, and whether a change breaks past capabilities is answered by the full test run.
-- **State machine as the safety net**: A correct process is itself quality. An agent's routine state operations are only claim and report; accepting, planning, and confirming completion are human-only, and an entry does not count as done without acceptance.
+- **State machine as the safety net**: A correct process is itself quality. An agent's routine state operations are only claim and report; accepting and planning are human-only, while "Merged" is set automatically when code lands on dev and "Completed" when the release succeeds — neither has a human or agent entry point.
 - **Guard interception**: PreToolUse hooks intercept direct writes to state files, source code changes without a lock, and non-compliant commits; the file-editing and Bash channels are held to the same standard—not self-discipline, but deterministic interception.
-- **Attributable commits**: Commit subjects must carry the entry ID (validated by commit-store), wrap-ups are attributed against the snapshot taken at claim time, and every change traces back to its entry.
+- **Attributable commits**: Commit subjects must carry the entry ID (validated by commit-store), wrap-ups are attributed against the changes in the entry's dedicated worktree, and every change traces back to its entry.
 
 [Back to README](./README_en.md) · [Changelog](./CHANGELOG_en.md) · [Features](./FEATURES_en.md)

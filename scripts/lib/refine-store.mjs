@@ -12,6 +12,7 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import { i_verifyRefineTests } from './refine-verification.mjs';
 import { i_applyLitenviPrompt, i_effectiveLitenviEnabled, i_litenviInstructions } from './litenvi-policy.mjs';
+import { i_manifestLanguageWarning } from './stack-support/lang-router.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -56,16 +57,25 @@ import { i_verifySpecMapping, i_readmeSpecIds, i_caseSpecScIds } from './refine-
 // REQ-20261211-006 SPEC-01/02/03：done 记完成前核验悬空待确认项清零、未覆盖范围用户结论与「做」转规格
 import { i_verifyPendingGate } from './refine-pending-gate.mjs';
 // REQ-20261212-003 SPEC-04：done 记完成前核验「场景登记」登记项的闭合标记与引用、处置目标存在性
-import { i_verifyScenarioGate } from './refine-scenario-gate.mjs';
+// （BUG-20261215-002：Bug 条目的对应标记认 EXPECT 编号，README 预期行为清单由 i_readmeExpectIds 提取）
+import { i_verifyScenarioGate, i_readmeExpectIds } from './refine-scenario-gate.mjs';
 // REQ-20261125-005 独立工作区：带工作区的条目在停放的工作区里重新分析——分析目录指向
 // 工作区、领取时由系统发放该条目的认领锁（回执释放）、done 核验按工作区口径且不向 dev 提交。
 import { i_ensureWorktreeForClaim, i_parkWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录（registry），不再各写一份
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+import { i_stackLanguagePattern } from './stack-support/lang-router.mjs';
 
 const f_REASON_MAX_CHARS = 200;   // fail reason / done summary 上限（与批次回执口径一致）
 const f_RECEIPT_MAX_BYTES = 2048; // 回执/check 协议载荷上限
-// REQ-20260922-004：AI 分析并行子代理上限（同时在途运行数）。固定值口径（README「待确认」默认）：
-// 不在设置「批量任务」分区提供配置项，人工确认后再议；codex 后台执行器不并行化（维持并发 1）。
-export const i_REFINE_PARALLEL_LIMIT = 3;
+// REQ-20261216-003：AI 分析并行子代理上限（同时在途运行数）改为按任务设置「AI 分析并发度」生效
+//（i_refineParallelLimit，缺省 3）；REQ-20260922-004 时代的固定值 3 保留为缺省口径。codex 后台
+// 执行器不并行化（维持并发 1）的口径不变（UC-01 不做）。
+export function i_refineParallelLimit(dataDir) {
+  // 宽松读归一（task-settings 的 concurrency 分区）：未保存 / 损坏形态回默认 3；分析侧没有
+  // 旧通道，无需派发设置回退。
+  return i_loadTaskSettings(dataDir).concurrency.refine;
+}
 // REQ-20261125-005：重新分析期间为条目发放的认领锁过期时间（与开发认领锁同口径 24h）。
 const f_REFINE_ITEM_LOCK_STALE_MS = 24 * 60 * 60 * 1000;
 
@@ -189,6 +199,21 @@ function f_bodyMeaningful(lines, { bareNumbering = false } = {}) {
 // BUG-20260910-011：增补「边框」（BUG-20260910-010 实测漏报词，与 按钮/输入框 同级的界面词）。
 const UI_KEYWORDS = ['界面', 'UI', '页面', '弹窗', '面板', '按钮', '输入框', '布局', '拖拽', '抽屉', '顶栏', '边框'];
 
+// BUG-20261215-003：测试语境的「UI」不算界面关键词。本仓测试目录 scripts/tests/ui（口语「UI 分区」）
+// 让测试类条目高频出现「UI」，这些写法描述的是测试分区与目录，不是界面改动；关键词匹配前先剔除
+// 两类测试语境（词表本身不动，REQ-20260908-015 的大写匹配定案与既有断言保持有效），剔除后其余
+// 关键词照常全量匹配，「UI」脱离测试语境照常命中（如「页面 UI 文字重叠」）。两类语境：
+// 1) 路径形态：路径串中以 ui 为路径段（大小写不敏感），如 scripts/tests/ui、tests/ui/tasks/foo.test.mjs——
+//    只处理含路径分隔符的路径串，段界按 / 或 \ 精确匹配 ui 段，不动 build 等段内子串；
+// 2) 指称形态：「UI」后紧跟 分区/用例/目录/测试（中间允许空白），如「UI 分区」「UI 用例」。
+// 取舍见本单 design.md「风险与边界」：「UI 测试」按测试语境放行属定向漏报（演示缺席可由人工核对补回），
+// 代价低于误报（不涉及界面的条目被打回、阻塞回执，BUG-20261215-001 的实际受害形态）。
+function f_stripTestContextUi(text) {
+  return text
+    .replace(/[A-Za-z0-9._\-]*(?:[/\\][A-Za-z0-9._\-]+)+/g, (m) => m.replace(/(^|[/\\])ui(?=[/\\]|$)/gi, '$1'))
+    .replace(/UI\s*(分区|用例|目录|测试)/g, '$1');
+}
+
 // REQ-20260908-021：ui-demo.html 状态——missing=缺失；placeholder=空/仅注释占位；ok=有实质内容
 function f_uiDemoState(dir) {
   let raw = null;
@@ -208,11 +233,14 @@ function f_uiDemoReasons(secs, probeText, dir) {
   const reasons = [];
   const demo = f_findSection(secs, '界面展示');
   const demoText = demo === undefined ? '' : demo.join('');
-  const isUiItem = UI_KEYWORDS.some((k) => probeText.includes(k))
+  // BUG-20261215-003：匹配前剔除测试语境的「UI」（见 stripTestContextUi 注释），两条调用通道
+  // （领取缺失原因、done 三查门槛）共用本函数，一处剔除同时生效。
+  const probe = f_stripTestContextUi(probeText);
+  const isUiItem = UI_KEYWORDS.some((k) => probe.includes(k))
     || demoText.includes(UI_DEMO_FILE); // 节内自行链接演示文件亦视为 UI 单
   const declaredNonUi = demo !== undefined && demoText.includes('不涉及界面改动');
   if (demo === undefined) {
-    if (UI_KEYWORDS.some((k) => probeText.includes(k))) reasons.push('涉及 UI 需界面展示');
+    if (UI_KEYWORDS.some((k) => probe.includes(k))) reasons.push('涉及 UI 需界面展示');
   } else if (!f_bodyMeaningful(demo)) {
     reasons.push('界面展示待补充');
   } else if (isUiItem && !declaredNonUi) {
@@ -399,7 +427,7 @@ function f_unfinishedRefineBatches(dataDir) {
       String(a.createdAt || '').localeCompare(String(b.createdAt || '')) ||
       String(a.batchId).localeCompare(String(b.batchId)));
 }
-function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, autoPlan = false, atbPath = ATB_PATH }) {
+function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, agent = null, modelSource = null, model = null, level = null, autoPlan = false, atbPath = ATB_PATH, parallelLimit = 3 }) {
   void batchId; // REQ-20260913-003：调度不依赖批次标识，参数仅作兼容
   void agent; // REQ-20260909-011：执行端无关，参数仅作兼容
   void developer; // REQ-20260910-027：开发人员已移除，参数仅作兼容（不再生成会话命名指令）
@@ -412,15 +440,15 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
   const common = [
     '你是当前项目的 AI 分析调度员，只负责派发与接收短回执。',
     '工作目录规则：子代理领取条目后，先进入领取回执给出的条目工作区（cd <工作区绝对路径>）；文件操作一律使用该工作区下的绝对路径，不要写进主仓；执行 Git、测试等命令时显式指定工作目录。',
-    '在当前项目的 Agent 会话中执行本提示词：可同时展开最多 3 个子代理并行完善，各自领取不同的已接受条目补全文档。',
-    '实时取单：任一子代理回执后立即核对（refine check），在途不足 3 且队列有余即补派下一项（需求优先、最旧优先）；运行中新接受的单立即可领取，无需任何并入操作；实时队列取空即本轮结束。',
+    `在当前项目的 Agent 会话中执行本提示词：可同时展开最多 ${parallelLimit} 个子代理并行完善，各自领取不同的已接受条目补全文档。`,
+    `实时取单：任一子代理回执后立即核对（refine check），在途不足 ${parallelLimit} 且队列有余即补派下一项（需求优先、最旧优先）；运行中新接受的单立即可领取，无需任何并入操作；实时队列取空即本轮结束。`,
     '子代理会话命名统一为：<条目编号>（与主调度会话区分）。',
-    '每个子代理只做一项、只领取一项；同时最多 3 个子代理并行、各自领取不同条目；不要让子代理再派发子代理。',
+    `每个子代理只做一项、只领取一项；同时最多 ${parallelLimit} 个子代理并行、各自领取不同条目；不要让子代理再派发子代理。`,
     'CLI 约定：atb 指 node 运行参数「CLI 入口」给出的命令（下同）。',
     '',
     '子代理流程（每项一个）：',
     '1. 领取：atb refine next --by refine-<序号> --dir <项目根>。若返回 worktree.path，在该目录读取代码、分析、修改用例和验证；条目文档用 itemDir，工作区失效时先恢复。',
-    '   （返回条目、目录、缺失原因；返回 busy（在途已达 3，等待回执）或 stop 时按提示结束本轮，把提示返回主会话）',
+    `   （返回条目、目录、缺失原因；返回 busy（在途已达 ${parallelLimit}，等待回执）或 stop 时按提示结束本轮，把提示返回主会话）`,
     '   领取/回执命令在子代理会话内执行（工作目录用 --dir 指定）。',
     '2. 阅读条目现有说明与项目代码/文档，直接编辑条目目录下的 markdown 补全：',
     '   需求只补 README：描述 + 验收标准；涉及 UI 时须含界面布局、交互行为、状态反馈与界面展示——',
@@ -445,7 +473,7 @@ function f_buildRefinePrompt({ projectRoot, batchId = null, developer = null, ag
     '   声明后只挂起当前条目（不占并行名额、不再领取它），队列继续领取后面的条目；人工在看板作答并确认后，该条目优先续跑、答案随续跑回传。',
     i_REFINE_DEMO_PERMIT_LINE,
     '4. 主会话核对：atb refine check --dir <项目根>',
-    '   nextAction=continue 时在途不足 3 且队列有余，补派下一个子代理；needs_attention 时等待在途子代理回执后再核对；stop 时结束。主会话只接收规定的短回执，不复制子代理的完整文档内容。',
+    `   nextAction=continue 时在途不足 ${parallelLimit} 且队列有余，补派下一个子代理；needs_attention 时等待在途子代理回执后再核对；stop 时结束。主会话只接收规定的短回执，不复制子代理的完整文档内容。`,
   ];
   const params = [
     '运行参数（随项目与任务变化，命令占位符以本区实际值为准）：',
@@ -564,10 +592,10 @@ function f_saveRefineRun(dataDir, run) {
   i_writeJsonAtomic(path.join(f_refineRunDir(dataDir, run.runId), 'run.json'), run);
 }
 
-// REQ-20261125-004 SPEC-05：条目用例文档（test-cases.md，存量名 testcase.md）里 code-ref-js
-// 引用块的原文清单——领取时记入运行记录，回执核验只对「本轮新登记」（原文不在清单里）的引用块
-// 要求红灯；原文逐字一致即领取时已有，不执行、不 lint。围栏正则与 refine-verification 一致，
-// 保证原文比对逐字相同。
+// REQ-20261125-004 SPEC-05：条目用例文档（test-cases.md，存量名 testcase.md）里 code-ref-js /
+// code-ref-swift 引用块的原文清单（REQ-20261215-002 起含 Swift 块）——领取时记入运行记录，回执
+// 核验只对「本轮新登记」（原文不在清单里）的引用块要求红灯；原文逐字一致即领取时已有，不执行、
+// 不 lint。围栏正则与 refine-verification 一致，保证原文比对逐字相同。
 function f_caseRefBlockTexts(docDir) {
   let text = '';
   for (const name of ['test-cases.md', 'testcase.md']) {
@@ -578,7 +606,7 @@ function f_caseRefBlockTexts(docDir) {
       text = ''; // 无此文档：尝试存量文件名
     }
   }
-  return [...text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)].map((m) => m[1]);
+  return [...text.matchAll(new RegExp('```code-ref-(?:' + i_stackLanguagePattern() + ')[ \\t]*\\r?\\n([\\s\\S]*?)```', 'g'))].map((m) => m[1]);
 }
 
 // REQ-20261125-004 SPEC-05 续接规则：条目上一次完善运行没有完成（挂起续跑、重新执行、释放、
@@ -1111,20 +1139,28 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       );
     }
     // REQ-20261212-003 SPEC-04：场景登记核验与悬空项核验并列叠加——用例文档「场景登记」节有
-    // SCEN 登记项时，逐项校验闭合标记（对应／处置）与引用目标存在性：对应引用的 SPEC 编号须在
-    // README 规格清单、SC 编号须是对应规格条目内的用例说明块，处置引用的 UC 编号须在「未覆盖
-    // 范围」节有登记；编号重复一并点名。无登记项不新增输入要求；修正后用原 RUN-ID 重试。
+    // SCEN 登记项时，逐项校验闭合标记（对应／处置）与引用目标存在性：需求条目对应引用的 SPEC
+    // 编号须在 README 规格清单、Bug 条目对应引用的 EXPECT 编号须在 README 预期行为清单
+    //（BUG-20261215-002）、SC 编号须是对应规格／预期条目内的用例说明块，处置引用的 UC 编号须在
+    //「未覆盖范围」节有登记；编号重复一并点名。无登记项不新增输入要求；修正后用原 RUN-ID 重试。
     const scenarioCasesDoc = readItemDoc(casesDocName);
     const scenarioProblems = i_verifyScenarioGate({
       casesDoc: { file: casesDocName, text: scenarioCasesDoc },
       readmeSpecIds: i_readmeSpecIds(pendingReadme),
+      readmeExpectIds: i_readmeExpectIds(pendingReadme),
       caseScIds: i_caseSpecScIds(scenarioCasesDoc),
+      itemType,
     });
     if (scenarioProblems.length) {
+      // 整体提示按条目类型出文案：Bug 条目不再出现「（对应：SPEC-xx SC-xx）」字样（BUG-20261215-002）。
+      const scenarioHint = itemType === 'bug'
+        ? '\n  场景每项以「（对应：EXPECT-xx SC-xx）」对应到预期行为与用例，或以「（处置：UC-xx）」交接到未覆盖范围登记项；'
+          + '引用的编号先在 README 预期行为清单、对应预期条目（##### SC-数字 用例说明块）或「未覆盖范围」节落实，再重试 refine done'
+        : '\n  场景每项以「（对应：SPEC-xx SC-xx）」对应到规格与用例，或以「（处置：UC-xx）」交接到未覆盖范围登记项；'
+          + '引用的编号先在 README 规格清单、对应规格条目（##### SC-数字 用例说明块）或「未覆盖范围」节落实，再重试 refine done';
       throw new i_AtbError(
         `完成核验未通过（场景登记引用与处置，${scenarioProblems.length} 项）：\n  - ${scenarioProblems.join('\n  - ')}`
-        + '\n  场景每项以「（对应：SPEC-xx SC-xx）」对应到规格与用例，或以「（处置：UC-xx）」交接到未覆盖范围登记项；'
-        + '引用的编号先在 README 规格清单、对应规格条目（##### SC-数字 用例说明块）或「未覆盖范围」节落实，再重试 refine done',
+        + scenarioHint,
       );
     }
     // REQ-20260909-010：done 核验允许 accepted | planned——人工提前移入计划（planned）时完善结果
@@ -1146,7 +1182,9 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       throw new i_AtbError(
         `完善完整性核验未通过（UI 演示三查）：${uiGateReasons.join('、')}` +
         '——请补齐界面展示节（正文链接 ./ui-demo.html）并在条目目录创建 ui-demo.html 可交互演示后重试，' +
-        '或改用 refine fail 登记原因',
+        '或改用 refine fail 登记原因；' +
+        // BUG-20261215-003：保护写法写进拒绝信息，用户按提示即可自助放行，无需读源码找写法
+        '如条目实际不涉及界面改动，可在界面展示节写明「不涉及界面改动」放行',
       );
     }
     // REQ-20261125-005：带工作区的条目，核验（引用解析、lint、红灯）都在工作区里进行；
@@ -1163,6 +1201,12 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       litenviEnabled: i_effectiveLitenviEnabled(i_projectRootOfBoard(dataDir)),
       // REQ-20261125-004 SPEC-05：领取时已有的引用块（原文一致）不再要求红灯、不执行、不 lint
       existingRefs: Array.isArray(run.existingCaseRefs) ? run.existingCaseRefs : [],
+      // REQ-20261215-002：Swift 用例的测试目标推导按任务设置声明的测试目录
+      testDirs: i_loadTaskSettings(dataDir).testing.testDirs,
+      // BUG-20261215-015：Package.swift 推导不出测试 target 时，目标名取任务设置 swiftTargets 声明
+      swiftTargets: i_loadTaskSettings(dataDir).testing.swiftTargets,
+      // BUG-20261218-011：JS 用例红灯核验运行器的显式声明与登记用例运行入口同源（任务设置 testing 分区）
+      tsTestCommand: i_loadTaskSettings(dataDir).testing.tsTestCommand,
     });
     // 私有流程：异步核验 / 系统提交期间若运行已结束或条目被人工移走，不得用旧快照覆盖新状态——
     // 核验后与系统提交的每个等待点之后都要复核（BUG-20261125-001：提交在途时被释放的运行，
@@ -1461,9 +1505,10 @@ export function i_checkRefineLoop(dataDir) {
   } else {
     const busy = new Set([...activeRuns.map((r) => r.itemId), ...heldByItem, ...failedItems]);
     const freeCandidate = i_refineCandidates(dataDir).some((c) => !busy.has(c.id));
-    if (activeRuns.length >= i_REFINE_PARALLEL_LIMIT) {
+    const parallelLimit = i_refineParallelLimit(dataDir); // REQ-20261216-003：按任务设置生效值
+    if (activeRuns.length >= parallelLimit) {
       nextAction = 'needs_attention';
-      notice = `在途已达 ${i_REFINE_PARALLEL_LIMIT}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对后补派`;
+      notice = `在途已达 ${parallelLimit}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对后补派`;
     } else if (freeCandidate) {
       nextAction = 'continue';
     } else if (heldConfirms.length) {
@@ -1520,17 +1565,23 @@ export function i_nextRefineItemLoop(dataDir, { owner = null } = {}) {
     const runs = f_refineLoopRuns(dataDir);
     const activeRuns = runs
       .filter((r) => !f_FINAL_REFINE_PHASES.has(r.phase) && r.phase !== 'interrupted' && !heldByItem.has(r.itemId));
-    if (activeRuns.length >= i_REFINE_PARALLEL_LIMIT) {
+    const parallelLimit = i_refineParallelLimit(dataDir); // REQ-20261216-003：按任务设置生效值
+    if (activeRuns.length >= parallelLimit) {
       return {
         stop: 'busy',
         counts: f_refineLoopCounts(dataDir),
-        notice: `在途已达 ${i_REFINE_PARALLEL_LIMIT}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对（atb refine check）后补派`,
+        notice: `在途已达 ${parallelLimit}（${activeRuns.map((r) => r.itemId).join('、')}）：等待任一子代理回执并核对（atb refine check）后补派`,
       };
     }
     // 本轮已回执失败且未被人工重新接受的条目不再领取（README 待确认第 2 条口径）
     const failedThisLoop = f_refineLoopFailedItems(dataDir, runs);
     const busy = new Set([...activeRuns.map((r) => r.itemId), ...heldByItem]);
-    const testingInstructions = i_litenviInstructions(i_projectRootOfBoard(dataDir), 'refine').join('\n');
+    const projectRootForLoop = i_projectRootOfBoard(dataDir);
+    const langWarning = i_manifestLanguageWarning(projectRootForLoop);
+    const baseTestingInstructions = i_litenviInstructions(projectRootForLoop, 'refine').join('\n');
+    const testingInstructions = langWarning
+      ? [langWarning, baseTestingInstructions].filter(Boolean).join('\n')
+      : baseTestingInstructions;
     // BUG-20261204-001：领取顺序在「需求优先、最旧优先」之上分三档——①有人工确认续跑记录的条目
     // 优先续跑（对齐批次世界 retryItems 重排队首，REQ-20261129-001）；②尚无终态运行的新候选居中；
     // ③已有终态 loop 运行、经人工驳回/移出计划后重新接受的条目靠后（对齐 REQ-20260907-003 /
@@ -1649,12 +1700,14 @@ export function i_nextRefineItemLoop(dataDir, { owner = null } = {}) {
 }
 
 // 分析 loop 调度提示词（与批次版同一构建，领取即开新一轮，不含批次号）。
+// REQ-20261216-003：并行上限行按任务设置「AI 分析并发度」生效值生成（缺省 3 时输出与旧口径逐字一致）。
 export function i_refineLoopPrompt(dataDir, { projectRoot = null, modelSource = 'follow' } = {}) {
   const root = projectRoot || i_projectRootOfBoard(dataDir);
   return f_buildRefinePrompt({
     projectRoot: root,
     modelSource: modelSource === 'follow' ? 'follow' : (modelSource === 'manual' ? 'manual' : null),
     autoPlan: i_refineAutoPlanOn(dataDir),
+    parallelLimit: i_refineParallelLimit(dataDir),
   });
 }
 

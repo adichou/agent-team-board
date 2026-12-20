@@ -21,7 +21,7 @@
 
 （2026-11-28 开发轮合并 dev 后补充：dev 上 REQ-20261127-002 引入的收口合回验证在合回前运行「npm run lint」并重跑条目已登记的用例。装配相应补了两处环境承接，不改变任何用例的输入与断言：npm 命令在命令边界承接——`npm run lint` 在样例项目照常通过，其余 npm 调用一律失败；运行器对两个消费方分别回答——完善回执的红灯核验（异步调用）沿用原红灯口径，收口合回验证（带超时的同步调用）重跑已登记用例时按开发完成阶段的口径回答绿灯。用例的业务断言与预期没有放宽。）
 
-运行命令：`node --test scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs`。静态检查：`node node_modules/eslint/bin/eslint.js --max-warnings 0 scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs`。复用项目已有的 litenvi-node 0.1.0，没有新增依赖。
+运行命令：`node --test scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs scripts/tests/config/litenvi-dev.test.mjs`（SC-11 自 2026-12-01 起在后一个文件，属 config 分区）。静态检查：`node node_modules/eslint/bin/eslint.js --max-warnings 0 scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs`。复用项目已有的 litenvi-node 0.1.0，没有新增依赖。
 
 **用例影响**。本轮在下列已有用例中补齐真实入口和输入条件，保留原有验收标准。其余条目的用例影响见下一张表。
 
@@ -115,8 +115,10 @@
 对应 SPEC-01。前置：真实插件树，空的输出目录。操作：`atb pack`，读取产物里的 litenvi-dev 技能说明。预期：分发技能要求开发新增用例登记到 `test-cases.md` 的 `code-ref-js` 引用块，并说明上报时会检查。当前红灯：分发技能里没有登记要求。
 
 ```code-ref-js
-{"path":"scripts/tests/bin/tasks/case-registration-req-20261125-004.test.mjs","method":"testPackedDevSkillRequiresRegistration"}
+{"path":"scripts/tests/config/litenvi-dev.test.mjs","method":"testPackedDevSkillRequiresRegistration"}
 ```
+
+（2026-12-01 调整，经 REQ-20261130-004 实施：这条用例只是读取 `skills/litenvi-dev/SKILL.md` 的原文并断言文字要求，不执行任何 atb 命令，却一直放在要求调用命令入口的 bin 分区，被 lint 规则 `atb/no-undeclared-entry-in-test` 报「没有调用命令入口」。技能文件是交付给 Agent 阅读的配置，所以把用例整条搬到 config 分区的约定守护文件 `scripts/tests/config/litenvi-dev.test.mjs`。用例名、三条断言、单号都没变；上面的「操作」一句是分析时写的 `atb pack`，实际用例一直是直接读仓库里的技能文件。）
 
 ### SPEC-02 登记后的页签呈现与运行（沿用现有能力）
 

@@ -2,7 +2,6 @@
 // 覆盖面：sidecar 事件落位、slowCases 带 file、sidecar 附加参数形态（SC-01）；事件文件缺失回退
 // TAP 解析（SC-02，兼 SPEC-08 降级口径）。
 import path from 'node:path';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 
 import assert from 'node:assert/strict';
@@ -53,10 +52,17 @@ const f_NPM_TEST_ARGVS = [];
 function f_setupNpm(fs, outputs) {
   (fs.writeTextFile ?? fs.writeFileSync.bind(fs))('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } }));
   let index = 0;
-  mgr.t_defineUserCommand('npm', {
+  mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null); proc.emit('close', 0, null); // 静态检查段即时通过（REQ-20261218-006 SPEC-03：栈目录命令）
+    },
+  });
+  // REQ-20261218-006 SPEC-03：node 替身回应覆盖率测试段（栈目录命令），原 npm 替身测试段逻辑原样迁移
+  mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: 1, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { proc.emit('exit', 0, null); proc.emit('close', 0, null); return; } // lint 段即时通过，序列只按测试段消耗
+ // lint 段即时通过，序列只按测试段消耗
       const item = outputs[Math.min(index, outputs.length - 1)];
       index += 1;
       if (item.recordArgv) f_NPM_TEST_ARGVS.push([...argv]);
@@ -71,7 +77,7 @@ function f_setupNpm(fs, outputs) {
       if (item.stdout) proc.stdout.write(item.stdout);
       proc.emit('exit', item.exitCode ?? 0, null);
       proc.emit('close', item.exitCode ?? 0, null);
-    },
+      },
   });
 }
 
@@ -98,15 +104,6 @@ async function f_runOnce(f, statuses) {
 // 打开全局面板「定时测试结果」区（登记入口与告警块在全局面板与任务页签共用同一渲染）
 // 登记弹窗操作：点告警行「登记为例外」→ 弹窗里改上限 / 填理由 → 保存（定位全部按文案，绑定规格界面设计）
 // git 观测（内存真实 git）：最近一次提交主题与涉及文件
-// 时钟遮蔽注入（仅 cron-tasks.mjs；与 cron-coverage-duration 同型）
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -139,9 +136,11 @@ test('SC-01 sidecar 事件落位且耗时元素带文件', async function testSl
   } });
   await f_ensureTask(f);
   const run = await f_runOnce(f, ['ok']);
-  const testArgv = f_NPM_TEST_ARGVS.find((a) => a[0] === 'run' && a[1] === 'test:coverage');
-  assert.ok(testArgv, `npm 替身应收到测试段命令：${JSON.stringify(f_NPM_TEST_ARGVS)}`);
-  assert.ok(testArgv.slice(2).some((a) => String(a).trim() === '--'), '测试段命令应经 npm `--` 附加 reporter 参数');
+  // REQ-20261218-006 SPEC-03：覆盖率测试段为栈目录命令（node --test --experimental-test-coverage …，
+  // 不经 npm `--` 附加），reporter 参数直接接在栈命令实参之后
+  const testArgv = f_NPM_TEST_ARGVS.find((a) => a.includes('--experimental-test-coverage'));
+  assert.ok(testArgv, `node 替身应收到覆盖率测试段命令（REQ-20261218-006 SPEC-03 栈目录命令）：${JSON.stringify(f_NPM_TEST_ARGVS)}`);
+  assert.deepEqual(testArgv.slice(0, 2), ['--test', '--experimental-test-coverage'], '覆盖率测试段应为栈命令形态（记录不含命令名）');
   const reporterValues = f_argValues(testArgv, '--test-reporter');
   const destinationValues = f_argValues(testArgv, '--test-reporter-destination');
   assert.ok(reporterValues.includes('tap'), `应显式保留 tap reporter 到 stdout：${JSON.stringify(reporterValues)}`);

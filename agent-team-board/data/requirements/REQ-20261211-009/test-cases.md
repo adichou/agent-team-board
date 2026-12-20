@@ -84,6 +84,8 @@
   - 回归：`node --test scripts/tests/ui/requirements/card-commit-hash-bug-20261129-010.test.mjs` → 5/5 绿；`node --test scripts/tests/ui/requirements/commit-poll-by-lane-req-20261211-009.test.mjs` → 2/2 绿；`node --test scripts/tests/ui/board/view-poll-stop-req-20261211-009.test.mjs` → 3/3 绿；`node --test scripts/tests/ui/requirements/board-slim-payload-req-20261211-009.test.mjs` → 1/1 绿；`node --test scripts/tests/ui/i18n/i18n-wiring.test.mjs` → 4/4 绿
   - `npx eslint scripts/tests/bin/tasks/deferred-mergeback-server-timer-req-20261211-009.test.mjs scripts/tests/ui/site/site-layout.test.mjs scripts/tests/ui/requirements/detail-commit-req-20261130-005.test.mjs` → 0 错误 0 警告
 
+REQ-20261217-008 修订（2026-12-17，装配下沉，用例仍在原文件、方法名不变）：f_startBoard 的世界装配与启动等待改由 lite-board 共享 i_ensureServer 承接（传独立项目根 + ATB_REGISTRY + setup 播种回调）——文件内自写的 f_freePort、五门面 t_mock、/tmp 与板根骨架目录、spawn 与 60 拍拨动驱动循环全部删除；特有夹具（条目文档与状态、package.json、注册表、内存 Git）改在 setup 回调播种，给 server.mjs 注入 lite-timer 的 register 钩子保持不动（归 REQ-20261212-004 移除范围）。断言不变：serve 启动成功由共享装配的退出码校验承接（code 非 0 即装配失败），健康接口就绪、全程零 /api/board、延后标记被服务端定时器补做清除、工作区清理与 dev 前进断言一字未动。修订原因是 REQ-20261217-008 改了装配等待方式并把世界装配下沉共享入口，不是本条需求行为变化。
+
 ## 具体用例
 
 ### SPEC-01 列表接口只下发卡片用到的字段

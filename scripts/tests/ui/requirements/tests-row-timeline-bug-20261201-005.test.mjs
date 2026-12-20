@@ -65,7 +65,7 @@ async function f_claim(t) {
 
 // 私有：上报后的后续提交进入主仓关联提交；从页面生成代码检视并等待报告区出现。
 async function f_review(f) {
-  await i_lane(f, 'confirming');
+  await i_lane(f, 'developing');
   await i_openItem(f, f.a.id);
   await f.page.locator('#drawer [data-report-gen]').click();
   await expect(f.page.locator("#drawer [data-report-gen]"), "生成结束后基本信息按钮应恢复可用").toBeEnabled({ timeout: 30000 });

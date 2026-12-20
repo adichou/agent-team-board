@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261220-016 上架目标说明文案 — 缺陷现象与期望状态对照</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --line: #e3e6ea; --ink: #1f2328; --ink-2: #59636e;
+    --ok: #1a7f37; --bad: #cf222e; --accent: #0969da; --chip-bg: #eef1f4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink);
+         font: 14px/1.65 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--ink-2); margin: 0 0 16px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .bar button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px;
+                background: var(--panel); cursor: pointer; font-size: 13px; }
+  .bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; }
+  .card.defect h2 { color: var(--bad); }
+  .card.expect h2 { color: var(--ok); }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px;
+         background: var(--chip-bg); color: var(--ink-2); margin-left: 8px; vertical-align: 2px; }
+  /* 模拟设置页「上架目标」面板结构：选项 → 折叠区 → 保存 */
+  .rt-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px;
+            border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+  .rt-opt input { margin-top: 3px; }
+  .rt-opt strong { display: block; }
+  .rt-opt .muted { color: var(--ink-2); font-size: 12px; }
+  details.settings-fold { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 12px 0; }
+  details.settings-fold summary { cursor: pointer; font-weight: 600; }
+  details.settings-fold p { margin: 8px 0 0; color: var(--ink-2); font-size: 12.5px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  .btn { padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .status { color: var(--ink-2); font-size: 12.5px; }
+  .loading { color: var(--ink-2); padding: 24px 0; text-align: center; }
+  .failed { color: var(--bad); padding: 12px 0; }
+  .stale { background: #fff8cd; outline: 1px dashed #d4a72c; outline-offset: 3px; border-radius: 3px; padding: 1px 3px; }
+  .fresh { background: #dafbe1; outline: 1px dashed #1a7f37; outline-offset: 3px; border-radius: 3px; padding: 1px 3px; }
+  .legend { margin-top: 16px; color: var(--ink-2); font-size: 12.5px; }
+  .legend b { color: var(--ink); }
+  ul.points { margin: 8px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<h1>BUG-20261220-016 设置页「上架目标」说明文案对照</h1>
+<p class="sub">左：缺陷现象（修复前，描述已退役的五步 / 六步流程）；右：期望状态（修复后，与十三步动作清单一致）。可切换上下面板状态。</p>
+
+<div class="bar" id="viewBar">
+  <button data-view="both" class="on">左右对照</button>
+  <button data-view="defect">只看缺陷</button>
+  <button data-view="expect">只看期望</button>
+</div>
+<div class="bar" id="stateBar">
+  <button data-state="normal" class="on">正常</button>
+  <button data-state="loading">加载中</button>
+  <button data-state="failed">读取失败</button>
+</div>
+
+<div class="wrap">
+  <!-- 左：缺陷现象（修复前） -->
+  <div class="card defect" id="defectCard">
+    <h2>缺陷现象（修复前）<span class="tag">当前线上文案</span></h2>
+    <div class="panel-live" data-live="defect">
+      <label class="rt-opt"><input type="radio" name="rtD" value="app-store" checked>
+        <span><strong>App Store</strong><span class="muted">启用内测与上架检查流程</span></span></label>
+      <label class="rt-opt"><input type="radio" name="rtD" value="npm">
+        <span><strong>NPM</strong><span class="muted">发布到 npm 仓库（按 package.json 的 npm 发布配置）</span></span></label>
+      <label class="rt-opt"><input type="radio" name="rtD" value="none">
+        <span><strong>不涉及</strong><span class="muted">保持五步版本计划（默认）</span></span></label>
+      <details class="settings-fold" open>
+        <summary>各目标的具体影响</summary>
+        <p><span class="stale">App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。</span></p>
+        <p><span class="stale">NPM：上架目标记录为 npm；版本计划保持五步，</span>npm 发布链路按 package.json 的 npm 发布配置启用。</p>
+        <p><span class="stale">不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。</span></p>
+      </details>
+      <div class="toolbar"><button class="btn primary">保存</button><span class="status role-status">已保存。版本计划页签与发布检查按新目标即时生效。</span></div>
+    </div>
+    <ul class="points">
+      <li>「六步」「五步」「ASC 上架状态」「上架区域」均为 REQ-20261215-004 已删除的旧流程概念，界面上找不到对应物。</li>
+      <li>黄色底纹 = 过期文案；黑色文字部分为仍然正确的表述。</li>
+    </ul>
+  </div>
+
+  <!-- 右：期望状态（修复后） -->
+  <div class="card expect" id="expectCard">
+    <h2>期望状态（修复后）<span class="tag">内容要点示意，措辞可在要点内调整</span></h2>
+    <div class="panel-live" data-live="expect">
+      <label class="rt-opt"><input type="radio" name="rtE" value="app-store" checked>
+        <span><strong>App Store</strong><span class="muted">记录目标为 app-store；第⑬步按本地版本包口径完成</span></span></label>
+      <label class="rt-opt"><input type="radio" name="rtE" value="npm">
+        <span><strong>NPM</strong><span class="muted">发布到 npm 仓库（按 package.json 的 npm 发布配置）</span></span></label>
+      <label class="rt-opt"><input type="radio" name="rtE" value="none">
+        <span><strong>不涉及</strong><span class="muted">默认目标：第⑬步跳过发布</span></span></label>
+      <details class="settings-fold" open>
+        <summary>各目标的具体影响</summary>
+        <p><span class="fresh">App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；未检测到 ASC 凭据（~/.appstoreconnect/config.json）时需先完成配置。</span></p>
+        <p><span class="fresh">NPM：上架目标记录为 npm；第⑬步按 package.json 的 npm 发布配置上传 npm 仓库（未配置仓库时按本地版本包完成、不上传）。</span></p>
+        <p><span class="fresh">不涉及：上架目标记录为 none（默认）；第⑬步跳过发布，其余步骤照常执行。</span></p>
+      </details>
+      <div class="toolbar"><button class="btn primary">保存</button><span class="status role-status">已保存。版本计划页签与发布检查按新目标即时生效。</span></div>
+    </div>
+    <ul class="points">
+      <li>绿色底纹 = 与当前行为一致的新文案；关键词「十三步」「本地版本包」「跳过发布」「package.json 的 npm 发布配置」为用例断言依据。</li>
+      <li>不含「六步 / 五步 / ASC 上架状态 / 上架区域」；布局、控件与交互全部不变，只改文字。</li>
+    </ul>
+  </div>
+</div>
+
+<div class="legend">
+  <b>状态说明：</b>「正常」即上图两栏；「加载中」与「读取失败」是该面板既有的加载与失败态（本次不改，仅示意文案更新不影响它们）；无「空态」——上架目标恒有取值（缺省「不涉及」）。保存提示条文案「已保存。版本计划页签与发布检查按新目标即时生效。」维持现状。
+</div>
+
+<script>
+(function () {
+  var viewBar = document.getElementById('viewBar');
+  var stateBar = document.getElementById('stateBar');
+  var defectCard = document.getElementById('defectCard');
+  var expectCard = document.getElementById('expectCard');
+
+  // 视图切换：对照 / 只看缺陷 / 只看期望
+  viewBar.addEventListener('click', function (e) {
+    var btn = e.target.closest('button'); if (!btn) return;
+    Array.prototype.forEach.call(viewBar.children, function (b) { b.classList.remove('on'); });
+    btn.classList.add('on');
+    var v = btn.dataset.view;
+    defectCard.style.display = (v === 'expect') ? 'none' : '';
+    expectCard.style.display = (v === 'defect') ? 'none' : '';
+  });
+
+  // 状态切换：把两栏的可交互面板替换为加载中 / 失败态示意（结构与线上面板一致，仅演示）
+  function panelHtml(state, side) {
+    if (state === 'loading') return '<div class="loading">正在读取上架目标…</div>';
+    if (state === 'failed') return '<div class="failed">上架目标读取失败：模拟网络错误</div>' +
+      '<div class="toolbar"><button class="btn" onclick="alert(\'演示：点「重新读取」重新拉取上架目标配置\')">重新读取</button></div>';
+    return side === 'defect' ? DEFECT : EXPECT;
+  }
+  var DEFECT = document.querySelector('[data-live="defect"]').innerHTML;
+  var EXPECT = document.querySelector('[data-live="expect"]').innerHTML;
+  stateBar.addEventListener('click', function (e) {
+    var btn = e.target.closest('button'); if (!btn) return;
+    Array.prototype.forEach.call(stateBar.children, function (b) { b.classList.remove('on'); });
+    btn.classList.add('on');
+    var s = btn.dataset.state;
+    document.querySelector('[data-live="defect"]').innerHTML = panelHtml(s, 'defect');
+    document.querySelector('[data-live="expect"]').innerHTML = panelHtml(s, 'expect');
+  });
+})();
+</script>
+</body>
+</html>

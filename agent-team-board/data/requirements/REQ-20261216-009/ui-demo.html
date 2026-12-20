@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261216-009 界面演示 — 测试运行器分区新增 TypeScript 测试命令</title>
+<style>
+  :root {
+    --border: #d0d7de;
+    --muted: #6b7280;
+    --primary: #2563eb;
+    --ok: #16a34a;
+    --err: #dc2626;
+    --bg: #f6f8fa;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: #1f2328; background: #fff; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .page-note { color: var(--muted); font-size: 12px; margin: 0 0 20px; }
+  .board { max-width: 640px; }
+  section.cx-config { border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: var(--bg); }
+  section.cx-config h3 { margin: 0 0 4px; font-size: 15px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  label.field { display: block; margin: 10px 0 0; font-weight: 600; }
+  label.field textarea, label.field input {
+    display: block; width: 100%; margin-top: 4px; padding: 6px 8px;
+    border: 1px solid var(--border); border-radius: 6px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #fff; color: inherit;
+  }
+  label.field textarea { resize: vertical; }
+  .field-hint { font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .dep-toolbar { margin-top: 14px; display: flex; align-items: center; gap: 10px; }
+  button.btn.primary { background: var(--primary); color: #fff; border: none; border-radius: 6px; padding: 6px 16px; font-size: 13px; cursor: pointer; }
+  button.btn.primary:disabled { opacity: .6; cursor: default; }
+  #trtStatus { color: var(--muted); }
+  #trtStatus.ok { color: var(--ok); }
+  #trtStatus.err { color: var(--err); }
+  .demo-block { margin-top: 20px; border: 1px dashed var(--border); border-radius: 8px; padding: 14px 16px; }
+  .demo-block h2 { font-size: 14px; margin: 0 0 8px; }
+  .demo-output { font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; background: #0d1117; color: #e6edf3; border-radius: 6px; padding: 10px 12px; margin-top: 8px; min-height: 42px; }
+  .demo-output .bad { color: #ff7b72; }
+  .demo-output .good { color: #7ee787; }
+  button.btn.ghost { background: #fff; color: var(--primary); border: 1px solid var(--border); border-radius: 6px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="board">
+  <h1>测试运行器分区 — 新增「TypeScript 测试命令」</h1>
+  <p class="page-note">REQ-20261216-009 界面演示（静态可交互稿，数据不落盘）。任务设置页「测试运行器」分区仅新增一个输入框，其余字段与保存流程维持现状；「测试用例」页签引用卡、条目抽屉与确认页不改动。</p>
+
+  <section class="cx-config task-settings test-runner-settings" aria-label="测试运行器">
+    <h3>测试运行器</h3>
+    <p class="muted small" style="margin:2px 0 8px">自动推断不出测试位置时，按此处声明执行。</p>
+    <label class="field">测试目录（每行一个仓库根相对路径）
+      <textarea id="trtDirs" rows="3" placeholder="Tests/AppTests">tests/ui</textarea>
+    </label>
+    <label class="field">Swift target（可选，逗号分隔）
+      <input id="trtSwiftTargets" value="" placeholder="AppTests" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="field">scheme（可选）
+      <input id="trtScheme" value="" placeholder="CamMediaMan" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="field">destination（可选）
+      <input id="trtDestination" value="" placeholder="platform=iOS Simulator,name=iPhone 16" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="field">Python 命令
+      <input id="trtPython" value="python3" placeholder="python3" autocomplete="off" spellcheck="false">
+    </label>
+    <label class="field">TypeScript 测试命令（可选）
+      <input id="trtTsCommand" value="" placeholder="node --import tsx --test" autocomplete="off" spellcheck="false">
+      <div class="field-hint">留空按项目清单推断（声明 tsx 时为 node --import tsx --test）；缺 tsx 时用例按无法运行处理并提示排查。</div>
+    </label>
+    <div class="dep-toolbar">
+      <button type="button" class="btn primary" id="trtSave">保存</button>
+      <span class="muted small" id="trtStatus" role="status">已加载设置</span>
+    </div>
+  </section>
+
+  <div class="demo-block">
+    <h2>缺 tsx 时的报错示例（SPEC-06 文案口径）</h2>
+    <p class="muted small">项目未声明 tsx 时，单条运行按「无法运行」返回明确错误，点名缺少的加载器与受影响文件；不执行任何命令、不判通过或失败。</p>
+    <button type="button" class="btn ghost" id="demoErr">看一下报错示例</button>
+    <div class="demo-output" id="demoOut">（点击按钮查看示例报错）</div>
+  </div>
+</div>
+
+<script>
+  // 保存交互演示：留空 = 清除声明（跟随推断）；非空按声明保存。真实实现走 testing 分区局部提交。
+  document.getElementById('trtSave').addEventListener('click', function () {
+    var status = document.getElementById('trtStatus');
+    var ts = document.getElementById('trtTsCommand').value.trim();
+    status.classList.remove('ok', 'err');
+    if (ts && !/^node\s/.test(ts)) {
+      status.textContent = '保存失败：TypeScript 测试命令需以 node 开头（示例：node --import tsx --test）';
+      status.classList.add('err');
+      return;
+    }
+    status.textContent = ts
+      ? '已保存测试运行器设置（TypeScript 测试命令：' + ts + '）'
+      : '已保存测试运行器设置（TypeScript 测试命令留空：按项目清单推断）';
+    status.classList.add('ok');
+  });
+
+  // 缺 tsx 报错示例（文案口径演示，非真实接口）。
+  document.getElementById('demoErr').addEventListener('click', function () {
+    document.getElementById('demoOut').innerHTML =
+      '<span class="bad">无法运行：tests/ui/home.test.ts 需要 TypeScript 加载器 tsx。' +
+      '项目 package.json 未声明 tsx，任务设置也未声明 TypeScript 测试命令。</span>\n' +
+      '<span class="muted">排查：在项目执行 npm install -D tsx，或在看板「测试运行器」分区显式声明 TypeScript 测试命令。</span>';
+  });
+</script>
+</body>
+</html>

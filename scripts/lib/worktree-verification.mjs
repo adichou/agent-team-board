@@ -1,9 +1,21 @@
-// 合回验证以登记的 Node 用例为范围。进程输出保存到工作区外的运行记录。
+// 合回验证以登记的关联用例为范围（REQ-20261215-002 起含 Swift）。进程输出保存到工作区外的运行记录。
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
+// REQ-20261216-012 SPEC-05：合回前验证与合回后复验按实际受检工作区（root）的清单判定 Swift
+// 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
+// --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
+import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
+// BUG-20261218-011：JS 关联用例运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器时前置
+// 同一加载器，否则裸 node --test），合回前验证 / 合回后复验与 npm test 口径一致。
+import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
+// REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
+// BUG-20261219-016：收口 lint 命令经 i_stackOf 路由栈对象取用（调 lint 方法），不再写死
+import { i_stackLanguagePattern, i_stackOf } from './stack-support/lang-router.mjs';
 
 const GIT_TIMEOUT_MS = 60_000;
 // 合回验证命令的缺省时限（BUG-20261213-004）：固定 300 秒会误杀能完成但耗时较长的项目 lint
@@ -18,28 +30,91 @@ const BEFORE = '## 合回前验证';
 const AFTER = '## 合回后复验';
 const REPORT_START = '<!-- atb-closeout-verification -->';
 
-// 私有：读出条目用例文档里按登记顺序排列的引用块（path、method）。
+// 私有：读出条目用例文档里按登记顺序排列的引用块（path、method、lang；code-ref-js / code-ref-swift，
+// REQ-20261215-002）。
 function f_caseRefs(itemDir) {
   const filename = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
   if (!filename) return [];
   const text = fs.readFileSync(filename, 'utf8');
-  return [...text.matchAll(/```code-ref-js[ \t]*\r?\n([\s\S]*?)```/g)].map(([, json]) => JSON.parse(json));
+  return [...text.matchAll(new RegExp('```code-ref-(' + i_stackLanguagePattern() + ')[ \\t]*\\r?\\n([\\s\\S]*?)```', 'g'))].map(([, lang, json]) => ({ ...JSON.parse(json), lang: lang || 'js' }));
 }
 
-// 内部：收集已登记的可运行用例，同一个文件内按实际用例名筛选。
-export function i_closeoutCases(root, itemDir) {
+// 内部：收集已登记的关联用例（REQ-20261215-002；REQ-20261216-009 起 .ts 用例单列一组）：
+// JS 引用解析为「文件 + 用例名」（files，同一文件内按实际用例名筛选）；.ts 引用同样解析为
+// 「文件 + 用例名」（tsFiles，运行器按 TS 栈目录 lintest-info 唯一装配推导——任务设置 tsTestCommand 显式
+// 声明优先于清单 tsx 推断，推导不可用时直接失败并点名 tsx 与文件，不让登记用例静默跑不了）；
+// Swift 引用解析为「测试目标 + 方法」（swift，key → { file, target, methods }，推导不出目标的
+// 按文件分组）。size 为三组总数，供调用方判断有没有用例可跑。
+// testDirs / swiftTargets（BUG-20261215-015）：任务设置 testing 分区声明，供 Swift 测试目标
+// 推导——root 的 Package.swift 声明优先，推导不出再取 swiftTargets 声明，仍不行沿既有缺省约定；
+// tsTestCommand（REQ-20261216-009）：任务设置 testing 分区声明的 TypeScript 测试命令（可空，
+// 空 = 跟随项目清单 tsx 推断）。jsRunner（BUG-20261218-011）：JS 组运行器在收集时按 JS 栈目录
+// 唯一事实源一次推导（任务设置显式声明优先、项目 test 脚本推导次之，推导不出回退裸 node --test），
+// 同步 / 异步两体的 files 组执行统一取用。
+export function i_closeoutCases(root, itemDir, { testDirs = [], swiftTargets = [], tsTestCommand = '' } = {}) {
   const files = new Map();
+  const tsFiles = new Map();
+  let tsRunner = null;
+  // BUG-20261218-011：JS 组运行器在收集时一次推导（与 TS 运行器同形态），files 组执行时直接取用，
+  // 不再各自拼裸 node --test。
+  const jsRunner = i_jsTestRunnerOf(root, { tsTestCommand });
+  const swift = new Map();
   for (const ref of f_caseRefs(itemDir)) {
-    const result = i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang: 'js' });
-    if (!result.ok || !result.runnable || !result.caseName) {
-      throw new Error(`无法运行关联用例 ${ref.path} / ${ref.method}：${result.error || '不是具名 Node 测试'}`);
+    const lang = ref.lang === 'swift' ? 'swift' : 'js';
+    const result = i_resolveCaseRef({ root, path: ref.path, method: ref.method, lang });
+    if (lang === 'js') {
+      if (!result.ok || !result.runnable || !result.caseName) {
+        throw new Error(`无法运行关联用例 ${ref.path} / ${ref.method}：${result.error || '不是具名 Node 测试'}`);
+      }
+      const filename = path.resolve(root, ref.path);
+      if (!fs.realpathSync(filename).startsWith(fs.realpathSync(root) + path.sep)) throw new Error(`关联用例越出项目根：${ref.path}`);
+      if (/\.ts$/i.test(ref.path)) {
+        if (!tsRunner) {
+          tsRunner = i_tsTestRunnerOf(root, { tsTestCommand });
+          if (!tsRunner.available) throw new Error(`无法运行关联用例 ${ref.path} / ${ref.method}：${tsRunner.error}。受影响文件：${ref.path}`);
+        }
+        if (!tsFiles.has(ref.path)) tsFiles.set(ref.path, new Set());
+        tsFiles.get(ref.path).add(result.caseName);
+      } else {
+        if (!files.has(ref.path)) files.set(ref.path, new Set());
+        files.get(ref.path).add(result.caseName);
+      }
+    } else {
+      if (!result.ok) throw new Error(`无法运行关联用例 ${ref.path} / ${ref.method}：${result.error}`);
+      const target = i_swiftTestTargetOf(ref.path, { root, testDirs, swiftTargets });
+      const key = target || ref.path;
+      if (!swift.has(key)) swift.set(key, { file: ref.path, target, methods: new Set() });
+      swift.get(key).methods.add(ref.method);
     }
-    const filename = path.resolve(root, ref.path);
-    if (!fs.realpathSync(filename).startsWith(fs.realpathSync(root) + path.sep)) throw new Error(`关联用例越出项目根：${ref.path}`);
-    if (!files.has(ref.path)) files.set(ref.path, new Set());
-    files.get(ref.path).add(result.caseName);
   }
-  return files;
+  return { files, tsFiles, tsRunner, jsRunner, swift, size: files.size + tsFiles.size + swift.size };
+}
+
+// 私有：swift 范围执行空匹配的失败结论条目（REQ-20261215-002 SPEC-02-3）：退出码 0 但输出里没有
+// 登记方法的执行记录时不得按退出码放行——补记一条失败结论（随命令账本落盘），原因点名登记方法
+// 与本次实际执行的命令（REQ-20261216-012：命令按受检目录模式路由，账本如实记录所用形态）。
+function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran, args) {
+  const commandText = i_swiftLabel(args);
+  const entry = {
+    step, at: new Date().toISOString(), root, revision,
+    command: 'swift', args: [...args],
+    exitCode: 1, stdout: '',
+    stderr: `${commandText} 零匹配：登记方法 ${missing.join('、')} 未在输出中确认执行（命令退出码 ${ran.exitCode}）；请核对测试目标与方法名登记`,
+    error: null,
+  };
+  fs.mkdirSync(logDir, { recursive: true });
+  i_writeJsonAtomic(path.join(logDir, `${String(fs.readdirSync(logDir).length + 1).padStart(4, '0')}.json`), entry);
+  return entry;
+}
+
+// 私有：swift 范围执行输出的空匹配判定（REQ-20261215-002 SPEC-02-3，同步 / 异步两体共用）：
+// 退出码 0 但输出里没有登记方法的执行记录时返回失败结论条目（不按退出码放行），否则返回 null。
+// methods 为本条命令承载的登记方法（BUG-20261215-015 起每条命令对应一个方法）；args 为本次
+// 实际执行的实参（REQ-20261216-012 起按模式路由，结论与账本记录所用命令形态）；mode 供 V2
+// 插件范围执行的已执行证据口径（i_swiftRangeExecuted：无方法级记录时认正数轮次汇总）。
+function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry, args, mode) {
+  const missing = methods.filter((method) => !i_swiftRangeExecuted(`${entry.stdout}\n${entry.stderr}`, method, mode));
+  return entry.exitCode === 0 && missing.length ? f_zeroMatchEntry(logDir, step, root, revision, expr, missing, entry, args) : null;
 }
 
 // 私有：只读 Git 查询（不抢锁），返回退出码与输出。
@@ -117,6 +192,9 @@ export function i_closeoutCommand(logDir, step, root, revision, command, args, {
   const at = new Date().toISOString();
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
+  // BUG-20261217-026：ATB_DIR 会让被测 CLI 把板根无条件指到它指向的真实看板目录，验证子进程
+  //（内存夹具世界里的条目与账本）因此不可见而误报失败——与 NODE_TEST_CONTEXT 同处清理，不往下传。
+  delete env.ATB_DIR;
   const result = child.spawnSync(command, args, { cwd: root, encoding: 'utf8', env, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
   const entry = {
     step, at, root, revision, command, args,
@@ -141,19 +219,58 @@ export function i_hasCloseoutLint(root) {
   return Boolean(JSON.parse(fs.readFileSync(filename, 'utf8')).scripts?.lint);
 }
 
-// 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例。
+// 私有（BUG-20261219-016）：收口 lint 步骤经语言路由栈对象取用——i_stackOf 取 js 栈实例后调
+// lint 方法拿可执行步骤（`npm run lint` 形态），与定时任务静态检查段同一口径；清单没有 lint
+// 脚本时 lint 方法返回 unavailable，返回 null，调用方沿用「清单有 lint 脚本才跑」的判断。
+function f_closeoutLintStepOf(root) {
+  const stack = i_stackOf('js')?.['lintest-info'] ?? null;
+  const step = stack && typeof stack.lint === 'function' ? stack.lint({ root }) : null;
+  return step && !step.unavailable ? step : null;
+}
+
+// 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例（Node 用例按 JS 栈推导的
+// 运行器执行（BUG-20261218-011：项目口径声明加载器时前置同一加载器，否则裸 node --test）、
+// TypeScript 用例按收集时推导的运行器执行（REQ-20261216-009，与单条运行同一命令形态：
+// 加载器实参 + --test --test-name-pattern，项目根执行）、Swift 用例按受检工作区模式路由的
+// 逐方法范围入口（REQ-20261215-002 / REQ-20261216-012 SPEC-05）。
 // withLint：合回后复验默认不跑 lint；人工选定当前 dev 版本重新复验时传 true，与关联用例一起重跑
-//（BUG-20261129-008）。
+//（BUG-20261129-008）。Swift 目标名与过滤实参在 i_closeoutCases 收集时已定（BUG-20261215-015）：
+// 每个登记方法一条 swift 范围命令、一条「目标.方法」字面量实参；退出码 0 但输出无该方法执行
+// 记录仍判零匹配失败（口径不变）。命令形态按 root 的 Package.swift 判定模式：V1 swift test
+// --filter、V2 swift package --disable-sandbox atb-lintest --filter；非 SwiftPM 目录沿 V1 形态。
+// TS 运行器同样在收集时已定（tsRunner）：推导不可用的登记 .ts 用例在收集时即失败，不会进入本函数。
 export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false } = {}) {
   const results = [];
-  if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
-    const lint = i_closeoutCommand(logDir, step, root, revision, 'npm', ['run', 'lint']);
+  // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint
+  const lintStep = f_closeoutLintStepOf(root);
+  if ((step === '合回前验证' || withLint) && lintStep) {
+    const lint = i_closeoutCommand(logDir, step, root, revision, lintStep.command, lintStep.args);
     results.push(lint);
     if (lint.exitCode !== 0) return results;
   }
-  for (const [file, names] of cases) {
+  const swift = i_swiftModeOf(root);
+  const swiftMode = swift.swiftpm ? swift.mode : 'v1';
+  // BUG-20261218-011：files 组运行器取收集时推导的 jsRunner（收集链路外直调时按项目清单现场推导），
+  // 不再固定裸 node --test。
+  const jsRunner = cases.jsRunner ?? i_jsTestRunnerOf(root);
+  for (const [file, names] of cases.files) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
-    results.push(i_closeoutCommand(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
+    results.push(i_closeoutCommand(logDir, step, root, revision, jsRunner.command, [...jsRunner.args, '--test-name-pattern', pattern, file]));
+  }
+  for (const [file, names] of cases.tsFiles ?? []) {
+    const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
+    const runner = cases.tsRunner;
+    results.push(i_closeoutCommand(logDir, step, root, revision, runner.command, [...runner.args, '--test', '--test-name-pattern', pattern, file]));
+  }
+  for (const group of cases.swift.values()) {
+    for (const method of group.methods) {
+      const filter = i_swiftFilterArg(group.target, method);
+      const args = i_swiftRangeArgsOf(swiftMode, filter);
+      const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args);
+      results.push(entry);
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode);
+      if (zeroMatch) results.push(zeroMatch);
+    }
   }
   return results;
 }
@@ -168,6 +285,7 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
     const at = new Date().toISOString();
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
+    delete env.ATB_DIR; // BUG-20261217-026：同 i_closeoutCommand，不把板根覆盖传给验证子进程
     const proc = child.spawn(command, args, { cwd: root, env, timeout: timeoutMs });
     const out = [];
     const errOut = [];
@@ -193,19 +311,42 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
 }
 
 // 内部：i_runCloseoutChecks 的异步版本（BUG-20261202-007）——命令改走 spawn 后台执行，阶段经
-// onStage 上报（'lint' / 'test'，进度落任务账本供页面轮询）；判定顺序与记录口径与同步版一致。
+// onStage 上报（'lint' / 'test'，进度落任务账本供页面轮询）；判定顺序与记录口径与同步版一致
+//（含 Swift 用例按受检工作区模式路由的范围命令与空匹配核对，REQ-20261215-002 /
+// REQ-20261216-012 SPEC-05；过滤实参逐方法字面量，BUG-20261215-015）。
 export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage } = {}) {
   const results = [];
-  if ((step === '合回前验证' || withLint) && i_hasCloseoutLint(root)) {
+  // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint
+  const lintStep = f_closeoutLintStepOf(root);
+  if ((step === '合回前验证' || withLint) && lintStep) {
     onStage?.('lint');
-    const lint = await f_closeoutCommandAsync(logDir, step, root, revision, 'npm', ['run', 'lint']);
+    const lint = await f_closeoutCommandAsync(logDir, step, root, revision, lintStep.command, lintStep.args);
     results.push(lint);
     if (lint.exitCode !== 0) return results;
   }
   onStage?.('test');
-  for (const [file, names] of cases) {
+  const swift = i_swiftModeOf(root);
+  const swiftMode = swift.swiftpm ? swift.mode : 'v1';
+  // BUG-20261218-011：异步体的 files 组与同步体同一运行器口径（取收集时推导的 jsRunner）。
+  const jsRunner = cases.jsRunner ?? i_jsTestRunnerOf(root);
+  for (const [file, names] of cases.files) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
-    results.push(await f_closeoutCommandAsync(logDir, step, root, revision, 'node', ['--test', '--test-name-pattern', pattern, file]));
+    results.push(await f_closeoutCommandAsync(logDir, step, root, revision, jsRunner.command, [...jsRunner.args, '--test-name-pattern', pattern, file]));
+  }
+  for (const [file, names] of cases.tsFiles ?? []) {
+    const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
+    const runner = cases.tsRunner;
+    results.push(await f_closeoutCommandAsync(logDir, step, root, revision, runner.command, [...runner.args, '--test', '--test-name-pattern', pattern, file]));
+  }
+  for (const group of cases.swift.values()) {
+    for (const method of group.methods) {
+      const filter = i_swiftFilterArg(group.target, method);
+      const args = i_swiftRangeArgsOf(swiftMode, filter);
+      const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args);
+      results.push(entry);
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode);
+      if (zeroMatch) results.push(zeroMatch);
+    }
   }
   return results;
 }

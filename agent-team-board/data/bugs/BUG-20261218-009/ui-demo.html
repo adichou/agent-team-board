@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>发布清单对比</title>
+<style>
+body{font:16px system-ui;margin:0;background:#eef2f8;color:#172845}main{margin:28px auto;padding:0 16px;max-width:850px}h2{font-size:18px}
+label{display:inline-block;margin:6px 12px 6px 0}select,button{font:inherit;padding:6px 10px;border:1px solid #a0acc0;border-radius:6px;background:white}
+button{cursor:pointer}button:hover{background:#e7efff}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+section{background:white;padding:15px;border:1px solid #d4dce8;border-radius:10px}li{margin:8px 0}ul{padding-left:16px}
+@media(max-width:600px){.grid{grid-template-columns:1fr}}
+</style>
+<main><h1>清单对比</h1>
+<label>分类行为 <select id="mode"><option value="fixed">修复后</option><option value="old">历史缺陷</option></select></label>
+<label><input type="checkbox" id="declared"> 声明 atb-lintest</label>
+<label>预览状态 <select id="state"><option value="ready">正常</option><option value="empty">无变更</option><option value="loading">加载中</option><option value="error">读取失败</option></select></label>
+<p id="status" role="status"></p><button id="retry" hidden>重试</button>
+<div class="grid" id="comparison">
+<section><h2>配置变更</h2><ul id="config"></ul><h2>未归类</h2><ul id="extra"></ul></section>
+<section><h2>文件差异</h2><p id="detail">选择左侧文件查看差异</p></section>
+</div></main>
+<script>
+const el = id => document.getElementById(id);
+const lint = ['.atb-lintest.yml', '.swiftlint.yml'];
+const json = ['hooks/hooks.json', '.claude-plugin/plugin.json'];
+function list(id, paths) {
+  el(id).replaceChildren(...paths.map(path => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.textContent = path;
+    button.onclick = () => { el('detail').textContent = path + ' · 已修改'; };
+    item.append(button);
+    return item;
+  }));
+}
+function render() {
+  const state = el('state').value;
+  el('comparison').hidden = state !== 'ready';
+  el('retry').hidden = state !== 'error';
+  el('detail').textContent = '选择左侧文件查看差异';
+  if (state !== 'ready') {
+    el('status').textContent = {empty:'本次没有文件变更',loading:'正在读取清单…',error:'读取清单失败，请重试'}[state];
+    return;
+  }
+  const old = el('mode').value === 'old';
+  const includeLint = old || el('declared').checked;
+  const config = [...json, ...(includeLint ? lint : [])];
+  list('config', config);
+  list('extra', [...(includeLint ? [] : lint), 'hooks/run.sh']);
+  el('status').textContent = '配置变更 ' + config.length + ' 个文件';
+}
+for (const id of ['mode','declared','state']) el(id).onchange = render;
+el('retry').onclick = () => { el('state').value = 'ready'; render(); };
+render();
+</script>
+</html>

@@ -156,7 +156,7 @@ const f_CLI_GROUPS = [
       },
       {
         name: 'run autocommit',
-        desc: '重试到待测试自动提交（幂等；仅 reported 运行可重试）',
+        desc: '重试收口自动提交（幂等；仅 reported 运行可重试）',
         args: [{ label: 'RUN-ID', required: true, placeholder: 'run-20260921-001' }],
         long: true,
       },
@@ -437,6 +437,19 @@ const f_CLI_GROUPS = [
         desc: '定稿：初稿写入项目根并登记为发布文档（差异全部决断后才可用）',
         args: [{ label: 'BLD-ID', required: true, flag: '--id', placeholder: 'BLD-20261207-001' }],
         options: '--by 会话',
+      },
+    ],
+  },
+  {
+    id: 'deps',
+    label: '依赖库调试',
+    commands: [
+      { name: 'deps list', desc: '列出当前项目依赖清单与各库调试状态（--json 输出与依赖清单接口同构的 JSON）', options: '--json' },
+      {
+        name: 'deps debug',
+        desc: '打开 / 关闭依赖库本地调试模式（与设置页「依赖库调试」同一落盘与机制命令：npm 本地链接装回与恢复、SwiftPM 联调开关；命令原文见设置页机制说明）',
+        args: [{ label: '库名', required: true, placeholder: 'demo-lib' }],
+        options: '--on 打开 · --off 关闭（二选一）',
       },
     ],
   },

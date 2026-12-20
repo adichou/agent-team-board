@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261215-018 界面演示 — Swift 用例卡可运行</title>
+<style>
+  :root { --bd:#d0d7de; --mut:#59636e; --ok:#1a7f37; --bad:#cf222e; --bg:#f6f8fa; --card:#ffffff; --accent:#0969da; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: var(--bg); color: #1f2328; font-size: 14px; }
+  header { background: var(--card); border-bottom: 1px solid var(--bd); padding: 14px 24px; }
+  header h1 { font-size: 17px; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--mut); }
+  .wrap { max-width: 920px; margin: 20px auto; padding: 0 16px; }
+  .note { background: #fff8c5; border: 1px solid #d4a72c66; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; line-height: 1.7; }
+  .toolbar { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin: 6px 0 12px; min-height: 28px; }
+  .toolbar .title { margin-right: auto; color: var(--mut); }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--bd); margin-bottom: 14px; }
+  .tabs span { padding: 6px 14px; color: var(--mut); border-bottom: 2px solid transparent; cursor: default; }
+  .tabs span.on { color: #1f2328; font-weight: 600; border-bottom-color: var(--accent); }
+  .card { background: var(--card); border: 1px solid var(--bd); border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; }
+  .cr-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cr-path { color: var(--accent); }
+  .cr-sep { color: var(--mut); }
+  .cr-method { font-weight: 600; }
+  .cr-lang { background: var(--bg); border: 1px solid var(--bd); border-radius: 10px; padding: 1px 8px; font-size: 12px; color: var(--mut); }
+  .cr-acts { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  button.btn { border: 1px solid var(--bd); background: var(--card); border-radius: 6px; padding: 3px 12px; cursor: pointer; font-size: 13px; }
+  button.btn:hover { background: var(--bg); }
+  button.btn:disabled { opacity: .55; cursor: default; }
+  button.btn.running { color: var(--accent); border-color: var(--accent); }
+  .badge-ok { color: var(--ok); font-weight: 700; }
+  .tips-btn { border: 1px solid #f6c9cb; background: #fff; color: var(--bad); border-radius: 6px; padding: 2px 10px; cursor: pointer; font-size: 13px; }
+  .cr-code { background: #0d1117; color: #e6edf3; border-radius: 6px; padding: 10px 12px; margin-top: 10px; font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; line-height: 1.6; white-space: pre; overflow-x: auto; }
+  .case-tips-wrap { position: fixed; inset: 0; background: #00000066; display: none; align-items: flex-start; justify-content: center; padding-top: 80px; }
+  .case-tips-wrap.open { display: flex; }
+  .case-tips { background: var(--card); border: 1px solid var(--bd); border-radius: 8px; width: min(640px, 92vw); }
+  .case-tips .head { display: flex; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--bd); font-weight: 600; }
+  .case-tips .head button { margin-left: auto; border: none; background: none; font-size: 15px; cursor: pointer; color: var(--mut); }
+  .case-tips .body { padding: 10px 16px 16px; }
+  .kv { display: flex; gap: 10px; padding: 3px 0; }
+  .kv b { color: var(--mut); font-weight: 400; white-space: nowrap; }
+  .kv span { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
+  .sec { margin-top: 8px; color: var(--mut); }
+  pre.out { background: var(--bg); border: 1px solid var(--bd); border-radius: 6px; padding: 8px 10px; font-size: 12px; font-family: ui-monospace, Menlo, monospace; white-space: pre-wrap; max-height: 150px; overflow: auto; }
+  h3 { font-size: 14px; color: var(--mut); font-weight: 600; margin: 22px 0 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261215-018 界面演示：Swift 用例卡可运行</h1>
+  <p>演示条目「测试用例」页签里 Swift 卡片补上「运行」入口后的交互与各状态（对照演示，非生产页面）。</p>
+</header>
+<div class="wrap">
+  <div class="note">修好后：<b>Swift 卡有「运行」按钮</b>，点击按 <code>swift test --filter 目标.方法</code> 真实运行；「运行整个文件」逐方法运行文件内全部测试方法；退出码 0 但输出没有方法执行记录（零匹配）照样判失败；「运行全部」仍只跑 JS 卡。下方三张 Swift 卡分别演示通过、零匹配失败、整文件部分失败，点按钮即可交互。</div>
+
+  <div class="tabs"><span>基本信息</span><span class="on">测试用例</span><span>测试报告</span></div>
+  <div class="toolbar"><span class="title">REQ 样例条目</span><button class="btn" id="runAll">运行全部</button><span id="runAllStatus" style="color:var(--mut)"></span></div>
+
+  <div class="card" data-kind="swift-zero">
+    <div class="cr-head">
+      <span class="cr-path">Tests/ExampleTests.swift</span><span class="cr-sep">·</span><span class="cr-method">testSave</span>
+      <span class="cr-lang">Swift</span>
+      <span class="cr-acts">
+        <button class="btn runfile">运行整个文件</button>
+        <button class="btn run">运行</button>
+        <span class="state"></span>
+      </span>
+    </div>
+    <div class="cr-code">/// 保存用例
+func testSave() {
+    #expect(Bool(true))
+}</div>
+  </div>
+
+  <div class="card" data-kind="swift-fail">
+    <div class="cr-head">
+      <span class="cr-path">Tests/ExampleTests.swift</span><span class="cr-sep">·</span><span class="cr-method">testSave</span>
+      <span class="cr-lang">Swift</span>
+      <span class="cr-acts">
+        <button class="btn runfile">运行整个文件</button>
+        <button class="btn run">运行</button>
+        <span class="state"></span>
+      </span>
+    </div>
+    <div class="cr-code">/// 保存用例
+func testSave() {
+    #expect(Bool(true))
+}</div>
+    <p style="color:var(--mut);margin:8px 0 0">这张卡演示「整文件部分失败」：文件里 testSave 通过、testDelete 失败，整文件运行判失败。</p>
+  </div>
+
+  <div class="card" data-kind="js">
+    <div class="cr-head">
+      <span class="cr-path">scripts/tests/demo.test.mjs</span><span class="cr-sep">·</span><span class="cr-method">passCase</span>
+      <span class="cr-lang">JS</span>
+      <span class="cr-acts">
+        <button class="btn runfile">运行整个文件</button>
+        <button class="btn run">运行</button>
+        <span class="state"></span>
+      </span>
+    </div>
+    <div class="cr-code">test('通过用例α', function passCase() {
+  assert.ok(true); // JS 卡行为不变
+});</div>
+  </div>
+
+  <div class="card" data-kind="java">
+    <div class="cr-head">
+      <span class="cr-path">src/ExampleTest.java</span><span class="cr-sep">·</span><span class="cr-method">testSave</span>
+      <span class="cr-lang">Java</span>
+      <span class="cr-acts"><button class="btn runfile">运行整个文件</button><span class="state"></span></span>
+    </div>
+    <div class="cr-code">public void testSave() {
+    doSave(1); // Java 卡不变：仅展示源码，没有「运行」按钮
+}</div>
+  </div>
+
+  <h3>状态说明</h3>
+  <div class="card">
+    <p style="margin:0;line-height:1.9">
+      · 运行中：按钮禁用并显示「运行中…」，防重复点击（与 JS 卡同态）。<br>
+      · 通过：卡片头部显示绿勾 ✓，按钮恢复可再次运行。<br>
+      · 失败：显示「错误详情」，弹层含运行命令、退出结果与输出（可定位失败方法），点弹层外或 ✕ 关闭。<br>
+      · 「运行全部」：只逐个运行 JS 卡（演示中 1 张），Swift 卡不参与，避免一次点按串行多条 swift test。
+    </p>
+  </div>
+</div>
+
+<div class="case-tips-wrap" id="tipsWrap">
+  <div class="case-tips" role="dialog" aria-modal="true">
+    <div class="head"><span>当前用例运行错误</span><button id="tipsClose" title="关闭">✕</button></div>
+    <div class="body" id="tipsBody"></div>
+  </div>
+</div>
+
+<script>
+  // 演示脚本：按三种剧本模拟 swift test 的输出与退出码；仅演示交互，不代表生产实现。
+  var PLAYS = {
+    'swift-zero .run': { ok: true, stdout: '✔ Test testSave passed after 0.001 seconds\n' },
+    'swift-zero .runfile': { ok: true, stdout: '✔ Test testSave passed\n✔ Test testDelete passed\n' },
+    'swift-fail .run': { ok: true, stdout: '✔ Test testSave passed after 0.001 seconds\n' },
+    'swift-fail .runfile': {
+      ok: false, exit: 1,
+      command: 'swift test --filter ATBSwiftLintTests.testSave && swift test --filter ATBSwiftLintTests.testDelete',
+      stdout: '✔ Test testSave passed after 0.001 seconds\n✘ Test testDelete recorded an issue after 0.001 seconds\n'
+    },
+    'js .run': { ok: true, stdout: 'ok 1 - 通过用例α\n' },
+    'js .runfile': { ok: true, stdout: 'ok 1 - 通过用例α\n' },
+  };
+  function cardOf(key) { return document.querySelector('.card[data-kind="' + key.split(' ')[0] + '"]'); }
+  function showTips(row) {
+    var body = document.getElementById('tipsBody');
+    body.innerHTML = ''
+      + '<div class="kv"><b>文件路径</b><span>Tests/ExampleTests.swift</span></div>'
+      + '<div class="kv"><b>方法</b><span>testSave</span></div>'
+      + '<div class="kv"><b>运行命令</b><span>' + (row.command || 'swift test --filter ATBSwiftLintTests.testSave') + '</span></div>'
+      + '<div class="kv"><b>退出结果</b><span>退出码 ' + (row.exit || 0) + '</span></div>'
+      + '<div class="sec">标准输出 / 错误输出</div><pre class="out">' + row.stdout + '</pre>';
+    document.getElementById('tipsWrap').classList.add('open');
+  }
+  document.getElementById('tipsClose').addEventListener('click', function () { document.getElementById('tipsWrap').classList.remove('open'); });
+  document.getElementById('tipsWrap').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
+
+  function setRunning(card, on, btn) {
+    card.querySelectorAll('button').forEach(function (b) { b.disabled = on; });
+    if (!on) return;
+    btn.textContent = '运行中…';
+  }
+  function resetButtons(card) {
+    card.querySelectorAll('.run').forEach(function (b) { b.textContent = '运行'; });
+    card.querySelectorAll('.runfile').forEach(function (b) { b.textContent = '运行整个文件'; });
+    card.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+  }
+  function apply(card, row) {
+    var state = card.querySelector('.state');
+    state.innerHTML = '';
+    resetButtons(card);
+    if (row.ok) {
+      var ok = document.createElement('span');
+      ok.className = 'badge-ok'; ok.textContent = '✓';
+      ok.title = 'swift test 真实执行且通过';
+      state.appendChild(ok);
+      return;
+    }
+    var tips = document.createElement('button');
+    tips.className = 'tips-btn'; tips.textContent = '错误详情';
+    tips.addEventListener('click', function () { showTips(row); });
+    state.appendChild(tips);
+  }
+  document.querySelectorAll('.card .run, .card .runfile').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var card = btn.closest('.card');
+      var key = card.getAttribute('data-kind') + ' ' + (btn.classList.contains('run') ? 'run' : 'runfile');
+      var play = PLAYS[key];
+      if (!play || btn.disabled) return;
+      var state = card.querySelector('.state');
+      state.innerHTML = '';
+      setRunning(card, true, btn);
+      setTimeout(function () { apply(card, play); }, 500);
+    });
+  });
+  document.getElementById('runAll').addEventListener('click', function () {
+    var btn = this, status = document.getElementById('runAllStatus');
+    btn.disabled = true; btn.textContent = '运行中…';
+    var js = document.querySelector('.card[data-kind="js"]');
+    js.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    js.querySelector('.run').textContent = '运行中…';
+    var done = 0;
+    status.textContent = '运行全部进行中：' + done + '/1';
+    setTimeout(function () {
+      done = 1;
+      apply(js, { ok: true, stdout: 'ok 1 - 通过用例α\n' });
+      status.textContent = '全部通过（1 个用例）';
+      btn.disabled = false; btn.textContent = '运行全部';
+    }, 600);
+  });
+</script>
+</body>
+</html>

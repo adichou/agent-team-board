@@ -8,6 +8,8 @@
 // 推导关键场景，以及场景登记写法与文档追踪要求（分析阶段登记的红灯守护，待本单开发转绿）。
 // REQ-20261214-006 追加 SC-13：改动接口或校验入口时按入口反查全部调用它的测试文件、清单留档、
 // 不能只改已经看到的那个——断言落在 v2.md「影响既有用例」一节，双文件读取（写法与 atb-dev.test.mjs 一致）。
+// BUG-20261215-002 追加 SC-14：场景登记说明写明 Bug 条目的「（对应：EXPECT-xx SC-xx）」写法
+//（分析阶段登记的红灯守护，待本单开发转绿）。
 // 读取经 litenvi-node 的 lite-fs 门面并完成 t_mock 装配（排除仓库根透传真实技能文件，内存卷不遮蔽），用后清理。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -320,4 +322,27 @@ test('SC-13 分析技能要求改动入口时反查全部调用它的测试文�
 
   // 预期 4：受影响的用例全部修订，不能只改已经看到的那个文件。
   assert.match(v2, /不能只改已经看到的/, '分析技能应写明不能只改已经看到的那个文件');
+});
+
+/**
+ * 场景：SC-14 检查分析技能写明 Bug 条目场景登记的对应标记写法（从交付技能原文验证）。
+ * 输入：仓库真实交付的 skills/atb-refine/SKILL.md 原文。
+ * 预期：场景登记说明写明 Bug 条目可用「（对应：EXPECT-xx SC-xx）」对应到预期行为与用例，
+ * 需求条目仍用「（对应：SPEC-xx SC-xx）」形态，两种口径并存有区分。
+ * 单号：BUG-20261215-002
+ */
+test('SC-14 分析技能写明 Bug 条目对应 EXPECT 预期行为的标记写法', function testRefineSkillDocumentsBugCorrespondMark(t) {
+  // 输入：真实交付的分析技能原文。
+  const skill = f_readRefineSkill(t);
+
+  // 预期 1：场景登记说明写明 Bug 条目的对应标记形态「（对应：EXPECT-xx SC-xx）」（当前只有 SPEC 形态，本例红灯）。
+  const hasBugMark = /（对应：EXPECT-xx SC-xx）/.test(skill);
+  assert.ok(hasBugMark, '分析技能应写明 Bug 条目的「（对应：EXPECT-xx SC-xx）」写法');
+
+  // 预期 2：写明 EXPECT 编号对应到预期行为与用例（与核验器的 Bug 口径一致）。
+  const mentionsExpectBehavior = /对应[\s\S]{0,60}预期行为/.test(skill);
+  assert.ok(mentionsExpectBehavior, '分析技能应写明 EXPECT 编号对应到预期行为与用例');
+
+  // 预期 3：需求条目的 SPEC 形态保留，两种口径并存有区分。
+  assert.match(skill, /（对应：SPEC-xx SC-xx）/, '分析技能应保留需求条目的「（对应：SPEC-xx SC-xx）」写法');
 });

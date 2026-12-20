@@ -376,10 +376,12 @@ test('SC-06 手工收口：合回为标准分组提交并删除工作区', async
   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '手工收口成功后不应再有工作区记录');
   assert.equal(git.i_run(['rev-parse', '--verify', '--quiet', `refs/heads/${worktree.branch}`]).status, 1, '手工收口应删除条目工作分支');
-  // 预期 5：条目仍是开发中且已标记待测试，atb commit log 能查到这三笔提交
+  // 预期 5：合回落账成功后条目自动置为已合入（REQ-20261215-003），上报信息保留，atb commit log 能查到这三笔提交
   const state = f_state(f_ID_A);
-  assert.equal(state.status, 'in-progress', '上报后条目仍是开发中（待测试）');
-  assert.equal(typeof state.agentCompletedAt, 'string', '上报后应写入 agentCompletedAt');
+  assert.equal(state.status, 'merged', '合回落账成功后条目应自动置为已合入（REQ-20261215-003）');
+  const lastHistory = (state.history || [])[(state.history || []).length - 1] || {};
+  assert.match(String(lastHistory.note || ''), /代码合回 dev，自动置为已合入/, '历史应留痕自动置为已合入');
+  assert.equal(typeof state.agentCompletedAt, 'string', '上报时间应原样保留（SPEC-05）');
   assert.deepEqual(log.map((row) => String(row.hash).slice(0, 10)), commits.map((commit) => commit.hash.slice(0, 10)), 'atb commit log 应能查到这三笔提交');
   // 预期 6：看板目录的 Git 状态里没有这些路径
   const boardStatus = git.i_run(['status', '--porcelain']).stdout;
@@ -491,25 +493,23 @@ test('SC-09 dev 有新提交时，合回前自动同步', async function testMer
  * 预期：第二次上报成功；实现文件仍只出现在一个提交里；新增恰好一个 doc 提交，只包含测试报告。
  * 单号：REQ-20261125-005。
  */
-test('SC-10 合回后再次上报不重复提交', async function testReportAfterMergeDoesNotRecommit(t) {
+test('SC-10 合回后再次上报被拒且不重复提交', async function testReportAfterMergeDoesNotRecommit(t) {
   const { agent, git } = f_world(t);
-  const reportRel = `${f_itemRel(f_ID_A)}/test-report.md`;
-  // 前置：完成一次手工收口
+  // 前置：完成一次手工收口（合回落账成功，条目自动置为已合入——REQ-20261215-003）
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   await agent.call(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '前置收口应清理工作区记录');
+  assert.equal(f_state(f_ID_A).status, 'merged', '前置收口后条目应为已合入（REQ-20261215-003）');
   const before = git.i_log();
-  // 输入：再次上报
+  // 输入：再次上报（已合入条目没有上报入口，REQ-20261215-003 SPEC-13 取代原「只补交报告」口径）
   const again = await agent.run(['report', f_ID_A, '--summary', '复验', '--by', 'w1']);
-  // 预期：只补交报告，不重复提交实现
-  assert.equal(again.code, 0, `合回后再次上报应成功：${again.err || again.out}`);
-  const added = git.i_log().slice(before.length);
-  assert.equal(added.length, 1, '再次上报应恰好新增一个提交');
-  assert.ok(added[0].subject.startsWith('doc:'), `再次上报的提交应属 doc 组：${added[0].subject}`);
-  assert.deepEqual(added[0].paths, [reportRel], '再次上报的提交应只包含测试报告');
+  // 预期：上报被拒并说明条目已合入；不产生任何新提交，实现也不重复提交
+  assert.notEqual(again.code, 0, `已合入条目再次上报应被拒绝：${again.err || again.out}`);
+  assert.match(again.err + again.out, /已合入/, '拒绝文案应说明条目已合入');
+  assert.equal(git.i_log().length, before.length, '被拒的上报不得产生任何新提交');
   assert.equal(git.i_log().filter((commit) => commit.paths.includes('src/fix.js')).length, 1, '实现文件仍只出现在一个提交里');
 });
 

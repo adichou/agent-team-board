@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261215-010 界面演示 — npm 两步验证「浏览器验证」script 启动失败的明确提示</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --warn: #dc2626;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--bg); }
+  button { font: inherit; cursor: pointer; }
+  input { font: inherit; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  .demo-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 16px; background: #1b2434; color: #fff; }
+  .demo-top .title { font-weight: 600; }
+  .demo-top .title .small { display: block; font-weight: 400; opacity: .75; }
+  .mode-switch { display: inline-flex; border: 1px solid #fff5; border-radius: 8px; overflow: hidden; flex-wrap: wrap; }
+  .mode-switch button { border: 0; background: transparent; color: #fffa; padding: 6px 12px; }
+  .mode-switch button.active { background: #fff; color: #1b2434; font-weight: 600; }
+
+  main { max-width: 880px; margin: 0 auto; padding: 14px 16px 40px; }
+  .note { border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; background: var(--info-bg); border: 1px solid #c7dbfc; color: var(--info-text); }
+  .note.bug { background: #fff4f4; border-color: #ffc9c9; color: #b42318; }
+  .note strong { font-weight: 600; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 1px 3px rgba(20,30,50,.08); padding: 14px 16px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 6px; font-size: 15px; }
+  .steps { list-style: none; margin: 8px 0 0; padding: 0; }
+  .steps li { padding: 4px 0; border-bottom: 1px dashed var(--border); display: flex; gap: 8px; align-items: baseline; }
+  .steps li:last-child { border-bottom: 0; }
+  .steps .icon { width: 18px; text-align: center; flex: none; }
+  .steps .ok { color: var(--ok-text); }
+  .steps .fail { color: var(--warn); font-weight: 600; }
+  .steps .run { color: var(--info-text); }
+  .steps .detail { color: var(--muted); font-size: 12px; }
+
+  .otp-panel h4 { margin: 0 0 4px; font-size: 14px; }
+  .otp-error { color: var(--warn); margin: 8px 0; }
+  .otp-wait { margin: 8px 0; }
+  .otp-wait a { color: var(--primary); word-break: break-all; }
+  .btn { border: 1px solid var(--border); background: #f6f8fa; border-radius: 6px; padding: 4px 12px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .otp-code { border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; width: 200px; }
+  .ok-banner { margin-top: 10px; border-radius: 8px; padding: 8px 12px; background: var(--ok-bg); color: var(--ok-text); }
+  .legend { color: var(--muted); font-size: 12px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<header class="demo-top">
+  <div class="title">BUG-20261215-010 界面演示
+    <span class="small">npm 两步验证「浏览器验证」：script 启动失败给出明确提示，不再误报账号不支持（布局与按钮不变）</span>
+  </div>
+  <div class="mode-switch" role="group" aria-label="形态切换">
+    <button type="button" id="modeBug" class="active">修复前（缺陷）</button>
+    <button type="button" id="modeFixFail">修复后 · script 启动失败</button>
+    <button type="button" id="modeFixOk">修复后 · 正常等待验证</button>
+  </div>
+</header>
+
+<main>
+  <div class="note" id="note"></div>
+
+  <div class="card">
+    <h3>发布 release-demo@1.2.3 <span class="muted small">· 版本计划 BLD-20261211-001 · 已置为已发布</span></h3>
+    <ul class="steps">
+      <li><span class="icon ok">✓</span>检查与确认 <span class="detail">通过检查，已二次确认</span></li>
+      <li><span class="icon ok">✓</span>main 全量测试 · 写回版本号 · 打包 · 推送 main 与 dev</li>
+      <li><span class="icon ok">✓</span>版本计划置为已发布</li>
+      <li><span class="icon fail" id="stepNpmIcon">✗</span>发布到 npm <span class="detail" id="stepNpmDetail">npm 需要两步验证（EOTP），等待验证</span></li>
+    </ul>
+  </div>
+
+  <div class="card otp-panel" id="otpPanel">
+    <h4>npm 需要两步验证</h4>
+    <p class="small muted">你的 npm 账号开启了两步验证，完成一次验证后上传会自动继续</p>
+    <p class="otp-error small hidden" id="otpError" role="alert"></p>
+    <div class="otp-wait small hidden" id="otpWait">
+      等待你在浏览器完成验证…<br>
+      验证网址：<a id="otpUrl" href="https://www.npmjs.com/auth/cli/otp-demo" target="_blank" rel="noopener">https://www.npmjs.com/auth/cli/otp-demo</a><br>
+      <button type="button" class="btn" id="btnDone" style="margin-top:6px;">模拟：已在浏览器完成验证</button>
+      <button type="button" class="btn" id="btnCancel" style="margin-top:6px;">取消等待</button>
+    </div>
+    <p><button type="button" class="btn primary" id="btnWeb">用安全密钥完成验证（浏览器验证）</button></p>
+    <p class="muted small">或输入验证器验证码</p>
+    <p>
+      <input type="text" class="otp-code" id="otpCode" placeholder="6 位验证码或恢复码">
+      <button type="button" class="btn" id="btnSubmit">验证并继续上传</button>
+    </p>
+    <div class="ok-banner hidden" id="okBanner">已发布：release-demo@1.2.3 上传完成（网页验证通过，npm 自动继续上传）</div>
+  </div>
+
+  <p class="legend">演示说明：三种形态只改验证面板的状态行文案与入口可用性，布局与按钮不变。真实交互经看板服务的命令账本核验（见 test-cases.md）。</p>
+</main>
+
+<script>
+  const state = { mode: 'bug' };
+  const el = id => document.getElementById(id);
+  const SCRIPT_ERR = 'tcgetattr/ioctl: Operation not supported on socket';
+  const MSG_BUG = `网页验证未完成：script: ${SCRIPT_ERR}。该账号可能仅支持验证器验证码，请改用验证码方式`;
+  const MSG_FIXED = `无法启动终端包装命令 script：${SCRIPT_ERR}。请在终端执行 npm publish 完成验证，或在下方输入验证器验证码`;
+  const NOTES = {
+    bug: '修复前（缺陷）：看板以默认方式启动 macOS 的 script 命令，标准输入是套接字，script 启动即失败退出（npm 根本没被启动），面板却兜底误报「该账号可能仅支持验证器验证码」——把问题指向了错误方向。',
+    fixFail: '修复后 · script 启动失败：同样的启动失败被如实归因——提示无法启动终端包装命令 script 并给出终端替代做法，不再误报账号；验证码输入与提交保持可用，可就地改走验证码。',
+    fixOk: '修复后 · 正常等待验证：看板启动 script 时不再接管其标准输入，script 得以启动并把 npm 挂进伪终端。npm 交出验证网址后面板进入等待态（两个入口禁用），用户在浏览器完成验证后 npm 自动继续上传。',
+  };
+  function setMode(mode) {
+    state.mode = mode;
+    state.timer && clearTimeout(state.timer);
+    for (const [id, key] of [['modeBug', 'bug'], ['modeFixFail', 'fixFail'], ['modeFixOk', 'fixOk']]) {
+      el(id).classList.toggle('active', key === mode);
+    }
+    const note = el('note');
+    note.textContent = NOTES[mode];
+    note.classList.toggle('bug', mode === 'bug');
+    el('otpError').classList.add('hidden');
+    el('otpWait').classList.add('hidden');
+    el('okBanner').classList.add('hidden');
+    el('btnWeb').disabled = false;
+    el('btnWeb').textContent = '用安全密钥完成验证（浏览器验证）';
+    el('otpCode').disabled = false;
+    el('btnSubmit').disabled = false;
+    el('stepNpmIcon').textContent = '✗';
+    el('stepNpmIcon').className = 'icon fail';
+    el('stepNpmDetail').textContent = 'npm 需要两步验证（EOTP），等待验证';
+  }
+  function showFail(message) {
+    el('otpError').textContent = message;
+    el('otpError').classList.remove('hidden');
+  }
+  el('modeBug').addEventListener('click', () => setMode('bug'));
+  el('modeFixFail').addEventListener('click', () => setMode('fixFail'));
+  el('modeFixOk').addEventListener('click', () => setMode('fixOk'));
+  el('btnWeb').addEventListener('click', () => {
+    el('btnWeb').disabled = true;
+    el('btnWeb').textContent = '启动终端内 npm 发布…';
+    state.timer = setTimeout(() => {
+      if (state.mode === 'bug') {
+        showFail(MSG_BUG);
+        el('btnWeb').disabled = false;
+        el('btnWeb').textContent = '用安全密钥完成验证（浏览器验证）';
+      } else if (state.mode === 'fixFail') {
+        showFail(MSG_FIXED);
+        el('btnWeb').disabled = false;
+        el('btnWeb').textContent = '用安全密钥完成验证（浏览器验证）';
+      } else {
+        el('otpWait').classList.remove('hidden');
+        el('otpCode').disabled = true;
+        el('btnSubmit').disabled = true;
+        el('btnWeb').textContent = '网页验证等待中…';
+      }
+    }, 400);
+  });
+  el('btnDone').addEventListener('click', () => {
+    el('otpWait').classList.add('hidden');
+    el('okBanner').classList.remove('hidden');
+    el('btnWeb').textContent = '用安全密钥完成验证（浏览器验证）';
+    el('stepNpmIcon').textContent = '✓';
+    el('stepNpmIcon').className = 'icon ok';
+    el('stepNpmDetail').textContent = 'release-demo@1.2.3 上传完成';
+  });
+  el('btnCancel').addEventListener('click', () => {
+    el('otpWait').classList.add('hidden');
+    el('btnWeb').disabled = false;
+    el('btnWeb').textContent = '用安全密钥完成验证（浏览器验证）';
+    el('otpCode').disabled = false;
+    el('btnSubmit').disabled = false;
+    el('stepNpmDetail').textContent = '网页验证已取消，可重新发起';
+  });
+  setMode('bug');
+</script>
+</body>
+</html>

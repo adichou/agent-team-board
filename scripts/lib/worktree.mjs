@@ -37,9 +37,20 @@ import {
   i_writeCloseoutReport,
 } from './worktree-verification.mjs';
 import { i_commitPaths } from './git-flow.mjs';
-import { i_declaredTestDirs, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
+import { i_declaredSwiftTargets, i_resolveTestDirs, i_declaredTsTestCommand, i_isTestPath, i_validateCommitSubject } from './commit-store.mjs';
 // REQ-20261211-007 需求特性开关：合回时自动登记 / 移除登记（识别条目 README 的机器标记行）
 import { i_appendFeatureFlag, i_featureFlagMarkOf, i_readFeatureFlagRegistry, i_removeFeatureFlags, i_writeFeatureFlagRegistry } from './feature-flags.mjs';
+// REQ-20261215-003：合回落账成功那一刻自动把条目置为已合入（SPEC-01，系统专用通路）
+import { i_markItemMerged, i_runPostMergeHooks } from './merged-status.mjs';
+// BUG-20261215-004 依赖一致性防御预检：进入合回流程前核对项目根实装依赖与锁文件声明。
+// 叶子模块（不回引本模块），接入不构成依赖循环。
+import { i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
+// BUG-20261218-005 合回后依赖安装自动恢复本地调试链接：安装前取调试库清单、安装成功后经
+// 统一应用通道恢复（dep-debug.mjs 只引 core-base 与 task-settings，不回引本模块，无依赖循环）。
+import { i_applyDepDebug, i_depDebugView } from './dep-debug.mjs';
+// BUG-20261218-013 调度执行构建一致性校验：合回体在「合回前验证通过、即将写 dev」的点位
+// 校验执行构建与项目（或承载服务）同源。叶子模块（core-base + litenvi 门面），不构成依赖循环。
+import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
 
 // 已存在的旧版记录创建于 dev，缺少目标字段时保持原交付目标。
 const LEGACY_TARGET = 'dev';
@@ -63,9 +74,22 @@ const GIT_READONLY_SUBCOMMANDS = new Set([
   'diff-tree', 'branch', 'worktree', 'switch',
 ]);
 
+// BUG-20261217-012：列路径的读取命令（status --porcelain / diff --name-only / log --name-only）
+// 统一加 -c core.quotepath=false——真实 git 在默认 core.quotepath（未设置）下会把含非 ASCII
+// 字符的路径输出成「双引号 + 八进制转义」的假路径，解析只去引号不还原转义，假 pathspec 让
+// 收口提交匹配不到任何文件。该临时配置让 git 直接输出原始字符路径，只改输出显示形态，不改
+// 仓库内容与行为，对已设置该配置的仓库同样成立（临时配置优先于仓库配置）。其余读取与写
+// 命令保持原形态（含路径的输出才需要）。
+const f_listsPaths = (args) => {
+  const cmd = String(args[0] || '');
+  return (cmd === 'status' && args.includes('--porcelain'))
+    || (cmd === 'diff' && args.includes('--name-only'))
+    || (cmd === 'log' && args.includes('--name-only'));
+};
+
 function f_gitRaw(root, args) {
   const argv = GIT_READONLY_SUBCOMMANDS.has(String(args[0] || ''))
-    ? ['--no-optional-locks', ...args]
+    ? ['--no-optional-locks', ...(f_listsPaths(args) ? ['-c', 'core.quotepath=false'] : []), ...args]
     : args;
   return liteChildProcess.spawnSync('git', argv, { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
 }
@@ -393,12 +417,18 @@ function f_deleteBlockedError(message, reason, wtPath, detail = null) {
 
 // 内部：包内协作——只读核对待接受条目的关联工作区；没有记录时返回 null。
 // 核对失败抛出带 blocked 的错误，调用方可在检查测试文件前反馈工作区问题。
-export function i_checkWorktreeForDelete({ dataDir, projectRoot, itemId }) {
+// force（REQ-20261216-013）：人工显式声明放弃工作区内容——跳过三类内容级核对
+//（目录无效 / 未提交改动 / 未合入独有提交），仍返回清理计划（valid 供清理阶段
+// 区分 Git 通道与直接删目录）；Git 硬故障不在此豁免，仍由清理阶段拦截。
+export function i_checkWorktreeForDelete({ dataDir, projectRoot, itemId, force = false }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   if (!rec) return null;
   const wtPath = rec.path;
   const dirExists = fs.existsSync(wtPath);
+  if (force) {
+    return { rec, dirExists, valid: !dirExists || f_isValidWorktreeDir(root, rec) };
+  }
   const kept = '条目与工作区均已保留';
   if (dirExists && !f_isValidWorktreeDir(root, rec)) {
     throw f_deleteBlockedError(
@@ -437,15 +467,25 @@ export function i_checkWorktreeForDelete({ dataDir, projectRoot, itemId }) {
   return { rec, dirExists };
 }
 
-// 内部：包内协作——执行已通过核对的工作区清理。
-export function i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId, plan }) {
+// 内部：包内协作——执行已通过核对的工作区清理。force（REQ-20261216-013）与核对阶段的
+// 豁免配套：Git 命令带 --force 让 worktree remove 跳过脏工作区拒绝（Git 硬故障仍照旧
+// 阻止）；目录已无效时 Git 拒绝 remove（not a working tree），改为按既有清理口径直接
+// 删目录并清走同名的登记元数据（与 worktree remove 的清理范围一致）。
+export function i_cleanupWorktreeForDelete({ dataDir, projectRoot, itemId, plan, force = false }) {
   if (!plan) return null;
-  const { rec, dirExists } = plan;
+  const { rec, dirExists, valid } = plan;
   const root = path.resolve(projectRoot);
   const wtPath = rec.path;
   const kept = '条目与工作区均已保留';
   try {
-    if (dirExists) f_gitOk(root, ['worktree', 'remove', wtPath], '删除工作区目录');
+    if (dirExists && force && valid === false) {
+      fs.rmSync(wtPath, { recursive: true, force: true });
+      // worktree 登记元数据（<项目根>/.git/worktrees/<目录名>）一并清走，与 Git 自己
+      // remove 工作区时清理登记的范围一致；目录不存在属幂等常态
+      fs.rmSync(path.join(root, '.git', 'worktrees', path.basename(wtPath)), { recursive: true, force: true });
+    } else if (dirExists) {
+      f_gitOk(root, ['worktree', 'remove', ...(force ? ['--force'] : []), wtPath], '删除工作区目录');
+    }
     for (const branch of [rec.branch, rec.bookmark]) {
       if (!branch) continue;
       const ref = `refs/heads/${branch}`;
@@ -574,8 +614,39 @@ export function i_saveWorktreeScene({ dataDir, projectRoot, itemId }) {
 
 // ---------- 合回（SPEC-03、SPEC-05） ----------
 
-// 仓库根第一层文档判定（与 git-flow 收口同口径）：相对仓库根无目录分隔且 .md 结尾。
-const f_isRootLevelDoc = (p) => String(p || '') !== '' && !p.includes('/') && p.toLowerCase().endsWith('.md');
+// 仓库根第一层文档判定（与 git-flow 收口同口径）：相对仓库根无目录分隔且 .md 结尾；
+// REQ-20261220-007 起无扩展名的根目录 LICENSE 同口径视为根第一层文档。
+const f_isRootLevelDoc = (p) => {
+  const rel = String(p || '');
+  return rel !== '' && !rel.includes('/') && (rel.toLowerCase().endsWith('.md') || rel === 'LICENSE');
+};
+
+// REQ-20261216-001：产品文档名单原为仓库根第一层七类标准键及其语言变体（与守卫
+// scripts/state-guard.mjs 的产品文档豁免同一份形态，SPEC-01）。
+// BUG-20261217-023：收口侧文档判定改按位置（f_isPositionDocConfigPath），该名单在收口分组
+// 中不再使用；守卫侧对 atb 本仓仍按名单口径（SPEC-02）。
+
+// BUG-20261217-023（SPEC-02 / SPEC-03）：文档与配置按位置判定——仓库内任意位置的 .md 与常见
+// 配置文件（扩展名 .json、.yaml/.yml、.toml、.ini/.cfg/.conf、.xml/.plist、.properties、
+// .editorconfig）都算；唯一排除 agent-team-board/ 目录全部内容（条目数据与应用数据，另有
+// 规则）；疑似密钥文件按文件名（basename）强制排除——命中 .env* 前缀、*.pem / *.key 后缀或
+// 含 credential 子串即排除，不做目录逐级匹配，排除优先于扩展名白名单（收口不进 doc 组）。
+const f_isSecretBaseName = (name) =>
+  /^\.env/i.test(String(name || '')) || /\.(?:pem|key)$/i.test(String(name || ''))
+  || /credential/i.test(String(name || ''));
+
+const f_CONFIG_EXT_RE = /\.(?:json|ya?ml|toml|ini|cfg|conf|xml|plist|properties)$/i;
+
+function f_isPositionDocConfigPath(p) {
+  const rel = String(p || '');
+  if (!rel || rel === 'agent-team-board' || rel.startsWith('agent-team-board/')
+    || rel === 'docs/agent-team-board' || rel.startsWith('docs/agent-team-board/')) return false;
+  const base = rel.split('/').at(-1);
+  if (f_isSecretBaseName(base)) return false;
+  if (rel.toLowerCase().endsWith('.md')) return true;
+  if (base === '.editorconfig') return true;
+  return f_CONFIG_EXT_RE.test(base);
+}
 
 // REQ-20261213-003：条目 README 的根目录文档登记标记——独占一行、行首允许空白的
 // <!-- atb:root-docs 路径… -->（路径为相对仓库根的根目录 Markdown 文件名，空格分隔）；
@@ -709,20 +780,73 @@ function f_keptItemDocCommits(wtPath, target, itemRel, subject) {
   return kept;
 }
 
+// REQ-20261216-001（SPEC-04 / SPEC-05）：区分「Agent 已提交」与「上报时仍未提交」的根第一层
+// 文档路径。上报时（i_report）系统先把工作区未提交改动收编为「chore: 上报前保存现场」提交，
+// 到合回时这些路径已在工作分支上——不能据此认定是 Agent 的合规提交。判定口径：改动范围
+//（regroupBase..HEAD 最终差异）里、上报时快照（reportedDirty）外的根文档，只有出现在非现场
+// 保存提交（Agent 按 SPEC-03 合规提交的过程提交等）里的才算「已提交」，其中产品文档随 doc
+// 组进 dev（提交即视同已登记）；只出现在现场保存提交里的照旧按登记标记决定去留
+//（REQ-20261213-003 既有行为，SPEC-05）。
+// BUG-20261217-023（SPEC-07）：「已提交随收口进 doc 组」的范围从根第一层产品文档名单扩大为
+// 按位置判定的文档与配置（f_isPositionDocConfigPath：任意位置 .md 与常见配置文件，排除
+// agent-team-board/ 目录与疑似密钥文件）；根第一层已提交 .md 不再限于产品文档名单——非标准
+// 命名（如 FEATURE.md）已提交的同样进 doc 组。未提交（仅现场保存）的仍按登记标记决定。
+function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed }) {
+  const sceneSubject = `chore: 上报前保存现场 ${itemId}`;
+  const commits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
+  const log = f_gitRaw(wtPath, ['log', '--format=%s%x00', '--name-only', '--no-renames', `${base}..HEAD`]);
+  if (log.status === 0) {
+    for (const line of String(log.stdout || '').split('\n')) {
+      if (!line.includes('\0')) {
+        const t = line.trim();
+        if (t && commits.length) commits[0].paths.push(t);
+        continue;
+      }
+      const [subject] = line.split('\0');
+      commits.unshift({ subject, paths: [] });
+    }
+  }
+  const sceneOnly = new Set();
+  const workPaths = new Set();
+  for (const commit of commits) {
+    const target = commit.subject === sceneSubject ? sceneOnly : workPaths;
+    for (const p of commit.paths) target.add(p);
+  }
+  const dirty = new Set(reportedDirty);
+  const committed = new Set();
+  for (const p of changed) {
+    if (dirty.has(p)) continue;
+    if (!f_isRootLevelDoc(p) && !f_isPositionDocConfigPath(p)) continue; // 只看文档与配置（按位置判定）
+    if (sceneOnly.has(p) && !workPaths.has(p)) continue; // 仅现场保存提交：上报时仍未提交，照旧按登记标记
+    committed.add(p);
+  }
+  return committed;
+}
+
 // 分组（与收口规范一致）：根第一层发布文档带回看板目录不提交；看板数据路径（含本单条目
-// 目录）→ doc；scripts/tests/ 或项目声明 testDirs（REQ-20261203-001，与确认复验同口径）→
+// 目录）→ doc；统一解析的测试目录（REQ-20261203-001，与确认复验同口径；BUG-20261217-019 起
+// 项目配置声明与任务设置经 i_resolveTestDirs 取并集，都解析不到回落 scripts/tests）→
 // test；其余 → 业务组。别的条目目录里的改动不卷入本单提交，原样带回看板目录保持未提交（不丢失）。
 // REQ-20261213-003：条目 README 登记标记（f_registeredRootDocsOf）列出的根第一层 Markdown
 // 改动不再带回，改入 doc 组随收口提交；未登记的根文档照旧带回（SPEC-02 登记为唯一开关）。
-function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set()) {
-  const testDirs = i_declaredTestDirs(projectRoot);
+// REQ-20261216-001：工作分支上已提交的产品文档（SPEC-01 名单）随收口 doc 组自动进 dev
+//（SPEC-04，提交即视同已登记、不需要预先手写登记标记）；上报时仍未提交的产品文档照旧按
+// 登记标记决定（SPEC-05），非产品文档的根第一层文档照旧不随收口提交。
+// BUG-20261217-023（SPEC-07）：已提交集合（committedRootDocs）已按位置判定预过滤——工作分支
+// 上已合规提交的文档与配置（任意位置 .md 与常见配置文件，排除 agent-team-board/ 目录与疑似
+// 密钥文件，含非标准命名的根第一层文档如 FEATURE.md）随收口 doc 组进 dev，主仓不再留下
+// 未提交遗留；集合外的根第一层文档照旧带回。
+function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set(), committedRootDocs = new Set()) {
+  const testDirs = i_resolveTestDirs(projectRoot);
   const groups = { doc: [], test: [], biz: [], rootDocs: [], returned: [] };
   for (const p of paths) {
     if (f_isRootLevelDoc(p)) {
       if (registeredRootDocs.has(p)) { groups.doc.push(p); continue; } // REQ-20261213-003：登记文档随收口提交
+      if (committedRootDocs.has(p)) { groups.doc.push(p); continue; } // 已提交文档随收口进 dev（REQ-20261216-001 / BUG-20261217-023 按位置扩面）
       groups.rootDocs.push(p);
       continue;
     }
+    if (f_isPositionDocConfigPath(p) && committedRootDocs.has(p)) { groups.doc.push(p); continue; } // BUG-20261217-023：已提交子目录文档与配置进 doc 组（疑似密钥不在集合内，排除在源头生效）
     if (p.startsWith('agent-team-board/') || p.startsWith('docs/agent-team-board/')) {
       const owner = f_owningItemIdOf(p);
       if (owner && owner !== itemId) { groups.returned.push(p); continue; }
@@ -774,6 +898,19 @@ function f_writeMergeLedger(dataDir, { itemId, title, commits, runId }) {
     commits,
     autoForRun: runId || null,
   });
+  // REQ-20261215-003 SPEC-01：合回落账成功（账本落 phase=committed）那一刻，把条目从开发中
+  // 自动置为已合入，历史留痕「代码合回 dev，自动置为已合入」——单条上报收口、批量合回、
+  // 重试合回与确认补交的合回都经本函数落账，置状态在同一入口接线（幂等：已合入 / 其他状态
+  // 原样跳过；置状态失败不阻断合回结果，启动存量迁移兜底补齐）。
+  // BUG-20261219-001：真实置为已合入后（幂等跳过不触发）经登记钩子刷新版本稳定性——CLI 合回
+  // 不经网页状态流转接口，未发布版本的旧未稳定判定在落账这一刻补上首次重判；刷新失败只留警告，
+  // 不改变合回结果（失败遗留的旧判定由下一次读取补判定自愈）。
+  try {
+    const merged = i_markItemMerged(dataDir, itemId);
+    if (merged.changed) i_runPostMergeHooks(dataDir, itemId);
+  } catch (error) {
+    console.warn(`合回落账后置为已合入失败（${itemId}，启动迁移兜底）：${error.message}`);
+  }
   return ledgerRunId;
 }
 
@@ -910,6 +1047,17 @@ function f_dependenciesChanged(root, before, after) {
   });
 }
 
+// 私有：依赖安装前取「要恢复的本地调试库清单」——Node 栈 debug 为 true（node_modules 磁盘链接
+// 形态为准，BUG-20261217-027）的库名。必须在安装之前取（BUG-20261218-005）：无参数 npm install
+// 会按清单重整 node_modules、把链接换回 npm 版本，安装后磁盘状态已不可还原，事后读取只能得到
+// 「全部关闭」。只取 Node 栈：npm install 只影响 node_modules，SwiftPM 的 swift package edit
+// 调试不受安装影响；清单为空时调用方不做任何恢复动作，行为与现状完全一致。
+function f_debugDepNamesBeforeInstall(checkout, dataDir) {
+  return i_depDebugView(checkout, dataDir).deps
+    .filter(dep => dep.stack === 'node' && dep.debug === true)
+    .map(dep => dep.name);
+}
+
 // 私有：主工作区检出停在本次合回提交上，或只多出复验阶段的报告提交
 // （BUG-20261128-001：检视报告与复验节会各自提交一次，提交号记在 verification.reportCommits）。
 // 没登记到记录里的提交，只有形态是「本单的报告提交」才认（见 f_isReportCommitOf）：
@@ -994,11 +1142,22 @@ async function f_verifyMergedWorktreeAsync(dataDir, root, rec, { atCurrent = fal
   }
   let failure = null;
   if (verification.installRequired && verification.install?.exitCode !== 0) {
+    // BUG-20261218-005：安装前先记下处于本地调试模式的库清单——安装会把链接换回 npm 版本，
+    // 事后磁盘不可还原；清单为空时不做任何恢复动作，行为与现状一致。
+    const debugDeps = f_debugDepNamesBeforeInstall(checkout, dataDir);
     verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install'], { timeoutMs: i_INSTALL_TIMEOUT_MS });
     f_unchanged('安装');
     f_saveWorktree(dataDir, rec);
     const error = i_closeoutFailure([verification.install]);
     if (error) failure = `已合回，依赖安装失败：${error}`;
+    else if (debugDeps.length) {
+      // 安装成功且清单非空：经统一应用通道按安装前清单自动恢复（单条 npm install --no-save
+      // 同时带上全部开发目录并回读校验，逐库多条会互相冲掉——BUG-20261217-022）；恢复成功才
+      // 继续合回后复验。恢复失败与依赖安装失败同口径留痕：不静默放过（原因点名库，i_AtbError
+      // 自带点名与手动恢复指引），跳过复验，清理待处理、可按指引恢复后重试。
+      try { i_applyDepDebug(checkout, dataDir, Object.fromEntries(debugDeps.map(name => [name, true]))); }
+      catch (restoreError) { failure = `已合回，调试模式恢复失败：${restoreError.message}`; }
+    }
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
     // 与合回前共用同一判定和指引（BUG-20261129-003）：代码已合回，只是登记的文件在 dev 上已被删除。
@@ -1006,7 +1165,7 @@ async function f_verifyMergedWorktreeAsync(dataDir, root, rec, { atCurrent = fal
     if (deleted.length) failure = `已合回，${i_deletedCaseFilesReason(rec.itemId, target, deleted, REASON_MAX_CHARS - '已合回，'.length)}`;
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
-    const cases = i_closeoutCases(checkout, itemDir);
+    const cases = i_closeoutCases(checkout, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
     let recheck;
     try { recheck = await i_runCloseoutChecksAsync(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected), onStage }); }
     catch (error) {
@@ -1104,11 +1263,22 @@ function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) 
   }
   let failure = null;
   if (verification.installRequired && verification.install?.exitCode !== 0) {
+    // BUG-20261218-005：安装前先记下处于本地调试模式的库清单——安装会把链接换回 npm 版本，
+    // 事后磁盘不可还原；清单为空时不做任何恢复动作，行为与现状一致。
+    const debugDeps = f_debugDepNamesBeforeInstall(checkout, dataDir);
     verification.install = i_closeoutCommand(logDir, '依赖安装', checkout, selected || mergedTip, 'npm', ['install'], { timeoutMs: i_INSTALL_TIMEOUT_MS });
     f_unchanged('安装');
     f_saveWorktree(dataDir, rec);
     const error = i_closeoutFailure([verification.install]);
     if (error) failure = `已合回，依赖安装失败：${error}`;
+    else if (debugDeps.length) {
+      // 安装成功且清单非空：经统一应用通道按安装前清单自动恢复（单条 npm install --no-save
+      // 同时带上全部开发目录并回读校验，逐库多条会互相冲掉——BUG-20261217-022）；恢复成功才
+      // 继续合回后复验。恢复失败与依赖安装失败同口径留痕：不静默放过（原因点名库，i_AtbError
+      // 自带点名与手动恢复指引），跳过复验，清理待处理、可按指引恢复后重试。
+      try { i_applyDepDebug(checkout, dataDir, Object.fromEntries(debugDeps.map(name => [name, true]))); }
+      catch (restoreError) { failure = `已合回，调试模式恢复失败：${restoreError.message}`; }
+    }
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
     // 与合回前共用同一判定和指引（BUG-20261129-003）：代码已合回，只是登记的文件在 dev 上已被删除。
@@ -1116,7 +1286,7 @@ function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) 
     if (deleted.length) failure = `已合回，${i_deletedCaseFilesReason(rec.itemId, target, deleted, REASON_MAX_CHARS - '已合回，'.length)}`;
   }
   if (!failure && (!verification.recheck || i_closeoutFailure(verification.recheck) || selected)) {
-    const cases = i_closeoutCases(checkout, itemDir);
+    const cases = i_closeoutCases(checkout, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
     let recheck;
     try { recheck = i_runCloseoutChecks(logDir, '合回后复验', checkout, selected || mergedTip, cases, { withLint: Boolean(selected) }); }
     catch (error) {
@@ -1223,8 +1393,9 @@ function f_withCloseoutLock(dataDir, itemId, action) {
     return { status: 'failed', commits: [], reason: error.message, removed: false,
       conflictFiles: [], worktreeState: i_readWorktree(dataDir, itemId)?.state };
   }
-  try { return action(); }
-  finally { i_releaseLock(lock); }
+  // BUG-20261218-013：action 现为 async（合回体含异步构建校验）——await 到收口完成再释放，
+  // 否则锁会在 Promise 建立即被 finally 提前释放，收口互斥失效。
+  return Promise.resolve().then(action).finally(() => i_releaseLock(lock));
 }
 
 // 内部：重试已合回条目的验证或清理，不重复快进（同步版，命令行与收口合回路径用）。
@@ -1336,8 +1507,9 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
         }
         const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
         const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
-        for (const line of status.split('\n').filter(Boolean)) {
-          const rel = line.slice(3);
+        // 路径解析与改动集合同口径（f_porcelainLinePaths，BUG-20261217-012）：中文名路径不再
+        // 因转义形态对不上而被误报「工作区存在未交付的改动」卡住清理。
+        for (const rel of status.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths)) {
           if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
               || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
             throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
@@ -1411,8 +1583,9 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
         }
         const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
         const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
-        for (const line of status.split('\n').filter(Boolean)) {
-          const rel = line.slice(3);
+        // 路径解析与改动集合同口径（f_porcelainLinePaths，BUG-20261217-012）：中文名路径不再
+        // 因转义形态对不上而被误报「工作区存在未交付的改动」卡住清理。
+        for (const rel of status.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths)) {
           if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
               || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
             throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
@@ -1460,12 +1633,14 @@ function f_targetCheckout(root, target) {
 // 返回 { status:'committed'|'failed', commits, reason, errorFull, conflictFiles, worktreeState }。
 // 看板服务的后台路径（确认并继续、cron 空闲补做）走下方异步孪生 i_mergeBackAsync（BUG-20261210-001）：
 // 同步版留给 atb CLI 进程，阻塞自身进程不影响看板服务。
-export function i_mergeBack(options) {
+export async function i_mergeBack(options) {
   return f_withCloseoutLock(options.dataDir, options.itemId, () => f_mergeBack(options));
 }
 
-// 私有：按验证、快进、复验的顺序执行并记录收口。
-function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
+// 私有：按验证、快进、复验的顺序执行并记录收口。BUG-20261218-013 起为 async：合回前验证
+// 通过后、对 dev 产生真实写入前经 i_assertDispatchBuildConsistency 做执行构建同源校验
+//（校验是异步服务探测，见插入点注释）。
+async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   const f_fail = (reason, errorFull = null, conflictFiles = []) => {
@@ -1484,6 +1659,16 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     if (rec?.cleanup) return f_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
     if (!rec || !f_isValidWorktreeDir(root, rec)) {
       return f_fail('工作区不存在或已失效，无法合回');
+    }
+    // BUG-20261215-004：对将真正执行的合回动作，先核对项目根依赖一致性——实装版本与锁文件声明
+    // 不一致（含未安装）时不合回、不动工作区，按合回失败口径留痕点名提示（包、两个版本与修复
+    // 命令）；一致或项目无清单 / 无锁文件时静默放行（EXPECT-04 / EXPECT-05）。核对放在清理续做
+    // （rec.cleanup）分支之后：该分支是合回已完成后驱动依赖安装 / 复验的续做路径，安装本身就是
+    // 对齐实装与锁文件的手段，前置核对会造成「等安装修好才放行、放行才安装」的死锁（SC-09 形态）。
+    const deps = i_depsConsistencyOf(root);
+    if (!deps.ok) {
+      const reason = i_depsConsistencyMessage(deps.problems);
+      return f_fail(reason, reason);
     }
     const target = rec.targetBranch || LEGACY_TARGET;
     const ref = `refs/heads/${target}`;
@@ -1533,7 +1718,7 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       if (deleted.length) {
         return f_fail(i_deletedCaseFilesReason(itemId, target, deleted, REASON_MAX_CHARS), i_deletedCaseFilesReason(itemId, target, deleted));
       }
-      const cases = i_closeoutCases(rec.path, itemDir);
+      const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
       verification = null;
       if (cases.size || i_hasCloseoutLint(rec.path)) {
         const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
@@ -1556,15 +1741,32 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
       if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
     }
+    // BUG-20261218-013：验证已通过、即将对 dev 产生真实写入（整理提交 / 快进）——此刻校验
+    // 执行构建与项目（或承载服务）同源。放在合回前验证之后是刻意的：验证失败时合回本就不会
+    // 发生、没有 dev 写入，异构构建执行一次注定失败的验证不产生留痕（串行回执装配口径依赖
+    // 这一点）；只有验证通过、即将真实写 dev 的合回才要求同源。不一致抛带 buildConsistency
+    // 标记的 i_AtbError，由外层兜底 catch 重抛（回执拒绝 / 命令非 0），不转合回失败留痕。
+    await i_assertDispatchBuildConsistency(dataDir, { action: '合回' });
     if (verification) i_writeCloseoutReport(itemDir, verification);
     // REQ-20261201-003：分支最前面从 dev 起连续的系统条目文档提交（上报前规格映射核对所留）原样
     // 保留——它们本身就是合规的 doc 组提交；只整理其后的草稿 / 现场保存提交与未提交改动。
     const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
     const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
     const changed = f_reportedChangeSet(rec.path, regroupBase, reportedDirty);
+    // 合回前验证生成的验证记录随 doc 组入库（REQ-20261215-002）：验证节由 i_writeCloseoutReport
+    // 在本函数验证环节写入 test-report.md——它是系统产出的验证记录，不是本单实现，不属于
+    // BUG-20261203-006「现场保存之后才出现」的排除对象；此前它不在改动差集里，必被下方兜底闸
+    // 拦下（验证真实运行的条目合回必失败）。与合回后复验报告的留痕提交（f_commitCloseoutReport）
+    // 同口径：只补条目目录内当前有差异的验证报告。
+    for (const rel of [`${itemRel}/test-report.md`]) {
+      if (String(f_gitRaw(rec.path, ['status', '--porcelain', '-uall', '--', rel]).stdout || '').trim()) changed.add(rel);
+    }
     // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
-    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel));
+    // REQ-20261216-001：工作分支上已提交的产品文档（最终差异里有、上报时未提交快照里没有）
+    // 一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
+    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel),
+      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
     checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
@@ -1678,6 +1880,9 @@ function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     f_writeMergeLedger(dataDir, { itemId, title, commits: landedCommits, runId: run && run.runId });
     return f_retryWorktreeCleanup({ dataDir, projectRoot: root, itemId });
   } catch (e) {
+    // BUG-20261218-013：构建不一致的拒绝不是「合回失败」——原样上抛给调用方（回执整体拒绝 /
+    // 命令非 0 退出），工作区与账本保持拒绝前状态；转成 f_fail 留痕会让回执照常通过。
+    if (e && e.buildConsistency === true) throw e;
     return f_fail(
       `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,
       String(e).slice(0, 4000),
@@ -1713,6 +1918,13 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     if (rec?.cleanup) return await f_retryWorktreeCleanupAsync({ dataDir, projectRoot: root, itemId, onStage });
     if (!rec || !f_isValidWorktreeDir(root, rec)) {
       return f_fail('工作区不存在或已失效，无法合回');
+    }
+    // BUG-20261215-004：异步孪生对将真正执行的合回动作同样先核对项目根依赖一致性（与同步版
+    // 同一检查、同一口径、同一位置——清理续做分支之后，避免依赖安装续做被前置核对死锁）。
+    const deps = i_depsConsistencyOf(root);
+    if (!deps.ok) {
+      const reason = i_depsConsistencyMessage(deps.problems);
+      return f_fail(reason, reason);
     }
     const target = rec.targetBranch || LEGACY_TARGET;
     const ref = `refs/heads/${target}`;
@@ -1762,7 +1974,7 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       if (deleted.length) {
         return f_fail(i_deletedCaseFilesReason(itemId, target, deleted, REASON_MAX_CHARS), i_deletedCaseFilesReason(itemId, target, deleted));
       }
-      const cases = i_closeoutCases(rec.path, itemDir);
+      const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
       verification = null;
       if (cases.size || i_hasCloseoutLint(rec.path)) {
         const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
@@ -1785,15 +1997,32 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
       if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
     }
+    // BUG-20261218-013：验证已通过、即将对 dev 产生真实写入（整理提交 / 快进）——此刻校验
+    // 执行构建与项目（或承载服务）同源。放在合回前验证之后是刻意的：验证失败时合回本就不会
+    // 发生、没有 dev 写入，异构构建执行一次注定失败的验证不产生留痕（串行回执装配口径依赖
+    // 这一点）；只有验证通过、即将真实写 dev 的合回才要求同源。不一致抛带 buildConsistency
+    // 标记的 i_AtbError，由外层兜底 catch 重抛（回执拒绝 / 命令非 0），不转合回失败留痕。
+    await i_assertDispatchBuildConsistency(dataDir, { action: '合回' });
     if (verification) i_writeCloseoutReport(itemDir, verification);
     // REQ-20261201-003：分支最前面从 dev 起连续的系统条目文档提交（上报前规格映射核对所留）原样
     // 保留——它们本身就是合规的 doc 组提交；只整理其后的草稿 / 现场保存提交与未提交改动。
     const keptDocCommits = f_keptItemDocCommits(rec.path, targetTip, itemRel, `doc: ${title} ${itemId}`);
     const regroupBase = keptDocCommits.length ? keptDocCommits.at(-1).hash : targetTip;
     const changed = f_reportedChangeSet(rec.path, regroupBase, reportedDirty);
+    // 合回前验证生成的验证记录随 doc 组入库（REQ-20261215-002）：验证节由 i_writeCloseoutReport
+    // 在本函数验证环节写入 test-report.md——它是系统产出的验证记录，不是本单实现，不属于
+    // BUG-20261203-006「现场保存之后才出现」的排除对象；此前它不在改动差集里，必被下方兜底闸
+    // 拦下（验证真实运行的条目合回必失败）。与合回后复验报告的留痕提交（f_commitCloseoutReport）
+    // 同口径：只补条目目录内当前有差异的验证报告。
+    for (const rel of [`${itemRel}/test-report.md`]) {
+      if (String(f_gitRaw(rec.path, ['status', '--porcelain', '-uall', '--', rel]).stdout || '').trim()) changed.add(rel);
+    }
     // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
-    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel));
+    // REQ-20261216-001：工作分支上已提交的产品文档（最终差异里有、上报时未提交快照里没有）
+    // 一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
+    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel),
+      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
     checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
@@ -1907,6 +2136,9 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     f_writeMergeLedger(dataDir, { itemId, title, commits: landedCommits, runId: run && run.runId });
     return await f_retryWorktreeCleanupAsync({ dataDir, projectRoot: root, itemId, onStage });
   } catch (e) {
+    // BUG-20261218-013：构建不一致的拒绝不是「合回失败」——原样上抛给调用方（回执整体拒绝 /
+    // 命令非 0 退出），工作区与账本保持拒绝前状态；转成 f_fail 留痕会让回执照常通过。
+    if (e && e.buildConsistency === true) throw e;
     return f_fail(
       `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,
       String(e).slice(0, 4000),
@@ -1953,8 +2185,8 @@ export function i_mainRepoStrayOf(projectRoot) {
     const out = String(f_gitRaw(root, ['status', '--porcelain', '-uall']).stdout || '');
     return out.split('\n')
       .filter(Boolean)
-      .map((line) => line.slice(3).trim().replace(/^"|"$/g, ''))
-      .filter((rel) => rel !== '' && !ITEM_DIR_PATH_RE.test(rel));
+      .flatMap(f_porcelainLinePaths) // 路径解析与改动集合同口径（BUG-20261217-012）
+      .filter((rel) => !ITEM_DIR_PATH_RE.test(rel));
   } catch {
     return [];
   }
@@ -1969,7 +2201,7 @@ export function i_strayBoardChangesOf(projectRoot, itemId) {
     const repoTop = f_gitOk(root, ['rev-parse', '--show-toplevel'], '定位仓库根').trim();
     const rel = path.relative(repoTop, fs.realpathSync(dir)).split(path.sep).join('/');
     const out = String(f_gitRaw(root, ['status', '--porcelain', '-uall', '--', rel]).stdout || '');
-    return out.split('\n').map((line) => line.slice(3).trim()).filter(Boolean);
+    return out.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths); // 同口径解析（BUG-20261217-012）
   } catch {
     return [];
   }

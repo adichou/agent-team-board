@@ -1,13 +1,8 @@
 // REQ-20261201-011 手工 /dev 认领中的条目也算在途：收尾与中断后的解除——浏览器黑盒用例
 // （lite 链：真实页面 + 生产前后端）。环境边界经 litenvi-node：npm 用户命令替身（命令边界）；
-// cron-tasks.mjs 的时钟经 node:module register hook 注入 lite-timer 遮蔽绑定（与 cron-run-trigger
-// 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；认领锁文件的过期经 lite-fs utimesSync 把
-// mtime 拨到虚拟时钟 24 小时之前（环境边界状态播种，不改业务逻辑）。
-// 上报（atb report）、交回分析（atb return-analysis）、手工认领（atb claim）经真实 CLI。
-// 覆盖面（README 规格 MD-2 / MD-3）：report 收尾后解除；return-analysis 交回后解除（manual
+// cron-tasks.mjs 的时钟由显式导入落 lite-timer 门面（未 t_mock 时透传原生）（与 cron-run-trigger 同型装配）；ATB_CRON_TICK_MS=100 加速到期检查；认领锁文件的过期经 lite-fs utimesSync 把 mtime 拨到虚拟时钟 24 小时之前（环境边界状态播种，不改业务逻辑）。 上报（atb report）、交回分析（atb return-analysis）、手工认领（atb claim）经真实 CLI。 覆盖面（README 规格 MD-2 / MD-3）：report 收尾后解除；return-analysis 交回后解除（manual
 // 记录仍 reserved 但认领锁已释放，不算在途）；认领会话中断残留（认领锁过期）自动解除，无死锁。
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -16,16 +11,6 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { fileURLToPath } from 'node:url';
 import { i_BOARD_ROOT, i_PROJECT_ROOT, i_boardData, i_item, i_openBoard } from '../../lib/lite-board.mjs';
-
-// 时钟遮蔽注入：仅 cron-tasks.mjs 的时间绑定落在 lite-timer 门面（与 cron-run-trigger 同型装配）。
-const f_CRON_MODULE = new URL('../../../lib/cron-tasks.mjs', import.meta.url).href;
-const f_timerPrepend = `import { setTimeout, clearTimeout, setInterval, clearInterval, Date } from ${JSON.stringify(import.meta.resolve('litenvi-node/lite-timer.mjs'))};\n`;
-register('data:text/javascript,' + encodeURIComponent(`
-export async function load(url, context, next) {
-  const result = await next(url, context);
-  if (url === ${JSON.stringify(f_CRON_MODULE)}) return { ...result, source: ${JSON.stringify(f_timerPrepend)} + new TextDecoder().decode(typeof result.source === 'string' ? new TextEncoder().encode(result.source) : result.source) };
-  return result;
-}`), { parentURL: import.meta.url });
 
 const f_originalTick = process.env.ATB_CRON_TICK_MS;
 after(() => {
@@ -47,16 +32,20 @@ const f_deferrals = (f) => (f_exists(f, f_RUNS_FILE) ? f_readJson(f, f_RUNS_FILE
 
 function f_setupNpm(options) {
     options.fs.writeTextFile('/mock/project/package.json', JSON.stringify({ name: 'demo-project', version: '1.0.0', scripts: { lint: 'eslint .', 'test:coverage': 'node --test --experimental-test-coverage "scripts/tests/**/*.test.mjs"' } })); // REQ-20261209-001 两段编排：启动前检查脚本配置
-mgr.t_defineUserCommand('npm', {
+  // 内置 node 实现（REQ-20261218-006：node 替身只拦覆盖率测试段形态；CLI 经 node 直拉回落内置实现真实执行）
+  const f_builtinNode = mgr.command('node').t_impl?.() ?? null;
+// REQ-20261218-006 SPEC-03：静态检查段（eslint 替身）即时通过，覆盖率测试段（node 替身）返回受控 TAP
+mgr.t_defineUserCommand('eslint', {
+    i_runSync: () => ({ status: 0, stdout: '', stderr: '' }),
+    i_run(argv, ctx, proc) {
+      proc.emit('exit', 0, null);
+      proc.emit('close', 0, null);
+    },
+  });
+mgr.t_defineUserCommand('node', {
     i_runSync: () => ({ status: options.exitCode ?? 0, stdout: '', stderr: '' }),
     i_run(argv, ctx, proc) {
-      if (argv[0] === 'run' && argv[1] === 'lint') { // REQ-20261209-001 两段编排：lint 段缺省即时通过
-        const lint = options.lint ?? { exitCode: 0 };
-        if (lint.stdout) proc.stdout.write(lint.stdout);
-        proc.emit('exit', lint.exitCode ?? 0, null);
-        proc.emit('close', lint.exitCode ?? 0, null);
-        return;
-      }
+      if (f_builtinNode && String(argv[0] ?? '').endsWith('atb.mjs')) return f_builtinNode.i_run(argv, ctx, proc); // CLI 直拉回落内置 node
       options.calls.push([...argv]);
       if (options.stdout) proc.stdout.write(options.stdout);
       proc.emit('exit', options.exitCode ?? 0, null);
@@ -112,7 +101,7 @@ test('SC-MD-02 上报收尾后定时任务可启动', async function test_SC_MD_
   const report = await f_spawnAtb(['report', 'REQ-20261001-001', '--framework', 'node:test', '--summary', '完成', '--by', 'md-dev']);
   assert.equal(report.code, 0, `上报应成功：${report.stdout} ${report.stderr}`);
   const state = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/REQ-20261001-001.json`));
-  assert.equal(state.status, 'in-progress', '上报后条目保持开发中（待人工确认完成）');
+  assert.equal(state.status, 'merged', '上报收口合回落账后条目自动置为已合入（REQ-20261215-003）');
   assert.ok(state.agentCompletedAt, '上报应标记待人工确认完成');
   assert.equal(f_exists(f, f_LOCK_FILE), false, '上报应释放认领锁');
   // 下一个待重试时间（11:01）：已收尾 → 空闲即启动

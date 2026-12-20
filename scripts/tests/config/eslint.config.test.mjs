@@ -51,12 +51,17 @@ function f_ruleSeverity(value) {
 
 // 私有：ATB 传给插件工厂的布局选项（与根配置 eslint.config.mjs 的工厂调用一致——根配置
 // 自带的三段 no-undef 分片删除后，根配置产出应与工厂直接产出一致）。
+// REQ-20261217-001：browserGlobalEntries 登记清单随根配置接线传入工厂；镜像取根配置接线块
+// 透传的同一份 entries，避免两处清单漂移。
 const f_FACTORY_OPTIONS = {
   hooksDir: 'hooks',
   skillsDir: 'skills',
   uiTest: { startup: 'atb serve' },
   requireItemNumberInTest: true,
   browserDir: 'scripts/web',
+  browserGlobalEntries: config
+    .find(block => block.rules?.['atb/no-unregistered-browser-global-export'])
+    ?.rules['atb/no-unregistered-browser-global-export'][1]?.entries || [],
 };
 
 /** 场景：SC-1.1 人为引入未定义名字，lint 失败并指出文件与行号——
@@ -202,9 +207,13 @@ function f_isBinGuardOffBlock(block) {
 }
 
 // 私有：根配置里允许的自有追加以外的块（参加工厂比较的部分）。
+// REQ-20261218-002 修订：本地栈识别边界规则（atb-local/no-stack-detection-outside-stack-support）
+// 接线块同属根配置自有追加，比较前一并移除；块形态（恰好一个、error、files/ignores、allowedFiles）
+// 由本文件 REQ-20261218-002 SC-07-02 用例单独守护，不在此重复。
 function f_ownAdditionsRemoved() {
   return config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']
-    && !f_isFileGlobalsBlock(block) && !f_isBinGuardOffBlock(block));
+    && !f_isFileGlobalsBlock(block) && !f_isBinGuardOffBlock(block)
+    && !block.rules?.['atb-local/no-stack-detection-outside-stack-support']);
 }
 
 /** 场景：SC-4.1 未定义名字检查由插件工厂统一提供，ATB 不自带 no-undef 分片——根配置产出的
@@ -212,15 +221,18 @@ function f_ownAdditionsRemoved() {
  * 与 bin 覆盖守护关规则块（REQ-20261214-014）后，与「同选项直接调工厂」的产出一致（no-undef
  * 分片与页面内部名字声明仍不得自带），工厂产出对四类受管目录全部给出 no-undef error。
  * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组；同选项的插件工厂产出。
- * 预期：移除内部库边界块与 bin 守护关规则块后两者深度相等（ATB 除这两块外零自有追加）；
- * scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests 的生效配置均为 no-undef error。
+ * 预期：移除内部库边界块、bin 守护关规则块与本地栈识别边界接线块后两者深度相等（ATB 除这些
+ * 块外零自有追加）；scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests 的生效配置均为
+ * no-undef error。
  * 单号：REQ-20261208-005（deepEqual 口径经 REQ-20261210-001 修订：唯一允许的自有追加是
  * 内部库边界块，no-undef 保障不放宽——修订依据见该条目 test-cases.md 用例影响表；
- * 再经 REQ-20261214-014 修订：另允许 bin 覆盖守护的关规则块，其形态单独守护） */
+ * 再经 REQ-20261214-014 修订：另允许 bin 覆盖守护的关规则块，其形态单独守护；
+ * 再经 REQ-20261218-002 修订：另允许本地栈识别边界规则接线块，其形态由本文件
+ * REQ-20261218-002 SC-07-02 用例单独守护） */
 test('SC-4.1 no-undef 接线来自插件工厂且 ATB 无自有分片', async function test_SC_4_1_no_undef接线来自插件工厂且ATB无自有分片() {
   const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
   const rest = f_ownAdditionsRemoved();
-  assert.deepEqual(rest, factoryOutput, '移除内部库边界、bin 守护关规则块和文件级 globals 后应与工厂产出完全一致');
+  assert.deepEqual(rest, factoryOutput, '移除内部库边界、bin 守护关规则块、文件级 globals 与本地栈识别边界接线块后应与工厂产出完全一致');
   const eslint = new ESLint({ cwd: f_REPO });
   for (const file of ['scripts/atb.mjs', 'scripts/lib/core.mjs', 'scripts/web/app.js', 'scripts/tests/config/eslint.config.test.mjs']) {
     const effective = await eslint.calculateConfigForFile(file);
@@ -590,18 +602,24 @@ test('REQ-20261202-002 SC-02 辅助函数内调用 waitForTimeout 被报为 erro
   assert.ok(f_sleepClockRuleCount() > 0, '根配置应以 error 启用睡眠 / 时钟类测试规则（真实配置证据）');
 });
 
-/** 场景：测试代码直接用真实定时器安排场景步骤（500 毫秒后放行回包闸门）时，本仓真实 ESLint 配置应把
- * 建立定时器的那一行报为 error；不靠真实定时器的等价写法、可控时钟门面提供的定时器、超时竞赛，以及
- * 不涉及时间长短的让出与阻塞写法都不报。
- * 输入：【文件】三份不落盘的探针测试文件——违规探针：用例体里 `const timer = setTimeout(() => gate.resolve(), 500);`
- *       推迟放行 /api/board 的回包闸门；合规探针一：推进一拍、等被扣住的请求进账本、再由用例代码按顺序放行；
- *       合规探针二：`liteTimer.setTimeout` 设置定时器、`Promise.race` 超时竞赛里的定时睡眠、`setImmediate`
- *       让出一轮事件循环、`Atomics.wait` 同步阻塞。
- * 预期：两份合规探针零诊断；违规探针恰好 1 条 error，落在建立真实定时器的那一行；根配置里有以 error
- *       启用的睡眠 / 时钟类规则。
- * 单号：REQ-20261202-002（SPEC-02 真实定时器禁令；SPEC-03 ESLint 检查） */
+/** 场景：测试代码直接用真实定时器安排场景步骤（500 毫秒后放行回包闸门）时，本仓真实 ESLint 配置应报
+ * error；可控时钟门面（lite-timer）提供的定时器、经它改写的超时竞赛与事件循环让路、以及不涉及时间
+ * 长短的同步阻塞零诊断；同场景的裸 setTimeout / 裸 setImmediate 写法（含竞赛与让路角色）由插件 1.3.0
+ * 的全局定时器规则报 error。
+ * 输入：【文件】四份不落盘的探针测试文件——合规探针：推进一拍、等被扣住的请求进账本、再由用例代码
+ *       按顺序放行；边界合规探针：`liteTimer.setTimeout` 定时器、`Promise.race` 里的 liteTimer 定时睡眠、
+ *       liteTimer 零延时让路、`Atomics.wait` 同步阻塞；边界违规探针：`Promise.race` 里的裸 setTimeout、
+ *       裸 `setImmediate` 让出一轮事件循环；红灯探针：用例体里裸 `const timer = setTimeout(...)` 推迟放行
+ *       /api/board 的回包闸门。
+ * 预期：合规与边界合规探针零诊断；边界违规探针恰好 2 条 error，各落在裸 setTimeout / 裸 setImmediate
+ *       所在行；红灯探针在建立真实定时器的那一行报 2 条 error（本单的真实定时器禁令 + 插件 1.3.0 全局
+ *       定时器规则）、其 clearTimeout 行另报 1 条；根配置里有以 error 启用的睡眠 / 时钟类规则。
+ * 单号：REQ-20261202-002（SPEC-02 真实定时器禁令；SPEC-03 ESLint 检查）。预期随插件 1.3.0 全局定时器
+ *       规则修订为「测试代码里的裸定时器一律报出」（原「竞赛与让路不报」边界随之退役），修订原因与
+ *       人工授权记录见 REQ-20261217-009 test-cases.md。 */
 test('REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被报为 error', async function testRealTimerInTestReported() {
-  // 输入：合规探针一（只等可观察条件）、合规探针二（可控时钟门面定时器 / 超时竞赛 / 让出与阻塞）、真实定时器探针
+  // 输入：合规探针（只等可观察条件）、边界合规探针（可控时钟门面定时器 / 竞赛 / 让路与阻塞的 lite-timer 写法）、
+  // 边界违规探针（竞赛与让路的裸定时器写法）、真实定时器探针
   const compliant = f_probeTest({
     imports: [...f_PROBE_IMPORTS, "import { expect } from '@playwright/test';"],
     body: [
@@ -627,21 +645,35 @@ test('REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被
       '  const handle = liteTimer.setTimeout(() => gate.resolve(), 500);',
       '  t.after(() => liteTimer.clearTimeout(handle));',
       '  await liteTimer.t_advanceMs(500);',
-      // 超时竞赛（Promise.race）里的定时睡眠：现状不报
-      '  await Promise.race([f.environment.timers.i_tickIntervals(), new Promise(resolve => setTimeout(resolve, 5000))]);',
-      // 不涉及时间长短的让出与同步阻塞：不属于本单要拦的写法
-      '  await new Promise(resolve => setImmediate(resolve));',
+      // 超时竞赛（Promise.race）里的定时睡眠：竞赛侧同样走可控时钟门面（REQ-20261217-009：插件 1.3.0
+      // 起竞赛里的裸 setTimeout 被全局定时器规则拦截，见下方边界违规探针）
+      '  await Promise.race([f.environment.timers.i_tickIntervals(), new Promise(resolve => liteTimer.setTimeout(resolve, 5000))]);',
+      // 让出一轮事件循环：同样改走 lite-timer 的零延时定时器（裸 setImmediate 已被全局定时器规则拦截）
+      '  await new Promise(resolve => liteTimer.setTimeout(resolve, 0));',
+      // 不涉及时间长短的同步阻塞：不属于要拦的写法
       '  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);',
       f_PROBE_ASSERT,
     ],
   });
+  // 边界违规探针（REQ-20261217-009 修订新增）：竞赛与让路角色的裸定时器，1.3.0 起一律报出
+  const raceLine = '  await Promise.race([f.environment.timers.i_tickIntervals(), new Promise(resolve => setTimeout(resolve, 5000))]);';
+  const yieldLine = '  await new Promise(resolve => setImmediate(resolve));';
+  const bannedBoundaries = f_probeTest({
+    body: [
+      f_PROBE_OPEN,
+      raceLine,
+      yieldLine,
+      f_PROBE_ASSERT,
+    ],
+  });
   const timerLine = '  const timer = setTimeout(() => gate.resolve(), 500);';
+  const clearLine = '  t.after(() => clearTimeout(timer));';
   const viaTimer = f_probeTest({
     body: [
       f_PROBE_OPEN,
       '  const gate = Promise.withResolvers();',
       timerLine,
-      '  t.after(() => clearTimeout(timer));',
+      clearLine,
       "  const remove = f.environment.http.injectFault({ method: 'GET', path: '/api/board', phase: 'response', wait: gate.promise });",
       '  t.after(remove);',
       '  await f.environment.timers.i_tickIntervals();',
@@ -653,14 +685,21 @@ test('REQ-20261202-002 SC-03 测试代码直接用真实定时器推进场景被
   const compliantSummary = await f_lintProbeTest(compliant.source);
   assert.deepEqual([compliantSummary.errorCount, compliantSummary.warningCount, compliantSummary.messages], [0, 0, []],
     `只等可观察条件的写法不应有任何诊断（实际错误 ${compliantSummary.errorCount}、警告 ${compliantSummary.warningCount}：${JSON.stringify(compliantSummary.messages)}）`);
-  // 预期 2（不应发生的变化）：可控时钟门面的定时器、超时竞赛、让出一轮事件循环与同步阻塞都不报
+  // 预期 2（不应发生的变化）：可控时钟门面的定时器、经门面改写的竞赛与让路、同步阻塞都不报
   const boundarySummary = await f_lintProbeTest(boundaries.source);
   assert.deepEqual([boundarySummary.errorCount, boundarySummary.warningCount, boundarySummary.messages], [0, 0, []],
-    `可控时钟门面定时器、超时竞赛、让出事件循环与同步阻塞不应有任何诊断（实际错误 ${boundarySummary.errorCount}、警告 ${boundarySummary.warningCount}：${JSON.stringify(boundarySummary.messages)}）`);
-  // 预期 3（红灯所在）：恰好 1 条 error，落在建立真实定时器的那一行
+    `可控时钟门面定时器、经门面改写的竞赛与让路、同步阻塞不应有任何诊断（实际错误 ${boundarySummary.errorCount}、警告 ${boundarySummary.warningCount}：${JSON.stringify(boundarySummary.messages)}）`);
+  // 预期 3（REQ-20261217-009 修订后的新行为）：竞赛里的裸 setTimeout 与裸 setImmediate 让路各报 1 条 error，
+  // 落在各自所在行（插件 1.3.0 全局定时器规则把「裸定时器一律报出」定为正确行为）
+  const bannedSummary = await f_lintProbeTest(bannedBoundaries.source);
+  assert.deepEqual(bannedSummary.messages, [[bannedBoundaries.lineOf(raceLine), 2], [bannedBoundaries.lineOf(yieldLine), 2]],
+    `竞赛与让路角色的裸定时器应恰好各报 1 条 error 并落在各自所在行（实际 ${JSON.stringify(bannedSummary.messages)}）`);
+  // 预期 4（红灯所在）：建立真实定时器的那一行报 2 条 error（真实定时器禁令 + 插件 1.3.0 全局定时器
+  // 规则），其 clearTimeout 行另报 1 条全局定时器 error
   const timerSummary = await f_lintProbeTest(viaTimer.source);
-  assert.deepEqual(timerSummary.messages, [[viaTimer.lineOf(timerLine), 2]],
-    `测试代码直接用真实定时器推进场景应恰好报 1 条 error 并落在这一行（预期第 ${viaTimer.lineOf(timerLine)} 行，实际 ${JSON.stringify(timerSummary.messages)}）`);
+  assert.deepEqual(timerSummary.messages,
+    [[viaTimer.lineOf(timerLine), 2], [viaTimer.lineOf(timerLine), 2], [viaTimer.lineOf(clearLine), 2]],
+    `测试代码直接用真实定时器推进场景应在该行报 2 条 error（真实定时器禁令 + 全局定时器规则）、其 clearTimeout 行另报 1 条（实际 ${JSON.stringify(timerSummary.messages)}）`);
   // 配置证据：根配置里确有以 error 启用的睡眠 / 时钟类规则——以上行为核验以真实配置为依据
   assert.ok(f_sleepClockRuleCount() > 0, '根配置应以 error 启用睡眠 / 时钟类测试规则（真实配置证据）');
 });
@@ -889,7 +928,9 @@ test('REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留', 
  * 预期 2：移除该块后其余配置与工厂产出深度相等；工厂产出不含该规则（公共配置不承担）。
  * 预期 3：库外文件探针零 atb/no-business-imports-in-lib 诊断（规则只管 scripts/lib）。
  * 单号：REQ-20261210-001（预期 2 的比较口径经 REQ-20261214-014 修订：bin 覆盖守护的关规则块
- * 同属自有追加，比较前一并移除，该块形态由本文件 REQ-20261214-014 一节守护） */
+ * 同属自有追加，比较前一并移除，该块形态由本文件 REQ-20261214-014 一节守护；
+ * 再经 REQ-20261218-002 修订：本地栈识别边界规则接线块同属自有追加，比较前一并移除，
+ * 该块形态由本文件 REQ-20261218-002 SC-07-02 用例单独守护） */
 test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担', async function test_SC_05_接线是唯一自有追加且公共配置不承担() {
   const eslint = new ESLint({ cwd: f_REPO });
   // 输入：根配置产出、同选项工厂产出、库外文件探针
@@ -900,7 +941,7 @@ test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担
   assert.equal(boundaryBlocks.length, 1, '根配置应恰好追加一个内部库边界块');
   assert.deepEqual(boundaryBlocks[0]?.rules, { 'atb/no-business-imports-in-lib': 'error' }, '边界块不得夹带其他规则改动');
   // 预期 2：其余配置与工厂产出完全一致；公共工厂单独产出不含该规则
-  assert.deepEqual(f_ownAdditionsRemoved(), factoryOutput, '移除内部库边界、bin 守护关规则块和文件级 globals 后应与工厂产出完全一致');
+  assert.deepEqual(f_ownAdditionsRemoved(), factoryOutput, '移除内部库边界、bin 守护关规则块、文件级 globals 与本地栈识别边界接线块后应与工厂产出完全一致');
   assert.ok(factoryOutput.every(block => !block.rules?.['atb/no-business-imports-in-lib']), '公共工厂单独产出不应启用内部库导入边界（边界由项目自行接线）');
   // 预期 3：库外文件不受该规则管辖
   const outsideHits = outsideRow.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
@@ -994,4 +1035,208 @@ test('REQ-20261214-014 SC-02 生效配置中 bin 覆盖守护为 off', async fun
   const eslint = new ESLint({ cwd: f_REPO });
   const effective = await eslint.calculateConfigForFile('eslint.config.mjs');
   assert.equal(f_ruleSeverity(effective.rules['atb/no-missing-bin-tests']), 0, 'eslint.config.mjs 的生效配置应关闭 atb/no-missing-bin-tests');
+});
+
+// ---------- REQ-20261218-002：栈识别收敛边界（本轮新行为，当前红灯） ----------
+// scripts/lib/ 内、scripts/lib/stack-support/ 以外不允许出现按测试文件扩展名（.swift / .ts /
+// .tsx / .mts / .cts）或栈清单文件名（Package.swift / .xcodeproj / .xcworkspace）判断技术栈的
+// 代码。规则在本仓库本地实现（atb-local plugin 对象注入，不经 atb-eslint-plugin 提供），
+// 接线进根配置 eslint.config.mjs；现有违规经规则 options 的 allowedFiles 豁免。探针都是字符串
+// 夹具（lint 的输入数据），不落盘、不在本文件真实执行。
+
+// 私有：栈识别边界探针代码——第 2 行按栈清单文件名分流，第 4 行按测试文件扩展名分流；
+// 变量自给自足，不触发 no-undef。
+const f_STACK_PROBE = [
+  "const probeSource = 'demo.swift';",
+  "const probeStackManifest = probeSource.endsWith('Package.swift');",
+  "const probeTestName = 'demo.ts';",
+  "const probeTestFile = probeTestName.endsWith('.ts');",
+  '',
+].join('\n');
+
+/** 场景：SC-07-01 scripts/lib 内（stack-support 之外）按清单文件名 / 测试文件扩展名分流的
+ * 探针代码被本地规则以 error 拦截。
+ * 输入：栈识别探针代码，挂 scripts/lib/stack-boundary-probe.mjs 路径做真实引擎检查。
+ * 预期 1：第 2 行（Package.swift 清单名分流）得一条 error 级
+ *         atb-local/no-stack-detection-outside-stack-support 诊断。
+ * 预期 2：第 4 行（.ts 扩展名分流）同样得一条 error 级诊断；根配置真实接线该规则。
+ * 断言修订（裁决轮，run-20261218-1192 证据 + 人工裁决）：接线块形态按数组
+ *         ['error', { allowedFiles }] 为准（SC-07-02 口径、与 SPEC-07 豁免清单规格一致），
+ *         原第三断言的字符串 === 'error' 判级与数组形态互斥，修订为按数组首元素判级
+ *         （兼容等价 robust 写法），断言意图「规则存在且为 error 级」不放松。
+ * 现状红灯原因：规则未实现、未接线，探针零该规则诊断。
+ * 单号：REQ-20261218-002（SPEC-07） */
+test('REQ-20261218-002 SC-07-01 栈目录外按清单名与扩展名分流被拦截', async function test_SC_07_01_栈目录外按清单名与扩展名分流被拦截() {
+  // 输入：栈识别探针经真实引擎检查（挂 scripts/lib 路径）
+  const row = await f_lintProbe(f_STACK_PROBE, 'scripts/lib/stack-boundary-probe.mjs');
+  const hits = row.messages.filter(message => message.ruleId === 'atb-local/no-stack-detection-outside-stack-support');
+  const detail = JSON.stringify(row.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`));
+  // 预期 1：清单文件名分流被报 error（当前规则未接线零诊断，红灯）
+  assert.ok(hits.some(message => message.severity === 2 && message.line === 2),
+    `第 2 行的 Package.swift 清单名分流应被报 error（实际诊断：${detail}）`);
+  // 预期 2：扩展名分流被报 error，且接线是根配置真实产出
+  assert.ok(hits.some(message => message.severity === 2 && message.line === 4),
+    `第 4 行的 .ts 扩展名分流应被报 error（实际诊断：${detail}）`);
+  // 接线块形态以数组 ['error', { allowedFiles }] 为准（SC-07-02 口径），按数组首元素判级，
+  // 兼容字符串形态的 robust 写法（修订依据：run-20261218-1192 裁决，见用例注释）。
+  assert.equal(config.some(block => {
+    const wiring = block.rules?.['atb-local/no-stack-detection-outside-stack-support'];
+    if (Array.isArray(wiring)) return wiring[0] === 'error';
+    return wiring === 'error';
+  }), true,
+    '根配置应以 error 级真实接线本地栈识别边界规则（配置读取证据，按接线值首元素判级）');
+});
+
+/** 场景：SC-07-02 规则接线块范围正确：恰好一个块、以 error 接线、files 限定 scripts/lib、
+ * ignores 排除 stack-support、allowedFiles 豁免清单登记现有违规（含 litenvi-policy.mjs）。
+ * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组。
+ * 预期：接线块恰好一个；规则值为 error；files 覆盖 scripts/lib；ignores 含 stack-support；
+ *       allowedFiles 是数组且含 scripts/lib/litenvi-policy.mjs。
+ * 现状红灯原因：规则未接线，零接线块。
+ * 单号：REQ-20261218-002（SPEC-07） */
+test('REQ-20261218-002 SC-07-02 本地规则接线块范围与豁免清单在位', function test_SC_07_02_本地规则接线块范围与豁免清单在位() {
+  // 输入：根配置产出的接线块
+  const blocks = config.filter(block => block.rules?.['atb-local/no-stack-detection-outside-stack-support']);
+  // 预期：恰好一个接线块，范围与豁免清单齐备（当前零块，红灯）
+  assert.equal(blocks.length, 1, '根配置应恰好有一个块接线本地栈识别边界规则');
+  const block = blocks[0];
+  assert.equal(block.rules['atb-local/no-stack-detection-outside-stack-support'][0], 'error', '本地栈识别边界规则应以 error 级接线');
+  const scope = JSON.stringify([block.files, block.ignores]);
+  assert.match(scope, /scripts\/lib/, '接线块 files 应覆盖 scripts/lib');
+  assert.match(scope, /stack-support/, '接线块 ignores 应排除 scripts/lib/stack-support');
+  const options = Array.isArray(block.rules['atb-local/no-stack-detection-outside-stack-support'])
+    ? block.rules['atb-local/no-stack-detection-outside-stack-support'][1] : {};
+  assert.equal(Array.isArray(options.allowedFiles), true, '规则 options 应带 allowedFiles 豁免清单');
+  assert.ok(options.allowedFiles.includes('scripts/lib/litenvi-policy.mjs'), '豁免清单应登记现有点 litenvi-policy.mjs');
+});
+
+/** 场景：护栏（SPEC-07 不误报面，不登记红灯）——stack-support 目录内同样的分流代码不报；
+ * 豁免清单内的现有文件（litenvi-policy.mjs 原文）不报。
+ * 输入：同型探针挂 stack-support 内路径；真实读取 litenvi-policy.mjs 原文按真实路径检查。
+ * 预期：两处零本地栈识别边界规则诊断。
+ * 单号：REQ-20261218-002（SPEC-07） */
+test('REQ-20261218-002 护栏 stack-support 目录内与豁免清单内不报', async function test_Guardrail_栈目录内与豁免清单内不报(t) {
+  // 输入：stack-support 内探针 + 豁免清单内真实文件原文；根配置读取基线
+  liteFs.t_mock({ exclude: [f_REPO] });
+  t.after(() => { liteFs.t_unmock(); });
+  const inside = await f_lintProbe(f_STACK_PROBE, 'scripts/lib/stack-support/stack-boundary-probe.mjs');
+  const policy = liteFs.readFileSync(path.join(f_REPO, 'scripts/lib/litenvi-policy.mjs'), 'utf8');
+  const exempted = await f_lintProbe(policy, 'scripts/lib/litenvi-policy.mjs');
+  // 配置读取基线：内部库边界接线保持不变（护栏基线，本单不动既有接线）
+  assert.equal(config.some(block => block.rules?.['atb/no-business-imports-in-lib'] === 'error'), true, '根配置应保持内部库导入边界接线不变');
+  // 预期：目录内与豁免清单内零诊断
+  assert.deepEqual(inside.messages.filter(message => message.ruleId === 'atb-local/no-stack-detection-outside-stack-support'), [],
+    'stack-support 目录内的探针不应被本地栈识别边界规则报错');
+  assert.deepEqual(exempted.messages.filter(message => message.ruleId === 'atb-local/no-stack-detection-outside-stack-support'), [],
+    '豁免清单内的 litenvi-policy.mjs 不应被本地栈识别边界规则报错');
+});
+
+// ---------- REQ-20261217-001：接入页面全局写入检查并整改看板浏览器桥接 ----------
+// 断言口径：真实读取根配置与登记清单；经真实生效配置 lintText / lintFiles 检查（lint 结果来自
+// 真实检查）；SPEC-03 对 scripts/web/actions 源文件做静态扫描（登记放行的是「写入」，模块间消费
+// 走具名导入）。SPEC-04（boardPerf 只读）的浏览器行为用例见
+// scripts/tests/ui/tasks/board-perf-readonly-req-20261217-001.test.mjs。
+
+// REQ-20261217-001 SPEC-02：登记清单（文件 + 精确属性名；description 用途文本按条目 README 盘点表为准）。
+const f_GLOBAL_ENTRIES = [
+  { file: 'scripts/web/actions/bridge.mjs', property: 'ATBActions' },
+  { file: 'scripts/web/actions/http.mjs', property: 'boardPerf' },
+  { file: 'scripts/web/build.js', property: 'pkg_ATBBuild' },
+  { file: 'scripts/web/case-ref.js', property: 'ATBCaseRef' },
+  { file: 'scripts/web/commands.js', property: 'pkg_ATBCommands' },
+  { file: 'scripts/web/diff-view.js', property: 'ATBDiffView' },
+  { file: 'scripts/web/doc-view.js', property: 'ATBDocView' },
+  { file: 'scripts/web/i18n.js', property: 'ATBI18N' },
+  { file: 'scripts/web/md-rich.js', property: 'ATBMdRich' },
+];
+const f_GLOBAL_PAIRS = list => list.map(entry => `${entry.file}:${entry.property}`).sort();
+
+/** 场景：生效配置在 scripts/web 以 error 接线 atb/no-unregistered-browser-global-export 并透传
+ * browserDir 与登记清单（登记入口逐条带用途说明）。
+ * 输入：【文件】仓库 eslint.config.mjs；根配置产出中接线该规则的块。
+ * 预期：至少一个块以 error 启用本规则，选项 browserDir 为 'scripts/web'，entries 的
+ *       文件+属性名对与登记表一致，每项带非空 description。
+ * 单号：REQ-20261217-001（SPEC-01） */
+test('REQ-20261217-001 SC-01 浏览器全局导出规则以 error 接线并透传登记清单', function test_SC01_浏览器全局导出规则以error接线并透传登记清单() {
+  const wiredBlocks = config.filter(block => block.rules?.['atb/no-unregistered-browser-global-export']);
+  assert.ok(wiredBlocks.length >= 1, '根配置应至少有一块接线 atb/no-unregistered-browser-global-export（browserDir 配置存在时）');
+  for (const block of wiredBlocks) {
+    const [severity, options] = block.rules['atb/no-unregistered-browser-global-export'];
+    assert.equal(severity, 'error', '页面全局写入检查应以 error 启用');
+    assert.equal(options.browserDir, 'scripts/web', '规则应透传浏览器源码目录 scripts/web');
+    assert.deepEqual(f_GLOBAL_PAIRS(options.entries || []), f_GLOBAL_PAIRS(f_GLOBAL_ENTRIES),
+      '登记清单（文件+属性名）应与 SPEC-02 登记表一致');
+    for (const entry of options.entries || []) {
+      assert.equal(typeof entry.description, 'string', `登记项 ${entry.file}:${entry.property} 必须带用途说明 description`);
+      assert.ok(entry.description.length > 0, `登记项 ${entry.file}:${entry.property} 的用途说明不能为空`);
+    }
+  }
+});
+
+/** 场景：scripts/web 受管源码（厂商压缩产物由工厂内置忽略）经真实生效配置全量检查，
+ * 未登记的页面全局写入为零。
+ * 输入：【文件】scripts/web 目录全部 js 与 mjs 受管源码；真实生效 ESLint 配置；根配置接线块。
+ * 预期：规则确已接线（否则「全量无未登记写入」是空洞结论），且全部受检文件上
+ *       atb/no-unregistered-browser-global-export 消息数为 0。
+ * 单号：REQ-20261217-001（SPEC-02） */
+test('REQ-20261217-001 SC-02 页面全局实际写入全部落在登记清单内', async function test_SC02_页面全局实际写入全部落在登记清单内() {
+  // 配置读取基线：本规则确已接线（登记表见 SC-01，全量扫描以接线为前提）
+  assert.ok(config.some(block => block.rules?.['atb/no-unregistered-browser-global-export']?.[0] === 'error'),
+    '根配置应以 error 接线页面全局写入检查后再做全量扫描');
+  const eslint = new ESLint({ cwd: f_REPO });
+  const results = await eslint.lintFiles(['scripts/web/**/*.js', 'scripts/web/**/*.mjs']);
+  const offending = results.flatMap(row => row.messages
+    .filter(message => message.ruleId === 'atb/no-unregistered-browser-global-export')
+    .map(message => `${row.filePath}: ${message.message}`));
+  assert.deepEqual(offending, [], `scripts/web 受管源码不应存在未登记的页面全局写入，实际：\n${offending.join('\n')}`);
+});
+
+/** 场景：actions 域 ES 模块之间不再经页面全局互调（bridge.mjs 自身的挂载语句是唯一例外）；
+ * 同时核对 ATBActions 挂载入口已在登记清单内。
+ * 输入：【文件】scripts/web/actions 目录全部 mjs 源码（去注释后的代码行）；根配置登记清单。
+ * 预期：bridge.mjs 除 `window.ATBActions =` 挂载语句外，任何 actions/*.mjs 都不出现
+ *       window.ATBActions 或 window.pkg_ATBCommands / window.pkg_ATBBuild 消费；
+ *       登记清单含 scripts/web/actions/bridge.mjs:ATBActions。
+ * 单号：REQ-20261217-001（SPEC-03） */
+test('REQ-20261217-001 SC-03 actions 域模块间不经页面全局互调', function test_SC03_actions域模块间不经页面全局互调(t) {
+  // 配置读取基线：挂载入口已按文件+属性名登记
+  const wiredBlock = config.find(block => block.rules?.['atb/no-unregistered-browser-global-export']);
+  assert.ok((wiredBlock?.rules['atb/no-unregistered-browser-global-export'][1]?.entries || [])
+    .some(entry => entry.file === 'scripts/web/actions/bridge.mjs' && entry.property === 'ATBActions'),
+    '登记清单应包含 scripts/web/actions/bridge.mjs:ATBActions');
+  // 输入：actions 目录全部 mjs 源码（lite-fs 门面读取，mock 排除仓库根透传真实文件）
+  liteFs.t_mock({ exclude: [f_REPO] });
+  t.after(() => { liteFs.t_unmock(); });
+  const dir = path.join(f_REPO, 'scripts/web/actions');
+  const violations = [];
+  for (const name of liteFs.readdirSync(dir).filter(file => file.endsWith('.mjs'))) {
+    liteFs.readFileSync(path.join(dir, name), 'utf8').split('\n').forEach((line, index) => {
+      const code = line.replace(/\/\/.*$/, '');
+      if (/window\.ATBActions|window\.pkg_ATB(Commands|Build)/.test(code)) {
+        const isMountStatement = name === 'bridge.mjs' && /^\s*window\.ATBActions\s*=/.test(code);
+        if (!isMountStatement) violations.push(`scripts/web/actions/${name}:${index + 1} ${line.trim()}`);
+      }
+    });
+  }
+  assert.deepEqual(violations, [], `actions 域模块间应改用具名导入、不经页面全局互调（bridge.mjs 挂载语句除外），实际：\n${violations.join('\n')}`);
+});
+
+/** 场景：以虚拟探针证明未登记调试全局被拒绝、登记入口在登记文件内放行。
+ * 输入：【探针 1】filePath 落在 scripts/web 下的未登记写入 `window.__reqProbeDebugFlag = 1`；
+ *       【探针 2】登记文件 scripts/web/diff-view.js 路径上的登记属性写入 `window.ATBDiffView = {}`；
+ *       真实生效 ESLint 配置；根配置接线块。
+ * 预期：探针 1 恰好报一条 atb/no-unregistered-browser-global-export 错误；探针 2 该规则消息数为 0。
+ * 单号：REQ-20261217-001（SPEC-05） */
+test('REQ-20261217-001 SC-05 未登记调试全局被拒绝且登记入口放行', async function test_SC05_未登记调试全局被拒绝且登记入口放行() {
+  // 配置读取基线：本规则以 error 接线（探针的预期诊断来自真实生效配置）
+  assert.ok(config.some(block => block.rules?.['atb/no-unregistered-browser-global-export']?.[0] === 'error'),
+    '根配置应以 error 接线页面全局写入检查，探针诊断才有依据');
+  const eslint = new ESLint({ cwd: f_REPO });
+  const probe = await eslint.lintText('window.__reqProbeDebugFlag = 1;\n', { filePath: path.join(f_REPO, 'scripts/web/global-write-probe.js') });
+  // flat ESLint API 的 lintText 返回结果数组（与上方 SC-1.1 同口径取 results[0]）。
+  const probeMessages = probe[0].messages.filter(message => message.ruleId === 'atb/no-unregistered-browser-global-export');
+  assert.equal(probeMessages.length, 1, `scripts/web 下未登记调试全局写入应被拒绝恰好一次，实际：${JSON.stringify(probe[0].messages.map(message => `${message.ruleId}: ${message.message}`))}`);
+  const allowed = await eslint.lintText('window.ATBDiffView = {};\n', { filePath: path.join(f_REPO, 'scripts/web/diff-view.js') });
+  const allowedMessages = allowed[0].messages.filter(message => message.ruleId === 'atb/no-unregistered-browser-global-export');
+  assert.deepEqual(allowedMessages, [], '登记入口 scripts/web/diff-view.js:ATBDiffView 在登记文件内应放行');
 });
