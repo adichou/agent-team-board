@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261220-011 清单对比「添加文件」弹层演示</title>
+<style>
+  :root { --bg:#f6f8fa; --card:#fff; --ink:#1f2328; --muted:#59636e; --line:#d1d9e0; --brand:#0969da; --ok:#1a7f37; --err:#cf222e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:16px 24px; border-bottom:1px solid var(--line); background:var(--card); }
+  header h1 { font-size:18px; margin:0 0 4px; }
+  header p { margin:0; color:var(--muted); font-size:13px; }
+  .tabs { display:flex; gap:8px; padding:12px 24px; }
+  .tabs button { padding:6px 14px; border:1px solid var(--line); border-radius:6px; background:var(--card); cursor:pointer; font-size:13px; }
+  .tabs button.on { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .bar { display:flex; align-items:center; gap:12px; padding:8px 24px; color:var(--muted); font-size:12px; }
+  .split { display:flex; gap:16px; padding:0 24px 24px; align-items:flex-start; }
+  .list, .detail { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .list { width:280px; flex:none; }
+  .detail { flex:1; min-height:260px; color:var(--muted); font-size:13px; }
+  .grp { margin:6px 0; }
+  .grp b { font-size:13px; }
+  .grp .row { padding:4px 8px; font-size:12px; font-family:ui-monospace,monospace; cursor:pointer; border-radius:4px; }
+  .grp .row:hover, .grp .row.sel { background:#eef2f7; }
+  .btn { padding:6px 14px; border:1px solid var(--line); border-radius:6px; background:var(--card); cursor:pointer; font-size:13px; }
+  .btn.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+  .btn.quiet { color:var(--muted); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .demo-tools { padding:0 24px 16px; display:flex; gap:8px; align-items:center; font-size:13px; color:var(--muted); }
+  /* 弹层（复用看板 .rel-modal-wrap / .rel-modal 形态） */
+  .rel-modal-wrap { position:fixed; inset:0; background:rgba(10,16,26,.45); z-index:70; display:flex; align-items:center; justify-content:center; }
+  .rel-modal { background:var(--card); border-radius:10px; width:560px; max-width:92vw; max-height:82vh; overflow:auto; padding:18px 20px; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+  .rel-modal h4 { margin:0 0 12px; font-size:15px; }
+  .cats { display:flex; gap:14px; margin-bottom:10px; font-size:13px; }
+  .field { display:block; font-size:13px; margin:10px 0; }
+  .field input { display:block; width:100%; margin-top:4px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; font-size:13px; }
+  .cand { border:1px solid var(--line); border-radius:6px; padding:6px 10px; font-size:12px; margin-bottom:10px; }
+  .cand label { display:block; padding:3px 0; font-family:ui-monospace,monospace; }
+  .acts { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  .note { font-size:12px; color:var(--muted); margin-top:10px; }
+  .err { font-size:12px; color:var(--err); margin-top:8px; }
+  .ok-toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); background:#1f2328; color:#fff; padding:8px 16px; border-radius:8px; font-size:13px; display:none; }
+  .hist { font-size:12px; color:var(--muted); margin-top:8px; font-family:ui-monospace,monospace; }
+  .manual-mark { color:var(--brand); font-size:11px; margin-left:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261220-011 清单对比「添加文件」改为弹层演示</h1>
+  <p>演示修复后的呈现形态：点「添加文件」或分组旁「＋」弹出居中遮罩弹层（role=dialog），内容与操作流程不变；可切换演示正常态 / 空态 / 错误态。</p>
+</header>
+
+<div class="tabs">
+  <button>基本信息</button>
+  <button class="on">清单对比</button>
+  <button>发布</button>
+  <button>需求和 Bug</button>
+</div>
+<div class="bar">
+  <span>以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件……</span>
+  <button class="btn" id="addOpen" style="margin-left:auto">添加文件</button>
+</div>
+
+<div class="demo-tools">
+  演示场景：
+  <button class="btn" data-scene="normal">正常态</button>
+  <button class="btn" data-scene="empty">空态（都已归类）</button>
+  <button class="btn" data-scene="error">错误态（添加失败提示）</button>
+  <span id="histNote"></span>
+</div>
+
+<div class="split">
+  <nav class="list" aria-label="发布文件清单">
+    <div class="grp"><b>产品文档变更（1）</b>
+      <div class="row">README.md</div>
+      <div class="row" id="manualRow" style="display:none">tools/gen-docs.mjs<span class="manual-mark">补充</span></div>
+    </div>
+    <div class="grp"><b>公开接口变更（2）</b>
+      <div class="row">scripts/atb.mjs <button class="btn" data-addgroup="api" style="float:right;padding:0 6px;font-size:11px">＋</button></div>
+      <div class="row">scripts/lib/board.mjs</div>
+    </div>
+    <div class="grp"><b>配置变更（0）</b>
+      <div class="row" style="color:var(--muted)">（无文件） <button class="btn" data-addgroup="config" style="float:right;padding:0 6px;font-size:11px">＋</button></div>
+    </div>
+  </nav>
+  <div class="detail">点选左侧文件查看具体内容差异。点「添加文件」或分组旁「＋」体验修复后的弹层：添加界面在遮罩弹层中居中呈现，不再内嵌在分栏下方。</div>
+</div>
+
+<!-- 弹层：与删除 / 推送确认同形态（rel-modal-wrap + role=dialog） -->
+<div class="rel-modal-wrap" id="addWrap" role="dialog" aria-label="添加文件到清单" style="display:none">
+  <div class="rel-modal">
+    <h4>添加文件到清单</h4>
+    <div class="cats" role="radiogroup" aria-label="归入分类">
+      <label><input type="radio" name="cat" value="docs"> 产品文档变更</label>
+      <label><input type="radio" name="cat" value="api" checked> 公开接口变更</label>
+      <label><input type="radio" name="cat" value="config"> 配置变更</label>
+    </div>
+    <p class="note" style="margin:0 0 6px">本次有变更但未归类的文件</p>
+    <div class="cand" id="candBox">
+      <label><input type="checkbox" id="cand1" data-path="tools/gen-docs.mjs"> tools/gen-docs.mjs（新增）</label>
+    </div>
+    <label class="field">没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）
+      <input id="manual" placeholder="如 docs/guide/index.md"></label>
+    <label class="field">目录路径（仓库根相对目录，含子目录里的变更文件）
+      <input id="dir" placeholder="如 docs/guide"></label>
+    <div class="acts" style="justify-content:flex-start">
+      <button class="btn" id="dirPreview">预览目录</button>
+      <button class="btn primary" id="dirConfirm" disabled>确认添加</button>
+    </div>
+    <p class="note" id="dirStatus" role="status"></p>
+    <p class="note">添加过的文件在之后的版本里都会带上；在清单里点「移出」才删除。</p>
+    <p class="err" id="addErr" role="alert" style="display:none"></p>
+    <div class="acts">
+      <button class="btn quiet" id="cancelBtn">取消</button>
+      <button class="btn primary" id="goBtn">添加</button>
+    </div>
+  </div>
+</div>
+
+<div class="ok-toast" id="toast" role="status"></div>
+
+<script>
+  var scene = 'normal';
+  var wrap = document.getElementById('addWrap');
+  var toastEl = document.getElementById('toast');
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.display = 'block';
+    setTimeout(function () { toastEl.style.display = 'none'; }, 1800);
+  }
+  function openModal(preselect) {
+    document.getElementById('addErr').style.display = 'none';
+    if (preselect) document.querySelector('input[name="cat"][value="' + preselect + '"]').checked = true;
+    wrap.style.display = 'flex';
+  }
+  function closeModal() { wrap.style.display = 'none'; }
+
+  document.getElementById('addOpen').addEventListener('click', function () { openModal(''); });
+  document.querySelectorAll('[data-addgroup]').forEach(function (b) {
+    b.addEventListener('click', function () { openModal(b.dataset.addgroup); });
+  });
+  document.getElementById('cancelBtn').addEventListener('click', closeModal);
+
+  document.getElementById('dirPreview').addEventListener('click', function () {
+    var dir = document.getElementById('dir').value.trim();
+    var st = document.getElementById('dirStatus');
+    if (!dir) { st.textContent = '请先填写目录路径'; return; }
+    st.textContent = '目录「' + dir + '」共 2 个文件（确认后写入所选分类）：docs/guide/index.md、docs/guide/setup.md';
+    document.getElementById('dirConfirm').disabled = false;
+  });
+  document.getElementById('dirConfirm').addEventListener('click', function () {
+    closeModal();
+    toast('已按目录添加（演示）');
+  });
+
+  document.getElementById('goBtn').addEventListener('click', function () {
+    var checked = document.getElementById('cand1').checked;
+    if (scene === 'error') {
+      var err = document.getElementById('addErr');
+      err.textContent = '添加失败：保存补充清单时出错（演示错误态，已填内容保留）';
+      err.style.display = 'block';
+      return;
+    }
+    if (checked) {
+      document.getElementById('manualRow').style.display = 'block';
+      document.getElementById('histNote').textContent = '已添加历史：tools/gen-docs.mjs（产品文档变更）';
+    }
+    closeModal();
+    toast('已添加到清单（演示）');
+  });
+
+  document.querySelectorAll('[data-scene]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      scene = b.dataset.scene;
+      var cand = document.getElementById('candBox');
+      if (scene === 'empty') {
+        cand.innerHTML = '<p class="note" style="margin:0">本次变更的文件都已归类</p>';
+      } else {
+        cand.innerHTML = '<label><input type="checkbox" id="cand1" data-path="tools/gen-docs.mjs"> tools/gen-docs.mjs（新增）</label>';
+      }
+      toast('演示场景：' + b.textContent);
+    });
+  });
+</script>
+</body>
+</html>
