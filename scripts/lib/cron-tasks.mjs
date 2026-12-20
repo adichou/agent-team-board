@@ -63,7 +63,7 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 // REQ-20261218-006 SPEC-04：栈能力（模式判定、静态检查、覆盖率命令、失败解析与重跑协作）一律
 // 经语言路由栈对象取用，不再直接 import 栈目录契约文件；围栏语言清单同样取自路由
 //（REQ-20261218-004 SPEC-02），不再各写一份。
-import { i_stackOf, i_getLanguages, i_stackLanguagePattern, i_languageOfFilePath } from './stack-support/lang-router.mjs';
+import { i_stackOf, i_getLanguages, i_readManifestLanguage, i_stackLanguagePattern, i_languageOfFilePath } from './stack-support/lang-router.mjs';
 
 // 账本保留上限（SPEC-03，2026-11-25 人工确认）：runs 最近 50 条、deferrals 最近 100 条，
 // 按项目计（每个项目各一个账本文件，文件内所有任务共用）；超限裁最旧、运行中的记录不裁。
@@ -2400,6 +2400,21 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   const testedCommit = f_projectHeadCommit(projectRoot);
   const segments = []; // 各栈覆盖率运行结果（f_spawnSegment 形态 + 栈标注与命令展示文本）
   let coverageUnavailable = null; // 栈无法构成覆盖率命令（项目级配置问题）的现场
+  // BUG-20261220-007：覆盖率段编排按 ts 栈的声明来源区分（栈清单本身分不出声明与自动检测，
+  // 要经语言路由已导出的 i_readManifestLanguage 读清单声明）——
+  //   · 显式声明 "atb": { "language": "ts" }（含同时声明 typescript 依赖的交叉组合，声明优先，
+  //     人工定稿 q2）：保持 REQ-20261218-014 SC-14 的「先全量规划、任一栈不可用就一个都不跑」，
+  //     不拿 JS 栈顶替；
+  //   · 无声明 / 非法声明回落自动检测（及声明 js 的单栈项目）：恢复改前「逐栈规划即执行」
+  //     （BUG-20261219-016 SC-LN-02 与 014 SPEC-03 SC-00 护栏）——JS 栈命令先发起一次，TS 栈
+  //     构成不出命令时中止后续并按既有「覆盖率测试未运行」失败收尾。
+  const declaredTs = i_readManifestLanguage(projectRoot).declared === 'ts';
+  const spawnPlanned = async ({ language, cov }) => {
+    const seg = await f_spawnSegment({ projectRoot, handle, command: cov.command, args: sidecarArgs && cov.command === 'node' ? [...cov.args, ...sidecarArgs] : [...cov.args] });
+    if (handle.aborted) return false; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
+    segments.push({ language, label: `${cov.command} ${cov.args.join(' ')}`, ...seg });
+    return true;
+  };
   const plannedRuns = [];
   for (const { language, stack } of nodeStacks) {
     const cov = stack.coverageRun({ root: projectRoot });
@@ -2407,13 +2422,16 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
       coverageUnavailable = { language, reason: cov.reason };
       break;
     }
-    plannedRuns.push({ language, cov });
+    const entry = { language, cov };
+    if (declaredTs) {
+      plannedRuns.push(entry); // 声明 ts：先全量规划，规划完统一执行
+    } else if (!await spawnPlanned(entry)) {
+      return; // 无声明：逐栈规划即执行；已人工终止
+    }
   }
-  if (!coverageUnavailable) {
-    for (const { language, cov } of plannedRuns) {
-      const seg = await f_spawnSegment({ projectRoot, handle, command: cov.command, args: sidecarArgs && cov.command === 'node' ? [...cov.args, ...sidecarArgs] : [...cov.args] });
-      if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
-      segments.push({ language, label: `${cov.command} ${cov.args.join(' ')}`, ...seg });
+  if (declaredTs && !coverageUnavailable) {
+    for (const entry of plannedRuns) {
+      if (!await spawnPlanned(entry)) return;
     }
   }
   // REQ-20261211-004 SPEC-01：事件文件读完即删（终止路径由 i_abortCronRun 兜底清理，成功 / 失败
