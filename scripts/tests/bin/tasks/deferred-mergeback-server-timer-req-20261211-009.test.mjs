@@ -85,13 +85,23 @@ function f_request(port, method, pathname, body) {
 // 回包，不替换调度、补做判定与合回逻辑；其余 node 直拉（CLI / 守护进程等）回落内置实现。
 function f_stubStackCommands(t) {
   const ctl = { holds: [], held: [], lintCwds: [] };
-  mgr.command('npm').t_onRun(() => Promise.resolve({ status: 0, stdout: '', stderr: '' }));
+  // BUG-20261219-016 起 cron 静态检查段经 `npm run lint` 执行（直启 eslint 会 spawn ENOENT）：
+  // lint 闸门改挂在 npm 的 run lint 调用上；npm 的其余调用照旧直通回成功。
+  mgr.command('npm').t_onRun((call) => {
+    const { argv, options } = call;
+    if (!(argv[0] === 'run' && argv[1] === 'lint')) return Promise.resolve({ status: 0, stdout: '', stderr: '' });
+    ctl.lintCwds.push(options?.cwd); // cron 运行的 lint 段：闸门控制「运行中」窗口
+    const gate = ctl.holds.shift();
+    if (!gate) return Promise.resolve({ status: 0, stdout: '', stderr: '' });
+    ctl.held.push(gate);
+    return gate.promise;
+  });
   t.after(() => { mgr.command('npm').t_onRun(null); });
   mgr.command('node').t_onRun((call) => {
     const { argv, options } = call;
     if (argv[0] !== 'lint.js' && !(argv.includes('--test') && argv.includes('--experimental-test-coverage'))) return undefined;
     if (argv[0] !== 'lint.js') return Promise.resolve({ status: 0, stdout: f_TAP_OK, stderr: '' }); // 覆盖率测试段
-    ctl.lintCwds.push(options?.cwd); // cron 运行的 lint 段：闸门控制「运行中」窗口
+    ctl.lintCwds.push(options?.cwd); // 兼容旧形态直启 lint（本单夹具不再走到，保留观察点）
     const gate = ctl.holds.shift();
     if (!gate) return Promise.resolve({ status: 0, stdout: '', stderr: '' });
     ctl.held.push(gate);
