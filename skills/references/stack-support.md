@@ -67,6 +67,28 @@
 
 第①层怎么做：项目根 `AGENTS.md` 写技术栈对照表（测试文件放哪、全量测试、静态检查、覆盖率命令等，格式见根 `AGENTS.md`「当前技术栈对照表」）；项目特有的流程补充可写 `skills/atb-req-ext/SKILL.md`、`skills/atb-dev-ext/SKILL.md` 等扩展技能（加载机制见 atb-req 技能开头的「扩展指引」）。
 
+### 在 package.json 中显式声明 ATB 项目语言
+
+如果 Node.js 项目依赖 `typescript` 仅用于类型检查或生成类型声明，而实际源码与测试用例是 `.js` / `.mjs` / `.cjs`，可以在项目根 `package.json` 中显式声明 ATB 项目语言：
+
+- 声明为 JavaScript 项目（只命中 JS，不因 `typescript` 依赖同时命中 TS）：
+
+```json
+{
+  "atb": { "language": "js" }
+}
+```
+
+- 声明为 TypeScript 项目（命中 JS 与 TS，即使未在依赖中声明 `typescript`）：
+
+```json
+{
+  "atb": { "language": "ts" }
+}
+```
+
+- **不写时（或声明非法时）的自动检测规则**：项目根有 `package.json` 识别为 Node.js，清单 `dependencies` / `devDependencies` 声明 `typescript` 依赖时同时识别为 TypeScript；项目根有 `Package.swift`、`.xcodeproj` 或 `.xcworkspace` 时识别为 Swift。显式声明只影响 Node.js 侧（`js` / `ts`），不影响 Swift 识别；语言值大小写敏感，只接受小写 `js` / `ts`。
+
 V1 / V2 的判定在 `scripts/lib/litenvi-policy.mjs`：人工指定值（任务设置 litenvi 分区）优先，未指定回落项目清单推导——`package.json` 声明 litenvi-node（或项目本身就是 litenvi-node），或 `Package.swift` 声明 litenvi-swift。新语言要启用 V2，先得有对应的 litenvi 库，再让判定认识它的清单文件。
 
 第②层的两个入口：

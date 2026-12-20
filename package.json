@@ -2,6 +2,9 @@
   "name": "agent-team-board",
   "productName": "Agent Team Board",
   "version": "2.0.1",
+  "atb": {
+    "language": "js"
+  },
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
   },
