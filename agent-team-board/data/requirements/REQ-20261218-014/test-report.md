@@ -70,8 +70,52 @@ ok 1 - 本仓清单显式声明 ATB 项目语言为 js
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-20T05:30:42.571Z · /Users/adichou/Documents/src/agent-team-board · cf4122ebb9e30c5801666c6a9146a1484c043bfb · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-20T05:30:43.183Z · /Users/adichou/Documents/src/agent-team-board · cf4122ebb9e30c5801666c6a9146a1484c043bfb · `node --test --test-name-pattern ^(?:SC-01 显式 js 时领取提示不再带 TypeScript|SC-02 显式 js 时新登记 mjs 用例被 refine done 接受|SC-03 显式 ts 时领取提示带 TypeScript 生成约定|SC-04 显式 ts 时新登记 mjs 用例被拒绝并提示 test\.ts|SC-05 语言值非法时领取提示字段路径与允许值|SC-06 atb 不是对象时领取提示字段路径与允许值|SC-07 显式 js 不影响 Swift 识别|SC-08 技术栈接入指南写明两种显式声明写法)$ scripts/tests/bin/tasks/manifest-language-req-20261218-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 显式 js 时领取提示不再带 TypeScript
+ok 2 - SC-02 显式 js 时新登记 mjs 用例被 refine done 接受
+ok 3 - SC-03 显式 ts 时领取提示带 TypeScript 生成约定
+ok 4 - SC-04 显式 ts 时新登记 mjs 用例被拒绝并提示 test.ts
+ok 5 - SC-05 语言值非法时领取提示字段路径与允许值
+ok 6 - SC-06 atb 不是对象时领取提示字段路径与允许值
+ok 7 - SC-07 显式 js 不影响 Swift 识别
+ok 8 - SC-08 技术栈接入指南写明两种显式声明写法
+````
+
+- 2026-12-20T05:30:44.068Z · /Users/adichou/Documents/src/agent-team-board · cf4122ebb9e30c5801666c6a9146a1484c043bfb · `node --test --test-name-pattern ^(?:SC-09 显式 js 时设置读取不再识别 typescript|SC-10 显式 ts 时设置读取识别 typescript|SC-11 显式 js 时设置页不显示 TypeScript 测试命令|SC-12 显式 ts 时设置页显示 TypeScript 测试命令|SC-17 显式 js 时设置页提示行写明来自显式声明|SC-18 显式 ts 时设置页提示行写明来自显式声明|SC-19 来源提示的中英文案在界面词典同步)$ scripts/tests/ui/tasks/manifest-language-settings-req-20261218-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-09 显式 js 时设置读取不再识别 typescript
+ok 2 - SC-10 显式 ts 时设置读取识别 typescript
+ok 3 - SC-11 显式 js 时设置页不显示 TypeScript 测试命令
+ok 4 - SC-12 显式 ts 时设置页显示 TypeScript 测试命令
+ok 5 - SC-17 显式 js 时设置页提示行写明来自显式声明
+ok 6 - SC-18 显式 ts 时设置页提示行写明来自显式声明
+ok 7 - SC-19 来源提示的中英文案在界面词典同步
+````
+
+- 2026-12-20T05:30:47.120Z · /Users/adichou/Documents/src/agent-team-board · cf4122ebb9e30c5801666c6a9146a1484c043bfb · `node --test --test-name-pattern ^(?:SC-15 显式 js 的项目条目覆盖率照常生成且按引用文件选栈|SC-16 显式 ts 的项目发布栈解析照常走 npm 通道)$ scripts/tests/ui/tasks/manifest-language-downstream-req-20261218-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-15 显式 js 的项目条目覆盖率照常生成且按引用文件选栈
+ok 2 - SC-16 显式 ts 的项目发布栈解析照常走 npm 通道
+````
+
+- 2026-12-20T05:30:48.517Z · /Users/adichou/Documents/src/agent-team-board · cf4122ebb9e30c5801666c6a9146a1484c043bfb · `node --test --test-name-pattern ^(?:SC-13 显式 js 时定时任务只按 JS 栈跑覆盖率|SC-14 显式 ts 时定时任务按 TS 栈跑覆盖率并如实报缺 tsx)$ scripts/tests/ui/tasks/manifest-language-cron-req-20261218-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-13 显式 js 时定时任务只按 JS 栈跑覆盖率
+ok 2 - SC-14 显式 ts 时定时任务按 TS 栈跑覆盖率并如实报缺 tsx
+````
+
+- 2026-12-20T05:30:50.385Z · /Users/adichou/Documents/src/agent-team-board · cf4122ebb9e30c5801666c6a9146a1484c043bfb · `node --test --test-name-pattern ^(?:本仓清单显式声明 ATB 项目语言为 js)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 本仓清单显式声明 ATB 项目语言为 js
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261218-014/1797744542917-8a123803`。
