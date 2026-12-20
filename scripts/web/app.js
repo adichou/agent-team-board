@@ -7746,8 +7746,9 @@ function f_testRunnerSettingsHtml() {
   const showSwift = stacks.includes('swift');
   const showTs = stacks.includes('typescript');
   const stackLabelOf = { node: 'Node', typescript: 'TypeScript', swift: 'Swift' };
+  const declaredSuffix = state.tasks.languageDeclared ? '（来自 package.json 显式声明）' : '';
   const stackHint = stacks.length
-    ? `已识别技术栈：${stacks.map((s) => stackLabelOf[s] || s).join('、')}`
+    ? `已识别技术栈：${stacks.map((s) => stackLabelOf[s] || s).join('、')}${declaredSuffix}`
     : '未识别到技术栈，其他配置项不适用';
   return `
     <section class="cx-config task-settings test-runner-settings" aria-label="测试运行器">

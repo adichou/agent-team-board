@@ -2400,15 +2400,21 @@ async function f_executeRun({ projectRoot, dataDir, task, run }) {
   const testedCommit = f_projectHeadCommit(projectRoot);
   const segments = []; // 各栈覆盖率运行结果（f_spawnSegment 形态 + 栈标注与命令展示文本）
   let coverageUnavailable = null; // 栈无法构成覆盖率命令（项目级配置问题）的现场
+  const plannedRuns = [];
   for (const { language, stack } of nodeStacks) {
     const cov = stack.coverageRun({ root: projectRoot });
     if (cov.unavailable) {
       coverageUnavailable = { language, reason: cov.reason };
       break;
     }
-    const seg = await f_spawnSegment({ projectRoot, handle, command: cov.command, args: sidecarArgs && cov.command === 'node' ? [...cov.args, ...sidecarArgs] : [...cov.args] });
-    if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
-    segments.push({ language, label: `${cov.command} ${cov.args.join(' ')}`, ...seg });
+    plannedRuns.push({ language, cov });
+  }
+  if (!coverageUnavailable) {
+    for (const { language, cov } of plannedRuns) {
+      const seg = await f_spawnSegment({ projectRoot, handle, command: cov.command, args: sidecarArgs && cov.command === 'node' ? [...cov.args, ...sidecarArgs] : [...cov.args] });
+      if (handle.aborted) return; // 已人工终止：账本终态由 abort 写入，迟到回调不改写
+      segments.push({ language, label: `${cov.command} ${cov.args.join(' ')}`, ...seg });
+    }
   }
   // REQ-20261211-004 SPEC-01：事件文件读完即删（终止路径由 i_abortCronRun 兜底清理，成功 / 失败
   // 各分支都能走到这里）；缺失 / 为空时 sidecarDurations 为 null，耗时统计回退 TAP 解析

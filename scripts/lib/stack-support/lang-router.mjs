@@ -39,6 +39,44 @@ import { i_version as swiftPackageVersion, i_getName as swiftGetName, i_getVersi
 import { i_version as jsReleaseVersion, i_pack, i_target } from './js/release-info.mjs';
 import { i_version as tsReleaseVersion, i_pack as tsPack, i_target as tsTarget } from './ts/release-info.mjs';
 
+// 私有：读取 package.json 中的 atb.language 显式声明（REQ-20261218-014）。
+// 语言值大小写敏感，只接受小写 "js" / "ts"；未声明返回 declared=null, invalid=false；
+// atb 不是普通对象或 atb.language 为非法值时返回 declared=null, invalid=true，由调用方回落自动检测。
+function f_readManifestLanguage(projectRoot) {
+  try {
+    const packageFile = path.join(projectRoot, 'package.json');
+    if (!fs.existsSync(packageFile)) return { declared: null, invalid: false };
+    const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+      return { declared: null, invalid: false };
+    }
+    if (manifest.atb === undefined) return { declared: null, invalid: false };
+    if (manifest.atb === null || typeof manifest.atb !== 'object' || Array.isArray(manifest.atb)) {
+      return { declared: null, invalid: true };
+    }
+    if (manifest.atb.language === undefined) return { declared: null, invalid: false };
+    if (manifest.atb.language === 'js' || manifest.atb.language === 'ts') {
+      return { declared: manifest.atb.language, invalid: false };
+    }
+    return { declared: null, invalid: true };
+  } catch {
+    return { declared: null, invalid: false };
+  }
+}
+
+// 内部：包内协作——读取 package.json 的 atb.language 显式声明状态（REQ-20261218-014），
+// 供语言路由、设置页技术栈识别与领取提示共用同一读取口。
+export function i_readManifestLanguage(projectRoot) {
+  return f_readManifestLanguage(projectRoot);
+}
+
+// 内部：包内协作——package.json 的 atb.language 非法时返回给 atb refine next 的提示句（REQ-20261218-014 SPEC-04）。
+export function i_manifestLanguageWarning(projectRoot) {
+  const info = f_readManifestLanguage(projectRoot);
+  if (!info.invalid) return '';
+  return '⚠ package.json 的 atb.language 配置无效（允许值：js、ts），已回落自动检测。';
+}
+
 // 私有：项目 package.json 的 dependencies 或 devDependencies 是否声明 typescript 依赖。
 // 清单读取或解析失败按「未声明」处理，不抛错（与 litenvi-policy.mjs 的宽松读口径一致，
 // REQ-20261218-002 SPEC-02：清单损坏只影响 ts 是否命中，不影响 js 与整个识别）。
@@ -59,14 +97,22 @@ const f_MAIN_LANGUAGE_ORDER = ['swift', 'ts', 'js'];
 
 // 内部：包内路由——返回项目根命中的全部技术栈语言（002 SPEC-01 / SPEC-02，识别结果与现行
 // litenvi-policy.mjs 一致，仅语言名不同；调用方为生产代码，测试经 CLI 输出观察识别结果）：
-//   · 根目录有 package.json → 命中 js；清单声明 typescript 依赖 → 同时命中 ts；
+//   · 根目录有 package.json → 先看 atb.language 显式声明（js → 仅 js；ts → js + ts）；
+//     无声明或非法声明时回落自动检测（命中 js，清单声明 typescript 依赖则同时命中 ts）；
 //   · 根目录有 Package.swift 或 .xcodeproj / .xcworkspace → 命中 swift；
 //   · 混合项目全部命中；未识别返回空数组。不抛错。
 export function i_getLanguages(projectRoot) {
   const languages = [];
   if (fs.existsSync(path.join(projectRoot, 'package.json'))) {
-    languages.push('js');
-    if (f_manifestDeclaresTypeScript(projectRoot)) languages.push('ts');
+    const { declared } = f_readManifestLanguage(projectRoot);
+    if (declared === 'js') {
+      languages.push('js');
+    } else if (declared === 'ts') {
+      languages.push('js', 'ts');
+    } else {
+      languages.push('js');
+      if (f_manifestDeclaresTypeScript(projectRoot)) languages.push('ts');
+    }
   }
   let swiftMarker = false;
   try {

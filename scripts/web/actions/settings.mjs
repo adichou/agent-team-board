@@ -48,9 +48,9 @@ async function f_refreshTaskSettingsData(components) {
     if (state.project !== project)
       return { settings: state.tasks.settings, error: state.tasks.error };
     state.tasks.settings = r.settings || {};
-    // REQ-20261218-001 SPEC-03：技术栈识别结果随设置返回（现算不落盘），供「测试运行器」
-    // 分区按栈决定字段显隐
+    // REQ-20261218-001 SPEC-03 / REQ-20261218-014 SPEC-07：技术栈识别结果与显式声明标记随设置返回
     state.tasks.stacks = Array.isArray(r.stacks) ? r.stacks : [];
+    state.tasks.languageDeclared = Boolean(r.languageDeclared);
   } catch (e) {
     if (state.project === project) {
       state.tasks.error = e.message;

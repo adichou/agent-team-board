@@ -9,6 +9,7 @@
 
 // ---------- 英文词典（静态精确：键 = 中文原文全文） ----------
 const EN = {
+  "（来自 package.json 显式声明）": "(declared in package.json)",
     // REQ-20261201-012：批次退役、面板改 loop 视图——新标题 / 按钮与新句子（旧「创建任务」句不再透出）
   "AI 开发 loop": "AI development loop",
   "AI 分析 loop": "AI analysis loop",

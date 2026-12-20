@@ -12,6 +12,7 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import { i_verifyRefineTests } from './refine-verification.mjs';
 import { i_applyLitenviPrompt, i_effectiveLitenviEnabled, i_litenviInstructions } from './litenvi-policy.mjs';
+import { i_manifestLanguageWarning } from './stack-support/lang-router.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -1575,7 +1576,12 @@ export function i_nextRefineItemLoop(dataDir, { owner = null } = {}) {
     // 本轮已回执失败且未被人工重新接受的条目不再领取（README 待确认第 2 条口径）
     const failedThisLoop = f_refineLoopFailedItems(dataDir, runs);
     const busy = new Set([...activeRuns.map((r) => r.itemId), ...heldByItem]);
-    const testingInstructions = i_litenviInstructions(i_projectRootOfBoard(dataDir), 'refine').join('\n');
+    const projectRootForLoop = i_projectRootOfBoard(dataDir);
+    const langWarning = i_manifestLanguageWarning(projectRootForLoop);
+    const baseTestingInstructions = i_litenviInstructions(projectRootForLoop, 'refine').join('\n');
+    const testingInstructions = langWarning
+      ? [langWarning, baseTestingInstructions].filter(Boolean).join('\n')
+      : baseTestingInstructions;
     // BUG-20261204-001：领取顺序在「需求优先、最旧优先」之上分三档——①有人工确认续跑记录的条目
     // 优先续跑（对齐批次世界 retryItems 重排队首，REQ-20261129-001）；②尚无终态运行的新候选居中；
     // ③已有终态 loop 运行、经人工驳回/移出计划后重新接受的条目靠后（对齐 REQ-20260907-003 /

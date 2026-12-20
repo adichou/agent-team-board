@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { i_buildPublishApi } from './lib/build-publish-api.mjs';
+import { i_readManifestLanguage } from './lib/stack-support/lang-router.mjs';
 import { i_withBrowserVendorResource } from './lib/browser-timer-resource.mjs';
 // Status Board 本地服务 —— 零依赖 Node http，默认端口 8888。
 // 单服务多项目：所有数据 API 支持 ?project=<项目根绝对路径>，
@@ -180,12 +181,14 @@ function f_sweepStabilityAfterResponse(dataDir, root, why) {
   });
 }
 
-// REQ-20261218-001 SPEC-03：项目技术栈识别（每次现算、不落盘，沿用既有口径）——项目根有
-// package.json 认 node；其 dependencies / devDependencies 声明 typescript 认 typescript；有
-// Package.swift 或 *.xcodeproj / *.xcworkspace 认 swift。清单损坏 / 目录不可读按未识别处理，
-// 不在识别层放大故障；供设置读取接口随设置返回，界面按结果决定「测试运行器」显示哪些配置项。
+// REQ-20261218-001 SPEC-03 / REQ-20261218-014 SPEC-07：项目技术栈识别（每次现算、不落盘）——
+// 项目根有 package.json 认 node；先读 package.json 的 atb.language 显式声明（js → 仅 node，
+// ts → node + typescript，并标记 languageDeclared=true），无声明或非法声明时回落按
+// dependencies / devDependencies 是否声明 typescript 判断；有 Package.swift 或
+// *.xcodeproj / *.xcworkspace 认 swift。清单损坏 / 目录不可读按未识别处理，不在识别层放大故障。
 function f_detectTaskStacks(projectRoot) {
   const stacks = [];
+  let languageDeclared = false;
   let pkg = null;
   try {
     pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'));
@@ -194,8 +197,16 @@ function f_detectTaskStacks(projectRoot) {
   }
   if (pkg && typeof pkg === 'object' && !Array.isArray(pkg)) {
     stacks.push('node');
-    const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
-    if (Object.hasOwn(deps, 'typescript')) stacks.push('typescript');
+    const langInfo = i_readManifestLanguage(projectRoot);
+    if (langInfo.declared === 'js') {
+      languageDeclared = true;
+    } else if (langInfo.declared === 'ts') {
+      stacks.push('typescript');
+      languageDeclared = true;
+    } else {
+      const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+      if (Object.hasOwn(deps, 'typescript')) stacks.push('typescript');
+    }
   }
   let hasSwift = false;
   try {
@@ -206,7 +217,7 @@ function f_detectTaskStacks(projectRoot) {
     console.warn(`技术栈识别读取项目目录失败（按未识别 swift 处理）：${e.message}`);
   }
   if (hasSwift) stacks.push('swift');
-  return stacks;
+  return { stacks, languageDeclared };
 }
 
 // ---------- BUG-20260907-005：/api/* 跨站防护（CSRF / DNS rebinding） ----------
@@ -3378,9 +3389,11 @@ async function f_handleApi(req, res, u, pathname) {
     // 与来源 source（清单推导现算，不落盘）；读取不产生任何代办创建
     // REQ-20261218-001 SPEC-03：响应顶层带技术栈识别结果 stacks（现算不落盘，取值 'node' /
     // 'typescript' / 'swift'）——设置页「测试运行器」分区按识别结果决定显示哪些配置项
+    const detected = f_detectTaskStacks(root);
     return f_sendJson(res, 200, {
       settings: { ...settings, litenvi: i_litenviPartitionView(root, settings.litenvi.enabled) },
-      stacks: f_detectTaskStacks(root),
+      stacks: detected.stacks,
+      languageDeclared: detected.languageDeclared,
     });
   }
   if (req.method === 'POST' && pathname === '/api/tasks/settings') {
