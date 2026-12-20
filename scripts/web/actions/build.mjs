@@ -31,6 +31,9 @@ function f_createBuildState() { return {
   step: 'info',
   // 新建版本面板：{ version, busy, error }——只填版本号（SPEC-01），候选清单机制已删除
   createPanel: null,
+  // BUG-20261220-014：清单增删成功后的滚动保持标记。true 表示待记录（刷新首次重绘时从旧
+  // 左栏取 scrollTop），数字表示已记录待回填，null 表示无待恢复；由 view 层 render 消费。
+  keepDiffScroll: null,
   deleteConfirm: null, deleteBusy: false,
   // 发布页签数据（以 verId 归属隔离）：{ verId, seq, phase, error, runs, config }
   rel: null,
@@ -610,6 +613,9 @@ function f_createBuildActions(components) {
       if (!r.ok) throw new Error(await errOf(r, '添加失败'));
       d.panel = null;
       toast('✓ 已添加到清单对比，添加的文件在之后的版本里也会带上');
+      // BUG-20261220-014：增删会改变左栏内容签名，签名恢复分支不命中会跳顶；
+      // 置保持标记，由 render 在本次刷新的首末两次重绘记录并回填滚动位置。
+      state.keepDiffScroll = true;
       await ensureReleaseDiff(true);
     } catch (e) {
       if (state.diff !== d) return;
@@ -630,6 +636,8 @@ function f_createBuildActions(components) {
       toast(`✕ 移出失败：${e.message}`, true);
       return;
     }
+    // BUG-20261220-014：同 submitDiffAdd，移出成功后保持左栏滚动位置。
+    state.keepDiffScroll = true;
     await ensureReleaseDiff(true);
   }
 

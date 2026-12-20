@@ -738,6 +738,12 @@ const ATBBuild = (() => {
     // 差异反馈 / 重试只改右栏）就恢复位置；签名不同（换版本、折叠分组、清单变化）沿用原有行为。
     const prevDiffList = view.querySelector('.bld-diff-list');
     const keepDiffScroll = prevDiffList ? { top: prevDiffList.scrollTop, sig: f_diffListSignature(prevDiffList) } : null;
+    // BUG-20261220-014：清单增删（添加文件 / 移出补充）成功后的强制刷新会改变左栏内容签名，
+    // 上面「签名一致才恢复」的判据不命中，左栏会跳顶。这类操作上下文未变（同版本同页签），
+    // 应保持视口：操作方在刷新前置 keepDiffScroll 标记，本处趁旧左栏仍在 DOM（刷新首次重绘
+    // 是加载态，旧清单还未被替换）记下滚动位置；数据回来后的重绘回填并消费标记。只读场景
+    // 签名不变，仍走签名恢复路径，互不影响。
+    if (state.keepDiffScroll === true && prevDiffList) state.keepDiffScroll = prevDiffList.scrollTop;
     // BUG-20261220-012：「添加文件」面板候选列表（.bld-diff-add-list）也是独立滚动容器，
     // 勾选候选触发整页重绘后 scrollTop 被重置为 0，视觉上是跳回第一个文件。与左栏同模式：
     // 重绘前记录滚动位置与候选集合签名，重绘后签名一致（勾选态 / 分类单选 / 手填输入变化）
@@ -751,6 +757,11 @@ const ATBBuild = (() => {
     const nextDiffList = view.querySelector('.bld-diff-list');
     if (keepDiffScroll && nextDiffList && f_diffListSignature(nextDiffList) === keepDiffScroll.sig) {
       nextDiffList.scrollTop = keepDiffScroll.top;
+    } else if (typeof state.keepDiffScroll === 'number' && nextDiffList) {
+      nextDiffList.scrollTop = state.keepDiffScroll;
+      state.keepDiffScroll = null;
+    } else if (state.keepDiffScroll && state.diff?.phase !== 'loading') {
+      state.keepDiffScroll = null; // 数据已回来但没有左栏（如读取失败），放弃恢复
     }
     const nextAddList = view.querySelector('.bld-diff-add-list');
     if (keepAddScroll && nextAddList && f_diffAddListSignature(nextAddList) === keepAddScroll.sig) {
