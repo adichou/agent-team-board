@@ -579,7 +579,7 @@ export function i_releaseDiffPrompt(dataDir, root, id) {
     throw new i_AtbError(anchors.notices.join(' '));
   }
   const mainName = anchors.mainRef.replace(/^refs\/heads\//, '');
-  const { groups } = f_releaseDiff(root, { mainRef: anchors.mainRef, devRef: anchors.devRef });
+  const { groups } = f_releaseDiff(root, { mainRef: anchors.mainRef, devRef: anchors.devRef, declares: f_readDeclares(dataDir) });
   // 对比基准与溯源区间按锚点模式写明（live 保持现行文案，一个字不改）。
   let baseline;
   let range;
