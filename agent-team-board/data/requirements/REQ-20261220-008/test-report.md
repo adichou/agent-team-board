@@ -39,8 +39,21 @@ ok 1 - SC-PROJECT-12 构建页签快照恢复与未知模块回落
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-20T19:44:36.442Z · /Users/adichou/Documents/src/agent-team-board · d6ded38505848264492de8ae0fee0c55a3f93607 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-20T19:44:37.002Z · /Users/adichou/Documents/src/agent-team-board · d6ded38505848264492de8ae0fee0c55a3f93607 · `node --test --test-name-pattern ^(?:SC-REMOVAL-01 构建模块导航只剩版本计划|SC-REMOVAL-02 分支浏览专属端点全部 404|SC-REMOVAL-03 gitgraph 静态资源不再下发)$ scripts/tests/ui/build/branch-browse-removal-req-20261220-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-REMOVAL-01 构建模块导航只剩版本计划
+ok 2 - SC-REMOVAL-02 分支浏览专属端点全部 404
+ok 3 - SC-REMOVAL-03 gitgraph 静态资源不再下发
+````
+
+- 2026-12-20T19:44:38.714Z · /Users/adichou/Documents/src/agent-team-board · d6ded38505848264492de8ae0fee0c55a3f93607 · `node --test --test-name-pattern ^(?:SC-PROJECT-12 构建页签快照恢复与未知模块回落)$ scripts/tests/ui/project/project.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-PROJECT-12 构建页签快照恢复与未知模块回落
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261220-008/1797795768027-e02106c9`。
