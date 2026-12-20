@@ -14,7 +14,7 @@ import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lin
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
-import { i_stackLanguagePattern, i_languageOfFilePath, i_getLanguages } from './stack-support/lang-router.mjs';
+import { i_stackLanguagePattern, i_languageOfFilePath, i_getLanguages, i_readManifestLanguage } from './stack-support/lang-router.mjs';
 // BUG-20261218-011：JS 用例的红灯核验运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器
 // 时前置同一加载器，否则裸 node --test），红灯核验与 npm test 口径一致。
 import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
@@ -100,6 +100,10 @@ function f_references(root, blocks, existingRaw = new Set()) {
   // 本轮新登记的 JS 围栏引用指向 JS 系扩展名（.js/.mjs/.cjs）测试文件即判定技术栈不一致，
   // 并入引用解析错误一次反馈；检测在解析之后、lint 与红灯执行之前，拒绝不落完成账本。
   const tsProject = i_getLanguages(root).includes('ts');
+  // BUG-20261220-001：项目没有显式声明 atb.language、只是因清单声明 typescript 依赖被自动识别为 TS 时，
+  // 「TS」只是检测结果——项目可能其实是 JS 项目（如仅为解析 TS 源码而声明 typescript）。此时拒绝提示追加
+  // 一句声明出路；显式声明 ts 的项目已明说自己是 TS，不带这句（条目建议，不改判定）。
+  const languageUndeclared = tsProject && i_readManifestLanguage(root).declared === null;
   blocks.forEach((block, index) => {
     try {
       if (existingRaw.has(block.body)) return; // 领取时已有的登记：只解析不核验
@@ -110,7 +114,7 @@ function f_references(root, blocks, existingRaw = new Set()) {
       } else {
         const ref = f_resolveBlock(root, block, index);
         if (tsProject && i_languageOfFilePath(ref.file) === 'js') {
-          throw new Error(`测试文件 ${ref.file} 与项目源码技术栈不一致：项目识别为 TypeScript，测试用例应使用 .ts 扩展名（.test.ts 命名）`);
+          throw new Error(`测试文件 ${ref.file} 与项目源码技术栈不一致：项目识别为 TypeScript，测试用例应使用 .ts 扩展名（.test.ts 命名）${languageUndeclared ? '；如项目以 JS 编写，可在 package.json 声明 "atb": { "language": "js" }（即 atb.language 显式声明），声明后 JS 系扩展名的用例不再被拒' : ''}`);
         }
         if (!files.has(ref.filename)) files.set(ref.filename, new Set());
         files.get(ref.filename).add(ref.caseName);
