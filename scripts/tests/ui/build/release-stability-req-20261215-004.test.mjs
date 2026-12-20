@@ -5,6 +5,7 @@
 // 实现前红灯：/api/build/state 不带稳定性、创建接口仍要求手选条目（400）、发布检查需求尚不存在。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { expect } from '@playwright/test';
 import { i_boardData, i_item, i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 const f_VERSION = '2.0.2';
@@ -49,6 +50,34 @@ async function f_checkReqs(f) {
   return items
     .filter((it) => new RegExp(`^${f_VERSION} 发布检查第 \\d+ 次$`).test(String(it.title || '')))
     .sort((a, b) => String(a.title).localeCompare(String(b.title), 'zh'));
+}
+
+// 读取版本计划落盘的稳定性判定（GET /api/build/state 附带 stability）。
+async function f_stabilityOf(f) {
+  const res = await f.environment.http.request('GET', '/api/build/state');
+  assert.equal(res.status, 200, `版本清单接口应可用，实得：${res.status}`);
+  return res.json.versions?.[0]?.stability ?? null;
+}
+
+// BUG-20261219-009 起条目状态流转触发的稳定性重判定挪到响应返回之后的定时器回调里执行，建单
+// 发生在那轮清扫内；用例拿到 200 后立即断言会跑在清扫前面。这里轮询等清扫落定（等发布检查
+// 需求出现到 pred 满足的可观察信号），超时由 expect.poll 报错、由调用方断言给出如实差异。
+async function f_pollCheckReqs(f, pred, { timeoutMs = 5_000 } = {}) {
+  let reqs = [];
+  await expect.poll(async () => {
+    reqs = await f_checkReqs(f);
+    return pred(reqs);
+  }, { timeout: timeoutMs, message: '稳定性清扫后的发布检查需求未在超时内达到预期数量' }).toBe(true);
+  return reqs;
+}
+
+// 负向断言前置等待：等「未稳定」这轮清扫的落盘结果出现（可观察信号）——落盘稳定值变为 stable
+// 即清扫已跑完；此后再核对发布检查需求数量未变（不该出现新需求）。
+async function f_waitStability(f, stable, { timeoutMs = 5_000 } = {}) {
+  await expect.poll(async () => (await f_stabilityOf(f))?.stable, {
+    timeout: timeoutMs,
+    message: `稳定性落盘值未在超时内变为 ${String(stable)}`,
+  }).toBe(stable);
 }
 
 // 人工状态流转（看板人工专属接口 POST /api/item/<id>/status）。
@@ -160,7 +189,7 @@ test('SC-05 不稳定变稳定触发第 1 次', async function testPublishCheckC
   assert.deepEqual((await f_checkReqs(f)).map((it) => it.title), [], '未稳定时不应创建发布检查需求');
   // 输入：驳回接受 → 版本变稳定
   await f_setStatus(f, item.id, 'submitted');
-  const reqs = await f_checkReqs(f);
+  const reqs = await f_pollCheckReqs(f, (rs) => rs.length === 1);
   assert.deepEqual(reqs.map((it) => it.title), [`${f_VERSION} 发布检查第 1 次`],
     `变稳定后应创建第 1 次发布检查需求，实得：${JSON.stringify(reqs.map((it) => it.title))}`);
 });
@@ -178,12 +207,13 @@ test('SC-06 再次触发时序号递增', async function testPublishCheckRetrigg
   assert.equal(created.status, 200, `只填版本号应能创建版本计划，实得：${created.status} ${JSON.stringify(created.json)}`);
   // 输入：第一段未稳定结束
   await f_setStatus(f, first.id, 'submitted');
-  assert.deepEqual((await f_checkReqs(f)).map((it) => it.title), [`${f_VERSION} 发布检查第 1 次`], '第一段稳定应触发第 1 次');
+  assert.deepEqual((await f_pollCheckReqs(f, (rs) => rs.length === 1)).map((it) => it.title), [`${f_VERSION} 发布检查第 1 次`], '第一段稳定应触发第 1 次');
   // 输入：同一段稳定期间再次接受（不重复触发），随后再驳回进入第二段
   await f_setStatus(f, second.id, 'accepted');
+  await f_waitStability(f, false); // 等清扫把「未稳定」落盘，确认这段未稳定期间没有重复建单
   assert.deepEqual((await f_checkReqs(f)).map((it) => it.title), [`${f_VERSION} 发布检查第 1 次`], '变回未稳定不应重复触发');
   await f_setStatus(f, second.id, 'submitted');
-  const reqs = await f_checkReqs(f);
+  const reqs = await f_pollCheckReqs(f, (rs) => rs.length === 2);
   assert.deepEqual(reqs.map((it) => it.title), [`${f_VERSION} 发布检查第 1 次`, `${f_VERSION} 发布检查第 2 次`],
     `第二段稳定应触发第 2 次，实得：${JSON.stringify(reqs.map((it) => it.title))}`);
 });
@@ -226,12 +256,18 @@ test('SC-08 第二次发布检查只针对新建 Bug', async function testSecond
   const created = await f_createVersion(f, f_VERSION);
   assert.equal(created.status, 200, `只填版本号应能创建版本计划，实得：${created.status} ${JSON.stringify(created.json)}`);
   await f_setStatus(f, first.id, 'submitted');
+  // BUG-20261219-009 起状态流转触发的稳定性清扫在响应后的定时器回调里执行：先等第 1 次需求
+  // 真实落定，再走「第 1 次之后新建 Bug」的规格顺序，避免各轮清扫挤在同一次事件循环让渡里
+  // 观察到同一个终态、把两段稳定期折叠成一段。
+  assert.deepEqual((await f_pollCheckReqs(f, (rs) => rs.length === 1)).map((it) => it.title), [`${f_VERSION} 发布检查第 1 次`],
+    '第一段稳定应触发第 1 次');
   // 输入：第 1 次之后新建一个 Bug
   const newBug = await f.environment.http.request('POST', '/api/new', { type: 'bug', title: '新增示例缺陷', description: '发布检查期间新建的缺陷。' });
   assert.equal(newBug.status, 201, `新建 Bug 应成功，实得：${newBug.status} ${JSON.stringify(newBug.json)}`);
   await f_setStatus(f, second.id, 'accepted');
+  await f_waitStability(f, false); // 让「未稳定」这轮清扫先落盘，下一轮「变稳定」才满足从不稳定变为稳定的触发前提
   await f_setStatus(f, second.id, 'submitted');
-  const reqs = await f_checkReqs(f);
+  const reqs = await f_pollCheckReqs(f, (rs) => rs.length === 2);
   assert.deepEqual(reqs.map((it) => it.title), [`${f_VERSION} 发布检查第 1 次`, `${f_VERSION} 发布检查第 2 次`],
     `应恰好两条发布检查需求，实得：${JSON.stringify(reqs.map((it) => it.title))}`);
   const readme = await f_itemDoc(f, reqs[1].id, 'README.md');
