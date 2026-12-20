@@ -18,11 +18,21 @@ npm 10.9 的网页授权流程（`lib/utils/open-url.js` 的 `openUrlPrompt`）�
 - npm 调试日志里只有「web auth opening url pair」之后持续轮询授权结果，没有打开浏览器的记录。
 - 全局安装的 npm 源码 `openUrlPrompt` 中，打开浏览器的调用位于等待回车之后。
 
-## 方案（待分析阶段细化）
+## 方案（分析阶段细化定稿）
 
-- 看板在解析到授权链接后主动用系统默认浏览器打开它（服务端执行系统打开命令），只打开一次。
-- 打开失败不阻断发布，页面上照常显示链接作为退路。
-- 另一种做法是看板往上传进程的标准输入里写一个回车，让 npm 自己去打开；两种做法哪种更稳，放到分析阶段比较。
+两条候选路线比较：
+
+- **路线 A（采用）：看板在服务端主动打开链接。** `i_startNpmWebAuth` 从 npm 输出解析出授权链接后（`f_authUrlOf` 命中时），立即经 lite 子进程门面发起一次系统打开命令（macOS `open`、Linux `xdg-open`）打开该链接。打开动作挂在 stdout 解析处，只在链接首次解析出时触发、天然不受运行详情接口轮询影响；打开命令失败（命令不存在、非 0 退出）只记打开失败标记（otp 状态附带，如 `openFailed`），不抛错、不落账失败，npm 等待继续，页面链接仍是退路。
+- **路线 B（否决）：往上传进程的标准输入写回车，让 npm 自己打开。** 与 BUG-20261215-010 的定稿直接冲突：该修复把 script 的 stdio[0] 定为 `ignore`（macOS 27 的 script 对套接字 stdin 启动即报 tcgetattr/ioctl 退出，npm 根本没被启动）。写回车必须接管 stdin，等于回退该修复；且 npm 自己打开浏览器的时机依赖它读到回车的时序，打开失败与否对看板不可观测。否决。
+
+路线 A 的落地要点（交给开发）：
+
+1. 打开命令须与 `script` 同口径经 `liteChildProcess` 发起（生产经 lite 导入控制环境），测试才能在命令边界打桩观察。
+2. 只在链接首次解析出时发起一次；重复轮询运行详情（`f_attachOtp`）不得触发打开。
+3. 打开失败标记只进内存 otp 状态（`i_otpStateOf`），网址与失败详情都不落盘（延续 REQ-20261210-005 的隐私口径）。
+4. 页面在 otp 状态带打开失败标记时提示「请手动打开」；新增文案须按 BUG-20260912-001 同步中英文（scripts/web/i18n.js）。
+5. 不改变 `npmWebAuthTimeoutMs` 时限与上传落账口径（README EXPECT-06）。
+
 ## 方案
 
 **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
@@ -32,5 +42,22 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
 引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
 未使用开源库的条目不创建该文件。
+
+本条评估结论：不引入开源库。`open` npm 包（sindresorhus/open，MIT）是同类能力的成熟实现，但它是对
+`open` / `xdg-open` / Windows `start` 的薄封装并附带参数编排与子进程管理；本单只需在已解析出链接后发起
+一次系统打开命令，项目已有 lite 子进程门面可直接承载（自研理由选「引入成本高于自研的原因」）。
+若后续需要更复杂的跨平台打开编排，再重新评估该库。
+
+## 用例影响与既有用例反查
+
+被改动的入口是 `i_startNpmWebAuth`（`scripts/lib/build-publish.mjs`：stdout 解析处新增打开动作、`i_otpStateOf` 可能新增打开失败标记）与两步验证面板的提示文案。按入口反查全部调用痕迹（检索 `i_startNpmWebAuth`、`web-auth`、`t_defineUserCommand('script'`）：
+
+| 用例 | 实际文件/方法 | 是否受影响 | 核查依据 |
+| --- | --- | --- | --- |
+| SC-WEB-01 网页验证 script 启动失败给出包装命令提示 | `scripts/tests/ui/build/release-publish-auth-req-20261215-004.test.mjs` `testWebAuthScriptStartupFailure` | 不受影响 | 该例 script 启动即失败、从未交出授权网址，新打开动作只在链接解析出时触发，不会发起打开命令 |
+| SC-AUTH-01 404+whoami 定性凭证失效 | 同文件 `testPublishAuthClassified` | 不受影响 | 走凭证失效定性路径，不点网页验证入口 |
+| 全仓其余测试 | — | 不受影响 | 全仓检索「Authenticate your account at」仅本单新用例命中；没有其他测试交出授权网址，打开动作无从触发 |
+
+另注：既有用例都没有打桩 `open` 命令，但它们都不会走到「交出链接」这一步，不会在 litenvi 环境里触发真实的系统打开命令；本单新用例自行打桩 `open`。若开发实现改用其他命令名（如优先 `xdg-open` 判定），须同步调整本单用例的打桩边界（README EXPECT-01 已写明平台命令口径）。
 
 ## 风险与边界
