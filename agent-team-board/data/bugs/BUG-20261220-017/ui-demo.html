@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261220-017 演示 · 上架目标说明与 2.0.2 发布模块不一致</title>
+<style>
+  :root {
+    --bg: #f3f5f9; --panel: #ffffff; --border: #d7dce5; --text: #1f2733;
+    --muted: #6b7688; --accent: #2f6fed; --ok: #1f9d61; --danger: #d64545;
+    --stale: #b8860b; --stale-bg: rgba(184, 134, 11, .1);
+  }
+  [data-theme="dark"] {
+    --bg: #10151d; --panel: #1a212c; --border: #303a49; --text: #e6ebf2;
+    --muted: #93a0b4; --accent: #6d9bff; --ok: #4ecb8d; --danger: #ff7a7a;
+    --stale: #e0b13e; --stale-bg: rgba(224, 177, 62, .12);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    min-height: 100vh; display: flex; flex-direction: column;
+  }
+  header.demo-top {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  header.demo-top h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header.demo-top .sub { color: var(--muted); font-size: 12px; width: 100%; margin-top: -4px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button {
+    border: 0; background: transparent; color: var(--text); padding: 5px 12px;
+    font-size: 12px; cursor: pointer; border-right: 1px solid var(--border);
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .legend { font-size: 12px; color: var(--muted); }
+  .legend .stale-mark {
+    text-decoration: underline wavy var(--danger);
+    background: var(--stale-bg); padding: 0 3px; border-radius: 3px;
+  }
+  main.demo-body { flex: 1; display: flex; gap: 14px; padding: 14px 18px 18px; min-height: 0; flex-wrap: wrap; }
+  .stage { flex: 1 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .stage-label { font-size: 12px; color: var(--muted); }
+  .viewport {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    overflow: auto; padding: 14px 16px 18px;
+  }
+  /* —— 模拟看板设置页「上架目标」分区 —— */
+  .vp-topbar {
+    display: flex; align-items: center; gap: 10px; padding: 6px 0 12px;
+    border-bottom: 1px solid var(--border); margin-bottom: 12px; font-size: 12px; color: var(--muted);
+  }
+  .vp-topbar .crumb { font-weight: 600; color: var(--text); font-size: 13px; }
+  .btn-lang {
+    margin-left: auto; border: 1px solid var(--border); background: transparent; color: var(--text);
+    border-radius: 6px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+  }
+  .settings-nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .settings-nav span {
+    font-size: 12px; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 9px;
+  }
+  .settings-nav span.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+  .release-target h3 { font-size: 14px; margin: 0 0 10px; }
+  .asc-warn { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  .rt-opts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+  label.rt-opt {
+    display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; cursor: pointer;
+  }
+  label.rt-opt input { margin-top: 3px; }
+  .rt-opt-body strong { display: block; font-size: 13px; }
+  .rt-opt-body .desc { color: var(--muted); font-size: 12px; }
+  details.settings-fold { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin-bottom: 12px; }
+  details.settings-fold summary { cursor: pointer; font-size: 13px; font-weight: 600; outline: none; }
+  details.settings-fold p { color: var(--muted); font-size: 12px; margin: 8px 0 4px; }
+  .dep-toolbar { display: flex; align-items: center; gap: 10px; }
+  .btn-save {
+    border: 0; background: var(--accent); color: #fff; border-radius: 7px;
+    padding: 6px 16px; font-size: 13px; cursor: pointer;
+  }
+  .btn-save:disabled { opacity: .5; cursor: default; }
+  .save-status { color: var(--muted); font-size: 12px; }
+  /* 旧表述标记：缺陷与当前 dev 两个视图显示波浪线与底色 */
+  .has-stale .stale {
+    text-decoration: underline wavy var(--danger);
+    background: var(--stale-bg); padding: 0 2px; border-radius: 3px;
+  }
+  .callouts { flex: 0 1 300px; min-width: 260px; display: flex; flex-direction: column; gap: 10px; }
+  .callouts .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+  }
+  .callouts .card h4 { margin: 0 0 6px; font-size: 13px; }
+  .callouts .card p { margin: 0; font-size: 12px; color: var(--muted); }
+  .callouts .card code { font-size: 11px; background: var(--stale-bg); padding: 0 3px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header class="demo-top">
+  <h1>BUG-20261220-017 · 设置页「上架目标」说明与 2.0.2 发布模块不一致</h1>
+  <div class="seg" id="modeSeg" role="group" aria-label="视图切换">
+    <button data-mode="defect">登记时缺陷</button>
+    <button data-mode="dev" class="on">当前 dev</button>
+    <button data-mode="fixed">修复后（本单预期）</button>
+  </div>
+  <span class="legend">旧表述以 <span class="stale-mark">波浪线红字</span> 标出；切换上方视图与右侧语言按钮逐处对照。</span>
+  <div class="sub">三个状态对照：「登记时缺陷」为本单登记时的四条通道旧文案；「当前 dev」为 BUG-20261220-016 修复合入后的现状（仅剩保存提示仍旧文案）；「修复后」为本单预期。演示为纯静态对照，不含看板真实数据。</div>
+</header>
+
+<main class="demo-body">
+  <section class="stage">
+    <div class="stage-label" id="stageLabel"></div>
+    <div class="viewport" id="viewport">
+      <div class="vp-topbar">
+        <span class="crumb">设置</span><span>/</span><span>上架目标</span>
+        <button class="btn-lang" id="btnLang" type="button">EN</button>
+      </div>
+      <nav class="settings-nav" aria-label="设置分区">
+        <span>任务流程</span><span>定时发布</span><span>依赖库调试</span><span class="on">上架目标</span><span>Git 工作流</span><span>数据布局</span>
+      </nav>
+      <div class="release-target" id="rtPanel">
+        <h3 id="rtTitle">上架目标</h3>
+        <p class="asc-warn" id="ascWarn"></p>
+        <div class="rt-opts" id="rtOpts"><!-- 单选项由脚本按当前视图 / 语言渲染 --></div>
+        <details class="settings-fold" id="rtFold">
+          <summary id="foldSummary">各目标的具体影响</summary>
+          <div id="foldBody"><!-- 三段说明由脚本按当前视图 / 语言渲染 --></div>
+        </details>
+        <div class="dep-toolbar">
+          <button class="btn-save" id="rtSave" type="button">保存</button>
+          <span class="save-status" id="saveStatus" role="status"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="callouts">
+    <div class="card">
+      <h4>① 折叠区说明（EXPECT-01）</h4>
+      <p>登记时：App Store 段写「版本计划变为<code>六步</code>…插入<code>内测</code>…发布页出现<code>上架区域</code>…<code>ASC 上架状态</code>检测项」。BUG-20261220-016 已改为十三步动作清单口径合入 dev——本单不改写，SC-01 作为回归护栏（解决冲突时取 dev 侧文案）。</p>
+    </div>
+    <div class="card">
+      <h4>② 单选项描述（EXPECT-02）</h4>
+      <p>登记时：「不涉及」描述为「保持<code>五步</code>版本计划（默认）」、App Store 描述为「启用<code>内测</code>与上架检查流程」。016 已在 dev 达成——本单不改写，SC-02 作为回归护栏。</p>
+    </div>
+    <div class="card">
+      <h4>③ 保存成功提示（EXPECT-03）</h4>
+      <p>当前 dev 仍为：「已保存。<code>版本计划页签</code>与<code>发布检查</code>按新目标即时生效。」——页签与检查已不随目标变化（SC-03 在 dev 实测红灯）。本单修复为「已保存。发布上传环节按新目标处理。」，保存落盘行为不变。</p>
+    </div>
+    <div class="card">
+      <h4>④ 英文界面（EXPECT-04）</h4>
+      <p>点右上「EN」切换：登记时词条含 "<code>six steps</code>"、"<code>five-step</code>"、"<code>store-setup</code>"、"<code>ASC release status</code>"、"<code>TestFlight</code>"。分区说明部分已由 016 在 dev 达成；保存提示英文词条随 EXPECT-03 的词条整键替换同步更新。</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+'use strict';
+  // 三种视图 × 两种语言的文案：中文为源（与生产代码逐字一致），英文对应 i18n 词条口径。
+  // defect = 本单登记时（BUG-20261220-016 合入前，取 0054910de^ 原文）；
+  // dev    = 当前 dev（57dbd36df，016 已合入，仅保存提示仍旧文案）；
+  // fixed  = 修复后（本单预期：016 文案 + 保存提示修订）。
+  var TEXT = {
+    defect: {
+      zh: {
+        title: '上架目标',
+        ascWarn: '⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。',
+        opts: [
+          { name: 'App Store', desc: '启用内测与上架检查流程' },
+          { name: 'NPM', desc: '发布到 npm 仓库（按 package.json 的 npm 发布配置）' },
+          { name: '不涉及', desc: '保持五步版本计划（默认）' },
+        ],
+        foldSummary: '各目标的具体影响',
+        fold: [
+          'App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。',
+          'NPM：上架目标记录为 npm；版本计划保持五步，npm 发布链路按 package.json 的 npm 发布配置启用。',
+          '不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。',
+        ],
+        saved: '已保存。版本计划页签与发布检查按新目标即时生效。',
+        stale: ['六步', '五步', '内测', '上架区域', 'ASC 上架状态', '版本计划页签', '发布检查按新目标'],
+      },
+      en: {
+        title: 'Release target',
+        ascWarn: '⚠ No ASC credentials detected (~/.appstoreconnect/config.json): with the App Store target, configure them before beta and store release (credential contents never enter board data or logs).',
+        opts: [
+          { name: 'App Store', desc: 'Enable TestFlight and App Store checks' },
+          { name: 'NPM', desc: 'Publish to the npm registry (per the npm publish configuration in package.json)' },
+          { name: 'Not involved', desc: 'Keep the five-step release plan (default)' },
+        ],
+        foldSummary: 'Impact of each target',
+        fold: [
+          'App Store: the release plan becomes six steps (TestFlight inserted after document merge); the release page gains an App Store section and the release check gains an ASC status item (passes only when live).',
+          'NPM: the release target is recorded as npm; the version plan stays five steps and the npm release pipeline is enabled by the npm publish configuration in package.json.',
+          'None: the release plan stays five steps, the release page has no App Store section and the release check is unchanged.',
+        ],
+        saved: 'Saved. Version plan tabs and publish checks take effect immediately per the new target.',
+        stale: ['six steps', 'five-step', 'five steps', 'store-setup', 'ASC status', 'ASC section', 'TestFlight', 'Version plan tabs'],
+      },
+    },
+    dev: {
+      zh: {
+        title: '上架目标',
+        ascWarn: '⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。',
+        opts: [
+          { name: 'App Store', desc: '记录 App Store 上架目标；第⑬步按本地版本包口径完成' },
+          { name: 'NPM', desc: '发布到 npm 仓库（按 package.json 的 npm 发布配置）' },
+          { name: '不涉及', desc: '默认目标；第⑬步跳过发布' },
+        ],
+        foldSummary: '各目标的具体影响',
+        fold: [
+          'App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；未检测到 ASC 凭据时需先完成配置。',
+          'NPM：上架目标记录为 npm；发布统一执行十三步动作清单，第⑬步按 package.json 的 npm 发布配置上传 npm 仓库，未配置仓库时按本地版本包完成、不上传。',
+          '不涉及：发布统一执行十三步动作清单，第⑬步跳过发布，其余步骤照常执行。',
+        ],
+        saved: '已保存。版本计划页签与发布检查按新目标即时生效。',
+        stale: ['版本计划页签', '发布检查'],
+      },
+      en: {
+        title: 'Release target',
+        ascWarn: '⚠ No ASC credentials detected (~/.appstoreconnect/config.json): with the App Store target, configure them before beta and store release (credential contents never enter board data or logs).',
+        opts: [
+          { name: 'App Store', desc: 'Record the App Store release target; step 13 completes with the local version package' },
+          { name: 'NPM', desc: 'Publish to the npm registry (per the npm publish configuration in package.json)' },
+          { name: 'Not involved', desc: 'Default target; step 13 skips publishing' },
+        ],
+        foldSummary: 'Impact of each target',
+        fold: [
+          'App Store: publishing runs the same 13-step action checklist for every release target — choosing App Store does not change the checklist; the difference is at step 13, "Release to release targets (App Store)", which completes with the local version package while the App Store upload is verified separately in the matching Apple project; configure ASC credentials first if none are detected.',
+          'NPM: the release target is recorded as npm; publishing runs the same 13-step action checklist, and step 13 uploads to the npm registry per the npm publish configuration in package.json — without a configured registry it completes with the local version package and skips the upload.',
+          'Not involved: publishing runs the same 13-step action checklist; step 13 skips publishing and all other steps run as usual.',
+        ],
+        saved: 'Saved. Version plan tabs and publish checks take effect immediately per the new target.',
+        stale: ['Version plan tabs', 'publish checks'],
+      },
+    },
+    fixed: {
+      zh: {
+        title: '上架目标',
+        ascWarn: '⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。',
+        opts: [
+          { name: 'App Store', desc: '记录 App Store 上架目标；第⑬步按本地版本包口径完成' },
+          { name: 'NPM', desc: '发布到 npm 仓库（按 package.json 的 npm 发布配置）' },
+          { name: '不涉及', desc: '默认目标；第⑬步跳过发布' },
+        ],
+        foldSummary: '各目标的具体影响',
+        fold: [
+          'App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；未检测到 ASC 凭据时需先完成配置。',
+          'NPM：上架目标记录为 npm；发布统一执行十三步动作清单，第⑬步按 package.json 的 npm 发布配置上传 npm 仓库，未配置仓库时按本地版本包完成、不上传。',
+          '不涉及：发布统一执行十三步动作清单，第⑬步跳过发布，其余步骤照常执行。',
+        ],
+        saved: '已保存。发布上传环节按新目标处理。',
+        stale: [],
+      },
+      en: {
+        title: 'Release target',
+        ascWarn: '⚠ No ASC credentials detected (~/.appstoreconnect/config.json): with the App Store target, configure them before beta and store release (credential contents never enter board data or logs).',
+        opts: [
+          { name: 'App Store', desc: 'Record the App Store release target; step 13 completes with the local version package' },
+          { name: 'NPM', desc: 'Publish to the npm registry (per the npm publish configuration in package.json)' },
+          { name: 'Not involved', desc: 'Default target; step 13 skips publishing' },
+        ],
+        foldSummary: 'Impact of each target',
+        fold: [
+          'App Store: publishing runs the same 13-step action checklist for every release target — choosing App Store does not change the checklist; the difference is at step 13, "Release to release targets (App Store)", which completes with the local version package while the App Store upload is verified separately in the matching Apple project; configure ASC credentials first if none are detected.',
+          'NPM: the release target is recorded as npm; publishing runs the same 13-step action checklist, and step 13 uploads to the npm registry per the npm publish configuration in package.json — without a configured registry it completes with the local version package and skips the upload.',
+          'Not involved: publishing runs the same 13-step action checklist; step 13 skips publishing and all other steps run as usual.',
+        ],
+        saved: 'Saved. The publish upload step follows the new target.',
+        stale: [],
+      },
+    },
+  };
+
+  var mode = 'dev';
+  var lang = 'zh';
+
+  var STAGE_LABELS = {
+    defect: {
+      zh: '模拟：设置 → 上架目标（登记时缺陷：文案描述已删除的五步 / 六步流程，BUG-20261220-016 合入前）',
+      en: 'Simulated: Settings → Release target (as reported: copy still describes the removed five/six-step flow, before BUG-20261220-016)',
+    },
+    dev: {
+      zh: '模拟：设置 → 上架目标（当前 dev：016 已合入折叠区与选项描述，仅剩保存提示仍旧文案）',
+      en: 'Simulated: Settings → Release target (current dev: BUG-20261220-016 landed; only the save toast is stale)',
+    },
+    fixed: {
+      zh: '模拟：设置 → 上架目标（修复后：保存提示更新为本单预期，其余与当前 dev 一致）',
+      en: 'Simulated: Settings → Release target (fixed: save toast updated per this bug, rest same as current dev)',
+    },
+  };
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  // 缺陷与当前 dev 视图里给旧表述加波浪线标记（修复后视图不做任何标记）。
+  function markStale(mode, lang, text) {
+    var list = TEXT[mode][lang].stale;
+    var html = esc(text);
+    if (mode === 'fixed') return html;
+    list.forEach(function (word) {
+      var escaped = esc(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      html = html.replace(new RegExp(escaped, 'g'), '<span class="stale">' + esc(word) + '</span>');
+    });
+    return html;
+  }
+
+  function render() {
+    var t = TEXT[mode][lang];
+    document.getElementById('stageLabel').textContent = STAGE_LABELS[mode][lang];
+    document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
+    document.getElementById('viewport').classList.toggle('has-stale', mode !== 'fixed');
+    document.getElementById('btnLang').textContent = lang === 'zh' ? 'EN' : '中';
+    document.getElementById('rtTitle').textContent = t.title;
+    document.getElementById('ascWarn').textContent = t.ascWarn;
+    document.getElementById('foldSummary').textContent = t.foldSummary;
+    document.getElementById('rtOpts').innerHTML = t.opts.map(function (o, i) {
+      return '<label class="rt-opt"><input type="radio" name="releaseTargetDemo" value="' + i + '"' + (i === 2 ? ' checked' : '') + '>' +
+        '<span class="rt-opt-body"><strong>' + esc(o.name) + '</strong><span class="desc">' + markStale(mode, lang, o.desc) + '</span></span></label>';
+    }).join('');
+    document.getElementById('foldBody').innerHTML = t.fold.map(function (p) {
+      return '<p>' + markStale(mode, lang, p) + '</p>';
+    }).join('');
+    document.getElementById('saveStatus').textContent = '';
+  }
+
+  document.getElementById('modeSeg').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-mode]');
+    if (!btn) return;
+    mode = btn.dataset.mode;
+    this.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === btn); });
+    render();
+  });
+  document.getElementById('btnLang').addEventListener('click', function () {
+    lang = lang === 'zh' ? 'en' : 'zh';
+    render();
+  });
+  document.getElementById('rtSave').addEventListener('click', function () {
+    var t = TEXT[mode][lang];
+    this.disabled = true;
+    this.textContent = lang === 'zh' ? '保存中…' : 'Saving…';
+    var self = this;
+    setTimeout(function () { // 演示用短延迟，仅模拟保存反馈，不涉及真实请求
+      self.disabled = false;
+      self.textContent = lang === 'zh' ? '保存' : 'Save';
+      document.getElementById('saveStatus').textContent = t.saved;
+    }, 300);
+  });
+
+  render();
+</script>
+</body>
+</html>
