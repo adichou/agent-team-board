@@ -15,11 +15,14 @@
 // 本模块同时提供一键发布「dev 是干净的」检查（SPEC-19 第 4 步）：未稳定条件 + 在途 AI
 // 分析 / AI 开发任务（在途口径与 scheduled-release.f_activeAgentRun 同源：refine 未终态、
 // dispatch 未终态非 manual、manual 预留佐新鲜认领锁）；发布检查需求不计入该检查
-//（REQ-20261218-013）。
+//（REQ-20261218-013）。REQ-20261220-010 起该检查同时看项目根 git 工作区：未提交的非条目
+// 文档（条目目录内的未提交改动豁免）同样算 dev 不干净；git 状态取不到时按「无法判定」
+// 跳过本项，不因此判失败。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_AtbError, i_createItem, i_listItems } from './core.mjs';
-import { i_projectRootOfBoard } from './core-base.mjs';
+import { i_BOARD_REL_DIR, i_projectRootOfBoard } from './core-base.mjs';
 import { i_registerPostMergeHook } from './merged-status.mjs';
 import { i_isReleased, i_listVersions, i_mutateVersion, i_readVersion } from './build-store.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_itemMergedIntoDev } from './git-flow.mjs';
@@ -365,19 +368,59 @@ function f_inFlightTasks(dataDir) {
   return inFlight;
 }
 
+// 私有：项目根 git 工作区的未提交非条目文档检查（REQ-20261220-010）。执行
+// `git status --porcelain -uall`，返回 { checked, paths }——checked 为假表示 git 状态取不到
+//（非 git 仓库、命令失败 / 超时 / 被信号打断，对齐 build-publish.f_gitUnknown 的判定形态），
+// 调用方按「无法判定」跳过；paths 为过滤掉条目目录
+//（agent-team-board/data/requirements/<编号>/、agent-team-board/data/bugs/<编号>/，含未跟踪
+// 文件）与看板运行应用数据目录（agent-team-board/runtime/——仅本地留存、按仓库口径不进 Git，
+// 正常环境已被 .gitignore 排除，这里显式豁免保证口径不随环境漂移）后的未提交路径，按
+// porcelain 输出顺序。
+function f_uncommittedDocCheck(root) {
+  let r = null;
+  try {
+    r = liteChildProcess.spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: root, encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  } catch {
+    return { checked: false, paths: [] };
+  }
+  const unknown = !r || r.status !== 0 || r.status === null || !!r.signal
+    || ['ETIMEDOUT', 'ESOCKETTIMEDOUT'].includes(String(r.error?.code || ''));
+  if (unknown) return { checked: false, paths: [] };
+  const itemPrefixes = [`${i_BOARD_REL_DIR}/data/requirements/`, `${i_BOARD_REL_DIR}/data/bugs/`, `${i_BOARD_REL_DIR}/runtime/`];
+  const paths = [];
+  for (const line of String(r.stdout || '').split('\n')) {
+    if (!line.trim()) continue;
+    let p = line.slice(3).trim(); // 去掉 XY 状态码与空格
+    if (p.includes(' -> ')) p = p.split(' -> ').pop(); // 重命名条目取新路径
+    if (/^".*"$/.test(p)) p = p.slice(1, -1); // porcelain 对含特殊字符的路径加引号
+    p = p.split('\\').join('/'); // 统一 posix 形式便于前缀匹配
+    if (itemPrefixes.some((pre) => p.startsWith(pre))) continue; // 条目目录内的未提交改动豁免
+    paths.push(p);
+  }
+  return { checked: true, paths };
+}
+
 // 内部：「dev 是干净的」检查（一键发布第 4 步与合并前复核共用，SPEC-19 / SPEC-21）：
-// 没有已接受 / 已计划 / 开发中（含已上报未合入）条目，也没有在途 AI 分析 / AI 开发任务。
-// 发布检查需求不计入（REQ-20261218-013：按标题识别、与状态无关）。通过返回说明文案；
-// 不通过抛 AtbError 并点名条目或任务。
+// 没有已接受 / 已计划 / 开发中（含已上报未合入）条目，没有在途 AI 分析 / AI 开发任务，
+// 也没有未提交的非条目文档（REQ-20261220-010；条目目录内的未提交改动豁免）。发布检查需求
+// 不计入（REQ-20261218-013：按标题识别、与状态无关）。通过返回说明文案；不通过抛 AtbError
+// 并点名条目、任务或未提交路径（未提交路径最多点名 10 个，超出以「等 N 个」说明总数）。
 export function i_assertDevClean(dataDir, root) {
   const { reasons } = f_unstableReasons(dataDir, root);
   const tasks = f_inFlightTasks(dataDir);
+  const docCheck = f_uncommittedDocCheck(root);
+  const docNote = docCheck.checked
+    ? (docCheck.paths.length ? null : '无非条目的未提交文档')
+    : '未能检查未提交文档（非 git 仓库或 git 不可用）';
+  const docBlockers = docCheck.paths.slice(0, 10).map((p) => `未提交的非条目文档 ${p}`);
+  if (docCheck.paths.length > 10) docBlockers.push(`等 ${docCheck.paths.length} 个未提交的非条目文档`);
   const blockers = [
     ...reasons.map((r) => `条目 ${r}`),
     ...tasks.map((t) => `在途${t.kind === 'refine' ? 'AI 分析' : 'AI 开发'}任务 ${t.runId || '（编号未知）'}`),
+    ...docBlockers,
   ];
   if (blockers.length) {
     throw new i_AtbError(`dev 不干净，暂不能发布（${blockers.length} 项）：${blockers.join('；')}`);
   }
-  return '无进行中条目与在途 AI 任务';
+  return `无进行中条目与在途 AI 任务${docNote ? `；${docNote}` : ''}`;
 }
