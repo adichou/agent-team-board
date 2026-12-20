@@ -821,7 +821,7 @@ const ATBBuild = (() => {
     if (!skippedNpm && !(run.npmPending || step?.otpRequired || step?.uploadReady)) return '';
     if (run.status === 'running' && run.otp) {
       return `<div class="bld-otp-panel" role="note">
-        <p>${run.otp.url ? `请在浏览器完成验证：<a href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">${i_esc(run.otp.url)}</a>` : '正在等待 npm 返回验证网址…'}</p>
+        <p>${run.otp.url ? `请在浏览器完成验证：<a href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">${i_esc(run.otp.url)}</a>${run.otp.openFailed ? '<span class="muted small">浏览器自动打开失败，请点击上方链接手动打开。</span>' : ''}` : '正在等待 npm 返回验证网址…'}</p>
         <button type="button" class="btn small" data-rel-webauth-cancel>取消等待</button>
       </div>`;
     }

@@ -396,9 +396,26 @@ async function f_publishNpmStep(dataDir, root, id, { precheck = false } = {}) {
 }
 // REQ-20261210-005 网页验证：经 macOS script 命令给 npm 套伪终端等待用户完成安全密钥验证。
 // 验证网址只保存在内存（f_webAuths），任何磁盘文件（run.json、日志）都不含网址与验证码。
-const f_webAuths = new Map(); // 运行编号 → { child, timer, url, timedOut }
-// 内部：运行在途网页验证的状态（等待期间附带 otp 字段——网址未解析出时为空对象）。
-export function i_otpStateOf(id) { const st = f_webAuths.get(String(id)); if (!st) return null; return { ...(st.url ? { url: st.url } : {}) }; }
+const f_webAuths = new Map(); // 运行编号 → { child, timer, url, opened, openFailed, timedOut }
+// 内部：运行在途网页验证的状态（等待期间附带 otp 字段——网址未解析出时为空对象；
+// BUG-20261221-004：系统打开命令失败时附带 openFailed 标记，页面据此提示手动打开，
+// 失败详情与网址同口径只进内存、不落盘）。
+export function i_otpStateOf(id) { const st = f_webAuths.get(String(id)); if (!st) return null; return { ...(st.url ? { url: st.url } : {}), ...(st.openFailed ? { openFailed: true } : {}) }; }
+// 私有：系统默认浏览器的打开命令（BUG-20261221-004 EXPECT-01 平台口径）——macOS 走 open，Linux 走 xdg-open。
+const f_openCommandOf = () => (process.platform === 'darwin' ? 'open' : 'xdg-open');
+// 私有：用系统默认浏览器打开授权网址（BUG-20261221-004）——npm 的网页授权把打开浏览器的动作
+// 留在「按回车」之后，看板启动的上传进程没有人按回车，浏览器永远不会弹出，必须由看板在链接
+// 解析出后主动打开。打开命令与 script 同口径经 lite 子进程门面发起（生产经 lite 导入控制环境，
+// 测试才能在命令边界打桩观察）；只在链接首次解析出时发起一次（EXPECT-02，轮询运行详情不触发）；
+// 命令不存在或非 0 退出只记 openFailed 标记（EXPECT-04），不抛错、不落账失败，npm 等待继续、
+// 页面链接仍是退路。
+const f_openAuthUrl = (st, url) => {
+  if (st.opened) return;
+  st.opened = true;
+  const opener = liteChildProcess.spawn(f_openCommandOf(), [url], { stdio: 'ignore' });
+  opener.once('error', () => { st.openFailed = true; });
+  opener.once('close', (code) => { if (code !== 0) st.openFailed = true; });
+};
 // 私有：从 npm 输出解析「Authenticate your account at:」之后的验证网址（容忍 ANSI 转义）。
 const f_authUrlOf = (text) => { const m = String(text || '').replace(f_ANSI_RE, '').match(/Authenticate your account at:\s*\n?\s*(https?:\/\/\S+)/i); return m ? m[1] : null; };
 // 私有：落盘用输出清洗——去 ANSI 并丢弃验证网址相关行（网址不进运行记录与日志）。
@@ -471,11 +488,12 @@ export async function i_startNpmWebAuth(dataDir, root, id) {
     // （--browser=false 时 npm 只打印网址、没有回车读取），stdin 接 /dev/null 不影响功能；
     // stdout/stderr 仍由看板读取。
     const child = liteChildProcess.spawn('script', ['-q', '/dev/null', 'npm', 'publish', npm.tarball, '--registry', npm.registry, '--browser=false'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    const st = { child, timer: null, url: null, timedOut: false };
+    const st = { child, timer: null, url: null, opened: false, openFailed: false, timedOut: false };
     f_webAuths.set(id, st);
     const finished = new Promise((resolve) => {
       let out = '', err = '';
-      child.stdout?.on('data', (chunk) => { out += chunk; st.url = f_authUrlOf(out) || st.url; });
+      // BUG-20261221-004：链接首次解析出即经系统命令打开浏览器（EXPECT-01），此后重复输出不重开
+      child.stdout?.on('data', (chunk) => { out += chunk; const url = f_authUrlOf(out); if (url) { st.url = url; f_openAuthUrl(st, url); } });
       child.stderr?.on('data', (chunk) => { err += chunk; });
       child.once('error', (e) => { err += `\n${String(e?.message || e)}`; });
       child.once('close', (code, signal) => resolve({ code, signal, out, err }));

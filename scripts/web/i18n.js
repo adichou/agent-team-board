@@ -2476,6 +2476,8 @@ const EN_CLI = {
   '本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。': 'This tab is a read-only quote; the changelog entry is generated in CHANGELOG.md by the release-check requirement.',
   '正在等待 npm 返回验证网址…': 'Waiting for npm to return the verification URL…',
   '请在浏览器完成验证': 'Finish verification in your browser',
+  // BUG-20261221-004：系统打开命令失败时 otp 面板的「请手动打开」提示（openFailed 标记的数据面由 SC-2 守护）
+  '浏览器自动打开失败，请点击上方链接手动打开。': 'The browser could not be opened automatically; click the link above to open it manually.',
   '验证码': 'One-time code',
   '网页验证': 'Web verification',
   '提交验证码': 'Submit code',
