@@ -19,8 +19,19 @@
 
 ## 修复思路
 
-提示词生成那次调用补上手动声明，与页签数据同源。补一个用例：有手动声明时提示词清单包含手动归类的文件。
+提示词生成那次调用补上手动声明，与页签数据同源：`i_releaseDiffPrompt` 里 `f_releaseDiff(...)` 的调用补上 `declares: f_readDeclares(dataDir)`，与 `i_releaseDiffOfVersion`、`i_releaseDiffPreviewDir` 两处同形。改动只有这一个参数，锚点解析、文案与清单排版都不动。
+
 ## 方案
+
+**开源选型（REQ-20260909-015）**：本单为单参数修复，不引入任何依赖（无 licenses.md）。自研理由：修复点是项目自有函数的既有参数接线，不存在可用开源库。
+
+**改动点**（scripts/lib/release-inspect.mjs，`i_releaseDiffPrompt` 内）：
+
+- `const { groups } = f_releaseDiff(root, { mainRef: anchors.mainRef, devRef: anchors.devRef });`
+  改为 `const { groups } = f_releaseDiff(root, { mainRef: anchors.mainRef, devRef: anchors.devRef, declares: f_readDeclares(dataDir) });`
+- `f_readDeclares` 与 `f_releaseDiff` 已在同文件作用域内，无需新增导入；分类规则「手动补充优先、其后默认规则」由 `f_releaseDiff` 既有逻辑承担，不另写分类代码。
+
+**调用链核对（步骤四）**：`f_releaseDiff` 共三处调用——`i_releaseDiffOfVersion`（带 declares，页签正常）、`i_releaseDiffPreviewDir`（带 declares，按目录预览正常）、`i_releaseDiffPrompt`（缺，即本 Bug）；无其他使用点，修一处即全。`i_releaseDiffPrompt` 的上游只有 POST /api/build/release-diff/prompt 一个路由，无其他入口。
 
 **开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
 （Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
@@ -31,3 +42,14 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 未使用开源库的条目不创建该文件。
 
 ## 风险与边界
+
+- **行为影响面**：只有「复制分析提示词」的清单内容会变（从漏掉手动归类变为包含）；页签、按目录批量添加、单文件差异都不经过这次调用，行为不变。没有手动声明的项目提示词逐字不变（`declares` 默认 `{}`）。
+- **声明文件是项目级共享存储**（`runtime/builds/release-diff-declares.json`，跨版本沿用）：修复后各版本的提示词都会读到同一份声明。这与页签现行为一致，属预期；声明指向其他版本无变更的路径时按 EXPECT-04 不出现在清单。
+- **已发布版本**：声明同样作用于发布锚点差异（同一 `f_releaseDiff` 调用），无单独分支。
+- **未知事实**：无（根因与调用链已在本仓库实际数据与源码上核对；22 条手动声明实例见 README 问题现象）。
+
+## 交接
+
+- 关联用例命令：`node --test scripts/tests/ui/build/release-diff-prompt-declares-bug-20261221-001.test.mjs`（实现前 2 例红灯，均为缺失手动归类的有效断言红灯）。
+- lint：`npx eslint scripts/tests/ui/build/release-diff-prompt-declares-bug-20261221-001.test.mjs`（当前 0 错误 0 警告）。
+- 既有提示词用例（护栏，不随本单修改）：REQ-20261216-017 与 BUG-20261218-021 的用例文件见 test-cases.md 影响说明；实现后须继续全绿。
