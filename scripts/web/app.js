@@ -7692,7 +7692,8 @@ function f_taskSettingsAreaHtml() {
     </section>`;
   }
   const ts = state.tasks.settings;
-  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_litenviModeSettingsHtml();
+  // REQ-20261220-009 SPEC-01：「清单对比补充文件」分区插在「测试运行器」之后（唯一添加入口）。
+  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_rdDeclareSectionHtml() + f_litenviModeSettingsHtml();
 }
 
 // REQ-20261214-004 「V1 / V2 模式」分区块（任务流程面板，「测试运行器」之后）：三个模式单选
@@ -7772,6 +7773,254 @@ function f_testRunnerSettingsHtml() {
         <span class="muted small" id="trtStatus" role="status">已加载设置</span>
       </div>
     </section>`;
+}
+
+/* ---------- 设置「清单对比补充文件」分区（REQ-20261220-009 SPEC-01） ----------
+   补充清单的唯一添加入口（清单对比页签的添加入口已随 SPEC-02 撤除）。数据（未归类候选 +
+   补充清单）随面板加载异步取：加载中显示占位、失败显示原因与「重试」，不阻塞面板其他分区。
+   分类单选 / 候选勾选 / 手填与目录输入只记草稿不重绘（保持输入焦点）；预览 / 添加 / 移出 /
+   改分类成功后才局部重绘分区。声明存储与清单对比页签、检视报告共享（SPEC-04）——设置里
+   改分类或移出后，其余使用方的后续读取立即一致。 */
+
+// 三个声明分类（与清单对比面板既有分类同源）。
+const RD_DECLARE_CATEGORIES = [['config', '配置变更'], ['api', '公开接口变更'], ['docs', '产品文档变更']];
+
+// 分区状态（挂在全局 state 上，切项目随 project 标记重载）。
+function f_rdDeclareState() {
+  if (!state.rdDeclare) {
+    state.rdDeclare = {
+      project: null, seq: 0, loadPending: false, phase: 'loading', error: null,
+      category: 'config', checked: {}, manual: '', dir: '', dirBusy: false, dirPreview: null,
+      busy: false, extra: [], history: [], statusText: '', errorText: '',
+    };
+  }
+  return state.rdDeclare;
+}
+
+function f_rdCategoryTitle(key) {
+  return (RD_DECLARE_CATEGORIES.find(([v]) => v === key) || [])[1] || String(key || '');
+}
+
+function f_rdDeclareSectionHtml() {
+  const s = f_rdDeclareState();
+  const head = `<h3 style="margin:0 0 4px">清单对比补充文件</h3>
+      <p class="muted small" style="margin:2px 0 8px">补充清单按项目跨版本沿用，供清单对比与代码检视「配置变更」检查项使用。</p>`;
+  if (s.phase === 'loading') {
+    return `<section class="cx-config task-settings" aria-label="清单对比补充文件">${head}<p class="muted small" role="status">正在加载补充清单…</p></section>`;
+  }
+  if (s.phase === 'error') {
+    return `<section class="cx-config task-settings" aria-label="清单对比补充文件">${head}<div class="notice err">补充清单加载失败：${f_esc(s.error)} <button type="button" class="btn small" id="rdDeclareRetry">重试</button></div></section>`;
+  }
+  const cats = RD_DECLARE_CATEGORIES.map(([value, title]) =>
+    `<label class="field-inline"><input type="radio" name="rdDeclareCat" value="${value}"${s.category === value ? ' checked' : ''}> ${title}</label>`).join('');
+  const candidates = s.extra.length
+    ? s.extra.map((row) => `<label class="field-inline"><input type="checkbox" data-rd-declare-file="${f_esc(row.path)}"${s.checked[row.path] ? ' checked' : ''}> <code>${f_esc(row.path)}</code><span class="muted small">${f_esc(row.status || '')}</span></label>`).join('')
+    : '<p class="muted small">本次没有待归类的变更文件</p>';
+  const rows = s.history.length
+    ? s.history.map((x) => `<div class="rd-declare-histrow"><code>${f_esc(x.path)}</code><span class="muted small">${f_esc(f_rdCategoryTitle(x.category))}${x.exists ? '' : ' · 仓库中暂无此路径'}</span>
+        <select data-rd-declare-cat="${f_esc(x.path)}" aria-label="改分类">${RD_DECLARE_CATEGORIES.map(([value, title]) => `<option value="${value}"${x.category === value ? ' selected' : ''}>${title}</option>`).join('')}</select>
+        <button type="button" class="btn small quiet" data-rd-declare-remove="${f_esc(x.path)}">移出</button></div>`).join('')
+    : '<p class="muted small">还没有补充的文件</p>';
+  const dirRows = s.dirPreview?.paths || [];
+  return `<section class="cx-config task-settings" aria-label="清单对比补充文件">
+      ${head}
+      <div class="ts-block">
+        <div class="rd-declare-cats" role="radiogroup" aria-label="归入分类">${cats}</div>
+        <p class="muted small">本次有变更但未归类的文件</p>
+        <div class="rd-declare-cands">${candidates}</div>
+        <label class="field">没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）
+          <input id="rdDeclareManual" value="${f_esc(s.manual)}" placeholder="仓库根相对路径，如 docs/guide" autocomplete="off" spellcheck="false"></label>
+        <label class="field">目录路径（仓库根相对目录，含子目录里的变更文件）
+          <input id="rdDeclareDir" value="${f_esc(s.dir)}" placeholder="如 docs/guide" autocomplete="off" spellcheck="false"></label>
+        <div class="dep-toolbar">
+          <button type="button" class="btn small" id="rdDeclarePreview"${s.dirBusy ? ' disabled' : ''}>${s.dirBusy ? '预览中…' : '预览目录'}</button>
+          <button type="button" class="btn small primary" id="rdDeclareDirGo"${s.dirBusy || s.busy || !dirRows.length ? ' disabled' : ''}>确认添加</button>
+          <button type="button" class="btn small primary" id="rdDeclareAdd"${s.busy ? ' disabled' : ''}>${s.busy ? '添加中…' : '添加'}</button>
+        </div>
+        ${dirRows.length ? `<div class="rd-declare-dirpreview" role="region" aria-label="目录预览">
+          <p class="muted small">目录「${f_esc(s.dirPreview.directory)}」共 ${s.dirPreview.total} 个文件（确认后写入所选分类）：</p>
+          ${dirRows.map((row) => `<div class="rd-declare-histrow"><code>${f_esc(row.path)}</code><span class="muted small">${f_esc(row.status || '')}</span></div>`).join('')}
+        </div>` : ''}
+        ${s.statusText ? `<p class="muted small" id="rdDeclareStatus" role="status">${f_esc(s.statusText)}</p>` : ''}
+        ${s.errorText ? `<p class="rel-form-err" id="rdDeclareError" role="alert">${f_esc(s.errorText)}</p>` : ''}
+        <p class="muted small">已添加（跨版本沿用）：在行上改分类或「移出」，清单对比与代码检视随后即按新声明读取。</p>
+        <div id="rdDeclareHistory">${rows}</div>
+      </div>
+    </section>`;
+}
+
+// 局部重绘分区（不整面板重绘，避免打断其他分区的输入焦点）；分区不在 DOM（切换到其他
+// 设置面板）时跳过——数据仍在 state，切回面板随重建渲染。
+function f_paintRdDeclareSection() {
+  const section = document.querySelector('#settings-flow section[aria-label="清单对比补充文件"]');
+  if (!section) return;
+  section.outerHTML = f_rdDeclareSectionHtml();
+  f_bindRdDeclareSection();
+}
+
+// 加载候选 + 历史清单（seq 防并发；迟到响应丢弃）。project 标记变更（切项目）即重载。
+function f_rdLoad() {
+  const s = f_rdDeclareState();
+  if (s.loadPending) return;
+  const project = state.project;
+  const seq = ++s.seq;
+  s.loadPending = true;
+  s.phase = 'loading';
+  s.error = null;
+  f_paintRdDeclareSection();
+  (async () => {
+    try {
+      const r = await window.ATBActions.settings.fetchReleaseDiffDeclares({ state });
+      if (seq !== s.seq) return;
+      s.extra = Array.isArray(r.extra) ? r.extra : [];
+      s.history = Array.isArray(r.manual) ? r.manual : [];
+      s.project = project;
+      s.phase = 'idle';
+    } catch (e) {
+      if (seq !== s.seq) return;
+      s.phase = 'error';
+      s.error = e.message;
+    } finally {
+      if (seq === s.seq) {
+        s.loadPending = false;
+        f_paintRdDeclareSection();
+      }
+    }
+  })();
+}
+
+function f_rdEnsureLoaded() {
+  const s = f_rdDeclareState();
+  if (s.loadPending) return;
+  if (s.project === state.project && (s.phase === 'idle' || s.phase === 'error')) return;
+  f_rdLoad();
+}
+
+// 成功落盘后的统一收尾：清成功反馈以外的暂态、刷新候选与历史（共享存储的其他使用方随后
+// 读取即一致，SPEC-04）。失败保留勾选与已填内容可重试（错误就近视因）。
+async function f_rdDeclarePaths(paths, successText) {
+  const s = f_rdDeclareState();
+  s.busy = true;
+  s.statusText = '';
+  s.errorText = '';
+  f_paintRdDeclareSection();
+  try {
+    await window.ATBActions.settings.declareReleaseDiffFiles({ state }, { paths, category: s.category });
+    s.busy = false;
+    s.statusText = successText;
+    s.checked = {};
+    s.manual = '';
+    f_rdLoad();
+  } catch (e) {
+    s.busy = false;
+    s.errorText = e.message;
+    f_paintRdDeclareSection();
+  }
+}
+
+// 「预览目录」：服务端按项目级 main..dev 口径过滤该目录（含子目录）的变更文件；空输入 /
+// 无匹配 / 非法路径都以 #rdDeclareError 反馈并保留输入（改完再点即重试），预览不写存储。
+async function f_rdPreviewDir() {
+  const s = f_rdDeclareState();
+  if (s.dirBusy || s.busy) return;
+  const directory = String(s.dir || '').trim();
+  s.dirPreview = null;
+  if (!directory) {
+    s.errorText = '请先填写要预览的目录路径（仓库根相对目录，如 docs/guide）';
+    f_paintRdDeclareSection();
+    return;
+  }
+  s.dirBusy = true;
+  s.errorText = '';
+  f_paintRdDeclareSection();
+  try {
+    const r = await window.ATBActions.settings.previewReleaseDiffDir({ state }, { directory });
+    const paths = Array.isArray(r.paths) ? r.paths : [];
+    if (paths.length) s.dirPreview = { directory: String(r.directory || directory), paths, total: Number(r.total ?? paths.length) };
+    else s.errorText = '没有符合条件的变更文件，请选择其他目录。';
+  } catch (e) {
+    s.errorText = e.message;
+  }
+  s.dirBusy = false;
+  f_paintRdDeclareSection();
+}
+
+async function f_rdConfirmDir() {
+  const s = f_rdDeclareState();
+  const paths = (s.dirPreview?.paths || []).map((row) => row.path).filter(Boolean);
+  if (s.busy || s.dirBusy || !paths.length) return;
+  await f_rdDeclarePaths(paths, `已添加 ${paths.length} 个文件`);
+  s.dirPreview = null;
+}
+
+async function f_rdSubmitAdd() {
+  const s = f_rdDeclareState();
+  if (s.busy) return;
+  const manualPaths = String(s.manual || '').split(/[\n,，]/).map((x) => x.trim()).filter(Boolean);
+  const paths = [...Object.keys(s.checked), ...manualPaths];
+  if (!paths.length) {
+    s.errorText = '请先勾选文件或手填至少一个路径';
+    f_paintRdDeclareSection();
+    return;
+  }
+  await f_rdDeclarePaths(paths, `已添加 ${paths.length} 个文件`);
+}
+
+async function f_rdRemove(path) {
+  const p = String(path || '');
+  if (!p) return;
+  const s = f_rdDeclareState();
+  try {
+    await window.ATBActions.settings.undeclareReleaseDiffFiles({ state }, { paths: [p] });
+    s.statusText = '已移出 1 个文件';
+    s.errorText = '';
+  } catch (e) {
+    s.errorText = `移出失败：${e.message}`;
+  }
+  f_rdLoad();
+}
+
+// 历史行上改分类 = 重新声明（数据层按同一路径覆盖分类）；成功后刷新，其他使用方随后一致。
+async function f_rdRecategory(path, category) {
+  if (!path || !RD_DECLARE_CATEGORIES.some(([value]) => value === category)) return;
+  const s = f_rdDeclareState();
+  try {
+    await window.ATBActions.settings.declareReleaseDiffFiles({ state }, { paths: [String(path)], category });
+    s.statusText = '已更新分类';
+    s.errorText = '';
+  } catch (e) {
+    s.errorText = e.message;
+  }
+  f_rdLoad();
+}
+
+function f_bindRdDeclareSection() {
+  const section = document.querySelector('#settings-flow section[aria-label="清单对比补充文件"]');
+  if (!section) return;
+  const s = f_rdDeclareState();
+  for (const radio of section.querySelectorAll('[name="rdDeclareCat"]')) {
+    radio.addEventListener('change', () => { s.category = radio.value; });
+  }
+  for (const box of section.querySelectorAll('[data-rd-declare-file]')) {
+    box.addEventListener('change', () => {
+      if (box.checked) s.checked[box.dataset.rdDeclareFile] = true;
+      else delete s.checked[box.dataset.rdDeclareFile];
+    });
+  }
+  section.querySelector('#rdDeclareManual')?.addEventListener('input', function () { s.manual = this.value; });
+  const dirInput = section.querySelector('#rdDeclareDir');
+  dirInput?.addEventListener('input', function () { s.dir = this.value; s.dirPreview = null; });
+  dirInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') void f_rdPreviewDir(); });
+  section.querySelector('#rdDeclarePreview')?.addEventListener('click', () => void f_rdPreviewDir());
+  section.querySelector('#rdDeclareDirGo')?.addEventListener('click', () => void f_rdConfirmDir());
+  section.querySelector('#rdDeclareAdd')?.addEventListener('click', () => void f_rdSubmitAdd());
+  section.querySelector('#rdDeclareRetry')?.addEventListener('click', () => f_rdLoad());
+  for (const btn of section.querySelectorAll('[data-rd-declare-remove]')) {
+    btn.addEventListener('click', () => void f_rdRemove(btn.dataset.rdDeclareRemove));
+  }
+  for (const sel of section.querySelectorAll('[data-rd-declare-cat]')) {
+    sel.addEventListener('change', () => void f_rdRecategory(sel.dataset.rdDeclareCat, sel.value));
+  }
 }
 
 function f_gitWorkflowAreaHtml() {
@@ -7875,6 +8124,10 @@ function f_paintSettingsView(view) {
   view.querySelectorAll('.settings-panel').forEach((panel) => { panel.hidden = panel.id !== activeId; });
   f_bindSettingsNav(view);
   f_bindSettingsView(view);
+  // REQ-20261220-009 SPEC-01：「清单对比补充文件」分区数据随面板异步取（加载中显示占位，
+  // 失败显示错误 + 重试，不阻塞面板其他分区）；绑定与触发在整帧绑定之后。
+  f_bindRdDeclareSection();
+  f_rdEnsureLoaded();
   f_bindReleaseTargetSettings(view);
   f_bindDepDebugSettings();
   // REQ-20261216-004：每次全新设置渲染（阶段一，state.tasks.loading 置位期间）都把「依赖库

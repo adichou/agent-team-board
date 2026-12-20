@@ -44,7 +44,7 @@ import { i_assertOnDev, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_l
 import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
 import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedContext, i_mergedScope, i_registerMergeStabilityRefreshOnMerged, i_sweepVersionStability } from './lib/release-stability.mjs';
-import { i_changelogSection, i_declareFiles, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
+import { i_changelogSection, i_declareFiles, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfProject, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPreviewDirOfProject, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -1520,10 +1520,23 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
   // 对比层排除）。只读、无写副作用，不走 runPost 的已发布守卫（同 prompt 口径）；空值 /
   // 越界 / 看板目录 / 目录不存在由数据层报错（400），目录存在但无匹配变更返回空清单
   //（界面显示空态、确认不可用）。
+  // REQ-20261220-009（SPEC-01）：id 省略时为项目级口径（main..dev，无版本计划上下文）——
+  // 设置「清单对比补充文件」分区的目录预览复用同一接口，行为契约与版本计划口径一致。
   if (req.method === 'POST' && pathname === '/api/build/release-diff/preview-dir') {
     const board = requireBoard();
     const body = JSON.parse((await f_readBody(req)) || '{}');
-    return f_sendJson(res, 200, i_releaseDiffPreviewDir(board, root, String(body.id || ''), String(body.directory || '')));
+    const verId = String(body.id || '');
+    return f_sendJson(res, 200, verId
+      ? i_releaseDiffPreviewDir(board, root, verId, String(body.directory || ''))
+      : i_releaseDiffPreviewDirOfProject(board, root, String(body.directory || '')));
+  }
+
+  // REQ-20261220-009（SPEC-01）：设置「清单对比补充文件」分区的数据读取——项目级未归类候选
+  //（与清单对比 extra 同源：同一 f_releaseDiff、同一排除规则，main..dev 口径）+ 补充清单
+  //（含「仓库中暂无此路径」标注所需的 exists）。只读、无写副作用。
+  if (req.method === 'GET' && pathname === '/api/build/release-diff/declares') {
+    const board = requireBoard();
+    return f_sendJson(res, 200, i_releaseDiffOfProject(board, root));
   }
 
   // REQ-20260913-004 删除版本：POST + JSON 范式（对齐 /api/batch/delete）。透传数据层结果与

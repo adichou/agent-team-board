@@ -324,8 +324,9 @@ const ATBBuild = (() => {
   }
 
   // 左栏一个分组（REQ-20261216-016 布局 + REQ-20261216-018 手动补充）：可折叠的分组头
-  // （标题 + 数量 + 分组旁「＋」补充入口，SPEC-05）+ 文件按钮列表；手动补充的行带「补充」
-  // 标记与「移出」按钮，默认规则命中的不标记、也不能在这里移除（SPEC-07）；空分组显示「无变更」。
+  // （标题 + 数量；REQ-20261220-009 SPEC-02 起分组旁「＋」补充入口撤除，添加入口收敛到
+  // 设置模块）+ 文件按钮列表；手动补充的行带「补充」标记与「移出」按钮，默认规则命中的
+  // 不标记、也不能在这里移除（SPEC-07）；空分组显示「无变更」。
   function diffGroupBlock(d, key, title, rows) {
     const open = !(d.collapsed && d.collapsed[key]);
     const manualMap = f_manualMapOf(d);
@@ -347,7 +348,6 @@ const ATBBuild = (() => {
       }).join('');
     return `<div class="bld-diff-grp" aria-expanded="${open ? 'true' : 'false'}">
       <button type="button" class="bld-diff-grp-h" data-diff-grp="${i_esc(key)}" aria-expanded="${open ? 'true' : 'false'}" title="折叠 / 展开该分组">${DIFF_CHEV_SVG}<span>${i_esc(title)}</span><span class="bld-diff-cnt">（${(rows || []).length}）</span></button>
-      <button type="button" class="bld-diff-addgroup" data-diff-addgroup="${i_esc(key)}" title="把文件补充到这一类">＋</button>
       ${open ? `<div class="bld-diff-grp-body">${list}</div>` : ''}
     </div>`;
   }
@@ -360,66 +360,6 @@ const ATBBuild = (() => {
       if (hit) return hit;
     }
     return null;
-  }
-
-  // 「添加文件」面板（REQ-20261216-018 SPEC-05）：选分类 → 勾选本次有变更但未归类的文件 /
-  // 手填路径 → 添加；补充按项目保存、跨版本沿用，历史列表里不在仓库的路径如实标注。
-  // BUG-20261220-011：呈现形态改为与删除 / 推送确认同形的居中遮罩弹层（rel-modal-wrap +
-  // role=dialog），不再内嵌在清单对比分栏下方；内容与顺序不变，关闭仍走「取消」与添加成功。
-  // 只在清单对比页签且面板打开（state.diff.panel 非空）时渲染。
-  function renderDiffAddPanel() {
-    const d = state.diff;
-    if (!d || state.step !== 'diff') return '';
-    const p = d.panel;
-    if (!p) return '';
-    if (!p) return '';
-    const unclassified = d.extra || [];
-    const checkboxList = unclassified.length
-      ? unclassified.map((row) => `
-          <label class="bld-diff-add-file"><input type="checkbox" data-diff-add-file="${i_esc(row.path)}"${p.checked[row.path] ? ' checked' : ''}><code>${i_esc(row.path)}</code><span class="muted small">${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}</span></label>`).join('')
-      : '<p class="muted small">本次变更的文件都已归类</p>';
-    const history = (d.manual || []).length
-      ? `<div class="bld-diff-add-history"><p class="muted small">已添加（跨版本沿用）：</p>${d.manual.map((x) => `
-          <div class="bld-diff-add-histrow"><code>${i_esc(x.path)}</code><span class="muted small">${i_esc(diffCatTitle(x.category))}${x.exists ? '' : ' · 仓库中暂无此路径'}</span></div>`).join('')}</div>`
-      : '';
-    // 按目录批量添加（REQ-20261218-017 SPEC-02 / SPEC-03）：目录输入 + 「预览目录」；预览
-    // 列出符合条件的路径与总数，「确认添加」才写入所选分类（预览 / 取消都不写入）。改动
-    // 目录输入即清除预览；加载中与无有效预览时禁用确认；反馈走 role=status 状态行（保留
-    // 输入，修正后可再预览重试）。
-    const dirRows = p.dirPreview?.paths || [];
-    const dirConfirmDisabled = p.busy || p.dirBusy || !dirRows.length;
-    const dirSection = `
-      <label class="field">目录路径（仓库根相对目录，含子目录里的变更文件）
-        <input id="bldDiffAddDir" value="${i_esc(p.dir || '')}" placeholder="如 docs/guide" autocomplete="off"></label>
-      <div class="bld-diff-add-acts">
-        <button type="button" class="btn small" data-diff-add-dirpreview${p.dirBusy ? ' disabled' : ''}>${i_esc(p.dirBusy ? '预览中…' : '预览目录')}</button>
-        <button type="button" class="btn small primary" data-diff-add-dirconfirm${dirConfirmDisabled ? ' disabled' : ''}>确认添加</button>
-      </div>
-      ${dirRows.length ? `<div class="bld-diff-add-dirpreview" role="region" aria-label="目录预览">
-        <p class="muted small">目录「${i_esc(p.dirPreview.directory)}」共 ${p.dirPreview.total} 个文件（确认后写入所选分类）：</p>
-        ${dirRows.map((row) => `<div class="bld-diff-add-dirrow"><code>${i_esc(row.path)}</code><span class="muted small">${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}</span></div>`).join('')}
-      </div>` : ''}
-      ${p.dirStatus ? `<p class="${p.dirStatus.ok ? 'muted small' : 'rel-form-err'}" role="status">${i_esc(p.dirStatus.text)}</p>` : ''}`;
-    return `<div class="rel-modal-wrap bld-diff-add-wrap" role="dialog" aria-label="添加文件到清单">
-      <div class="rel-modal bld-diff-add-panel">
-      <h4>添加文件到清单</h4>
-      <div class="bld-diff-add-cats" role="radiogroup" aria-label="归入分类">
-        ${DIFF_GROUPS.map(([key, title]) => `<label class="bld-diff-add-cat"><input type="radio" name="bldDiffAddCat" value="${i_esc(key)}"${p.category === key ? ' checked' : ''}>${i_esc(title)}</label>`).join('')}
-      </div>
-      <p class="muted small">本次有变更但未归类的文件</p>
-      <div class="bld-diff-add-list">${checkboxList}</div>
-      <label class="field">没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）
-        <input id="bldDiffAddManual" value="${i_esc(p.manual)}" placeholder="如 docs/guide/index.md" autocomplete="off"></label>
-      ${dirSection}
-      ${history}
-      <p class="muted small">添加过的文件在之后的版本里都会带上；在清单里点「移出」才删除。同一文件默认规则和手动补充都命中时，按补充时指定的分类展示。</p>
-      ${p.error ? `<p class="rel-form-err" role="alert">${i_esc(p.error)}</p>` : ''}
-      <div class="bld-diff-add-acts">
-        <button type="button" class="btn small quiet" data-diff-add-cancel>取消</button>
-        <button type="button" class="btn small primary" data-diff-add-go${p.busy ? ' disabled' : ''}>${p.busy ? '添加中…' : '添加'}</button>
-      </div>
-      </div>
-    </div>`;
   }
 
   // 右栏差异详情：未选文件显示提示；读取中显示骨架；读取失败显示错误与「重试」；
@@ -471,12 +411,12 @@ const ATBBuild = (() => {
     const ready = !!d && d.phase === 'idle';
     // 说明文字随就绪态渲染（就绪信号，页面契约用例以它等对比数据就绪）；「复制分析提示词」
     // 按钮在加载中 / 读取失败态也渲染（禁用 + 悬停说明原因，SPEC-01 三种不可用态）。
-    // 「添加文件」（REQ-20261216-018）与说明文字同随就绪态渲染；文案沿用 018 的三类识别说明。
+    // REQ-20261220-009 SPEC-02：「添加文件」入口随页签撤除（设置模块成为唯一添加入口），
+    // 说明文字改为指向设置 → 任务流程的「清单对比补充文件」分区。
     // BUG-20261218-021：已发布版本的说明行按响应携带的锚点说明（stack.anchorNote）描述实际
     // 锚点（精确：发布前 main 提交 + 版本标签；近似：上一版本标签 + 本版本标签；无法还原：
     // 说明拿不到锚点）；未发布版本（anchorNote 为空）保持现行「以 main 为基准……」文案。
-    const lead = ready ? `<p class="muted small">${i_esc((d.stack && d.stack.anchorNote) || '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。')}</p>` : '';
-    const addOpen = ready ? '<button type="button" class="btn small" data-diff-addopen title="把默认规则没认出来的文件手动归到某一类；补充跨版本沿用">添加文件</button>' : '';
+    const lead = ready ? `<p class="muted small">${i_esc((d.stack && d.stack.anchorNote) || '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以在设置 → 任务流程的「清单对比补充文件」里手动补充。')}</p>` : '';
     let body;
     if (!d || d.phase === 'loading') body = '<p class="muted" role="status">正在加载清单对比…</p>';
     else if (d.phase === 'error') body = `<p class="rel-form-err" role="alert">清单对比读取失败：${i_esc(d.error || '')} <button type="button" class="btn small" data-diff-retry>重试</button></p>`;
@@ -487,10 +427,9 @@ const ATBBuild = (() => {
       // 不静默显示「无变更」。
       const hint = stack.hint ? `<p class="bld-diff-hint" role="status">! ${i_esc(stack.hint)}</p>` : '';
       const notices = (stack.notices || []).map((n) => `<p class="bld-diff-notice" role="note">! ${i_esc(n)}</p>`).join('');
-      // 说明文字与「添加文件」已随就绪态渲染在 bld-diff-head（见上方 lead / addOpen；
-      // BUG-20261220-010：页首顺序为说明文字 → 复制分析提示词 → 添加文件）；
-      // 此处渲染 018 识别提示与 016 分栏布局；手动补充面板由 BUG-20261220-011 起改为
-      // 弹层，在整帧渲染的顶层（renderDiffAddPanel）输出，不再内嵌在分栏下方。
+      // 说明文字与「复制分析提示词」已随就绪态渲染在 bld-diff-head（见上方 lead；
+      // BUG-20261220-010：页首顺序为说明文字 → 复制分析提示词）；
+      // 此处渲染 018 识别提示与 016 分栏布局（添加面板已随 REQ-20261220-009 SPEC-02 下线）。
       body = `
         ${hint}${notices}
         <div class="bld-diff-split">
@@ -499,7 +438,7 @@ const ATBBuild = (() => {
         </div>`;
     }
     return `<div class="bld-diff-pane">
-      <div class="bld-diff-head">${lead}<div class="bld-diff-prompt">${diffPromptControl(v)}</div>${addOpen}</div>
+      <div class="bld-diff-head">${lead}<div class="bld-diff-prompt">${diffPromptControl(v)}</div></div>
       ${body}</div>`;
   }
 
@@ -708,14 +647,6 @@ const ATBBuild = (() => {
     return `${groups.join('|')}#${files.join('|')}`;
   }
 
-  // 「添加文件」面板候选列表签名：候选路径集合（BUG-20261220-012）。勾选 / 取消勾选、切换
-  // 分类单选、手填输入都只改勾选态或面板状态，不改候选集合，签名不变；候选增删（添加成功、
-  // 换版本）或面板关闭再打开时签名不同。与左栏 f_diffListSignature 同口径，用于识别
-  // 「同一候选集合」的重绘，决定是否恢复候选列表滚动位置。
-  function f_diffAddListSignature(list) {
-    return Array.from(list.querySelectorAll('[data-diff-add-file]'), (el) => el.dataset.diffAddFile).join('|');
-  }
-
   // 全量重渲染（rendered 标记供 actions 层判断首帧）。
   function render() {
     const view = $('#buildView');
@@ -752,17 +683,10 @@ const ATBBuild = (() => {
     // 是加载态，旧清单还未被替换）记下滚动位置；数据回来后的重绘回填并消费标记。只读场景
     // 签名不变，仍走签名恢复路径，互不影响。
     if (state.keepDiffScroll === true && prevDiffList) state.keepDiffScroll = prevDiffList.scrollTop;
-    // BUG-20261220-012：「添加文件」面板候选列表（.bld-diff-add-list）也是独立滚动容器，
-    // 勾选候选触发整页重绘后 scrollTop 被重置为 0，视觉上是跳回第一个文件。与左栏同模式：
-    // 重绘前记录滚动位置与候选集合签名，重绘后签名一致（勾选态 / 分类单选 / 手填输入变化）
-    // 就恢复；签名不同（候选增删、面板收起再打开）沿用原有从头展示行为。
-    const prevAddList = view.querySelector('.bld-diff-add-list');
-    const keepAddScroll = prevAddList ? { top: prevAddList.scrollTop, sig: f_diffAddListSignature(prevAddList) } : null;
     view.innerHTML = `
       <div class="bld-layout">${rail}<div class="bld-content">${body}</div></div>
       ${d?.isRepo ? renderCreatePanel() : ''}
-      ${renderDeleteConfirm()}
-      ${renderDiffAddPanel()}`;
+      ${renderDeleteConfirm()}`;
     const nextDiffList = view.querySelector('.bld-diff-list');
     if (keepDiffScroll && nextDiffList && f_diffListSignature(nextDiffList) === keepDiffScroll.sig) {
       nextDiffList.scrollTop = keepDiffScroll.top;
@@ -771,10 +695,6 @@ const ATBBuild = (() => {
       state.keepDiffScroll = null;
     } else if (state.keepDiffScroll && state.diff?.phase !== 'loading') {
       state.keepDiffScroll = null; // 数据已回来但没有左栏（如读取失败），放弃恢复
-    }
-    const nextAddList = view.querySelector('.bld-diff-add-list');
-    if (keepAddScroll && nextAddList && f_diffAddListSignature(nextAddList) === keepAddScroll.sig) {
-      nextAddList.scrollTop = keepAddScroll.top;
     }
     lockPublishedControls(view);
     bindCommon(view);
@@ -893,33 +813,8 @@ const ATBBuild = (() => {
     for (const i_el of view.querySelectorAll('[data-dv-unfold]')) {
       i_el.addEventListener('click', () => buildActions().expandDiffSegment(i_el.dataset.dvUnfold));
     }
-    // 清单对比手动补充（REQ-20261216-018 SPEC-05 ～ SPEC-07）：页签右上「添加文件」/
-    // 分组旁「＋」/ 面板内勾选与手填 / 行上「移出」。
-    q('[data-diff-addopen]')?.addEventListener('click', () => buildActions().openDiffAddPanel(''));
-    for (const i_el of view.querySelectorAll('[data-diff-addgroup]')) {
-      i_el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        buildActions().openDiffAddPanel(i_el.dataset.diffAddgroup);
-      });
-    }
-    for (const i_el of view.querySelectorAll('[data-diff-add-file]')) {
-      i_el.addEventListener('change', () => buildActions().toggleDiffAddFile(i_el.dataset.diffAddFile, i_el.checked));
-    }
-    for (const i_el of view.querySelectorAll('[name="bldDiffAddCat"]')) {
-      i_el.addEventListener('change', () => buildActions().updateDiffAddCategory(i_el.value));
-    }
-    const diffAddManual = q('#bldDiffAddManual');
-    diffAddManual?.addEventListener('input', function () { buildActions().updateDiffAddManual(this.value); });
-    diffAddManual?.addEventListener('keydown', (e) => { if (e.key === 'Enter') buildActions().submitDiffAdd(); });
-    // 按目录批量添加（REQ-20261218-017 SPEC-02）：目录输入改动清预览；Enter /「预览目录」
-    // 预览，「确认添加」批量登记。
-    const diffAddDir = q('#bldDiffAddDir');
-    diffAddDir?.addEventListener('input', function () { buildActions().updateDiffAddDir(this.value); });
-    diffAddDir?.addEventListener('keydown', (e) => { if (e.key === 'Enter') buildActions().previewDiffAddDir(); });
-    q('[data-diff-add-dirpreview]')?.addEventListener('click', () => buildActions().previewDiffAddDir());
-    q('[data-diff-add-dirconfirm]')?.addEventListener('click', () => buildActions().confirmDiffAddDir());
-    q('[data-diff-add-cancel]')?.addEventListener('click', () => buildActions().closeDiffAddPanel());
-    q('[data-diff-add-go]')?.addEventListener('click', () => buildActions().submitDiffAdd());
+    // 清单对比手动补充（REQ-20261216-018 SPEC-07；REQ-20261220-009 SPEC-02 起页签只保留
+    // 行上「移出」——添加入口已收敛到设置模块「清单对比补充文件」分区）。
     for (const i_el of view.querySelectorAll('[data-diff-remove]')) {
       i_el.addEventListener('click', (e) => {
         e.stopPropagation();

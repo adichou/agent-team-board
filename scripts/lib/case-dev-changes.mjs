@@ -33,6 +33,9 @@ import { i_isTestFilePath } from './test-baseline.mjs';
 import { i_resolveTestDirs } from './commit-store.mjs';
 import { i_codeRefJsBlocks, i_resolveRegisteredCases, i_swiftPublicDeclarations, i_swiftTestMethods } from './case-source.mjs';
 import { i_isSharedConfigPath } from './config-scope.mjs';
+// REQ-20261220-009 SPEC-03：检视「配置变更」检查项读补充声明（设置模块维护的唯一声明存储；
+// 共享叶子模块，避免与 release-inspect 成环）。
+import { i_readReleaseDeclaresMap } from './release-declares-store.mjs';
 
 const f_REPORT_NAME = 'dev-changes.md';
 const f_COMMIT_LIMIT = 200;
@@ -282,9 +285,13 @@ function f_isProductDoc(p) {
 // 配置变更 / 依赖引入 / 测试用例变更 / 公开接口变更 / 需求说明文档变更 / 产品文档变更 /
 // 其它代码变更，写条目目录 dev-changes.md 并留痕提交。永不抛错：非仓库按 skipped 返回；
 // 单文件导出面解析失败按空集处理。deps.commit 供测试替身接管留痕提交。
-export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
+export function i_runDevChanges({ root, itemDir, itemId, dataDir }, deps = {}) {
   const top = f_repoTop(root);
   if (!top) return { status: 'skipped', reason: '非 git 仓库，无法生成开发代码变更报告', reportFile: f_REPORT_NAME };
+  // REQ-20261220-009 SPEC-03：读补充声明（与清单对比共用同一存储，只读不回写）；未传数据
+  // 目录（历史调用形态）按无声明处理，行为与既有规则完全一致。仅「配置变更」声明改变检视
+  // 分类；声明为 api / docs 的文件不因此改变分类（落后续既有分支）。
+  const declares = dataDir ? i_readReleaseDeclaresMap(dataDir) : {};
   const itemRel = itemDir ? path.relative(top, fs.realpathSync(itemDir)).split(path.sep).join('/') : '';
   const all = deps.commits
     ? [...deps.commits].reverse().map(({ hash, subject }) => ({
@@ -375,6 +382,17 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     const existedBefore = baselineParent != null && f_fileAt(root, baselineParent, p) != null;
     const existsAfter = f_fileAt(root, newest, p) != null;
     rec.status = !existsAfter ? 'D' : (existedBefore ? 'M' : 'A'); // 条目首触前后的文件净状态（A 新增 / M 修改 / D 删除），弹层分组用
+    // REQ-20261220-009 SPEC-03：命中「配置变更」声明的文件按声明归入配置变更检查项（并入
+    // 统计与明细，分类以设置声明为准，先于既有自动规则）；行级差异与净状态口径同自动归类
+    // 的配置文件（非源代码，不计入变更行数）。声明为 api / docs 的文件落后续既有分支。
+    if (declares[p]?.category === 'config') {
+      groups.config.push(rec);
+      configDetails.set(p, f_configLineChanges(
+        existedBefore ? f_fileAt(root, baselineParent, p) : null,
+        existsAfter ? f_fileAt(root, newest, p) : null,
+      ));
+      continue;
+    }
     const f_manifestOf = f_jsonOrNull;
 
     if (p === 'package.json' || p === 'package-lock.json') {
@@ -542,6 +560,13 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       const before = file.existedBefore ? f_fileAt(root, parentHash, p) : null;
       const after = file.existsAfter ? f_fileAt(root, c.hash, p) : null;
       const lines = f_configLineChanges(before, after);
+      // REQ-20261220-009 SPEC-03：命中「配置变更」声明的文件按声明入逐笔配置清单（分类以
+      // 设置声明为准；未命中声明的文件完全按既有规则分类）。声明为 api / docs 的文件不改变
+      // 逐笔分类，落后续既有分支。
+      if (declares[p]?.category === 'config') {
+        entry.config.push({ path: p, status: file.status, lines });
+        continue;
+      }
       if (p === 'package.json' || p === 'package-lock.json') {
         const diff = p === 'package.json' ? f_dependencyDiff(root, file.existedBefore ? parentHash : null, c.hash) : [];
         entry.config.push({

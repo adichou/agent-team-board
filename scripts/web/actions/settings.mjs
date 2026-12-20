@@ -29,6 +29,14 @@ const f_applyDepDebug = (components, payload) => f_post(components, '/api/dep-de
 const f_fetchPublishConfig = (project) => i_fetchApi('/api/build-publish/config', {}, project);
 const f_savePublishConfig = (project, payload) =>
   i_fetchApi('/api/build-publish/config', { method: 'POST', body: payload ?? {} }, project);
+// REQ-20261220-009 SPEC-01：设置「清单对比补充文件」分区——项目级候选 / 补充清单读取（GET，
+// 与清单对比 extra 候选同源）、添加 / 改分类（declare）与移出（undeclare）走既有接口、目录
+// 预览（preview-dir，id 省略即项目级 main..dev 口径）。数据层校验与落盘位置不变；
+// 走 i_fetchApi（非 2xx 抛错、2xx 解包 body），视图层直接拿数据与可操作错误文案。
+const f_fetchReleaseDiffDeclares = (components) => i_fetchApi('/api/build/release-diff/declares', {}, components.state.project);
+const f_declareReleaseDiffFiles = (components, payload) => i_fetchApi('/api/build/release-diff/declare', { method: 'POST', body: payload ?? {} }, components.state.project);
+const f_undeclareReleaseDiffFiles = (components, payload) => i_fetchApi('/api/build/release-diff/undeclare', { method: 'POST', body: payload ?? {} }, components.state.project);
+const f_previewReleaseDiffDir = (components, payload) => i_fetchApi('/api/build/release-diff/preview-dir', { method: 'POST', body: payload ?? {} }, components.state.project);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs） ----------
 
@@ -342,4 +350,4 @@ function f_createSettingsInteractionActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_settingsActions = { fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, fetchDepDebugList: f_fetchDepDebugList, applyDepDebug: f_applyDepDebug, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };
+export const i_settingsActions = { fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchReleaseDiffDeclares: f_fetchReleaseDiffDeclares, declareReleaseDiffFiles: f_declareReleaseDiffFiles, undeclareReleaseDiffFiles: f_undeclareReleaseDiffFiles, previewReleaseDiffDir: f_previewReleaseDiffDir, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, fetchDepDebugList: f_fetchDepDebugList, applyDepDebug: f_applyDepDebug, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };

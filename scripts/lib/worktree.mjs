@@ -1193,7 +1193,7 @@ async function f_verifyMergedWorktreeAsync(dataDir, root, rec, { atCurrent = fal
     if (!verification.review) {
       try {
         // 与非工作区路径一致：检视报告走默认留痕提交，提交失败如实记为检视失败。
-        const review = i_runDevChanges({ root: checkout, itemDir, itemId: rec.itemId }, { commits });
+        const review = i_runDevChanges({ root: checkout, itemDir, itemId: rec.itemId, dataDir }, { commits });
         if (review.status !== 'generated') throw new Error(review.reason);
         if (review.commit?.status === 'failed') throw new Error(review.commit.reason);
         f_noteReportCommit(dataDir, rec, review.commit?.commit);
@@ -1314,7 +1314,7 @@ function f_verifyMergedWorktree(dataDir, root, rec, { atCurrent = false } = {}) 
     if (!verification.review) {
       try {
         // 与非工作区路径一致：检视报告走默认留痕提交，提交失败如实记为检视失败。
-        const review = i_runDevChanges({ root: checkout, itemDir, itemId: rec.itemId }, { commits });
+        const review = i_runDevChanges({ root: checkout, itemDir, itemId: rec.itemId, dataDir }, { commits });
         if (review.status !== 'generated') throw new Error(review.reason);
         if (review.commit?.status === 'failed') throw new Error(review.commit.reason);
         f_noteReportCommit(dataDir, rec, review.commit?.commit);

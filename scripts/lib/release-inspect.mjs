@@ -415,25 +415,9 @@ export function i_releaseAnchorsOf(dataDir, root, v) {
 // 补充声明按项目落盘（runtime 不进 git，本地留存）：<dataDir>/runtime/builds/release-diff-declares.json。
 // 形态 { updatedAt, files: { "<仓库根相对路径>": { category, addedAt } } }；不绑定版本计划——
 // 任一版本里添加的文件在之后的版本里都默认带上（SPEC-06），页面上移出才失效。
-const f_declaresFile = (dataDir) => path.join(dataDir, 'runtime', 'builds', 'release-diff-declares.json');
-const f_DECLARE_CATEGORIES = ['config', 'api', 'docs'];
-
-// 私有：读补充声明映射（文件缺失 / 损坏按空清单，不阻塞清单对比；下次保存整体覆盖重建）。
-function f_readDeclares(dataDir) {
-  let text;
-  try { text = fs.readFileSync(f_declaresFile(dataDir), 'utf8'); } catch { return {}; }
-  let parsed = null;
-  try { parsed = JSON.parse(text); } catch { return {}; }
-  const files = parsed && typeof parsed === 'object' ? parsed.files : null;
-  if (!files || typeof files !== 'object') return {};
-  const out = {};
-  for (const [p, v] of Object.entries(files)) {
-    if (typeof p !== 'string' || !p) continue;
-    if (!f_DECLARE_CATEGORIES.includes(v?.category)) continue;
-    out[p] = { category: v.category, addedAt: v.addedAt || null };
-  }
-  return out;
-}
+// REQ-20261220-009：声明的路径与读取下沉到共享叶子模块 release-declares-store.mjs（检视
+// 分类只读声明、不能反向依赖本模块），本模块保留写入与业务口径。
+import { i_RELEASE_DECLARE_CATEGORIES as f_DECLARE_CATEGORIES, i_readReleaseDeclaresMap as f_readDeclares, i_releaseDeclaresFile as f_declaresFile } from './release-declares-store.mjs';
 
 // 私有：原子写补充声明。
 function f_writeDeclares(dataDir, files) {
@@ -547,6 +531,11 @@ export function i_releaseDiffOfVersion(dataDir, root, id) {
 export function i_releaseDiffPreviewDir(dataDir, root, id, directory) {
   const v = i_readVersion(dataDir, id);
   const mainRef = v.targetBranch ? `refs/heads/${v.targetBranch}` : 'refs/heads/main';
+  return f_previewDirOfRef(dataDir, root, mainRef, directory);
+}
+
+// 私有：目录预览主体（版本计划口径与项目级口径共用）：目录校验 / 存在性检查 / 同源过滤。
+function f_previewDirOfRef(dataDir, root, mainRef, directory) {
   const dir = f_validateRelDir(directory);
   let stat = null;
   try { stat = fs.statSync(path.join(root, dir)); } catch { stat = null; }
@@ -556,6 +545,24 @@ export function i_releaseDiffPreviewDir(dataDir, root, id, directory) {
     .filter((row) => row.path === dir || row.path.startsWith(`${dir}/`))
     .sort((a, b) => a.path.localeCompare(b.path));
   return { directory: dir, paths: rows, total: rows.length };
+}
+
+/* ---------- 项目级清单对比读取（REQ-20261220-009 SPEC-01：设置分区数据源） ---------- */
+
+// 内部：项目级「未归类候选 + 补充清单」（设置「清单对比补充文件」分区的读取接口数据层）。
+// 与清单对比 extra 候选同源：同一 f_releaseDiff（同一项目、同一排除规则，main..dev 口径），
+// 无版本计划上下文；manual 为补充清单（含「仓库中暂无此路径」标注所需的 exists）。
+// 非 git / 引用缺失按空候选返回（界面显示空态），不报错。
+export function i_releaseDiffOfProject(dataDir, root) {
+  const declares = f_readDeclares(dataDir);
+  const diff = f_releaseDiff(root, { mainRef: 'refs/heads/main', devRef: 'refs/heads/dev', declares });
+  return { extra: diff.extra, manual: f_declareList(dataDir, root) };
+}
+
+// 内部：项目级目录预览（设置分区「按目录批量添加」的数据层，行为契约与版本计划口径一致，
+// 比较基准固定为 main..dev）。输入校验与反馈口径同 i_releaseDiffPreviewDir。
+export function i_releaseDiffPreviewDirOfProject(dataDir, root, directory) {
+  return f_previewDirOfRef(dataDir, root, 'refs/heads/main', directory);
 }
 
 /* ---------- 变更分析提示词（REQ-20261216-017 SPEC-02） ---------- */

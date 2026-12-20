@@ -2491,6 +2491,17 @@ const EN_CLI = {
   '无法还原发布对比：版本计划未填写版本号，取不到版本标签。': 'Cannot restore the release diff: the version plan has no version number, so its version tag cannot be determined.',
   '已发布版本：无法还原发布对比——本地缺少还原该版本发布差异所需的锚点，原因见下方提示；三组清单不再展示实时对比。': 'Released version: the release diff cannot be restored — the anchors needed to reconstruct it are missing locally; see the note below. The three lists no longer show a live comparison.',
   '请先勾选文件或手填至少一个路径': 'Pick a file or type at least one path first',
+  // REQ-20261220-009：清单对比添加入口迁到设置「任务流程」的「清单对比补充文件」分区（页签
+  // 撤除添加入口，说明文字改指向设置分区；分区控件与反馈词条，带插值的整句见 EN_DYNAMIC）
+  '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以在设置 → 任务流程的「清单对比补充文件」里手动补充。': 'Based on main, lists files to ship with this build among added / modified / deleted between dev and main; internal implementation and dev-only tests are excluded. Click a file on the left to see its diff on the right. The three categories are recognized from project config (package.json / Package.swift); you can also add files manually under Settings → Workflow → “Release diff extra files”.',
+  '清单对比补充文件': 'Release diff extra files',
+  '补充清单按项目跨版本沿用，供清单对比与代码检视「配置变更」检查项使用。': 'The manual list is kept across versions for this project; it feeds the manifest diff and the config-change check of the code review.',
+  '正在加载补充清单…': 'Loading the manual list…',
+  '本次没有待归类的变更文件': 'No changed files awaiting categorization this time',
+  '仓库根相对路径，如 docs/guide': 'Repo-root relative path, e.g. docs/guide',
+  '改分类': 'Change category',
+  '还没有补充的文件': 'No manually added files yet',
+  '已添加（跨版本沿用）：在行上改分类或「移出」，清单对比与代码检视随后即按新声明读取。': 'Added (kept across versions): change the category or click Remove on a row, and the manifest diff and code review pick up the new declaration from then on.',
   '路径不能为空': 'Path is empty',
   '至少勾选一个文件或手填一个路径': 'Pick a file or type at least one path',
   '✓ 已添加到清单对比，添加的文件在之后的版本里也会带上': '✓ Added to the manifest diff; these files will be carried into later versions too',
@@ -2514,6 +2525,11 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // REQ-20261220-009 设置「清单对比补充文件」分区：带插值的加载失败句与添加 / 移出反馈
+  //（静态控件词条见上方 EN 词典；服务端校验错误文案原样透传不翻译）
+  '补充清单加载失败：◇': 'Failed to load the manual list: $1',
+  '已添加 ◇ 个文件': 'Added $1 file(s)',
+  '移出失败：◇': 'Remove failed: $1',
   // REQ-20261216-017 清单对比「复制分析提示词」失败反馈：原因 = 服务端生成错误或浏览器
   // 剪贴板写入错误（原文透传不翻译，同「清理记录已解除：◇」口径）
   '✕ 复制失败：◇': '✕ Copy failed: $1',
