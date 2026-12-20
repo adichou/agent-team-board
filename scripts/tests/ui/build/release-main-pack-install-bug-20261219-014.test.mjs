@@ -19,7 +19,7 @@ const f_VERSION = { id: 'BLD-20261008-001', name: '示例版本', status: 'draft
 const f_RUNS_ROOT = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
 const f_PKG_FILE = `${i_PROJECT_ROOT}/package.json`;
 const f_LOCK_FILE = `${i_PROJECT_ROOT}/package-lock.json`;
-const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md'];
+const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE'];
 
 const f_manifest = (version) => `${JSON.stringify({ name: 'release-demo', version, private: true, scripts: { test: 'node --test "tests/**/*.test.mjs"' } }, null, 2)}\n`;
 const f_lock = (version) => `${JSON.stringify({ name: 'release-demo', version, lockfileVersion: 3, requires: true, packages: { '': { name: 'release-demo', version } } }, null, 2)}\n`;

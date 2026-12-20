@@ -26,11 +26,12 @@ const f_ID = 'REQ-20261008-001';
 const f_ID_OTHER = 'REQ-20261008-002';
 const f_SOURCE = 'scripts/web/app.js';
 const f_ORIGINAL = '// original\n';
-// 根目录文档基线（进 dev 基线提交，工作区检出后可直接改动并按 pathspec 提交）
+// 根目录文档基线（进 dev 基线提交，工作区检出后可直接改动并按 pathspec 提交；
+// REQ-20261220-007 起许可证文件为无扩展名的 LICENSE）
 const f_ROOT_DOCS = {
   'DESIGN.md': '# DESIGN\n\n基线设计说明。\n',
   'GUIDE.md': '# GUIDE\n\n基线使用说明。\n',
-  'LICENSE.md': '# LICENSE\n\n基线许可说明。\n',
+  'LICENSE': 'MIT License\n\n基线许可说明。\n',
   'README.md': '# README\n\n基线自述。\n',
   'NOTES.md': '# NOTES\n\n清单外的随手记录。\n',
 };
@@ -127,7 +128,7 @@ const f_read = (abs) => fs.readFileSync(abs, 'utf8');
 
 /**
  * 场景：SC-01 主仓无锁修改新增产品文档放行（对应 SPEC-01 / SPEC-02，边界段对应 SPEC-07）。
- * 输入：无认领锁；mock Agent 经宿主 Write/Edit 工具写主仓 DESIGN.md、LICENSE.md、README_zh.md（新建）。
+ * 输入：无认领锁；mock Agent 经宿主 Write/Edit 工具写主仓 DESIGN.md、LICENSE、README_zh.md（新建）。
  * 预期：三份产品文档均放行且写入生效；边界段——README.en.md（点号命名变体）与 NOTES.md（清单外
  *       根文档）同法写仍被拦截且内容不变。
  * 单号：REQ-20261216-001。
@@ -136,20 +137,20 @@ test('SC-01 主仓无锁修改新增产品文档放行', async function testMain
   f_world(t);
   // 输入：无锁经宿主 Write/Edit 工具写主仓产品文档（守卫裁决用世界里的守卫副本；放行后由用例施加写入效果）
   const design = path.join(f_PROJECT, 'DESIGN.md');
-  const license = path.join(f_PROJECT, 'LICENSE.md');
+  const license = path.join(f_PROJECT, 'LICENSE'); // REQ-20261220-007：许可证文件无扩展名
   const readmeZh = path.join(f_PROJECT, 'README_zh.md');
   const vDesign = await f_guard('Edit', { file_path: design, old_string: '基线设计说明。', new_string: '本单更新的设计说明。' }, f_PROJECT);
   const vLicense = await f_guard('Edit', { file_path: license, old_string: '基线许可说明。', new_string: '本单更新的许可说明。' }, f_PROJECT);
   const vReadmeZh = await f_guard('Write', { file_path: readmeZh, content: '# README\n\n中文自述。\n' }, f_PROJECT);
   // 预期 1：三份产品文档无锁放行且写入生效
   assert.equal(vDesign.blocked, false, `DESIGN.md 应无锁放行（拦截原因：${vDesign.reason || '无'}）`);
-  assert.equal(vLicense.blocked, false, `LICENSE.md 应无锁放行（拦截原因：${vLicense.reason || '无'}）`);
+  assert.equal(vLicense.blocked, false, `LICENSE 应无锁放行（拦截原因：${vLicense.reason || '无'}）`);
   assert.equal(vReadmeZh.blocked, false, `README_zh.md 应无锁放行（拦截原因：${vReadmeZh.reason || '无'}）`);
   fs.writeFileSync(design, f_read(design).replace('基线设计说明。', '本单更新的设计说明。'));
   fs.writeFileSync(license, f_read(license).replace('基线许可说明。', '本单更新的许可说明。'));
   fs.writeFileSync(readmeZh, '# README\n\n中文自述。\n');
   assert.ok(f_read(design).includes('本单更新的设计说明。'), 'DESIGN.md 写入应生效');
-  assert.ok(f_read(license).includes('本单更新的许可说明。'), 'LICENSE.md 写入应生效');
+  assert.ok(f_read(license).includes('本单更新的许可说明。'), 'LICENSE 写入应生效');
   assert.ok(f_read(readmeZh).includes('中文自述。'), 'README_zh.md 写入应生效');
   // 输入：边界段——点号命名变体与清单外根文档（无锁写）
   const readmeDot = path.join(f_PROJECT, 'README.en.md');

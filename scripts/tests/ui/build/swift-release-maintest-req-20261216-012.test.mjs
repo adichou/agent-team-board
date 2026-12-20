@@ -18,7 +18,7 @@ const f_VERSION = { id: 'BLD-20261008-001', name: '示例版本', status: 'draft
 const f_RUNS_ROOT = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
 const f_PKG_FILE = `${i_PROJECT_ROOT}/package.json`;
 const f_LOCK_FILE = `${i_PROJECT_ROOT}/package-lock.json`;
-const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md'];
+const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE'];
 
 // package.json 与锁文件（版本核对、dev 全量测试与打包路径沿 npm 口径不变）。
 const f_manifest = (version) => `${JSON.stringify({ name: 'release-demo', version, private: true, scripts: { test: 'node --test "tests/**/*.test.mjs"' } }, null, 2)}\n`;

@@ -24,7 +24,7 @@ const f_ITEM_DATA_ROOT = `${i_BOARD_ROOT}/data/requirements`;
 const f_ITEM_DATA_REL = 'agent-team-board/data/requirements';
 const f_PKG_FILE = `${i_PROJECT_ROOT}/package.json`;
 const f_LOCK_FILE = `${i_PROJECT_ROOT}/package-lock.json`;
-const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md'];
+const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE'];
 const f_VERSION_JSON = (items) => JSON.stringify({ id: f_VERSION_ID, name: '示例版本', status: 'draft', version: '2.0.2', items });
 
 const f_manifest = (version) => `${JSON.stringify({ name: 'release-demo', version, private: true, scripts: { test: 'node --test "tests/**/*.test.mjs"' } }, null, 2)}\n`;

@@ -94,7 +94,7 @@ test('SC-15 显式 js 的项目条目覆盖率照常生成且按引用文件选�
 const f_NPM_REGISTRY = 'https://registry.npmjs.org/';
 const f_VERSION = { id: 'BLD-20261008-001', name: '示例版本', status: 'draft', version: '2.0.2', items: [{ itemId: 'REQ-20261001-001', commits: ['01'.repeat(20)], title: '需求 1' }] };
 const f_RUNS_ROOT = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
-const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md'];
+const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE'];
 const f_TAP_PASS = ['TAP version 13', ...Array.from({ length: 4 }, (_, i) => `ok ${i + 1} - 用例 ${i + 1}`), '1..4', '# tests 4', '# pass 4', '# fail 0'].join('\n');
 // 显式声明 ts、没有 typescript 依赖、已配置 npm 发布的清单
 const f_NPM_MANIFEST = `${JSON.stringify({ name: 'release-demo', version: '2.0.2', private: true, publishConfig: { registry: f_NPM_REGISTRY }, scripts: { test: 'node --test "tests/**/*.test.mjs"' }, atb: { language: 'ts' } }, null, 2)}\n`;

@@ -20,7 +20,7 @@ const f_RUNS_ROOT = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
 const f_ITEMS_FILE = `${i_BOARD_ROOT}/runtime/builds/versions/${f_VERSION.id}/items.json`;
 const f_PKG_FILE = `${i_PROJECT_ROOT}/package.json`;
 const f_LOCK_FILE = `${i_PROJECT_ROOT}/package-lock.json`;
-const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md'];
+const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE'];
 // 改后的动作清单：十三步，前四步是检查，不再有 writeback（SPEC-19 / SPEC-21 / SPEC-23）
 const f_NEW_STEPS = ['version-check', 'deps-check', 'remote-version', 'dev-clean', 'dev-test', 'dev-pack', 'merge', 'main-test', 'main-pack', 'tag', 'push', 'released', 'publish'];
 

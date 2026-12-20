@@ -35,7 +35,8 @@ test('SC-NPM-01 单包收录用户文件并排除开发文件', function testNpm
   // 预期 1：生成安装包清单。
   assert.equal(result.status, 0, `模拟 npm 应生成安装包：${result.stderr}`);
   const files = new Set(report.files.map(file => file.path));
-  for (const name of ['package.json', 'scripts/atb.mjs', 'scripts/web/index.html', 'scripts/state-guard.mjs', '.codex-plugin/plugin.json', '.zcode-plugin/plugin.json', '.claude-plugin/plugin.json', 'skills/atb-req/SKILL.md', 'commands/dev.md', 'README.md', 'LICENSE.md']) {
+  // REQ-20261220-007：许可证文件为无扩展名的 LICENSE（随 package.json files 清单打进用户包）。
+  for (const name of ['package.json', 'scripts/atb.mjs', 'scripts/web/index.html', 'scripts/state-guard.mjs', '.codex-plugin/plugin.json', '.zcode-plugin/plugin.json', '.claude-plugin/plugin.json', 'skills/atb-req/SKILL.md', 'commands/dev.md', 'README.md', 'LICENSE']) {
     assert.ok(files.has(name), `用户包应包含 ${name}`);
   }
 

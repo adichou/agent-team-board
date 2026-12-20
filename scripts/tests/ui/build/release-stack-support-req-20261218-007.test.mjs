@@ -18,7 +18,7 @@ import { i_createPublishRemote, i_installPublishRemote } from '../../lib/publish
 const f_VERSION = { id: 'BLD-20261008-001', name: '示例版本', status: 'draft', version: '2.0.2', items: [{ itemId: 'REQ-20261001-001', commits: ['01'.repeat(20)], title: '需求 1' }] };
 const f_RUNS_ROOT = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
 const f_ITEMS_FILE = `${i_BOARD_ROOT}/runtime/builds/versions/${f_VERSION.id}/items.json`;
-const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE.md'];
+const f_DOCS = ['README.md', 'CHANGELOG.md', 'GUIDE.md', 'FEATURES.md', 'AGENTS.md', 'LICENSE'];
 // 纯 SwiftPM 项目夹具：只有 Package.swift，没有 package.json（全部命中栈都没有 release-info）。
 const f_PACKAGE_SWIFT = [
   '// swift-tools-version: 6.0',
