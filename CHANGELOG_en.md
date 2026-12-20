@@ -2,9 +2,9 @@
 
 [中文](./CHANGELOG.md) | [English](./CHANGELOG_en.md)
 
-## 2.0.2 Merged Status, Release Pipeline Rework, and Multi-Stack Support
+## 2.0.2 Merged Status and Release Pipeline Rework
 
-This release promotes "Merged" to a standalone status and straightens out the stretch after code is merged back: an entry is set to "Merged" automatically the moment its code lands on dev and becomes a release candidate; release management is reorganized around "version number + stability" — a release-check requirement is created automatically once a version turns stable, and the release actions are consolidated into a one-click 13-step checklist; the board also grows from a single JavaScript stack into a multi-language product pluggable per "stack directory" (TypeScript / Swift). A total of 47 requirements and 105 bug fixes were merged.
+This release promotes "Merged" to a standalone status and straightens out the stretch after code is merged back: an entry is set to "Merged" automatically the moment its code lands on dev and becomes a release candidate; release management is reorganized around "version number + stability" — a release-check requirement is created automatically once a version turns stable, and the release actions are consolidated into a one-click 13-step checklist. A total of 47 requirements and 105 bug fixes were merged.
 
 ### Status and Release
 
@@ -16,10 +16,10 @@ This release promotes "Merged" to a standalone status and straightens out the st
 - **Manifest diff**. Against main as the baseline, this version's changes are grouped into config changes / public API changes / product-document changes, with a file list on the left and the diff on the right; unrecognized files can be added manually (persisting across versions), and one click copies a prompt you can send to an AI agent to analyze this version's changes and their impact.
 - **npm upload wrap-up**. npm failures now tell "invalid login credentials" apart from "package / version not found" (a 404 is followed by a login-state query to classify it), and credential failures are called out with guidance to log in from a terminal and click "Retry"; the two-factor panel gains "Query version" and "Retry" actions; when Git publishing succeeded but the npm upload was skipped, you can query the registry and re-upload the original run's package. Pushed and published steps now link to the remote addresses directly.
 
-### Multi-Stack Support
+### Stack Support (Work in Progress)
 
-- **Full TypeScript and Swift project support**: test discovery, running, per-case runs, coverage, code review, and release packaging follow the project's stack; AI-generated source files and test files are written in the project's own language.
-- **Single-file stack onboarding**: release, testing, coverage, and packaging capabilities are resolved through a "stack directory" with static routing; the guide for onboarding a new language lives at `skills/references/stack-support.md`. In V2 mode Swift projects must adopt the atb-swift-lint rule package; TypeScript projects can declare their language explicitly in package.json (`"atb": { "language": "js" }`) to avoid mis-detection by dependencies, and SwiftPM projects can run linked cases per test target.
+- **Stack-related capabilities are resolved through a "stack directory"**: release, testing, coverage, and packaging take their capabilities from the stack the project declares; the guide for onboarding a new language lives at `skills/references/stack-support.md`. **Support for TypeScript and Swift projects is still being verified and is not a supported capability in this release**; related entry points may change or be unavailable.
+- A project can declare its ATB language explicitly in package.json (`"atb": { "language": "js" }`) to avoid being mis-detected as TypeScript merely because a dependency ships it.
 - The MEIT (mock environment) switch and the stack whitelist are retired: tests run against real logic, with no mock-environment tier.
 
 ### Board and Items
@@ -35,7 +35,7 @@ This release promotes "Merged" to a standalone status and straightens out the st
 - Scheduled tests auto-file bugs even for cases that fail on the first run and pass on rerun; full-suite results are judged by exit code, so a failed pretest lint is no longer recorded as a pass.
 - Skills are read from `runtime/skills` and copied into projects; agents developing an entry can commit root product documents through compliant channels (in the main repo without a lock, or inside the entry's workspace while holding its claim lock, including local images referenced by the documents), and committed changes flow into dev with the wrap-up — managed projects additionally admit documents and config files inside the workspace.
 - The board service is no longer blocked for long stretches by synchronous Git queries; close-out locks detect whether their holder is alive; fixes include close-out commits failing on non-ASCII paths and entry documents being committed automatically before AI analysis and development start.
-- Fixed 105 bugs, focused on: status-machine and close-out boundaries, the release flow and the many failure modes of the npm upload path, scheduled-test false alarms and flaky cases, various wrong blocks and bypasses in the state guard, and Swift / TypeScript support and test stability.
+- Fixed 105 bugs, focused on: status-machine and close-out boundaries, the release flow and the many failure modes of the npm upload path, scheduled-test false alarms and flaky cases, various wrong blocks and bypasses in the state guard, and test stability.
 
 ## 2.0.1 Clarifying the Path from Pending Test to Release Completion
 
