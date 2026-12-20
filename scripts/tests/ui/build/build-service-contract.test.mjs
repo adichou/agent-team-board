@@ -1,9 +1,10 @@
 // REQ-20261215-004 淘汰：SC-BUILD-STORE-01 ～ 05、07 依附的手选条目创建 / 条目增删 / 名称编辑 / 挑选合并
-// 与无提交纳入契约随旧机制整体删除（该单 test-cases.md「用例影响」声明按删除事实淘汰），本文件
-// 保留存活契约（分支日志 / 静态资源 / 版本删除）。
+// 与无提交纳入契约随旧机制整体删除（该单 test-cases.md「用例影响」声明按删除事实淘汰）。
+// REQ-20261220-008 淘汰：SC-BUILD-API-01 分支日志服务契约随分支浏览退役整体删除
+//（该单 test-cases.md「用例影响」声明按删除事实淘汰），本文件保留存活契约（静态资源 / 版本删除）。
 // 构建模块服务契约（发布页 /api/build* 服务级回归）浏览器黑盒用例：真实页面与生产前后端，
 // 环境边界使用 litenvi-node（lite 链），经 fixture.environment.http.request 直调服务端面
-//（testing-routes 同口径）。覆盖面：分支日志 ref 注入与分页归一、静态 build.js、创建校验
+//（testing-routes 同口径）。覆盖面：静态 build.js、创建校验
 // 拒绝矩阵、条目增删与状态锁、信息编辑状态矩阵、合并流转与发布确认锁定、列表倒序与
 // merging 惰性恢复、删除状态矩阵、无提交条目与非法提交形态矩阵。这些输入（非法参数注入、
 // 参数归一矩阵、种子锁定态下的状态机拒绝）页面控件无法表达——页面只发合法输入，故直调
@@ -38,51 +39,6 @@ function f_itemCommit(f, itemId) {
   f.environment.git.i_run(['commit', '-m', `feat: ${itemId} 实现`]);
   return String(f.environment.git.i_run(['rev-parse', 'HEAD']).stdout || '').trim();
 }
-
-/** 场景：分支日志服务契约——默认分页字段与总数、非法 ref 注入拒绝（普通态与搜索态同口径）、
- * 不存在分支报错口径、limit/offset 归一矩阵。单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
-test('SC-BUILD-API-01 分支日志 ref 注入与参数归一', async function test_SC_BUILD_API_01_分支日志_ref_注入与参数归一(t) {
-  const f = await i_openBoard(t, { git: false, setup(env) {
-    assert.equal(env.git.i_run(['init', '-b', 'dev']).status, 0, '日志分页夹具应从空 dev 仓库开始');
-  } });
-  const http = f.environment.http;
-  // 输入：dev 分支落三个提交（新→旧：bulk 3 / bulk 2 / bulk 1）
-  for (let i = 1; i <= 3; i++) {
-    f.environment.fs.writeTextFile(`${i_PROJECT_ROOT}/f${i}.txt`, `feat ${i}\n`);
-    f.environment.git.i_run(['add', '.']);
-    f.environment.git.i_run(['commit', '-m', `bulk ${i}`]);
-  }
-  const getLog = (extra) => http.request('GET', `/api/build/branch-log${f_P}${extra}`);
-  // 预期 1：基线——默认分页字段与总数
-  let r = await getLog('&branch=dev');
-  assert.equal(r.status, 200, '分支日志 ref 注入与参数归一');
-  assert.equal(r.json.total, 3, 'dev 分支共三个提交');
-  assert.equal(r.json.limit, 50, '缺省 limit=50');
-  assert.equal(r.json.offset, 0, '缺省 offset=0');
-  assert.equal(r.json.commits.length, 3, '分支日志 ref 注入与参数归一');
-  // 预期 2：非法 ref 注入拒绝（普通态与搜索态同口径）
-  r = await getLog(`&branch=${encodeURIComponent('--upload-pack=devil')}`);
-  assert.equal(r.status, 400, '非法 ref 应 400 拒绝');
-  r = await getLog(`&branch=${encodeURIComponent('--upload-pack=devil')}&q=bulk`);
-  assert.equal(r.status, 400, '搜索态非法 ref 同样拒绝');
-  // 预期 3：不存在分支报错口径
-  r = await getLog('&branch=nope');
-  assert.equal(r.status, 400, '不存在分支应 400');
-  assert.match(r.json.error || '', /分支不存在/, '分支日志 ref 注入与参数归一');
-  // 预期 4：limit / offset 归一矩阵
-  r = await getLog('&branch=dev&limit=-5');
-  assert.equal(r.json.limit, 1, '负数 limit 归一为 1');
-  assert.equal(r.json.commits.length, 1, '归一后返回 1 条');
-  r = await getLog('&branch=dev&limit=abc&offset=-3');
-  assert.equal(r.json.limit, 50, '非数字 limit 走缺省 50');
-  assert.equal(r.json.offset, 0, '负数 offset 归一为 0');
-  r = await getLog('&branch=dev&limit=10000');
-  assert.equal(r.json.limit, 500, '超大 limit 归一到上限 500');
-  r = await getLog('&branch=dev&offset=1000');
-  assert.equal(r.status, 200, '分支日志 ref 注入与参数归一');
-  assert.deepEqual(r.json.commits, [], 'offset 超过 total 返回空页不报错');
-  assert.equal(r.json.total, 3, '超界响应 total 仍正确');
-});
 
 /** 场景：静态 build.js 资源获取返回 200 且挂载 ATBBuild。单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-API-02 静态 build.js 资源获取', async function test_SC_BUILD_API_02_静态_build_js_资源获取(t) {

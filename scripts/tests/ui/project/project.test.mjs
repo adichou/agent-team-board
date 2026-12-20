@@ -270,22 +270,23 @@ test('SC-PROJECT-11 深链保留项目与模块且不改注册表', async functi
 });
 
 /**
- * 场景：浏览快照恢复构建模块子页签（刷新回到离开前的分支浏览），未知模块深链回落需求列表。
- * 输入：【界面】写入含 build 子页签的浏览快照后带 view=build 重进；再带 view=zzz 重进。
- * 预期：恢复落在快照页签（分支浏览 active）；未知模块参数被忽略（沿用快照模块）。
- * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）。
+ * 场景：浏览快照恢复构建模块子页签——分支浏览已退役（REQ-20261220-008），旧快照 branches
+ * 页签回落版本计划；未知模块深链回落需求列表。
+ * 输入：【界面】写入含 build 子页签 branches 的旧浏览快照后带 view=build 重进；再带 view=zzz 重进。
+ * 预期：旧 branches 页签回落版本计划 active（不报错不落空）；未知模块参数被忽略（沿用快照模块）。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）；回落口径 REQ-20261220-008。
  */
 test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async function test_SC_PROJECT_12_构建页签快照恢复与未知模块回落(t) {
   const f = await i_openBoard(t);
-  // 输入：写入浏览快照（build 子页签 branches），带 view=build 重进
+  // 输入：写入旧浏览快照（build 子页签 branches，分支浏览已退役），带 view=build 重进
   await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
     ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'branches' } }]);
   const url = new URL(f.page.url());
   url.searchParams.set('view', 'build');
   await f.page.goto(url.href);
-  // 预期 1：恢复到快照页签——分支浏览 active
-  await expect(f.page.locator('#buildView'), "恢复到快照页签——分支浏览 active：f.page.locator('#buildView')").toBeVisible();
-  await expect(f.page.locator('[data-bld-tab="branches"]'), "恢复到快照页签——分支浏览 active：f.page.locator('[data-bld-tab=\"branches\"]')").toHaveClass(/active/);
+  // 预期 1：已退役的 branches 旧页签回落版本计划 active（构建视图可见，不报错不落空）
+  await expect(f.page.locator('#buildView'), "已退役的 branches 旧页签回落版本计划 active：f.page.locator('#buildView')").toBeVisible();
+  assert.match(await f.page.locator('[data-bld-tab="versions"]').getAttribute('class'), /active/, '已退役的 branches 旧页签应回落版本计划 active');
   // 输入：带未知模块参数重进
   url.searchParams.set('view', 'zzz');
   await f.page.goto(url.href);
