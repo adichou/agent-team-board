@@ -370,3 +370,25 @@ test('REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plu
       'package.json 依赖写法登记应与真实依赖版本逐字同步');
   } finally { fs.t_unmock(); }
 });
+
+/**
+ * 场景：本仓清单显式声明 ATB 项目语言为 js（全仓 .mjs 源码与用例，typescript 仅作类型工具依赖）。
+ * 输入：【文件】仓库 package.json 的 atb 字段。
+ * 预期 1：atb 是对象且 atb.language 为 "js"。
+ * 预期 2：typescript 依赖仍在清单里（声明语言不等于删依赖，类型检查照常可用）。
+ * 预期 3：声明值不是大小写变体（只接受小写 js / ts，SPEC-04）。
+ * 单号：REQ-20261218-014（SPEC-11）
+ */
+test('本仓清单显式声明 ATB 项目语言为 js', function test_本仓清单显式声明_ATB_项目语言为_js() {
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    const manifest = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
+    // 预期 1：atb.language 应为 js
+    assert.equal(manifest.atb?.language, 'js', '本仓用 .mjs 写源码与用例，清单应写 "atb": { "language": "js" }');
+    // 预期 2：typescript 依赖保留
+    const deps = { ...(manifest.dependencies || {}), ...(manifest.devDependencies || {}) };
+    assert.equal(Object.hasOwn(deps, 'typescript'), true, '声明语言不应删掉 typescript 依赖');
+    // 预期 3：atb 字段是对象（字符串等形态属非法声明，会回落自动检测）
+    assert.equal(typeof manifest.atb, 'object', 'atb 字段应为对象');
+  } finally { fs.t_unmock(); }
+});
