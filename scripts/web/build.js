@@ -773,7 +773,8 @@ const ATBBuild = (() => {
       // 不静默显示「无变更」。
       const hint = stack.hint ? `<p class="bld-diff-hint" role="status">! ${i_esc(stack.hint)}</p>` : '';
       const notices = (stack.notices || []).map((n) => `<p class="bld-diff-notice" role="note">! ${i_esc(n)}</p>`).join('');
-      // 说明文字与「添加文件」已随就绪态渲染在 bld-diff-head（见上方 lead / addOpen）；
+      // 说明文字与「添加文件」已随就绪态渲染在 bld-diff-head（见上方 lead / addOpen；
+      // BUG-20261220-010：页首顺序为说明文字 → 复制分析提示词 → 添加文件）；
       // 此处渲染 018 识别提示、016 分栏布局与手动补充面板。
       body = `
         ${hint}${notices}
@@ -784,7 +785,7 @@ const ATBBuild = (() => {
         ${renderDiffAddPanel(d)}`;
     }
     return `<div class="bld-diff-pane">
-      <div class="bld-diff-head">${lead}${addOpen}<div class="bld-diff-prompt">${diffPromptControl(v)}</div></div>
+      <div class="bld-diff-head">${lead}<div class="bld-diff-prompt">${diffPromptControl(v)}</div>${addOpen}</div>
       ${body}</div>`;
   }
 
