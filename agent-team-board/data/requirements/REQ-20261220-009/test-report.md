@@ -48,8 +48,30 @@ ok 2 - SC-08 设置改分类后检视按新分类
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T20:07:44.872Z · /Users/adichou/Documents/src/agent-team-board · 75afaecc97388fde2610a4d2f84f742e8f059c49 · `node --test --test-name-pattern ^(?:SC-01 设置分区渲染且控件齐备|SC-02 设置添加候选落盘且页签同步|SC-04 目录预览批量添加与非法目录反馈|SC-05 候选空态与历史未入库标注|SC-03 手填非法路径被拒不落盘)$ scripts/tests/ui/setting/release-diff-declare-settings-req-20261220-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 设置分区渲染且控件齐备
+ok 2 - SC-02 设置添加候选落盘且页签同步
+ok 3 - SC-03 手填非法路径被拒不落盘
+ok 4 - SC-04 目录预览批量添加与非法目录反馈
+ok 5 - SC-05 候选空态与历史未入库标注
+````
+
+- 2026-12-20T20:07:48.540Z · /Users/adichou/Documents/src/agent-team-board · 75afaecc97388fde2610a4d2f84f742e8f059c49 · `node --test --test-name-pattern ^(?:SC-06 页签撤掉添加入口且移出保留)$ scripts/tests/ui/build/release-diff-entry-move-req-20261220-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 页签撤掉添加入口且移出保留
+````
+
+- 2026-12-20T20:07:50.252Z · /Users/adichou/Documents/src/agent-team-board · 75afaecc97388fde2610a4d2f84f742e8f059c49 · `node --test --test-name-pattern ^(?:SC-07 声明配置文件进检视配置变更|SC-08 设置改分类后检视按新分类)$ scripts/tests/ui/requirements/declare-config-review-req-20261220-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-07 声明配置文件进检视配置变更
+ok 2 - SC-08 设置改分类后检视按新分类
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261220-009/1797797154478-c7136252`。
