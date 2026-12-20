@@ -1,12 +1,14 @@
 // BUG-20261220-014 清单对比左栏在增删操作后保持滚动位置：真实页面与生产前后端的黑盒用例，
-// 经 lite 链装配（spawn atb serve + 共享浏览器）。覆盖：添加文件成功后左栏不跳顶（EXPECT-01）、
-// 移出补充文件成功后左栏不跳顶（EXPECT-02）。实现前红灯：添加 / 移出刷新清单后左栏滚动位置
-// 被重置回顶部（内容签名变化导致恢复分支不命中）。
+// 经 lite 链装配（spawn atb serve + 共享浏览器）。覆盖：移出补充文件成功后左栏不跳顶（EXPECT-02）。
+// REQ-20261220-009 起「添加文件」页签入口撤除、添加迁设置分区，原 SC-01（页签内添加后不跳顶）
+// 随入口撤除删除；补充文件先经设置分区手填路径添加，再回页签核验移出后滚动保持。
+// 实现前红灯：移出刷新清单后左栏滚动位置被重置回顶部（内容签名变化导致恢复分支不命中）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_openBuild, i_VERSION } from '../../lib/lite-build-util.mjs';
 import { i_boardData, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_switchSettingsPanel } from '../../lib/setting_util.mjs';
 
 const f_target = 'Sources/App/File35.swift';
 const f_manualPath = 'Notes/release-notes.md';
@@ -23,7 +25,7 @@ async function f_openLongDiff(t) {
           const name = String(index).padStart(2, '0');
           environment.fs.writeTextFile(`${i_PROJECT_ROOT}/Sources/App/File${name}.swift`, `func example${name}() -> Int { ${index} }\n`);
         }
-        // 手动补充用的文档文件：不在 Swift 默认规则内，经面板手填路径添加。
+        // 手动补充用的文档文件：不在 Swift 默认规则内，经设置分区手填路径添加。
         environment.fs.writeTextFile(`${i_PROJECT_ROOT}/${f_manualPath}`, '# release notes\n');
         const staged = environment.git.i_run(['add', '--', 'Sources/App', 'Notes']);
         if (staged.status !== 0) throw new Error(`测试文件暂存失败：${staged.stderr}`);
@@ -32,10 +34,33 @@ async function f_openLongDiff(t) {
       },
     }),
   });
-  await fixture.page.getByRole('tab', { name: '清单对比' }).click();
+  return fixture;
+}
+
+// 经设置分区（任务流程面板「清单对比补充文件」）手填路径补充一个文档文件，归入「产品文档变更」。
+async function f_addManualFileViaSettings(fixture) {
+  await fixture.page.getByRole('button', { name: '设置', exact: true }).click();
+  await expect(fixture.page.locator('#settingsView'), '应进入设置视图').toBeVisible();
+  await i_switchSettingsPanel(fixture.page, '任务流程');
+  await expect(fixture.page.locator('#settings-flow section.test-runner-settings'), '任务流程面板应渲染就绪').toBeVisible();
+  const section = fixture.page.locator('#settings-flow section[aria-label="清单对比补充文件"]');
+  await expect(section, '设置应出现「清单对比补充文件」分区').toHaveCount(1);
+  await section.locator('#rdDeclareManual').fill(f_manualPath);
+  await section.locator('[name="rdDeclareCat"][value="docs"]').check();
+  await section.locator('#rdDeclareAdd').click();
+  await expect(section.locator('#rdDeclareStatus'), '添加成功后应出现状态提示').toContainText('已添加 1 个文件');
+}
+
+// 从设置页切回发布视图并打开清单对比页签，等左栏清单渲染。
+async function f_gotoDiffTab(fixture) {
+  await fixture.page.getByRole('button', { name: '发布', exact: true }).click();
+  await expect(fixture.page.locator('#buildView'), '应进入发布视图').toBeVisible();
+  await fixture.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
+  await fixture.page.locator('[data-step="diff"]').click();
   const list = fixture.page.getByRole('navigation', { name: '发布文件清单' });
   await list.waitFor();
-  return { fixture, list };
+  await expect(fixture.page.locator(`[data-diff-file="${f_manualPath}"]`), '设置添加的补充文件应出现在左栏清单').toHaveCount(1);
+  return list;
 }
 
 function f_top(list) {
@@ -49,41 +74,16 @@ async function f_scrollMiddle(list) {
   return top;
 }
 
-async function f_addManualFile(fixture) {
-  await fixture.page.locator('[data-diff-addopen]').click();
-  const panel = fixture.page.locator('[aria-label="添加文件到清单"]');
-  await expect(panel, '点「添加文件」后应出现添加面板').toBeVisible();
-  await panel.locator('#bldDiffAddManual').fill(f_manualPath);
-  await panel.locator('[name="bldDiffAddCat"][value="docs"]').check();
-  await panel.locator('[data-diff-add-go]').click();
-  // 等添加落定：新文件行出现在左栏清单里。
-  await expect(fixture.page.locator(`[data-diff-file="${f_manualPath}"]`), '添加成功后左栏应列出补充文件').toHaveCount(1);
-}
-
-/** 场景：滚到中段后经「添加文件」面板成功补充一个路径，清单刷新后左栏保持滚动位置。
- * 输入：真实分支差异包含 55 个文件的长列表，滚到中段后手填路径添加一个补充文件。
- * 预期：新文件行出现在清单里，左栏保持添加操作前的滚动位置，不跳回顶部。
- * 单号：BUG-20261220-014
- */
-test('SC-01 添加文件成功后左栏不跳顶', async function testKeepsScrollAfterAdd(t) {
-  // 输入：打开长列表并滚动至中段，记录操作前位置。
-  const { fixture, list } = await f_openLongDiff(t);
-  const before = await f_scrollMiddle(list);
-  // 输入：经面板手填路径并提交添加。
-  await f_addManualFile(fixture);
-  // 预期：清单已更新且左栏保持原滚动位置。
-  assert.equal(await f_top(list), before, '添加文件刷新清单后左栏应保持原滚动位置');
-});
-
 /** 场景：滚到中段后点「补充」行的「移出」，清单刷新后左栏保持滚动位置。
- * 输入：先经面板添加一个补充文件，滚到中段，再点该行的「移出」按钮。
+ * 输入：先经设置分区补充一个文件并回页签确认它在清单里，滚到中段，再点该行的「移出」按钮。
  * 预期：该行从清单消失，左栏保持移出操作前的滚动位置，不跳回顶部。
  * 单号：BUG-20261220-014
  */
 test('SC-02 移出补充文件成功后左栏不跳顶', async function testKeepsScrollAfterRemove(t) {
-  // 输入：先补充一个文件并等它出现在清单里。
-  const { fixture, list } = await f_openLongDiff(t);
-  await f_addManualFile(fixture);
+  // 输入：打开发布视图，经设置分区补充一个文件，回页签等它出现在清单里。
+  const fixture = await f_openLongDiff(t);
+  await f_addManualFileViaSettings(fixture);
+  const list = await f_gotoDiffTab(fixture);
   // 输入：滚到中段记录位置，点补充行的「移出」。
   const before = await f_scrollMiddle(list);
   // 用 el.click 原地派发点击：locator.click 会在派发前把视口外按钮自动滚入视野，

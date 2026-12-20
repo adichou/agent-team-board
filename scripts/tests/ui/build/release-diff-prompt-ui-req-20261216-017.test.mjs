@@ -14,7 +14,9 @@
 // 无锚点时页面提示无法还原而不是列出实时差异；补锚点后本用例在前后两种实现下都成立。
 // 2026-12-19 开发修订（同口径，规格断言不动）：实现合入后页签说明文字按锚点显示（已发布版本
 // 不再出现「以 main 为基准」），f_openDiffTab 的就绪等待从说明文字改为同随就绪态渲染的
-// 「添加文件」按钮（[data-diff-addopen]），四种场景（draft / 已发布带锚点）通用。
+// 结构性就绪信号，四种场景（draft / 已发布带锚点）通用。2026-12-21 分析修订（随
+// REQ-20261220-009 SPEC-02 撤掉页签「添加文件」按钮，断言不动）：就绪等待从
+// [data-diff-addopen] 改为分组容器（.bld-diff-grp，同样只随就绪态渲染）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -87,10 +89,10 @@ async function f_openDiffTab(t, { setup, versionPatch } = {}) {
   });
   await f.page.locator('#buildView .rel-detail').waitFor(); // 详情区就绪（等 loading 态结束，避免竞态）
   await f.page.locator('[data-step="diff"]').click();
-  // 等对比数据就绪：「添加文件」按钮与页签说明文字同随就绪态（phase=idle）渲染，是结构性的
-  // 就绪信号。BUG-20261218-021 起说明文字按锚点口径变化（已发布版本显示锚点说明，不再是
-  // 「以 main 为基准……」），就绪等待改用该按钮，不再依赖说明文字的具体文案。
-  await f.page.locator('[data-diff-addopen]').waitFor({ timeout: 15_000 });
+  // 等对比数据就绪：分组容器只随就绪态（phase=idle）渲染，是结构性的就绪信号。
+  // BUG-20261218-021 起说明文字按锚点口径变化，不再依赖说明文字的具体文案；
+  // REQ-20261220-009 起页签不再渲染「添加文件」按钮，就绪等待改用分组容器。
+  await f.page.locator('.bld-diff-grp').first().waitFor({ timeout: 15_000 });
   return { ...f, btn: f.page.getByRole('button', { name: f_BTN_NAME, exact: true }) };
 }
 
