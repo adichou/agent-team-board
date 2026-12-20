@@ -31,8 +31,13 @@ ok 1 - SC-01 勾选候选后面板列表不跳顶
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T19:10:48.202Z · /Users/adichou/Documents/src/agent-team-board · 6ea2c66ce1922fd0ee6274f0b62fdea4d76ee70e · `node --test --test-name-pattern ^(?:SC-01 勾选候选后面板列表不跳顶)$ scripts/tests/ui/build/release-diff-add-scroll-bug-20261220-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 勾选候选后面板列表不跳顶
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-012/1797793723197-2f7f9e2e`。
