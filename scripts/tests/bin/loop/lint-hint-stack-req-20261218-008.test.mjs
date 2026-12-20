@@ -40,6 +40,8 @@ const f_SWIFT_MANIFEST = [
 function f_manifest(stack) {
   const manifest = JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8'));
   manifest.bin = { atb: 'scripts/atb.mjs' };
+  // 本仓清单自 REQ-20261218-014 起显式声明 atb.language=js，夹具语言只由夹具参数决定，不继承宿主仓的显式声明
+  delete manifest.atb;
   if (stack === 'js') {
     delete manifest.dependencies.typescript;
   }

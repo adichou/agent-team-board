@@ -77,6 +77,8 @@ function f_seedWorld(t, { typescript = false, swift = false } = {}) {
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT}/scripts/state-guard.mjs`, fs.readFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, 'utf8'));
   const manifest = { ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } };
+  // 本仓清单自 REQ-20261218-014 起显式声明 atb.language=js，夹具语言只由夹具参数决定，不继承宿主仓的显式声明
+  delete manifest.atb;
   manifest.dependencies = { ...manifest.dependencies };
   manifest.devDependencies = { ...manifest.devDependencies };
   if (typescript) {

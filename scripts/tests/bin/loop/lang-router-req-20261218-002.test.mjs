@@ -66,6 +66,8 @@ function f_seedWorld(t, { typescript = false, swift = false, brokenManifest = fa
   fs.writeFileSync(`${f_ROOT}/scripts/state-guard.mjs`, fs.readFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, 'utf8'));
   if (!noManifest) {
     const manifest = { ...JSON.parse(fs.readFileSync(`${f_REPOSITORY}package.json`, 'utf8')), bin: { atb: 'scripts/atb.mjs' } };
+    // 本仓清单自 REQ-20261218-014 起显式声明 atb.language=js，夹具语言只由夹具参数决定，不继承宿主仓的显式声明
+    delete manifest.atb;
     // 夹具修订（REQ-20261218-011）：真实清单 dependencies 自带 typescript，复制后「未声明
     // typescript」前提失效（同 BUG-20261218-002 在 stack-aware-prompts 夹具上的问题）——默认
     // 从两个依赖分组剔除 typescript，typescript: true 时再按 devDependencies 显式声明。
