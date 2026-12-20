@@ -32,8 +32,14 @@ ok 2 - SC-2 打开浏览器失败不阻断发布且otp状态带打开失败标�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T19:20:19.844Z · /Users/adichou/Documents/src/agent-team-board · ffb545eaece1df44f51e6c72a5fb84da6273d59c · `node --test --test-name-pattern ^(?:SC-1 网页验证交出链接后看板主动打开浏览器恰一次且轮询不重复|SC-2 打开浏览器失败不阻断发布且otp状态带打开失败标记)$ scripts/tests/ui/build/release-webauth-autopen-bug-20261221-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1 网页验证交出链接后看板主动打开浏览器恰一次且轮询不重复
+ok 2 - SC-2 打开浏览器失败不阻断发布且otp状态带打开失败标记
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-004/1797794314242-438a4566`。
