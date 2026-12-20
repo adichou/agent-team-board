@@ -8185,7 +8185,7 @@ function f_releaseTargetSettingsHtml() {
     </div>
     ${npmPrompt}${npmCreateResult}${npmCreateError}
     <details class="settings-fold"><summary>各目标的具体影响</summary>
-      <p class="muted small" style="margin:6px 0 0">App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；未检测到 ASC 凭据时需先完成配置。</p>
+      <p class="muted small" style="margin:6px 0 0">App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；ASC 凭据缺失时需先完成配置。</p>
       <p class="muted small" style="margin:4px 0 0">NPM：上架目标记录为 npm；发布统一执行十三步动作清单，第⑬步按 package.json 的 npm 发布配置上传 npm 仓库，未配置仓库时按本地版本包完成、不上传。</p>
       <p class="muted small" style="margin:4px 0 0">不涉及：发布统一执行十三步动作清单，第⑬步跳过发布，其余步骤照常执行。</p>
     </details>

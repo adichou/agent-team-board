@@ -181,7 +181,7 @@ const EN = {
   "记录 App Store 上架目标；第⑬步按本地版本包口径完成": "Record the App Store release target; step 13 completes with the local version package",
   "默认目标；第⑬步跳过发布": "Default target; step 13 skips publishing",
   "各目标的具体影响": "Impact of each target",
-  "App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；未检测到 ASC 凭据时需先完成配置。": 'App Store: publishing runs the same 13-step action checklist for every release target — choosing App Store does not change the checklist; the difference is at step 13, "Release to release targets (App Store)", which completes with the local version package while the App Store upload is verified separately in the matching Apple project; configure ASC credentials first if none are detected.',
+  "App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；ASC 凭据缺失时需先完成配置。": 'App Store: publishing runs the same 13-step action checklist for every release target — choosing App Store does not change the checklist; the difference is at step 13, "Release to release targets (App Store)", which completes with the local version package while the App Store upload is verified separately in the matching Apple project; configure ASC credentials first when they are missing.',
   "不涉及：发布统一执行十三步动作清单，第⑬步跳过发布，其余步骤照常执行。": "Not involved: publishing runs the same 13-step action checklist; step 13 skips publishing and all other steps run as usual.",
   // REQ-20261210-006：设置页「官网配置」分区下线，「官网配置」「官网仓库同步机制说明」词条随界面移除清理
   'README 背景待补充': 'README background needs more detail',
