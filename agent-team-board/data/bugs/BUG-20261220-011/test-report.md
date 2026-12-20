@@ -32,8 +32,14 @@ ok 2 - SC-02 取消与添加成功都关闭弹层且清单结果正确
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T19:51:33.462Z · /Users/adichou/Documents/src/agent-team-board · 50a1f9d45f3379cf6825fae112bb141cc2f8f545 · `node --test --test-name-pattern ^(?:SC-01 添加文件界面以居中弹层呈现|SC-02 取消与添加成功都关闭弹层且清单结果正确)$ scripts/tests/ui/build/release-diff-add-popup-bug-20261220-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 添加文件界面以居中弹层呈现
+ok 2 - SC-02 取消与添加成功都关闭弹层且清单结果正确
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-011/1797796184628-214e595c`。
