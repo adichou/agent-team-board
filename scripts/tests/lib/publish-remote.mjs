@@ -36,7 +36,7 @@ export function i_createPublishRemote(options = {}) {
 }
 
 export function i_installPublishRemote(remote) {
-  mgr.command('git').t_onRun((call) => {
+  const handler = (call) => {
     const argv = call.argv.filter((arg) => !['--no-optional-locks', '--no-pager', '--porcelain'].includes(arg));
     const [sub] = argv;
     if (sub === 'push') {
@@ -75,6 +75,10 @@ export function i_installPublishRemote(remote) {
       return { status: 0, stdout: '', stderr: '' };
     }
     return undefined;
-  });
+  };
+  // REQ-20261220-010：把所挂处理器暴露在 remote.i_handler，供需要组合钩子的用例
+  //（如 status 子命令单独失败）在同一处理器内委托其余子命令，t_onRun 是单处理器替换语义。
+  remote.i_handler = handler;
+  mgr.command('git').t_onRun(handler);
   return () => mgr.command('git').t_onRun(null);
 }
