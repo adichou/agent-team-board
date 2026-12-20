@@ -31,8 +31,13 @@ ok 1 - SC-01 已配置 ASC 凭据时上架目标区域不含凭据缺失字样
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-20T14:36:01.714Z · /Users/adichou/Documents/src/agent-team-board · bc316a6d19339a82a577cf3019d41252d7b0a291 · `node --test --test-name-pattern ^(?:SC-01 已配置 ASC 凭据时上架目标区域不含凭据缺失字样)$ scripts/tests/ui/setting/release-target-asc-copy-bug-20261220-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 已配置 ASC 凭据时上架目标区域不含凭据缺失字样
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-018/1797777248192-e3aa9991`。
