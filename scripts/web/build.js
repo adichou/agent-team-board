@@ -1148,6 +1148,14 @@ const ATBBuild = (() => {
     return `${groups.join('|')}#${files.join('|')}`;
   }
 
+  // 「添加文件」面板候选列表签名：候选路径集合（BUG-20261220-012）。勾选 / 取消勾选、切换
+  // 分类单选、手填输入都只改勾选态或面板状态，不改候选集合，签名不变；候选增删（添加成功、
+  // 换版本）或面板关闭再打开时签名不同。与左栏 f_diffListSignature 同口径，用于识别
+  // 「同一候选集合」的重绘，决定是否恢复候选列表滚动位置。
+  function f_diffAddListSignature(list) {
+    return Array.from(list.querySelectorAll('[data-diff-add-file]'), (el) => el.dataset.diffAddFile).join('|');
+  }
+
   // 全量重渲染（rendered 标记供 actions 层判断首帧）。
   function render() {
     const view = $('#buildView');
@@ -1180,6 +1188,12 @@ const ATBBuild = (() => {
     // 差异反馈 / 重试只改右栏）就恢复位置；签名不同（换版本、折叠分组、清单变化）沿用原有行为。
     const prevDiffList = view.querySelector('.bld-diff-list');
     const keepDiffScroll = prevDiffList ? { top: prevDiffList.scrollTop, sig: f_diffListSignature(prevDiffList) } : null;
+    // BUG-20261220-012：「添加文件」面板候选列表（.bld-diff-add-list）也是独立滚动容器，
+    // 勾选候选触发整页重绘后 scrollTop 被重置为 0，视觉上是跳回第一个文件。与左栏同模式：
+    // 重绘前记录滚动位置与候选集合签名，重绘后签名一致（勾选态 / 分类单选 / 手填输入变化）
+    // 就恢复；签名不同（候选增删、面板收起再打开）沿用原有从头展示行为。
+    const prevAddList = view.querySelector('.bld-diff-add-list');
+    const keepAddScroll = prevAddList ? { top: prevAddList.scrollTop, sig: f_diffAddListSignature(prevAddList) } : null;
     view.innerHTML = `
       <div class="bld-layout">${rail}<div class="bld-content">${body}</div></div>
       ${d?.isRepo ? renderCreatePanel() : ''}
@@ -1188,6 +1202,10 @@ const ATBBuild = (() => {
     const nextDiffList = view.querySelector('.bld-diff-list');
     if (keepDiffScroll && nextDiffList && f_diffListSignature(nextDiffList) === keepDiffScroll.sig) {
       nextDiffList.scrollTop = keepDiffScroll.top;
+    }
+    const nextAddList = view.querySelector('.bld-diff-add-list');
+    if (keepAddScroll && nextAddList && f_diffAddListSignature(nextAddList) === keepAddScroll.sig) {
+      nextAddList.scrollTop = keepAddScroll.top;
     }
     lockPublishedControls(view);
     bindCommon(view);
