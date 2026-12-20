@@ -695,6 +695,27 @@ async function f_devPackStep(dataDir, root, run) {
   try { fs.rmSync(packed.tarball, { force: true }); } catch (e) { console.warn(`dev 打包产物删除失败（不阻塞发布）：${e.message}`); }
   f_stepDone(dataDir, run.id, 'dev-pack', `${packed.filename}（打包验证通过，产物已删除）`);
 }
+// BUG-20261221-002：执行第⑦步的 git merge 并提取失败原因。git merge 产生冲突时退出码 1，
+// `CONFLICT (content): Merge conflict in <文件>` 写在标准输出、标准错误为空——f_git 只看标准
+// 错误会得出「未提供错误信息」。这里标准错误取不到报错时补读标准输出的 CONFLICT 行：报
+// 「合并有冲突」并列出冲突文件（前 10 个 + 总数），与运行记录 600 字截断口径一致；非冲突
+// 失败照常走 f_gitReason 显示 git 报错原文，超时 / 被打断同样标记结果不明。
+const f_runMerge = (worktree, args) => {
+  const r = liteChildProcess.spawnSync('git', ['merge', ...args], { cwd: worktree, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+  if (f_gitUnknown(r)) throw Object.assign(new i_AtbError('git merge 结果不明：命令超时或被中断'), { unknown: true });
+  if (r.status !== 0) {
+    const stderr = String(r.stderr || r.error || '');
+    if (!stderr.trim()) {
+      const files = [...new Set(String(r.stdout || '').split('\n').map((l) => (l.trim().match(/^CONFLICT \([^)]*\): Merge conflict in (.+)$/) || [])[1]).filter(Boolean))];
+      if (files.length) {
+        const shown = files.slice(0, 10).join('、');
+        const total = files.length > 10 ? `，等 ${files.length} 个文件` : '';
+        throw new i_AtbError(`git merge 失败：合并有冲突（${shown}${total}），请先在 dev / main 上解决冲突后重试`);
+      }
+    }
+    throw Object.assign(new i_AtbError(`git merge 失败：${f_gitReason(stderr)}`), { unknown: f_gitUnknown(r) });
+  }
+};
 // 第⑦步：合并 dev 到 main（SPEC-21）：合并之前先再核对一次「dev 是干净的」——第④步之后
 // 有条目被接受 / 认领或有新 AI 任务启动，这一步失败、不合并，并说明是哪个条目或任务。
 // 合并在 main 的临时工作树里执行（快进或合并提交），不触碰当前检出（停在 dev）。
@@ -715,8 +736,8 @@ async function f_mergeStep(dataDir, root, run) {
   f_git(root, 'worktree', 'add', worktree, mainBranch); // main 未被主工作树占用（当前在 dev）
   let how;
   try {
-    if (canFastForward) { f_git(worktree, 'merge', '--ff-only', 'dev'); how = '快进'; }
-    else { f_git(worktree, 'merge', '--no-edit', '--no-ff', 'dev'); how = '合并提交'; }
+    if (canFastForward) { f_runMerge(worktree, ['--ff-only', 'dev']); how = '快进'; }
+    else { f_runMerge(worktree, ['--no-edit', '--no-ff', 'dev']); how = '合并提交'; }
   } finally {
     const notes = i_removeWorktree(root, worktree);
     if (notes.length) console.warn(`合并工作树清理有问题（不改变合并结果）：${notes.join('；')}`);
