@@ -4879,9 +4879,9 @@ dl.bld-beta-facts dd { margin: 0; }
   background: var(--info-bg, #eff6ff); color: var(--info-text, #1d4ed8);
 }
 .bld-diff-remove { flex: none; }
-/* 添加文件面板：分类单选一行、候选勾选列表限高滚动、手填输入、历史列表与操作按钮 */
+/* 添加文件面板（BUG-20261220-011 起为弹层内容）：分类单选一行、候选勾选列表限高滚动、
+   手填输入、历史列表与操作按钮；容器与边框由 .rel-modal 提供，这里只管内容排版。 */
 .bld-diff-add-panel {
-  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
   display: flex; flex-direction: column; gap: 8px; font-size: 13.5px;
 }
 .bld-diff-add-panel h4 { margin: 0; }

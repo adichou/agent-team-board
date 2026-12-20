@@ -364,8 +364,14 @@ const ATBBuild = (() => {
 
   // 「添加文件」面板（REQ-20261216-018 SPEC-05）：选分类 → 勾选本次有变更但未归类的文件 /
   // 手填路径 → 添加；补充按项目保存、跨版本沿用，历史列表里不在仓库的路径如实标注。
-  function renderDiffAddPanel(d) {
+  // BUG-20261220-011：呈现形态改为与删除 / 推送确认同形的居中遮罩弹层（rel-modal-wrap +
+  // role=dialog），不再内嵌在清单对比分栏下方；内容与顺序不变，关闭仍走「取消」与添加成功。
+  // 只在清单对比页签且面板打开（state.diff.panel 非空）时渲染。
+  function renderDiffAddPanel() {
+    const d = state.diff;
+    if (!d || state.step !== 'diff') return '';
     const p = d.panel;
+    if (!p) return '';
     if (!p) return '';
     const unclassified = d.extra || [];
     const checkboxList = unclassified.length
@@ -394,7 +400,8 @@ const ATBBuild = (() => {
         ${dirRows.map((row) => `<div class="bld-diff-add-dirrow"><code>${i_esc(row.path)}</code><span class="muted small">${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}</span></div>`).join('')}
       </div>` : ''}
       ${p.dirStatus ? `<p class="${p.dirStatus.ok ? 'muted small' : 'rel-form-err'}" role="status">${i_esc(p.dirStatus.text)}</p>` : ''}`;
-    return `<section class="bld-diff-add-panel" role="group" aria-label="添加文件到清单">
+    return `<div class="rel-modal-wrap bld-diff-add-wrap" role="dialog" aria-label="添加文件到清单">
+      <div class="rel-modal bld-diff-add-panel">
       <h4>添加文件到清单</h4>
       <div class="bld-diff-add-cats" role="radiogroup" aria-label="归入分类">
         ${DIFF_GROUPS.map(([key, title]) => `<label class="bld-diff-add-cat"><input type="radio" name="bldDiffAddCat" value="${i_esc(key)}"${p.category === key ? ' checked' : ''}>${i_esc(title)}</label>`).join('')}
@@ -411,7 +418,8 @@ const ATBBuild = (() => {
         <button type="button" class="btn small quiet" data-diff-add-cancel>取消</button>
         <button type="button" class="btn small primary" data-diff-add-go${p.busy ? ' disabled' : ''}>${p.busy ? '添加中…' : '添加'}</button>
       </div>
-    </section>`;
+      </div>
+    </div>`;
   }
 
   // 右栏差异详情：未选文件显示提示；读取中显示骨架；读取失败显示错误与「重试」；
@@ -481,14 +489,14 @@ const ATBBuild = (() => {
       const notices = (stack.notices || []).map((n) => `<p class="bld-diff-notice" role="note">! ${i_esc(n)}</p>`).join('');
       // 说明文字与「添加文件」已随就绪态渲染在 bld-diff-head（见上方 lead / addOpen；
       // BUG-20261220-010：页首顺序为说明文字 → 复制分析提示词 → 添加文件）；
-      // 此处渲染 018 识别提示、016 分栏布局与手动补充面板。
+      // 此处渲染 018 识别提示与 016 分栏布局；手动补充面板由 BUG-20261220-011 起改为
+      // 弹层，在整帧渲染的顶层（renderDiffAddPanel）输出，不再内嵌在分栏下方。
       body = `
         ${hint}${notices}
         <div class="bld-diff-split">
           <nav class="bld-diff-list" aria-label="发布文件清单">${DIFF_GROUPS.map(([key, title]) => diffGroupBlock(d, key, title, g[key] || [])).join('')}</nav>
           <div class="bld-diff-detail">${renderDiffDetail(d)}</div>
-        </div>
-        ${renderDiffAddPanel(d)}`;
+        </div>`;
     }
     return `<div class="bld-diff-pane">
       <div class="bld-diff-head">${lead}<div class="bld-diff-prompt">${diffPromptControl(v)}</div>${addOpen}</div>
@@ -753,7 +761,8 @@ const ATBBuild = (() => {
     view.innerHTML = `
       <div class="bld-layout">${rail}<div class="bld-content">${body}</div></div>
       ${d?.isRepo ? renderCreatePanel() : ''}
-      ${renderDeleteConfirm()}`;
+      ${renderDeleteConfirm()}
+      ${renderDiffAddPanel()}`;
     const nextDiffList = view.querySelector('.bld-diff-list');
     if (keepDiffScroll && nextDiffList && f_diffListSignature(nextDiffList) === keepDiffScroll.sig) {
       nextDiffList.scrollTop = keepDiffScroll.top;
