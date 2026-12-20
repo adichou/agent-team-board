@@ -176,11 +176,13 @@ const EN = {
   "上架目标": "Release target",
   "Git 工作流": "Git workflow",
   "数据布局": "Data layout",
-  "启用内测与上架检查流程": "Enable TestFlight and App Store checks",
-  "保持五步版本计划（默认）": "Keep the five-step release plan (default)",
+  // BUG-20261220-016 上架目标说明文案随当前发布流程更新：选项描述与折叠区说明改为十三步
+  // 动作清单口径（旧「六步 / 五步」句词条随界面原文移除），键与新中文原文逐字一致
+  "记录 App Store 上架目标；第⑬步按本地版本包口径完成": "Record the App Store release target; step 13 completes with the local version package",
+  "默认目标；第⑬步跳过发布": "Default target; step 13 skips publishing",
   "各目标的具体影响": "Impact of each target",
-  "App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。": "App Store: the release plan becomes six steps (TestFlight inserted after document merge); the release page gains an App Store section and the release check gains an ASC status item (passes only when live).",
-  "不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。": "None: the release plan stays five steps, the release page has no App Store section and the release check is unchanged.",
+  "App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；未检测到 ASC 凭据时需先完成配置。": 'App Store: publishing runs the same 13-step action checklist for every release target — choosing App Store does not change the checklist; the difference is at step 13, "Release to release targets (App Store)", which completes with the local version package while the App Store upload is verified separately in the matching Apple project; configure ASC credentials first if none are detected.',
+  "不涉及：发布统一执行十三步动作清单，第⑬步跳过发布，其余步骤照常执行。": "Not involved: publishing runs the same 13-step action checklist; step 13 skips publishing and all other steps run as usual.",
   // REQ-20261210-006：设置页「官网配置」分区下线，「官网配置」「官网仓库同步机制说明」词条随界面移除清理
   'README 背景待补充': 'README background needs more detail',
   'README 痛点待补充': 'README pain points need more detail',
@@ -1846,11 +1848,10 @@ const EN = {
   // REQ-20260929-004 Apple 系应用内测（TestFlight）与上架（ASC）：设置「上架目标」分区、
   // 版本计划六步（内测）、内测页签（任务卡 / 版本信息表单 / 链接区）、发布页上架区域与
   // 「ASC 上架状态」检测项。动态拼接句见 EN_DYNAMIC。（「上架目标」分区键现位于文件头 REQ-20261031-001 设置区块）
+  // BUG-20261220-016：旧六步 / 五步句的无前缀变体词条随界面原文一并移除（当前为十三步动作清单口径）。
   '当前项目的上架目标位置（按项目保存，保存后版本计划页签与发布检查即时按新目标生效）。': 'The release target of the current project (saved per project; version plan tabs and publish checks take effect immediately per the new target).',
   '正在读取上架目标…': 'Loading release target…',
   '不涉及': 'Not involved',
-  '版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）': 'The version plan becomes six steps ("Beta" after "Docs merge"); the release page shows the store-setup area and publish checks add the "ASC release status" item (passes only when live)',
-  '版本计划保持五步，发布页无上架区域、发布检查与现状一致（默认）': 'The version plan stays five steps; no store-setup area and publish checks unchanged (default)',
   '⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。': '⚠ No ASC credentials detected (~/.appstoreconnect/config.json): with the App Store target, configure them before beta and store release (credential contents never enter board data or logs).',
   '已保存。版本计划页签与发布检查按新目标即时生效。': 'Saved. Version plan tabs and publish checks take effect immediately per the new target.',
   // REQ-20261210-009 上架目标增加 NPM：锁定信息条、NPM 选项描述、代创建需求条目提示与入口
@@ -1861,7 +1862,7 @@ const EN = {
   '创建需求条目': 'Create requirement item',
   '暂不': 'Not now',
   '创建中…': 'Creating…',
-  'NPM：上架目标记录为 npm；版本计划保持五步，npm 发布链路按 package.json 的 npm 发布配置启用。': 'NPM: the release target is recorded as npm; the version plan stays five steps and the npm release pipeline is enabled by the npm publish configuration in package.json.',
+  'NPM：上架目标记录为 npm；发布统一执行十三步动作清单，第⑬步按 package.json 的 npm 发布配置上传 npm 仓库，未配置仓库时按本地版本包完成、不上传。': 'NPM: the release target is recorded as npm; publishing runs the same 13-step action checklist, and step 13 uploads to the npm registry per the npm publish configuration in package.json — without a configured registry it completes with the local version package and skips the upload.',
   '内测': 'Beta',
   '发布流程步骤': 'Release flow steps',
   '正在读取内测记录…': 'Loading beta record…',

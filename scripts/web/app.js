@@ -8179,15 +8179,15 @@ function f_releaseTargetSettingsHtml() {
     ${locked ? '<p class="muted small">已检测到 package.json 配置了 npm 发布：上架目标锁定为 NPM（移除该配置后可改选）。</p>' : ''}
     ${credentialsMissing ? '<p class="muted small">⚠ 未检测到 ASC 凭据（~/.appstoreconnect/config.json）：目标为 App Store 时，内测与上架前需先完成配置（凭据内容不会进入看板数据或日志）。</p>' : ''}
     <div class="rt-opts">
-      ${opt('app-store', 'App Store', '启用内测与上架检查流程')}
+      ${opt('app-store', 'App Store', '记录 App Store 上架目标；第⑬步按本地版本包口径完成')}
       ${opt('npm', 'NPM', '发布到 npm 仓库（按 package.json 的 npm 发布配置）')}
-      ${opt('none', '不涉及', '保持五步版本计划（默认）')}
+      ${opt('none', '不涉及', '默认目标；第⑬步跳过发布')}
     </div>
     ${npmPrompt}${npmCreateResult}${npmCreateError}
     <details class="settings-fold"><summary>各目标的具体影响</summary>
-      <p class="muted small" style="margin:6px 0 0">App Store：版本计划变为六步（「文档合并」后插入「内测」）；发布页出现上架区域，发布检查增加「ASC 上架状态」检测项（已上线才通过）。</p>
-      <p class="muted small" style="margin:4px 0 0">NPM：上架目标记录为 npm；版本计划保持五步，npm 发布链路按 package.json 的 npm 发布配置启用。</p>
-      <p class="muted small" style="margin:4px 0 0">不涉及：版本计划保持五步，发布页无上架区域，发布检查与现状一致。</p>
+      <p class="muted small" style="margin:6px 0 0">App Store：发布对所有上架目标统一执行十三步动作清单，选 App Store 不改变清单结构；差异在第⑬步「发布到上架目标（App Store）」——按本地版本包口径完成，App Store 上传随对应 Apple 项目另行验证；未检测到 ASC 凭据时需先完成配置。</p>
+      <p class="muted small" style="margin:4px 0 0">NPM：上架目标记录为 npm；发布统一执行十三步动作清单，第⑬步按 package.json 的 npm 发布配置上传 npm 仓库，未配置仓库时按本地版本包完成、不上传。</p>
+      <p class="muted small" style="margin:4px 0 0">不涉及：发布统一执行十三步动作清单，第⑬步跳过发布，其余步骤照常执行。</p>
     </details>
     <div class="dep-toolbar">
       <button type="button" class="btn primary" id="rtSave"${disabled ? ' disabled' : ''}>${rt.busy ? '保存中…' : '保存'}</button>
