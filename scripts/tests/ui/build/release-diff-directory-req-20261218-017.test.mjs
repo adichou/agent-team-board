@@ -42,7 +42,7 @@ async function f_openPanel(t) {
 test('SC-01 过滤看板候选并拒绝手填看板路径', async function testBoardEntriesExcluded(t) {
   // 输入：打开混合候选的版本，随后手填看板文档。
   const page = await f_openPanel(t);
-  const panel = page.getByRole('group', { name: '添加文件到清单' });
+  const panel = page.getByRole('dialog', { name: '添加文件到清单' });
   // 预期 1：只过滤看板数据目录。
   await expect(panel.locator('[data-diff-add-file="tools/extra.mjs"]'), '普通未归类文件应仍是候选').toBeVisible();
   assert.equal(await panel.locator(`[data-diff-add-file="${BOARD_FILE}"]`).count(), 0, '看板数据目录下的变更不能出现在候选中');
@@ -61,7 +61,7 @@ test('SC-01 过滤看板候选并拒绝手填看板路径', async function testB
 test('SC-02 预览目录与子目录并确认登记', async function testDirectoryPreviewAndAdd(t) {
   // 输入：选择分类与目录，打开预览。
   const page = await f_openPanel(t);
-  const panel = page.getByRole('group', { name: '添加文件到清单' });
+  const panel = page.getByRole('dialog', { name: '添加文件到清单' });
   await panel.locator('[name="bldDiffAddCat"][value="docs"]').check();
   const directory = panel.getByRole('textbox', { name: '目录路径' });
   // 预期 1：面板提供目录输入，预览包含直接和嵌套变更。
@@ -88,7 +88,7 @@ test('SC-02 预览目录与子目录并确认登记', async function testDirecto
 test('SC-03 目录无变更或路径无效时不能确认', async function testDirectoryValidation(t) {
   // 输入：打开面板并选择分类。
   const page = await f_openPanel(t);
-  const panel = page.getByRole('group', { name: '添加文件到清单' });
+  const panel = page.getByRole('dialog', { name: '添加文件到清单' });
   await panel.locator('[name="bldDiffAddCat"][value="docs"]').check();
   const directory = panel.getByRole('textbox', { name: '目录路径' });
   // 预期 1：目录入口具备独立输入。
