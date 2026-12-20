@@ -2,10 +2,12 @@
 
 > 分析阶段（litenvi v2）只登记本单新行为的红灯用例；护栏用例不登记。实现落地后同批用例转为行为断言跑绿。
 
+> **REQ-20261218-011 转移处置（2026-12-18，分析轮）**：人工决策「栈目录改为静态路由，取消动态加载」后，lintest-info 契约导出统一 i_ 前缀，本条目 6 例的直接断言入口（动态导入 `{js,ts,swift}/lintest-info.mjs` 取裸名导出直调）违反 `atb/no-out-of-level-access`，用例文件 `scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs` 已删除，下方 code-ref 引用不保留；模板行为断言（命令形态、TAP 解析、TS 运行器推导、Swift 目标与插件切换、转义与根内路径安全）转入 REQ-20261218-011 未覆盖范围 UC-01，待使用方接入（调用方迁移）后经使用方从命令行、页面等入口断言。行为未被取消，只转移验证位置；SPEC 语义与预期不变。
+
 ## 用例统计
 
-- 总用例数：6（第 1 轮分析登记的红灯用例；实现落地后同批用例转为行为断言）
-- 测试文件与入口：`scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs`（bin 分区——每例先经模拟 Agent 宿主终端真实启动 `atb --help`，兼作 SPEC-10 的栈目录启动加载不报错核验），被测模块 `scripts/lib/stack-support/{js,ts,swift}/lintest-info.mjs`
+- 总用例数：6（第 1 轮分析登记的红灯用例；实现落地后同批用例转为行为断言跑绿。**REQ-20261218-011 转移删除，文件已删，下方引用不保留**——承接去向见顶部处置说明与 REQ-20261218-011 test-cases.md 处置表）
+- 测试文件与入口：~~`scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs`~~（已删除；bin 分区——每例先经模拟 Agent 宿主终端真实启动 `atb --help`，兼作 SPEC-10 的栈目录启动加载不报错核验），被测模块 `scripts/lib/stack-support/{js,ts,swift}/lintest-info.mjs`
 - 分区与入口说明：bin 分区入口为 package.json bin 声明的 `atb`，经 `i_createMockAgent` 宿主终端工具逐例真实执行 `atb --help`；模板断言经动态导入栈文件驱动公开导出
 - lint 命令：`npm run lint`（要求 0 错误 0 警告）
 - 关联用例命令：`node --test scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs`（当前 6/6 通过；lint 0 错 0 警）
@@ -36,12 +38,6 @@
 
 规格原文：文件与方法：`stack-support/<lang>/lintest-info.mjs` 导出 `version` 与下列命令模板。模板入参统一为 `{ root, file, method, settings }`（`root` 项目根；`file` 项目根相对测试文件路径；`method` 用例方法名；`settings` 任务设置 `testing` 分区声明，可省略），每个模板返回 `{ command, args }`，复合命令返回步骤数组、按顺序执行；无法构成命令时返回 `{ unavailable: true, reason }`，`reason` 用中文点名原因与所需声明：
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testJsTemplatesFollowSpecCommandShapes"
-}
-```
 
 ##### SC-01 JS 模板生成单条、整文件与 lint→全量命令
 
@@ -56,12 +52,6 @@
 
 规格原文：读输出的方法：同文件提供 `parseResults(output)`，把输出解析为 `[{ name, file, line, passed }]`；输出带不出的位置字段（`file` / `line`）返回 null，不猜值。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testJsParseResultsReadsRealShapedTap"
-}
-```
 
 ##### SC-02 parseResults 从真实 TAP 解析执行记录且零匹配为空
 
@@ -76,12 +66,6 @@
 
 规格原文：场景与模板的对应：（README SPEC-03 表——看板单条运行 / 红灯核验 / 合回验证与复验用 `testOne`，整文件运行用 `testFile`，待人工确认的重新核验按涉及文件逐个 `testOne`，批次全量 / 定时测试 / 发布前 dev 与 main 全量用 `lintestAll`。）
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testJsTemplatesFollowSpecCommandShapes"
-}
-```
 
 豁免专用用例：SPEC-03 是场景到模板的映射表，不是独立新行为——各消费场景（看板单条运行、合回验证、批次全量等）由其既有用例回归覆盖，模板行为的正确性由 SC-01 / SC-04 / SC-05 直接断言，本单不另设专用用例。
 
@@ -89,12 +73,6 @@
 
 规格原文：零匹配保护：`testOne` 执行后，退出码为 0 但输出里没有该用例的执行记录，判为失败，不算通过。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testJsParseResultsReadsRealShapedTap"
-}
-```
 
 ##### SC-02 parseResults 从真实 TAP 解析执行记录且零匹配为空（兼 SPEC-04）
 
@@ -106,12 +84,6 @@
 
 规格原文：lint 可选：栈文件没有 `lint` 时，`lintestAll` 与 `lintestAllWithCoverage` 不含 lint 步骤，其余照跑。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testSwiftTemplatesSwitchByPluginAndDeriveTarget"
-}
-```
 
 ##### SC-05 Swift 模板按插件声明切换且过滤实参为字面量（兼 SPEC-05）
 
@@ -122,12 +94,6 @@
 
 规格原文：不替项目拼构建：ATB 只看测试结果。构建是否执行由项目自己的测试脚本决定，栈文件不提供构建命令。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testJsTemplatesFollowSpecCommandShapes"
-}
-```
 
 豁免专用用例：SPEC-06 是「栈文件不提供构建命令」的结构约束（护栏口径），SC-01 对模板返回值整体 deepEqual 已证明命令清单里不存在构建步骤，不单独登记用例。
 
@@ -135,12 +101,6 @@
 
 规格原文：三个内置栈的模板（经人工作答确认：Vitest/Jest 不作为本单可验收的测试运行器，本单仅保留现有 Node 兼容的 `tsTestCommand` 任务设置声明作为项目自选运行器的覆盖口；覆盖率模板采用内置默认命令，不要求项目配置 npm 脚本）：JS `node --test --test-name-pattern ^{method}$ {file}` / `node --test {file}`、全量与 lint 优先清单脚本、缺脚本回退内置 `node --test`、覆盖率直接 `node --test --experimental-test-coverage`；TS 加 `--import tsx`、`tsTestCommand` 优先、缺 tsx 点名原因；Swift `swift test --filter <目标>.<方法>`、V1/V2 全量与覆盖率命令、无 lint、`✔` / `✘` 行解析。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testCoverageTemplatesUseBuiltinDefaultsWithoutNpmScripts"
-}
-```
 
 ##### SC-04 覆盖率模板用内置默认命令不依赖清单脚本
 
@@ -156,12 +116,6 @@ SPEC-07 的其余命令形态由 SC-01（JS 单条 / 整文件 / 全量）、SC-
 
 规格原文：现有调用方改为调用模板：`case-run.mjs`、`confirm-store.mjs`、`worktree-verification.mjs`、`refine-verification.mjs`、`batch.mjs`、`build-main-test.mjs`、`cron-tasks.mjs`、发布流程第⑤⑧步不再自己拼命令或按扩展名分流。`ts-cases.mjs`、`swift-cases.mjs`、`swift-mode.mjs` 的推导逻辑搬进栈目录后删除。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testJsTemplatesFollowSpecCommandShapes"
-}
-```
 
 豁免专用用例：调用方迁移是开发阶段的实现动作，本单验收为「迁移后批次全量、定时测试、发布前全量、确认复验、合回验证的现有用例全部通过」的回归口径；分析阶段无新行为可红灯，不预先改写既有用例。
 
@@ -169,12 +123,6 @@ SPEC-07 的其余命令形态由 SC-01（JS 单条 / 整文件 / 全量）、SC-
 
 规格原文：命令启动失败、超时、非零退出分开返回，不得混为一种结果。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testJsParseResultsReadsRealShapedTap"
-}
-```
 
 豁免专用用例：该契约由调用方执行装配（case-run 既有的 spawnError / timedOut / exitCode 分类结果）承载，现有单条运行用例已区分三类结果并随 SPEC-08 迁移回归；模板层是纯命令构造，不产生执行结果，无独立新行为可红灯。
 
@@ -182,12 +130,6 @@ SPEC-07 的其余命令形态由 SC-01（JS 单条 / 整文件 / 全量）、SC-
 
 规格原文：不支持要明示：栈文件缺少某必选模板时加载即报错（由骨架校验）；可选的 `lint` 缺失时不执行 lint，不报错。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testJsTemplatesFollowSpecCommandShapes"
-}
-```
 
 豁免专用用例：缺必选模板的加载报错由 REQ-20261218-002 的栈目录加载校验与契约测试承载；本单六个用例的 `atb --help` 启动断言（退出码 0）兼作栈文件加载不报错的正向核验，可选 `lint` 缺失不报错由 SC-05 断言。
 
@@ -195,12 +137,6 @@ SPEC-07 的其余命令形态由 SC-01（JS 单条 / 整文件 / 全量）、SC-
 
 规格原文：项目覆盖：任务设置 `testing` 分区里的命令类字段（本单验收范围为 `tsTestCommand`）优先于栈文件默认值；项目想用 Vitest、Jest 等其他 Node 兼容运行器时，经 `tsTestCommand` 声明即可覆盖，本单不为它们各写一套命令与结果解析（经人工作答确认，超出本单范围）。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testTsRunnerPrefersDeclaredCommandAndNamesMissingTsx"
-}
-```
 
 ##### SC-03 TS 运行器按声明优先推导且缺 tsx 时点名原因
 
@@ -214,12 +150,6 @@ SPEC-07 的其余命令形态由 SC-01（JS 单条 / 整文件 / 全量）、SC-
 
 规格原文：命令不经 shell：命令一律拆为命令与实参数组；文件路径必须位于项目根内；用例名拼入实参前做转义。
 
-```code-ref-js
-{
-  "path": "scripts/tests/bin/stack/lintest-info-req-20261218-005.test.mjs",
-  "method": "testTemplatesRejectUnsafePathsAndEscapeMethodNames"
-}
-```
 
 ##### SC-06 模板转义方法名并拒绝项目根外路径
 
