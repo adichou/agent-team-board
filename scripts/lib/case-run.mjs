@@ -10,7 +10,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef, i_swiftTestMethods } from './case-source.mjs';
-import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftTypeChainOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-03：条目测试卡的单方法运行与「运行整个文件」按受检目录的 Swift 执行
 // 模式路由——V1 `swift test --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest
 // --filter 目标.方法`（逐方法一条命令、通过判定与执行记录核对口径两种模式一致）。
@@ -138,7 +138,8 @@ function f_result({ passed, exitCode = null, signal = null, caseName, pattern, c
 // 私有：Swift 用例运行（BUG-20261215-018，装配与合回验证 REQ-20261215-002 同源，不新造第二套
 // 命令形态）：单跑先经 i_resolveCaseRef(lang:'swift') 定位方法（定位失败按既有错误口径返回、
 // 不执行任何命令），再按 i_swiftTestTargetOf 推导测试目标（Package.swift 声明 → 任务设置
-// swiftTargets → testDirs → Tests/ 缺省约定）、i_swiftFilterArg 构造「目标.方法」字面量实参
+// swiftTargets → testDirs → Tests/ 缺省约定）、i_swiftFilterArg 按登记文件源码推导的包裹类型链
+// 构造字面量实参（顶层用例「目标.方法」、类型内用例「目标.类型链/方法」，BUG-20261221-011）
 //（不加锚点、不转义正则），按受检目录模式路由逐方法范围入口（REQ-20261216-012 SPEC-03：V1
 // swift test --filter、V2 swift package --disable-sandbox atb-lintest --filter，cwd 为项目根）；
 // passed 判定 = 退出码 0 且 i_swiftCaseExecuted 确认输出中有该方法 ✔/✘ 执行记录（零匹配不假
@@ -150,8 +151,8 @@ function f_result({ passed, exitCode = null, signal = null, caseName, pattern, c
 // 如实返回并终止剩余方法，不伪装通过。
 async function f_runSwiftCase({ root, rel, abs, method, wholeFile, timeoutMs, timers, spawnFn, started, testDirs, swiftTargets }) {
   let methods = [method];
+  let source = null;
   if (wholeFile) {
-    let source = null;
     try { source = fs.readFileSync(abs, 'utf8'); } catch {
       return { ok: false, phase: 'resolve', error: `未找到文件：${rel}` };
     }
@@ -160,6 +161,9 @@ async function f_runSwiftCase({ root, rel, abs, method, wholeFile, timeoutMs, ti
   } else {
     const resolved = i_resolveCaseRef({ root, path: rel, method, lang: 'swift' });
     if (!resolved.ok) return { ok: false, phase: 'resolve', error: resolved.error };
+    // BUG-20261221-011：单跑定位成功后读源码推导包裹类型链；源码读不到时按「推导不出」既有
+    // 口径退化（i_swiftTypeChainOf 返回 null → 实参保持「目标.方法」），不影响命令执行。
+    try { source = fs.readFileSync(abs, 'utf8'); } catch { source = null; }
   }
   const target = i_swiftTestTargetOf(rel, { root, testDirs, swiftTargets });
   // 运行器按受检目录（root）的清单判定 Swift 执行模式（REQ-20261216-012 SPEC-03）；非 SwiftPM
@@ -168,7 +172,9 @@ async function f_runSwiftCase({ root, rel, abs, method, wholeFile, timeoutMs, ti
   const mode = swiftMode.swiftpm ? swiftMode.mode : 'v1';
   const runs = [];
   for (const name of methods) {
-    const run = await f_spawnSwiftFilter({ root, method: name, filter: i_swiftFilterArg(target, name), mode, timeoutMs, timers, spawnFn, started });
+    // BUG-20261221-011：逐方法按源码推导包裹类型链构造实参（suite / XCTestCase 形态带链）。
+    const chain = source ? i_swiftTypeChainOf(source, name) : null;
+    const run = await f_spawnSwiftFilter({ root, method: name, filter: i_swiftFilterArg(target, name, chain), mode, timeoutMs, timers, spawnFn, started });
     runs.push(run);
     if (run.timedOut || run.spawnError != null) break; // 超时 / 启动失败：终止剩余方法，按不通过收口
   }

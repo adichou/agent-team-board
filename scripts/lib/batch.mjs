@@ -54,7 +54,7 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 import { i_DEPS_CONSISTENCY_PREFIX, i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
 // REQ-20261216-012 Swift V1/V2 执行模式判定与命令构造、✘ 用例行解析：批次全量验证与失败显式
 // 重跑按受检目录模式路由。叶子模块（只引 lite-fs / node:path / 栈目录 lintest-info），不构成依赖循环。
-import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted, i_swiftFilterArg, i_swiftMethodChainsOf } from './stack-support/swift/lintest-info.mjs';
 // BUG-20261218-013 调度执行构建一致性校验：四个调度执行入口（loop mergeback / run autocommit /
 // 串行上报即合回的回执 / loop fulltest --rerun）在执行任何验证或 git 写操作前校验「执行构建与
 // 项目（或承载它的看板服务）同源」。叶子模块（core-base + litenvi 门面），接入不构成依赖循环。
@@ -1839,14 +1839,18 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
 }
 
 // 私有（REQ-20261216-012 SPEC-06）：Swift 项目全量失败后的显式重跑——对上一轮留痕的失败方法
-// 逐方法经所用模式的范围入口执行（V1 `swift test --filter 目标.方法`、V2 `swift package
-// --disable-sandbox atb-lintest --filter 目标.方法`，目标推导不出时实参退化为仅方法名）。最多
-// 两轮、只重跑仍失败的方法；判定不只看退出码——输出无该方法 ✔/✘ 执行记录仍判失败（零匹配
-// 不假通过，与合回验证同口径）。重跑轮次、逐方法命令与结果追加进上一轮全量日志（无上一轮日志
-// 时新建），随留痕记录 rerun 子对象留痕；全部转通过整轮按通过留痕，仍失败按真实退出码留痕失败。
+// 逐方法经所用模式的范围入口执行（V1 `swift test --filter <实参>`、V2 `swift package
+// --disable-sandbox atb-lintest --filter <实参>`，实参经 i_swiftFilterArg 统一构造（BUG-20261221-011
+// 收编原内联拼装：顶层用例「目标.方法」、类型内用例「目标.类型链/方法」按测试目录源码推导，
+// 目标推导不出时实参退化为仅方法名）。最多两轮、只重跑仍失败的方法；判定不只看退出码——输出
+// 无该方法 ✔/✘ 执行记录仍判失败（零匹配不假通过，与合回验证同口径）。重跑轮次、逐方法命令与
+// 结果追加进上一轮全量日志（无上一轮日志时新建），随留痕记录 rerun 子对象留痕；全部转通过整轮
+// 按通过留痕，仍失败按真实退出码留痕失败。
 async function f_rerunSwiftMethods(dataDir, { projectRoot, running, mode, methods, prevLogPath }) {
   const prefix = i_swiftFullCommandOf(mode).args; // 所用模式的全量形态（后接 --filter 构成范围入口）
   const target = i_swiftRangeTargetOf(projectRoot);
+  // BUG-20261221-011：重跑通路没有登记文件信息，按测试目录扫描源码为各失败方法推导包裹类型链。
+  const chains = i_swiftMethodChainsOf(projectRoot, methods);
   const passedOnRerun = [];
   const commandLines = [];
   const notes = [];
@@ -1858,7 +1862,7 @@ async function f_rerunSwiftMethods(dataDir, { projectRoot, running, mode, method
     rounds += 1;
     const stillFailed = [];
     for (const method of pending) {
-      const filter = target ? `${target}.${method}` : method;
+      const filter = i_swiftFilterArg(target, method, chains.get(method));
       const args = [...prefix, '--filter', filter];
       const label = i_swiftLabel(args);
       const r = await f_runFullTestCommand(projectRoot, { command: 'swift', args, label });

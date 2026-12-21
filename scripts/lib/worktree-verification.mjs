@@ -4,7 +4,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
-import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-05：合回前验证与合回后复验按实际受检工作区（root）的清单判定 Swift
 // 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
@@ -43,8 +43,9 @@ function f_caseRefs(itemDir) {
 // JS 引用解析为「文件 + 用例名」（files，同一文件内按实际用例名筛选）；.ts 引用同样解析为
 // 「文件 + 用例名」（tsFiles，运行器按 TS 栈目录 lintest-info 唯一装配推导——任务设置 tsTestCommand 显式
 // 声明优先于清单 tsx 推断，推导不可用时直接失败并点名 tsx 与文件，不让登记用例静默跑不了）；
-// Swift 引用解析为「测试目标 + 方法」（swift，key → { file, target, methods }，推导不出目标的
-// 按文件分组）。size 为三组总数，供调用方判断有没有用例可跑。
+// Swift 引用解析为「测试目标 + 方法 + 包裹类型链」（swift，key → { file, target, chains }，
+// 推导不出目标的按文件分组；链在收集时按登记文件源码一次推导，BUG-20261221-011）。size 为
+// 三组总数，供调用方判断有没有用例可跑。
 // testDirs / swiftTargets（BUG-20261215-015）：任务设置 testing 分区声明，供 Swift 测试目标
 // 推导——root 的 Package.swift 声明优先，推导不出再取 swiftTargets 声明，仍不行沿既有缺省约定；
 // tsTestCommand（REQ-20261216-009）：任务设置 testing 分区声明的 TypeScript 测试命令（可空，
@@ -83,8 +84,11 @@ export function i_closeoutCases(root, itemDir, { testDirs = [], swiftTargets = [
       if (!result.ok) throw new Error(`无法运行关联用例 ${ref.path} / ${ref.method}：${result.error}`);
       const target = i_swiftTestTargetOf(ref.path, { root, testDirs, swiftTargets });
       const key = target || ref.path;
-      if (!swift.has(key)) swift.set(key, { file: ref.path, target, methods: new Set() });
-      swift.get(key).methods.add(ref.method);
+      // BUG-20261221-011：链跟方法走（chains：方法名 → 包裹类型链，null = 推导不出按既有形态
+      // 退化）——同目标不同链的同名方法实参互不污染。
+      if (!swift.has(key)) swift.set(key, { file: ref.path, target, chains: new Map() });
+      const group = swift.get(key);
+      group.chains.set(ref.method, i_swiftChainOf(root, ref.path, ref.method));
     }
   }
   return { files, tsFiles, tsRunner, jsRunner, swift, size: files.size + tsFiles.size + swift.size };
@@ -234,8 +238,9 @@ function f_closeoutLintStepOf(root) {
 // 加载器实参 + --test --test-name-pattern，项目根执行）、Swift 用例按受检工作区模式路由的
 // 逐方法范围入口（REQ-20261215-002 / REQ-20261216-012 SPEC-05）。
 // withLint：合回后复验默认不跑 lint；人工选定当前 dev 版本重新复验时传 true，与关联用例一起重跑
-//（BUG-20261129-008）。Swift 目标名与过滤实参在 i_closeoutCases 收集时已定（BUG-20261215-015）：
-// 每个登记方法一条 swift 范围命令、一条「目标.方法」字面量实参；退出码 0 但输出无该方法执行
+//（BUG-20261129-008）。Swift 目标名、包裹类型链与过滤实参在 i_closeoutCases 收集时已定
+//（BUG-20261215-015；链 BUG-20261221-011）：每个登记方法一条 swift 范围命令、一条字面量实参
+//（顶层用例「目标.方法」、类型内用例「目标.类型链/方法」）；退出码 0 但输出无该方法执行
 // 记录仍判零匹配失败（口径不变）。命令形态按 root 的 Package.swift 判定模式：V1 swift test
 // --filter、V2 swift package --disable-sandbox atb-lintest --filter；非 SwiftPM 目录沿 V1 形态。
 // TS 运行器同样在收集时已定（tsRunner）：推导不可用的登记 .ts 用例在收集时即失败，不会进入本函数。
@@ -263,8 +268,8 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
     results.push(i_closeoutCommand(logDir, step, root, revision, runner.command, [...runner.args, '--test', '--test-name-pattern', pattern, file]));
   }
   for (const group of cases.swift.values()) {
-    for (const method of group.methods) {
-      const filter = i_swiftFilterArg(group.target, method);
+    for (const [method, chain] of group.chains) {
+      const filter = i_swiftFilterArg(group.target, method, chain);
       const args = i_swiftRangeArgsOf(swiftMode, filter);
       const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args);
       results.push(entry);
@@ -339,8 +344,8 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
     results.push(await f_closeoutCommandAsync(logDir, step, root, revision, runner.command, [...runner.args, '--test', '--test-name-pattern', pattern, file]));
   }
   for (const group of cases.swift.values()) {
-    for (const method of group.methods) {
-      const filter = i_swiftFilterArg(group.target, method);
+    for (const [method, chain] of group.chains) {
+      const filter = i_swiftFilterArg(group.target, method, chain);
       const args = i_swiftRangeArgsOf(swiftMode, filter);
       const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args);
       results.push(entry);

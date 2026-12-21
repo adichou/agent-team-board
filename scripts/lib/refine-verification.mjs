@@ -9,7 +9,7 @@ import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { i_resolveCaseRef } from './case-source.mjs';
-import { i_swiftFilterArg, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-02：完善红灯核验按受检目录的 Swift 执行模式路由——V1 `swift test
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './stack-support/swift/lintest-info.mjs';
@@ -233,13 +233,15 @@ function f_checkSwiftRed(result, label, methods, commandText) {
 // 私有：Swift 引用按测试目标分组（REQ-20261215-002 SPEC-02-2；BUG-20261215-015 修目标名推导）——
 // 同一目标的方法归一组，推导不出目标的按文件分组（过滤实参退化为仅方法名）。目标名推导顺序：
 // Package.swift 声明的测试 target → 任务设置 testing.swiftTargets 声明 → 既有缺省约定。
+// methods 为 { name, chain } 清单（BUG-20261221-011）：链跟方法走、按登记文件源码在分组时一次
+// 推导——同目标不同链的同名方法实参互不污染；推导不出按 null 退化既有形态。
 function f_groupSwiftByTarget(swift, { root, testDirs, swiftTargets }) {
   const groups = new Map();
   for (const ref of swift.values()) {
     const target = i_swiftTestTargetOf(ref.file, { root, testDirs, swiftTargets });
     const key = target || ref.file;
     if (!groups.has(key)) groups.set(key, { target, file: ref.file, methods: [] });
-    groups.get(key).methods.push(ref.method);
+    groups.get(key).methods.push({ name: ref.method, chain: i_swiftChainOf(root, ref.file, ref.method) });
   }
   return [...groups.values()];
 }
@@ -303,15 +305,16 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
   }
   // Swift 引用按 Swift 运行器核验（REQ-20261215-002 SPEC-01-2）：真实执行逐方法范围入口并要求
   // 有效断言红灯，不做 ESLint；过滤实参按真实测试 ID 形态逐方法构造（BUG-20261215-015：字面量
-  // 「目标.方法」，每个登记方法一条实参一条命令，不合并成带锚点的正则表达式）。运行器按受检
+  // 形态、每个登记方法一条实参一条命令，不合并成带锚点的正则表达式；类型内用例实参带包裹类型
+  // 链「目标.类型链/方法」，顶层用例保持「目标.方法」，BUG-20261221-011）。运行器按受检
   // 目录（root）的清单判定 Swift 执行模式（REQ-20261216-012 SPEC-02）：V1 swift test --filter、
   // V2 swift package --disable-sandbox atb-lintest --filter；非 SwiftPM 目录沿 V1 形态（既有行为）。
   const swiftMode = i_swiftModeOf(root);
   const runMode = swiftMode.swiftpm ? swiftMode.mode : 'v1';
   for (const group of f_groupSwiftByTarget(swift, { root, testDirs, swiftTargets })) {
     const label = group.target ? `Swift 测试目标 ${group.target}（${group.file}）` : group.file;
-    for (const method of group.methods) {
-      const filter = i_swiftFilterArg(group.target, method);
+    for (const { name: method, chain } of group.methods) {
+      const filter = i_swiftFilterArg(group.target, method, chain);
       const args = i_swiftRangeArgsOf(runMode, filter);
       const result = await f_execute(root, args, label, 'swift');
       f_checkSwiftRed(result, label, [method], i_swiftLabel(args));

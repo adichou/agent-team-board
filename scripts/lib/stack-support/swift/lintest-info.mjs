@@ -10,7 +10,9 @@
 //   · testOne：`swift test --filter <目标>.<方法>`（V2 插件入口 `swift package --disable-sandbox
 //     atb-lintest --filter …`）；目标名推导顺序——Package.swift 声明的测试 target → 任务设置
 //     settings.swiftTargets → 既有缺省约定，推导不出时过滤实参退化为仅方法名；过滤实参按真实
-//     测试 ID「目标.方法」字面量，不加 ^ $ 锚点、不转义正则元字符。
+//     测试 ID 字面量，不加 ^ $ 锚点、不转义正则元字符；方法声明在类型内时实参带包裹类型链
+//     「目标.类型链/方法」（BUG-20261221-011：suite 内真实 ID 是「目标.类型/方法()」，顶层
+//     用例保持「目标.方法」不变）。
 //   · testAll：V1 `swift test`；清单声明 atb-lintest 插件时 V2 `swift package --disable-sandbox
 //     atb-lintest`。
 //   · lintestAllWithCoverage：V1 `swift test --enable-code-coverage`（不需要 atb-lintest）；
@@ -21,6 +23,9 @@
 // 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+// BUG-20261221-011：包裹类型链推导复用注释与字符串感知的结构掩码扫描公共层（声明定位与
+// code-parser 同源，不引入第二套扫描）。
+import { i_maskStructure, i_scanDeclarations } from '../../code-scan.mjs';
 
 // 内部导出：栈文件版本。
 export const i_version = 1;
@@ -198,7 +203,9 @@ export function i_testOne({ root, file, method, settings } = {}) {
   const rel = f_safeRelFile(root, file);
   if (!rel) return { unavailable: true, reason: `测试文件不在项目根内，拒绝执行：${file}（文件路径必须位于项目根内）` };
   const target = i_swiftTestTargetOf(rel, { root, testDirs: settings?.testDirs, swiftTargets: settings?.swiftTargets });
-  return { command: 'swift', args: ['test', '--filter', i_swiftFilterArg(target, method)] };
+  // BUG-20261221-011：按登记文件源码推导包裹类型链（suite / XCTestCase 形态实参带链）。
+  const chain = i_swiftChainOf(root, rel, method);
+  return { command: 'swift', args: ['test', '--filter', i_swiftFilterArg(target, method, chain)] };
 }
 
 // 内部导出：跑整个测试文件：Swift 工具链没有整文件单命令形态，整文件运行按文件内方法逐方法
@@ -302,10 +309,95 @@ export function i_isSwiftTestFilePath(relPath, testDirs = []) {
 }
 
 // 内部：swift test --filter 的过滤实参（字面量，每个登记方法一条）：不加 ^ $ 锚点、不转义
-// 正则元字符（BUG-20261215-015 EXPECT-03）。
-export function i_swiftFilterArg(target, method) {
+// 正则元字符（BUG-20261215-015 EXPECT-03）。chain（BUG-20261221-011）为方法的包裹类型链
+//（i_swiftTypeChainOf 的返回，最外层在前）：有链时实参为「目标.T1/T2/…/方法」——点号接目标、
+// 斜杠接类型链与方法，是真实测试 ID「目标.T1/T2/…/方法()」（Swift Testing）与「目标.类名/方法」
+//（XCTestCase，无括号）的字面量形态，实测命中；无链（null、[] 或不可解析）保持现行「目标.方法」；
+// 目标推导不出时维持仅方法名（既有退化口径）。
+export function i_swiftFilterArg(target, method, chain = null) {
   const name = String(method ?? '').trim();
-  return target ? `${target}.${name}` : name;
+  if (!target) return name;
+  const types = (Array.isArray(chain) ? chain : []).filter((item) => typeof item === 'string' && item);
+  return types.length ? `${target}.${types.join('/')}/${name}` : `${target}.${name}`;
+}
+
+// 内部（BUG-20261221-011）：从 Swift 测试源码推导方法的包裹类型链——沿方法声明处向外逐层收集
+// struct / class / actor / enum 类型名，extension 归属其类型名后继续向外收集（extension 内声明的
+// 用例真实 ID 归所属类型）；@Suite 显示名（如 @Suite("样例")）与泛型参数不进链，一律取类型名。
+// 返回最外层在前的类型名数组；顶层用例（无包裹类型）返回 []；方法不唯一或找不到（与 locate 的
+// 唯一性口径一致）返回 null，调用方按「推导不出」既有口径退化，不猜链。
+export function i_swiftTypeChainOf(source, method) {
+  const masked = i_maskStructure(String(source ?? ''), [], 'swift');
+  const found = i_scanDeclarations(masked, String(method ?? '').trim(), true);
+  if (found.length !== 1) return null;
+  return f_enclosingTypes(masked, found[0].start);
+}
+
+// 内部（BUG-20261221-011）：读登记文件源码推导方法的包裹类型链（i_swiftTypeChainOf 的文件
+// 包装，供有明确登记文件的通路使用）；文件不可读时返回 null，按「推导不出」既有口径退化。
+export function i_swiftChainOf(root, relFile, method) {
+  let source;
+  try { source = fs.readFileSync(path.join(root, relFile), 'utf8'); } catch { return null; }
+  return i_swiftTypeChainOf(source, method);
+}
+
+// 内部（BUG-20261221-011）：为方法名清单逐个推导包裹类型链（全量失败重跑通路没有登记文件
+// 信息，按 Package.swift 声明的测试 target 目录、缺省 Tests/ 扫描源码）。同一方法在不同文件
+// 命中不一致的链时视为歧义置 null（同名方法实参无法区分来源，退化既有形态）；文件内唯一性由
+// i_swiftTypeChainOf 保证（不唯一返回 null，不覆盖）。返回 Map<方法名, 链|null>。
+export function i_swiftMethodChainsOf(root, methods) {
+  const chains = new Map((Array.isArray(methods) ? methods : []).map((item) => [String(item), null]));
+  if (!chains.size) return chains;
+  const targets = i_manifestTestTargets(root);
+  const dirs = (targets.length ? targets.map((target) => target.path) : ['Tests'])
+    .map((dir) => String(dir ?? '').replace(/\\/g, '/').replace(/\/+$/, ''))
+    .filter(Boolean);
+  for (const dir of dirs) {
+    for (const file of f_swiftFilesUnder(path.join(root, dir))) {
+      let source;
+      try { source = fs.readFileSync(file, 'utf8'); } catch { continue; }
+      for (const [method, current] of chains) {
+        const chain = i_swiftTypeChainOf(source, method);
+        if (!chain || !chain.length) continue;
+        chains.set(method, current && current.join('/') !== chain.join('/') ? null : chain);
+      }
+    }
+  }
+  return chains;
+}
+
+// 私有：目录下全部 .swift 文件（递归，文件名字典序稳定遍历）；目录不可读返回空。
+function f_swiftFilesUnder(dir) {
+  const files = [];
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return files; }
+  for (const entry of entries.slice().sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...f_swiftFilesUnder(full));
+    else if (/\.swift$/i.test(entry.name)) files.push(full);
+  }
+  return files;
+}
+
+// 私有（BUG-20261221-011）：offset 之前打开且尚未关闭的类型声明名（最外层在前）。单趟花括号
+// 扫描：类型声明头（struct / class / actor / enum / extension + 名字，名字到声明体 { 之间只允许
+// 继承子句、泛型参数、where 约束等类型头字符）的花括号按类型名入栈，其余花括号（方法体、闭包、
+// 语句块）按 null 入栈占位，保证嵌套配对不串层；extension 入栈其归属类型名。
+function f_enclosingTypes(masked, offset) {
+  const namesByBrace = new Map();
+  const re = /\b(?:struct|class|actor|enum|extension)[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+  for (const m of masked.matchAll(re)) {
+    let at = m.index + m[0].length;
+    while (at < masked.length && masked[at] !== '{' && /[A-Za-z0-9_$<>,.?:&()[\] \t\r\n]/.test(masked[at])) at++;
+    if (at >= masked.length || masked[at] !== '{') continue;
+    namesByBrace.set(at, m[1]);
+  }
+  const stack = [];
+  for (let i = 0; i < offset && i < masked.length; i++) {
+    if (masked[i] === '{') stack.push(namesByBrace.get(i) ?? null);
+    else if (masked[i] === '}') stack.pop();
+  }
+  return stack.filter((name) => name);
 }
 
 // 内部：swift test 输出里有没有该方法的执行记录（✔ / ✘ 用例行且行内含方法名）。
