@@ -37,8 +37,19 @@ ok 7 - SC-07 清单无法解析时整体转人工确认
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T18:20:01.315Z · /Users/adichou/Documents/src/agent-team-board · fd4411bffc3b2b913674af1caaf5150f5b96513c · `node --test --test-name-pattern ^(?:SC-03 通配符模式命中受保护文件同样拦截|SC-04 受保护清单文件自身被改同样拦截|SC-01 触及受保护文件的上报不自动合回，整体挂起待人工确认|SC-02 挂起详情列出受保护文件与差异摘要|SC-05 收口静态检查按 dev 版守卫配置执行|SC-06 批量上报路径同样拦截转人工确认|SC-07 清单无法解析时整体转人工确认)$ scripts/tests/bin/agent/protected-paths-closeout-req-20261220-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 触及受保护文件的上报不自动合回，整体挂起待人工确认
+ok 2 - SC-02 挂起详情列出受保护文件与差异摘要
+ok 3 - SC-03 通配符模式命中受保护文件同样拦截
+ok 4 - SC-04 受保护清单文件自身被改同样拦截
+ok 5 - SC-05 收口静态检查按 dev 版守卫配置执行
+ok 6 - SC-06 批量上报路径同样拦截转人工确认
+ok 7 - SC-07 清单无法解析时整体转人工确认
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261220-004/1797877091375-a3c62ed3`。
