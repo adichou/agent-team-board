@@ -103,7 +103,10 @@ test('SC-03 缺失版本可发起原运行补传', async function testMissingVer
   assert.equal(result.status, 200, `已补齐目标后的原运行应能查询缺失版本：${JSON.stringify(result.json)}`);
   assert.equal(f.calls.filter(([action]) => action === 'publish').length, 0, '确认缺失之前只查询，不上传');
   await f.page.reload();
-  await f.page.getByRole('button', { name: '发布', exact: true }).click();
+  // BUG-20261220-020：重载后恢复现场可能同时渲染顶栏「发布」模块页签与发布启动按钮（data-rel-start，
+  // 可访问名称同为「发布」），按角色裸定位会偶发 strict mode violation；改按页签自身的
+  // data-view 属性定位，意图（回到发布模块）不变且无歧义。
+  await f.page.locator('.view-tab[data-view="build"]').click();
   await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
   const upload = f.page.getByRole('button', { name: '补传 npm 包' });
