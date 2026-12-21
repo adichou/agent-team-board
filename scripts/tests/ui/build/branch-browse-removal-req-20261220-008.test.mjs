@@ -1,5 +1,8 @@
-// REQ-20261220-008 分支浏览退役红灯用例：构建模块导航只剩「版本计划」、分支浏览专属服务
-// 端点与 gitgraph 静态资源全部 404。浏览器黑盒用例：真实页面与生产前后端，环境边界使用
+// REQ-20261220-008 分支浏览退役红灯用例：分支浏览专属服务端点与 gitgraph 静态资源全部 404。
+// SC-REMOVAL-01 原断言「导航只剩版本计划页签」；BUG-20261221-010 把发布模块单页签左缘导航
+// 整链路移除后，「只剩页签」升级为「导航不渲染、模块直接落在版本计划内容」——断言随新口径
+// 修订（方法名保持不变，源条目 test-cases.md 的 code-ref-js 引用仍可解析），分支浏览请求护栏保留。
+// 浏览器黑盒用例：真实页面与生产前后端，环境边界使用
 // litenvi-node（lite 链），经 fixture.environment.http.request 直调服务端面（build-service-contract
 // 同口径）。用例注释格式：用例上方一行「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 
@@ -10,20 +13,22 @@ import { i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 const f_P = `?project=${encodeURIComponent(i_PROJECT_ROOT)}`;
 
-/** 场景：构建模块导航只剩「版本计划」——「分支浏览」页签删除后进入构建模块不再出现
- * 分支浏览入口，且停留在版本计划页签时不发分支浏览请求。
- * 单号 REQ-20261220-008（SPEC-01）。 */
+/** 场景：构建模块导航整链移除——「分支浏览」退役（REQ-20261220-008）后遗留的单页签左缘导航
+ * 随 BUG-20261221-010 整链路移除，进入构建模块直接落在版本计划内容，且不发分支浏览请求。
+ * 单号 REQ-20261220-008（SPEC-01，断言口径随 BUG-20261221-010 修订）。 */
 test('SC-REMOVAL-01 构建模块导航只剩版本计划', async function test_SC_REMOVAL_01_构建模块导航只剩版本计划(t) {
   // 输入：打开看板并进入构建模块
   const f = await i_openBoard(t);
   await f.page.locator('[data-view="build"]').click();
-  // 基线：等待构建模块渲染完成（版本计划页签可见）
-  await expect(f.page.locator('#buildView [data-bld-tab="versions"]'), '构建模块应保留版本计划页签').toBeVisible();
-  // 预期 1：导航中没有「分支浏览」页签按钮
+  // 基线：等待构建模块渲染完成（版本计划内容可见）
+  await expect(f.page.locator('#buildView .bld-ver-tabs'), '构建模块应直接落在版本计划内容').toBeVisible();
+  // 预期 1（BUG-20261221-010 新口径；未实现时此断言红灯）：左缘导航容器不再渲染
+  assert.equal(await f.page.locator('#buildView .bld-rail').count(), 0, '构建模块不应再渲染左缘竖向导航容器（.bld-rail）');
+  // 预期 2：导航中没有「分支浏览」页签按钮（退役口径保留）
   assert.equal(await f.page.locator('#buildView [data-bld-tab="branches"]').count(), 0, '构建模块导航不应再有分支浏览页签');
-  // 预期 2：版本计划页签处于 active（模块直接落在版本计划）
-  assert.match(await f.page.locator('#buildView [data-bld-tab="versions"]').getAttribute('class'), /active/, '构建模块应直接落在版本计划页签');
-  // 预期 3：停留版本计划期间不发分支浏览专属请求
+  // 预期 3（BUG-20261221-010 新口径；未实现时此断言红灯）：导航整链移除后无任何页签按钮（含 versions）
+  assert.equal(await f.page.locator('#buildView [data-bld-tab="versions"]').count(), 0, '构建模块导航整链移除后不应再有 versions 页签按钮');
+  // 预期 4：停留版本计划期间不发分支浏览专属请求
   assert.equal(f.requests('GET', '/api/build/branches').length, 0, '不应再请求 /api/build/branches');
   assert.equal(f.requests('GET', '/api/build/branch-log').length, 0, '不应再请求 /api/build/branch-log');
 });

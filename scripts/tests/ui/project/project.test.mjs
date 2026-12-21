@@ -271,10 +271,11 @@ test('SC-PROJECT-11 深链保留项目与模块且不改注册表', async functi
 
 /**
  * 场景：浏览快照恢复构建模块子页签——分支浏览已退役（REQ-20261220-008），旧快照 branches
- * 页签回落版本计划；未知模块深链回落需求列表。
+ * 页签值回落版本计划内容（导航视图已随 BUG-20261221-010 整链路移除，回落证据从「versions
+ * 页签 active」改为「版本计划页签行照常呈现」）；未知模块深链回落需求列表。
  * 输入：【界面】写入含 build 子页签 branches 的旧浏览快照后带 view=build 重进；再带 view=zzz 重进。
- * 预期：旧 branches 页签回落版本计划 active（不报错不落空）；未知模块参数被忽略（沿用快照模块）。
- * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）；回落口径 REQ-20261220-008。
+ * 预期：旧 branches 值回落版本计划内容（不报错不落空，无任何导航页签按钮）；未知模块参数被忽略（沿用快照模块）。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#navigationAndVisibilityRules 深链/选择器段）；回落口径 REQ-20261220-008；断言口径随 BUG-20261221-010 修订。
  */
 test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async function test_SC_PROJECT_12_构建页签快照恢复与未知模块回落(t) {
   const f = await i_openBoard(t);
@@ -284,13 +285,15 @@ test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async functi
   const url = new URL(f.page.url());
   url.searchParams.set('view', 'build');
   await f.page.goto(url.href);
-  // 预期 1：已退役的 branches 旧页签回落版本计划 active（构建视图可见，不报错不落空）
-  await expect(f.page.locator('#buildView'), "已退役的 branches 旧页签回落版本计划 active：f.page.locator('#buildView')").toBeVisible();
-  assert.match(await f.page.locator('[data-bld-tab="versions"]').getAttribute('class'), /active/, '已退役的 branches 旧页签应回落版本计划 active');
+  // 预期 1：已退役的 branches 旧页签值回落版本计划内容（构建视图可见，不报错不落空）
+  await expect(f.page.locator('#buildView'), "已退役的 branches 旧页签值回落版本计划内容：f.page.locator('#buildView')").toBeVisible();
+  await expect(f.page.locator('#buildView .bld-ver-tabs'), '回落后应直接呈现版本计划页签行').toBeVisible();
+  // 预期 2（BUG-20261221-010 新口径；未实现时此断言红灯）：导航整链移除后无任何模块导航页签按钮
+  assert.equal(await f.page.locator('#buildView [data-bld-tab]').count(), 0, '构建模块导航整链移除后不应有任何 data-bld-tab 页签按钮');
   // 输入：带未知模块参数重进
   url.searchParams.set('view', 'zzz');
   await f.page.goto(url.href);
-  // 预期 2：未知模块参数被忽略——沿用快照模块（构建页仍可见，不因非法值落空）
+  // 预期 3：未知模块参数被忽略——沿用快照模块（构建页仍可见，不因非法值落空）
   await expect(f.page.locator('#buildView'), "未知模块参数被忽略——沿用快照模块（构建页仍可见，不因非法值落空）：f.page.locator('#buildView')").toBeVisible();
 });
 
