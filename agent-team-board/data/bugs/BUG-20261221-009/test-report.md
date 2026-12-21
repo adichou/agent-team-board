@@ -39,8 +39,21 @@ ok 2 - SC-03 引用块与无红灯声明冲突时报错写明两条出路
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:22:49.008Z · /Users/adichou/Documents/src/agent-team-board · 052d4a30ee248f945d1e6b0daa643659e195f89c · `node --test --test-name-pattern ^(?:SC-01 未声明且无实际 TS 测试文件的项目登记 mjs 红灯用例后 refine done 通过|SC-04 项目实际存在 \.ts 测试文件时登记 mjs 用例照旧被拒且报错写明判定依据)$ scripts/tests/bin/tasks/refine-mjs-redlight-bug-20261221009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 未声明且无实际 TS 测试文件的项目登记 mjs 红灯用例后 refine done 通过
+ok 2 - SC-04 项目实际存在 .ts 测试文件时登记 mjs 用例照旧被拒且报错写明判定依据
+````
+
+- 2026-12-21T16:22:49.817Z · /Users/adichou/Documents/src/agent-team-board · 052d4a30ee248f945d1e6b0daa643659e195f89c · `node --test --test-name-pattern ^(?:SC-02 无红灯声明加编号规格清单的 refine done 通过并留存声明|SC-03 引用块与无红灯声明冲突时报错写明两条出路)$ scripts/tests/bin/tasks/refine-nored-mapping-bug-20261221009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 无红灯声明加编号规格清单的 refine done 通过并留存声明
+ok 2 - SC-03 引用块与无红灯声明冲突时报错写明两条出路
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-009/1797870052517-9d0f66c0`。
