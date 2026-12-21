@@ -119,9 +119,54 @@ function f_findSwiftManifests(root) {
   return found;
 }
 
+// 私有：Shell 声明行判定（BUG-20261220-013）。首行 #! 指向 sh/bash/dash/zsh/ksh（直接写或经
+// env 调用）才算 Shell 包装器；#!/usr/bin/env node 等 JS 入口不是包装器，不做内容识别。
+function f_isShellShebang(firstLine) {
+  if (!/^#!/.test(firstLine || '')) return false;
+  const parts = firstLine.slice(2).trim().split(/\s+/);
+  const interp = (parts[0] || '').replace(/.*\//, '');
+  if (interp === 'env') return /^(?:sh|bash|dash|zsh|ksh)$/.test(parts[1] || '');
+  return /^(?:sh|bash|dash|zsh|ksh)$/.test(interp);
+}
+
+// 私有：包装器转发目标解析（BUG-20261220-013）。只认 `$root/…` / `${root}/…` 写法
+// （$root = 包根，本仓 bin/atb 的约定）；其余写法（$basedir、$(dirname "$0")、纯相对、
+// 绝对路径、残留运行时变量段、越出包根的 .. 段）一律返回 null——解析不了就不加、不猜。
+function f_wrapperTargetRel(raw) {
+  // 变量后必须紧跟「/ + 路径」才算包根写法（$root 单独出现、$rootx、其余变量写法都不认）。
+  const m = /^(?:\$\{root\}|\$root)\/(.+)$/.exec(String(raw || '').trim());
+  if (!m) return null;
+  const rel = f_normRel(m[1]);
+  if (!rel || rel.startsWith('/') || /[$\\]/.test(rel) || /(^|\/)\.\.(?:\/|$)/.test(rel)) return null;
+  return /\.(?:mjs|cjs|js)$/i.test(rel) ? rel : null;
+}
+
+// 私有：顺着 bin 指向的 Shell 包装器读出真正的命令入口（BUG-20261220-013，路线 B）。
+// 只认脚本里的 `exec node <目标>` 行（普通 node 调用是自检等内部用途，不是转发入口，不误伤），
+// 目标须解析为包内真实存在的 .js/.cjs/.mjs 文件才计入公开接口；识别不出确定目标时保持现状
+// （公开接口只列 bin 文件本身），并在 notices 里提示是哪个 bin 文件解析不了（EXPECT-02：
+// 页面可见、不静默）。bin 直接指向 JS 文件（.js/.cjs/.mjs 扩展名）不读内容，行为与此前一致。
+function f_traceWrapperTargets(root, binRel, apiExact, notices) {
+  if (!binRel || /\.(?:mjs|cjs|js)$/i.test(binRel)) return;
+  const text = f_readTextSafe(path.join(root, binRel));
+  if (text === null || !f_isShellShebang(text.split('\n', 1)[0])) return;
+  const found = new Set();
+  for (const line of text.split('\n')) {
+    const code = line.trim();
+    if (!code || code.startsWith('#')) continue; // 跳过空行与注释行，不识别被注释掉的转发
+    const m = /(?:^|[^\w])exec\s+node\s+(?:"([^"]*)"|'([^']*)'|([^\s"';&|()<>]+))/.exec(code);
+    if (!m) continue;
+    const rel = f_wrapperTargetRel(m[1] ?? m[2] ?? m[3]);
+    if (rel && fs.existsSync(path.join(root, rel))) found.add(rel);
+  }
+  if (found.size) for (const rel of found) apiExact.add(rel);
+  else notices.push(`bin 入口 ${binRel} 是 Shell 包装器，未能从脚本内容识别出确定的转发目标，公开接口保持只列 bin 文件本身。`);
+}
+
 // 私有：JS / TS 项目默认规则（REQ-20261216-018 SPEC-03）。package.json 存在才生效；
 // JSON 解析失败 → 该栈默认规则整体不生效并给出提示（异常流程），不中断页面。
-//   公开接口：bin、main、exports 指向的入口文件；
+//   公开接口：bin、main、exports 指向的入口文件；bin 指向 Shell 包装器时（BUG-20261220-013）
+//   顺着脚本内容把真正的转发目标一并计入；
 //   配置：package.json 本身、四种锁文件、eslint.config.*、.mcp.json、.prettierrc*、tsconfig.json；
 //   产品文档：files 里的 Markdown 条目优先；没有 files 或其中没有文档时，回退 npm 默认
 //   （README* / CHANGELOG* / LICENSE*）与现行七类文档名。
@@ -143,6 +188,12 @@ function f_jsRules(root, notices) {
   if (typeof pkg.main === 'string') f_addEntry(pkg.main);
   if (typeof pkg.bin === 'string') f_addEntry(pkg.bin);
   else if (pkg.bin && typeof pkg.bin === 'object') for (const v of Object.values(pkg.bin)) f_addEntry(v);
+  // BUG-20261220-013：bin 指向 Shell 包装器（本仓 bin/atb 形态）时，顺着脚本内容把真正的
+  // 转发目标（如 scripts/atb.mjs）也计入公开接口；解析不了保持现状并提示（细节见上）。
+  if (typeof pkg.bin === 'string') f_traceWrapperTargets(root, f_normRel(pkg.bin), apiExact, notices);
+  else if (pkg.bin && typeof pkg.bin === 'object') {
+    for (const v of Object.values(pkg.bin)) f_traceWrapperTargets(root, f_normRel(v), apiExact, notices);
+  }
   const f_collectExports = (node) => {
     if (typeof node === 'string') { f_addEntry(node); return; }
     if (node && typeof node === 'object') for (const v of Object.values(node)) f_collectExports(v);
