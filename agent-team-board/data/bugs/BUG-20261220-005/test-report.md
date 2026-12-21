@@ -34,8 +34,16 @@ ok 4 - SC-04 链接过期退出的失败信息说明真实原因并给出指引
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:06:46.073Z · /Users/adichou/Documents/src/agent-team-board · 242a29a3e0972318b2fccb0a95f90e5e4e7be8bf · `node --test --test-name-pattern ^(?:SC-01 点击网页验证后立即出现进行中反馈|SC-02 验证网址出现后面板醒目提示并提供打开验证页入口与说明|SC-03 等待期间显示已等待时长且otp状态带发起时间|SC-04 链接过期退出的失败信息说明真实原因并给出指引)$ scripts/tests/ui/build/release-webauth-feedback-bug-20261220-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 点击网页验证后立即出现进行中反馈
+ok 2 - SC-02 验证网址出现后面板醒目提示并提供打开验证页入口与说明
+ok 3 - SC-03 等待期间显示已等待时长且otp状态带发起时间
+ok 4 - SC-04 链接过期退出的失败信息说明真实原因并给出指引
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-005/1797869049856-fa1a911d`。
