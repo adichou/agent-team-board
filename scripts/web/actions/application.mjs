@@ -469,8 +469,8 @@ function f_createApplicationActions(ports) {
   async function i_refreshWorkspaceApps(force = false) {
     return i_projectActions.refreshWorkspaceApps(taskComponents(), { force });
   }
-  async function refreshCommitStatus() {
-    return i_gitActions.refreshCommitStatusData(commitComponents());
+  async function refreshCommitStatus(opts = {}) {
+    return i_gitActions.refreshCommitStatusData(commitComponents(), opts);
   }
   function saveFileSnapshot() { i_boardActions.saveViewSnapshot({ state }); }
   // 先补齐共享面板默认值，避免其他域捕获尚未初始化的请求代号。

@@ -2209,6 +2209,7 @@ function f_createAppActions(components) {
     renderBoard();
     // REQ-20261211-009 SPEC-02：切到「已完成 / 已合入」档时立即拉取提交状态，不等下一个
     // 2 秒节拍，卡片「未提交」标记及时出现；离开两档不清空已拿到的数据（切回即走本入口）。
+    // BUG-20261220-019：切档属用户主动刷新，不带 poll 标记——不走轮询重建预算，失效即时重建。
     if (domains.board.COMMIT_LANES.includes(lane)) void refreshCommitStatus();
     domains.board.saveViewSnapshot({ state });
     return lane;

@@ -3626,8 +3626,12 @@ async function f_handleApi(req, res, u, pathname) {
   // 缓存，命中零 git log），git 失败 / 超时降级为仅账本聚合（perf.log kind:"degrade" 留痕）。
   if (req.method === 'GET' && pathname === '/api/commit/item-status') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    // BUG-20261220-019：前端主轮询链的请求带 poll=1 查询参数标记后台取数——这类请求的
+    // 失效重建走限频预算（连续失效不逐拍全量重扫）；用户主动刷新（切档立即拉取 / 重试 /
+    // 详情展开，不带标记）不受预算约束，失效即时重建。
+    const background = u.searchParams.get('poll') === '1';
     const statuses = {};
-    for (const rec of (await i_itemCommitStatusIndexAsync(dataDir, root)).values()) {
+    for (const rec of (await i_itemCommitStatusIndexAsync(dataDir, root, { background })).values()) {
       statuses[rec.itemId] = { commits: rec.commits, lastCommittedAt: rec.lastCommittedAt };
     }
     return f_sendJson(res, 200, { statuses });

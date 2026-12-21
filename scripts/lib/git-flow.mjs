@@ -1664,22 +1664,30 @@ export function i_itemOfCommit(dataDir, projectRoot, hashOrText) {
 // git 子进程挂起时按 60 秒超时冻结整个服务。
 
 // 异步缓存版（/api/commit/item-status 轮询链唯一通道，server.mjs handler await 调用）。
-// 相对被删除的同步版三点不同：
+// 相对被删除的同步版四点不同：
 //   ① git 扫描走异步子进程（f_gitAsync 同源通道），挂起 / 超时只影响本请求，失败降级为仅
 //      账本聚合并在 perf.log 留痕（kind:"degrade"）；
 //   ② git log 扫描结果进程内缓存，按 HEAD（rev-parse HEAD，毫秒级，远轻于全量 log）变化失效
 //      + 固定有效期兜底——缓存命中路径零 git log；HEAD 未出生（空仓库）同样命中缓存不再重试；
 //      有效期只兜 rev-parse 检测不到的罕见形态（徽标为参考信息，秒级~分钟级延迟可接受）；
-//   ③ 同一仓库的并发重建合并为一次扫描（在途 Promise 去重），异步化后接口可并发不再放大扫描量。
+//   ③ 同一仓库的并发重建合并为一次扫描（在途 Promise 去重），异步化后接口可并发不再放大扫描量；
+//   ④ BUG-20261220-019：后台轮询请求（handler 按 poll=1 查询参数识别）的失效重建带限频预算
+//      （ITEM_COMMIT_SCAN_POLL_BUDGET_MS）——真实仓库单次全量扫描秒级，「每两拍轮询之间都有
+//      新提交」时按 HEAD 失效逐拍全量重扫会把开销放大到每拍秒级；预算期内后台请求直接复用
+//      既有索引（徽标延迟秒级~分钟级，口径同②）。用户主动请求（切档立即拉取 / 重试 / 详情
+//      展开，不带 poll=1）不受预算约束，失效即时重建。
 // 响应口径不变：账本（committedItemIndex，每次请求现读现合并）∪ git 历史合并去重；
 // 返回 Map<itemId, { itemId, commits, lastCommittedAt }>。
 const f_itemCommitScanCache = new Map(); // projectRoot → { head, builtAt, byItem }
 const f_itemCommitScanInflight = new Map(); // projectRoot → Promise<byItem>（在途重建去重）
 const ITEM_COMMIT_SCAN_TTL_MS = 60_000;
+const ITEM_COMMIT_SCAN_POLL_BUDGET_MS = 15_000;
 
 // 私有：git 历史扫描（缓存命中零 git log；未命中在途去重后异步重建）。失败不缓存——
-// 下次请求重试，避免把「降级空索引」钉死一个有效期。
-async function f_itemCommitGitScanAsync(projectRoot) {
+// 下次请求重试，避免把「降级空索引」钉死一个有效期。opts.background 标记后台轮询请求，
+// 失效重建受限频预算约束（见上④）；用户主动请求缺省即时重建。
+async function f_itemCommitGitScanAsync(projectRoot, opts = {}) {
+  const background = opts.background === true;
   const headR = f_gitRaw(projectRoot, ['rev-parse', 'HEAD']);
   const head = headR.status === 0 ? String(headR.stdout || '').trim() : null;
   const cached = f_itemCommitScanCache.get(projectRoot);
@@ -1688,6 +1696,11 @@ async function f_itemCommitGitScanAsync(projectRoot) {
   }
   const inflight = f_itemCommitScanInflight.get(projectRoot);
   if (inflight) return inflight;
+  // 轮询预算（上④）：后台请求在预算期内遇到失效时不重扫，复用既有索引（builtAt 由
+  // 下方重建成功时刷新——预算因此天然限频：重建后至少间隔一个预算期才可能再次重扫）。
+  if (background && cached && Date.now() - cached.builtAt < ITEM_COMMIT_SCAN_POLL_BUDGET_MS) {
+    return cached.byItem;
+  }
   const build = (async () => {
     const byItem = new Map();
     if (head !== null) {
@@ -1725,8 +1738,10 @@ async function f_itemCommitGitScanAsync(projectRoot) {
 }
 
 // 包内接口：itemCommitStatusIndex 的异步缓存版（server.mjs 轮询 handler await 调用，
-// BUG-20261219-013 起为 /api/commit/item-status 唯一数据通道）。
-export async function i_itemCommitStatusIndexAsync(dataDir, projectRoot) {
+// BUG-20261219-013 起为 /api/commit/item-status 唯一数据通道）。opts.background 标记
+// 后台轮询请求（BUG-20261220-019，handler 按 poll=1 查询参数识别），失效重建受限频
+// 预算约束；缺省（用户主动请求）即时重建。
+export async function i_itemCommitStatusIndexAsync(dataDir, projectRoot, opts = {}) {
   const byItem = new Map();
   const merge = (itemId, hash, at) => {
     const rec = byItem.get(itemId) || { itemId, commits: [], lastCommittedAt: null };
@@ -1737,7 +1752,7 @@ export async function i_itemCommitStatusIndexAsync(dataDir, projectRoot) {
   for (const rec of i_committedItemIndex(dataDir).values()) {
     for (const h of rec.commits || []) merge(rec.itemId, h, rec.lastCommittedAt);
   }
-  const scan = await f_itemCommitGitScanAsync(projectRoot);
+  const scan = await f_itemCommitGitScanAsync(projectRoot, opts);
   for (const rec of scan.values()) {
     for (const h of rec.commits) merge(rec.itemId, h, rec.lastCommittedAt);
   }

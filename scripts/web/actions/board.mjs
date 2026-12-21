@@ -434,7 +434,10 @@ function f_createBoardInteractionActions(components) {
       // 提示重试，不伪装成未提交）。REQ-20261211-009 SPEC-02：只在用得到的档位拉取——
       // 「已完成 / 待测试」两档的卡片才有「未提交」标记，其余档位不请求；切到两档的立即
       // 拉取在 changeRequirementFilter（app.mjs），离开两档不清空已拿到的数据。
-      if (b?.initialized && f_COMMIT_LANES.includes(state.reqFilter)) await refreshCommitStatus();
+      // BUG-20261220-019：轮询取数标 background（poll=1 查询参数）——服务端对后台请求的
+      // 失效重建限频，连续失效（每拍之间都有新提交）不再逐拍全量重扫；用户主动刷新
+      // （切档立即拉取等）不带标记、即时重建。
+      if (b?.initialized && f_COMMIT_LANES.includes(state.reqFilter)) await refreshCommitStatus({ background: true });
       // BUG-20260910-004：全局任务面板随主轮询刷新（面板打开才拉取；内部签名剪枝；新任务出现 / 收尾移出自动反映）
       if (state.global.open) await refreshGlobal();
       // REQ-20261030-001：定时任务随主轮询刷新（任务模块页 / 全局面板在途时拉取；签名剪枝；
