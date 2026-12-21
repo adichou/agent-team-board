@@ -45,8 +45,27 @@ ok 1 - SC-PROJECT-12 构建页签快照恢复与未知模块回落
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:16:26.662Z · /Users/adichou/Documents/src/agent-team-board · c03626c13a3bc4d9a2ec889fa2e6588fe578ac52 · `node --test --test-name-pattern ^(?:SC-1 发布模块无左缘导航且直接落在版本计划内容|SC-4 非git空态照常且无左缘导航|SC-2 移除导航后版本页签与步骤页签操作不受影响)$ scripts/tests/ui/build/release-rail-removal-bug-20261221-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-1 发布模块无左缘导航且直接落在版本计划内容
+ok 2 - SC-2 移除导航后版本页签与步骤页签操作不受影响
+ok 3 - SC-4 非git空态照常且无左缘导航
+````
+
+- 2026-12-21T16:16:28.844Z · /Users/adichou/Documents/src/agent-team-board · c03626c13a3bc4d9a2ec889fa2e6588fe578ac52 · `node --test --test-name-pattern ^(?:SC-REMOVAL-01 构建模块导航只剩版本计划)$ scripts/tests/ui/build/branch-browse-removal-req-20261220-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-REMOVAL-01 构建模块导航只剩版本计划
+````
+
+- 2026-12-21T16:16:30.281Z · /Users/adichou/Documents/src/agent-team-board · c03626c13a3bc4d9a2ec889fa2e6588fe578ac52 · `node --test --test-name-pattern ^(?:SC-PROJECT-12 构建页签快照恢复与未知模块回落)$ scripts/tests/ui/project/project.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-PROJECT-12 构建页签快照恢复与未知模块回落
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-010/1797869659789-7a0f2f19`。
