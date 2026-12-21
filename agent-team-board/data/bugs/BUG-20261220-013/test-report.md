@@ -33,8 +33,15 @@ ok 3 - SC-03 解析不了转发目标时保持现状并提示
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:04:05.934Z · /Users/adichou/Documents/src/agent-team-board · 6575d2f0d36fd9a88eaf706a4f385f9412482080 · `node --test --test-name-pattern ^(?:SC-01 包装器转发目标默认进公开接口|SC-02 只认 exec node 的转发目标|SC-03 解析不了转发目标时保持现状并提示)$ scripts/tests/ui/build/release-diff-wrapper-bin-bug-20261220-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 包装器转发目标默认进公开接口
+ok 2 - SC-02 只认 exec node 的转发目标
+ok 3 - SC-03 解析不了转发目标时保持现状并提示
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-013/1797868922786-f5fff156`。
