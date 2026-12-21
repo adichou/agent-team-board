@@ -2,8 +2,9 @@
 // 「用例登记检查」之后，核对 README 规格清单与用例文档是否逐项对应——每项带编号规格在用例
 // 文档要有同编号条目、同样的完整规格文字和至少一个用例引用，且条目内要有自己的用例说明块
 //（没有时判「没有专用用例」，写「豁免专用用例：理由」可放行，REQ-20260916-008）。判定直接复用
-// 分析上报（REQ-20261201-001）的 i_verifySpecMapping，不另写一套；本模块只负责「从哪里取两份
-// 文档」和「怎么把结果说给开发者」：
+// 分析上报（REQ-20261201-001）的 i_verifySpecMapping，不另写一套；BUG-20261221-009 起，分析
+// 阶段以无红灯声明收尾的条目豁免「至少一个用例引用」（按落账声明识别，其余要求保持）；本模块
+// 只负责「从哪里取两份文档」和「怎么把结果说给开发者」：
 //   · 带独立工作区的条目（正式上报 / 回执）：先把本轮条目目录的文档提交到条目分支，再从这
 //     笔提交读取两份文档核对（做法与分析上报一致；来源分支不动，合回时软重置重新分组）。
 //   · 带独立工作区的条目（--dry-run）：试运行不提交，没有提交版本可读，按工作区当前的两份
@@ -19,6 +20,9 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_projectRootOfBoard, i_readStatus, i_resolveItemDir } from './core-base.mjs';
 import { i_commitAnalysisDocumentsToWorkBranch, i_readAnalysisDocumentsAt } from './git-flow.mjs';
 import { i_verifySpecMapping } from './refine-spec-mapping.mjs';
+// 无红灯声明留痕的读取在独立叶子模块（BUG-20261221-009）：直接经 refine-store 会成环
+//（refine-store → core → batch → 本模块）
+import { i_latestAnalysisTestResult } from './refine-analysis-result.mjs';
 import { i_readWorktree, i_worktreeItemDirOf } from './worktree.mjs';
 
 // 私有：工作区记录存在且目录仍有效（.git 指针在、未进入合回清理）时返回记录，否则 null。
@@ -44,14 +48,18 @@ function f_isGitProject(projectRoot) {
 // 私有：把判定结果整理成统一的返回形态与反馈文字。原因行逐条独占一行、行首直接是
 // 「规格 <编号> …」/「用例文档…」原因本身（不加项目符号），便于试运行与正式上报逐行对照；
 // 有豁免放行的规格编号时一并注明（REQ-20260916-008），让人分得清「有专用用例」和「豁免通过」。
-function f_verdict({ verdict, place }) {
+// noRedDeclared（BUG-20261221-009）：无红灯声明豁免用例引用要求时，通过文案改说实际核对了什么，
+// 不再写「均有对应用例」（无红灯形态本就没有用例）。
+function f_verdict({ verdict, place, noRedDeclared = false }) {
   const lines = [];
   let kind;
   const exempted = verdict.exempted || [];
   const exemptNote = exempted.length ? `（其中 ${exempted.join('、')} 豁免专用用例）` : '';
   if (verdict.ok && verdict.itemCount) {
     kind = 'pass';
-    lines.push(`规格映射核对通过：README ${verdict.itemCount} 项规格均有对应用例${exemptNote}`);
+    lines.push(noRedDeclared
+      ? `规格映射核对通过：README ${verdict.itemCount} 项规格同编号条目与规格文字一致（用例引用要求按分析阶段登记的无红灯声明豁免）${exemptNote}`
+      : `规格映射核对通过：README ${verdict.itemCount} 项规格均有对应用例${exemptNote}`);
   } else if (verdict.ok) {
     kind = 'skipped';
     lines.push('README 无编号规格，未做规格映射核对。');
@@ -99,5 +107,11 @@ export async function i_checkReportSpecMapping({ dataDir, itemId, dryRun = false
   } else {
     return { kind: 'unverified', lines: ['非 Git 项目没有提交版本可读，未做规格映射核对。'], itemCount: null, place: null, problems: [] };
   }
-  return f_verdict({ verdict: i_verifySpecMapping(docs), place });
+  // BUG-20261221-009：分析阶段以无红灯声明收尾的条目（最新一次完成的分析运行落账 noRedTests，
+  // i_latestAnalysisTestResult 的 declared 形态），开发上报的映射核对套用同一豁免——缺用例引用
+  // 不再拦下，其余要求保持；开发新增了已登记用例（引用块出现）时豁免自然不生效，走常规核对。
+  // 分析在旧版本完成（无声明记录）的存量条目不豁免、不追溯。
+  const declared = i_latestAnalysisTestResult(dataDir, itemId);
+  const noRedDeclared = declared?.kind === 'declared';
+  return f_verdict({ verdict: i_verifySpecMapping({ ...docs, noRedDeclared }), place, noRedDeclared });
 }

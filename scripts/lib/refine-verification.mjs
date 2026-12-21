@@ -90,20 +90,49 @@ function f_resolveSwiftBlock(root, block, index) {
   } catch (error) { throw new Error(`${where}${error.message}`); }
 }
 
+// 私有：项目自身范围（排除 node_modules、.git 与看板目录 agent-team-board 等第三方/非项目自身
+// 目录）是否存在 .ts 系测试文件（.test.ts / .test.tsx / .test.mts / .test.cts）——BUG-20261221-009：
+// 技术栈一致性门槛的判定依据。目录读取失败按「不存在」处理，不在引用解析层放大故障；符号链接
+// 目录不跟随（依赖目录指向宿主仓时不误判，遍历不越出项目根）。
+function f_hasTsTestFiles(root) {
+  const f_SKIP_DIRS = new Set(['node_modules', '.git', 'agent-team-board']);
+  const f_TS_TEST_FILE_RE = /\.test\.(?:ts|tsx|mts|cts)$/i;
+  const walk = (dir) => {
+    let rows;
+    try { rows = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+    for (const row of rows) {
+      if (typeof row.isSymbolicLink === 'function' && row.isSymbolicLink()) continue;
+      const name = String(row.name);
+      if (typeof row.isFile === 'function' && row.isFile()) {
+        if (f_TS_TEST_FILE_RE.test(name)) return true;
+        continue;
+      }
+      const isDirectory = typeof row.isDirectory === 'function' && row.isDirectory();
+      if (isDirectory && !f_SKIP_DIRS.has(name) && walk(path.join(dir, name))) return true;
+    }
+    return false;
+  };
+  return walk(root);
+}
+
 // 私有：每个引用按围栏语言解析后收集所有错误一次反馈。existingRaw 为领取时已有的引用块原文
 //（REQ-20261125-004 SPEC-05）：全部引用块照旧解析（解析不了的照旧拒绝），但只有本轮新登记的
 // 引用块进入核验集合——领取时已有的用例不执行、不 lint。返回 { files, swift }：files 是 JS 引用
 // 按文件归组的用例名集合（filename → Set）；swift 是 Swift 引用清单（file\u0000method 去重）。
 function f_references(root, blocks, existingRaw = new Set()) {
   const files = new Map(), swift = new Map(), errors = [];
-  // BUG-20261217-017：项目识别为 TypeScript（清单声明 typescript，与领取回执生成约定同源）时，
-  // 本轮新登记的 JS 围栏引用指向 JS 系扩展名（.js/.mjs/.cjs）测试文件即判定技术栈不一致，
-  // 并入引用解析错误一次反馈；检测在解析之后、lint 与红灯执行之前，拒绝不落完成账本。
-  const tsProject = i_getLanguages(root).includes('ts');
-  // BUG-20261220-001：项目没有显式声明 atb.language、只是因清单声明 typescript 依赖被自动识别为 TS 时，
-  // 「TS」只是检测结果——项目可能其实是 JS 项目（如仅为解析 TS 源码而声明 typescript）。此时拒绝提示追加
-  // 一句声明出路；显式声明 ts 的项目已明说自己是 TS，不带这句（条目建议，不改判定）。
-  const languageUndeclared = tsProject && i_readManifestLanguage(root).declared === null;
+  // BUG-20261217-017：项目识别为 TypeScript 时，本轮新登记的 JS 围栏引用指向 JS 系扩展名
+  //（.js/.mjs/.cjs）测试文件即判定技术栈不一致，并入引用解析错误一次反馈；检测在解析之后、
+  // lint 与红灯执行之前，拒绝不落完成账本。
+  // BUG-20261221-009：TS 识别依据从「清单是否声明 typescript 依赖」改为项目自身实际的测试文件
+  // 形态——显式声明 atb.language 为 ts 恒为 TS、显式声明 js 恒不为 TS（REQ-20261218-014 分支
+  // 不变）；未声明时按项目自身范围是否存在 .ts 系测试文件判定（排除 node_modules、.git 与看板
+  // 目录）。清单声明 typescript 只说明项目能处理 TS，不代表项目自身用 TS 写测试；声明尚未写入
+  // 的「把项目语言声明为 JS」类需求自身（测试是 .mjs）由此不再被锁死。
+  const languageDeclared = i_readManifestLanguage(root).declared;
+  const languageUndeclared = languageDeclared === null;
+  const tsProject = languageDeclared === 'ts'
+    || (languageUndeclared && i_getLanguages(root).includes('ts') && f_hasTsTestFiles(root));
   blocks.forEach((block, index) => {
     try {
       if (existingRaw.has(block.body)) return; // 领取时已有的登记：只解析不核验
@@ -114,7 +143,12 @@ function f_references(root, blocks, existingRaw = new Set()) {
       } else {
         const ref = f_resolveBlock(root, block, index);
         if (tsProject && i_languageOfFilePath(ref.file) === 'js') {
-          throw new Error(`测试文件 ${ref.file} 与项目源码技术栈不一致：项目识别为 TypeScript，测试用例应使用 .ts 扩展名（.test.ts 命名）${languageUndeclared ? '；如项目以 JS 编写，可在 package.json 声明 "atb": { "language": "js" }（即 atb.language 显式声明），声明后 JS 系扩展名的用例不再被拒' : ''}`);
+          // BUG-20261220-001：未声明 atb.language 的项目「TS」只是检测结果，拒绝提示写明判定依据
+          //（项目自身实际存在 .ts 测试文件）并保留声明出路；显式声明 ts 的项目已明说自己是 TS，
+          // 不带判定依据与出路（分支行为不变）。
+          throw new Error(languageUndeclared
+            ? `测试文件 ${ref.file} 与项目源码技术栈不一致：项目未声明 atb.language，按项目自身测试文件形态判定——项目自身实际存在 .ts 测试文件，识别为 TypeScript，测试用例应使用 .ts 扩展名（.test.ts 命名）；如项目以 JS 编写，可在 package.json 声明 "atb": { "language": "js" }（即 atb.language 显式声明），声明后 JS 系扩展名的用例不再被拒`
+            : `测试文件 ${ref.file} 与项目源码技术栈不一致：项目识别为 TypeScript，测试用例应使用 .ts 扩展名（.test.ts 命名）`);
         }
         if (!files.has(ref.filename)) files.set(ref.filename, new Set());
         files.get(ref.filename).add(ref.caseName);
@@ -238,7 +272,13 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
     reason = String(reason).trim();
     if (!reason) throw new Error('--no-red-tests 声明必须携带非空 --reason 原因');
     if ([...reason].length > 200) throw new Error('无红灯声明 reason 超过 200 字，请精简原因');
-    if (blocks.length) throw new Error('--no-red-tests 声明与已有 code-ref-js / code-ref-swift 引用冲突：请去掉声明按常规核验');
+    // BUG-20261221-009：冲突报错同时写明两条出路——去掉声明按常规红灯核验，或去掉引用块按
+    // 无红灯声明收尾（编号规格的用例引用要求随声明豁免）；不让执行者两条路各试一遍才发现被锁死。
+    if (blocks.length) {
+      throw new Error('--no-red-tests 声明与已有 code-ref-js / code-ref-swift 引用冲突，两条出路二选一：'
+        + '① 去掉声明按常规核验（登记的引用将执行 lint 与红灯核验）；'
+        + '② 去掉引用块按无红灯声明收尾（编号规格的用例引用要求随声明豁免，其余映射要求保持）');
+    }
     return { noRedTests: true, reason };
   }
   if (!blocks.length) throw new Error(`test-cases.md 缺少 code-ref-js / code-ref-swift 引用块，请逐例登记，例如：\n${f_REF_EXAMPLE}`);

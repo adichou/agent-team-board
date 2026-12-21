@@ -1030,7 +1030,9 @@ function f_rejectSpecMapping(problems, place, exempted = []) {
 // 读取 README 与用例文档核对规格映射；映射不一致抛错退回——提交保留在条目分支、来源分支
 // 不动，修正后原 RUN-ID 重报，ATB 从新提交复核。本轮登记的测试与装配文件仍留在工作区，
 // 沿用原口径随开发收口合回。无差异（如退回重报但文档未再改动）时按条目分支头的提交版本核对。
-async function f_commitWorktreeAnalysisRound({ run, wtRun, dir }) {
+// noRedDeclared（BUG-20261221-009）：本次 done 携带理由合规的无红灯声明时豁免「每项规格至少
+// 一个用例引用」的映射要求（其余要求保持）。
+async function f_commitWorktreeAnalysisRound({ run, wtRun, dir, noRedDeclared = false }) {
   const landed = await i_commitAnalysisDocumentsToWorkBranch({
     worktreePath: wtRun.path,
     itemDir: dir,
@@ -1039,7 +1041,7 @@ async function f_commitWorktreeAnalysisRound({ run, wtRun, dir }) {
   });
   const rev = landed.status === 'committed' ? landed.commits.doc.hash : 'HEAD';
   const docs = i_readAnalysisDocumentsAt({ root: wtRun.path, itemDir: dir, rev });
-  const verdict = i_verifySpecMapping({ readme: docs.readme, cases: docs.cases });
+  const verdict = i_verifySpecMapping({ readme: docs.readme, cases: docs.cases, noRedDeclared });
   if (!verdict.ok) {
     const place = landed.status === 'committed'
       ? `条目分支提交 ${String(landed.commits.doc.hash).slice(0, 7)}`
@@ -1052,12 +1054,13 @@ async function f_commitWorktreeAnalysisRound({ run, wtRun, dir }) {
 // 私有：不带工作区条目的分析上报映射核验（REQ-20261201-001 SPEC-03/04）：分析产出已由
 // i_commitRefineOutputs 提交入库，从 doc 组提交（无差异时为分支头）的版本读取两份文档核对
 // 规格映射；不一致抛错退回，运行不记完成，已入库的提交保留（重报只补新差异）。非 git 项目
-// 没有提交版本可读，跳过映射核验。
-function f_verifyBoardSpecMapping({ dataDir, run, dir, commit }) {
+// 没有提交版本可读，跳过映射核验。noRedDeclared（BUG-20261221-009）与工作区路径同口径：
+// 无红灯声明收尾时豁免「每项规格至少一个用例引用」。
+function f_verifyBoardSpecMapping({ dataDir, run, dir, commit, noRedDeclared = false }) {
   if (commit.status !== 'committed' && commit.reason !== 'nothing-to-commit') return;
   const rev = commit.commits.doc ? commit.commits.doc.hash : 'HEAD';
   const docs = i_readAnalysisDocumentsAt({ root: i_projectRootOfBoard(dataDir), itemDir: dir, rev });
-  const verdict = i_verifySpecMapping({ readme: docs.readme, cases: docs.cases });
+  const verdict = i_verifySpecMapping({ readme: docs.readme, cases: docs.cases, noRedDeclared });
   if (!verdict.ok) {
     const place = commit.commits.doc ? `提交 ${String(commit.commits.doc.hash).slice(0, 7)}` : '分支头提交';
     f_rejectSpecMapping(verdict.problems, place, verdict.exempted);
@@ -1223,7 +1226,7 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
     // 未收尾、条目保持原状；人工处理后用原 RUN-ID 重试，已入库的组不重复提交。
     const commit = wtRun
       ? (run.specMapping
-        ? await f_commitWorktreeAnalysisRound({ run, wtRun, dir })
+        ? await f_commitWorktreeAnalysisRound({ run, wtRun, dir, noRedDeclared: declaration.noRedTests === true })
         : {
           // REQ-20261201-001 SPEC-06：本功能启用前领取的在途运行沿用原回执规则——分析产出留在工作区
           status: 'skipped',
@@ -1242,7 +1245,7 @@ export async function i_finishRefineRun(dataDir, runId, { result, summary = '', 
       });
     // REQ-20261201-001 SPEC-03/04：不带工作区的运行在系统提交后按提交版文档核对规格映射
     //（带工作区的运行已在条目分支提交后核对过）；非 git 项目没有提交版本，跳过。
-    if (!wtRun && run.specMapping) f_verifyBoardSpecMapping({ dataDir, run, dir, commit });
+    if (!wtRun && run.specMapping) f_verifyBoardSpecMapping({ dataDir, run, dir, commit, noRedDeclared: declaration.noRedTests === true });
     Object.assign(run, declaration);
     run.phase = 'done';
     run.summary = summary;
@@ -1395,29 +1398,11 @@ export function i_releaseRefineRun(dataDir, runId, { reason = '' } = {}) {
   f_releaseRefineLockIf(dataDir, (l) => l.runId === runId || l.owner === run.owner);
   return { ok: true, runId, itemId: run.itemId };
 }
-export function i_latestAnalysisTestResult(dataDir, itemId) {
-  const dir = f_refineRunsDir(dataDir);
-  if (!fs.existsSync(dir)) return null;
-  const runs = fs.readdirSync(dir)
-    .map((n) => f_readJson(path.join(dir, n, 'run.json')))
-    .filter((r) => r && r.itemId === itemId && r.phase === 'done')
-    .sort((a, b) =>
-      String(b.finishedAt || b.createdAt || '').localeCompare(String(a.finishedAt || a.createdAt || '')) ||
-      String(b.runId).localeCompare(String(a.runId)));
-  const latest = runs[0];
-  if (!latest) return null;
-  if (latest.noRedTests) return { kind: 'declared', reason: String(latest.reason || ''), at: latest.finishedAt || null };
-  const evidence = latest.analysisTests;
-  if (evidence && Number.isInteger(evidence.executed) && evidence.executed > 0) {
-    return {
-      kind: 'executed',
-      executed: evidence.executed,
-      expectedRed: Number.isInteger(evidence.expectedRed) ? evidence.expectedRed : evidence.executed,
-      at: latest.finishedAt || null,
-    };
-  }
-  return null;
-}
+// 条目最近一次已完成分析运行的用例结论（无红灯声明 / 红灯执行证据）：BUG-20261221-009 起实现
+// 下沉到独立叶子模块 refine-analysis-result.mjs（report-spec-mapping 的开发上报豁免同样要用，
+// 而 report-spec-mapping 与本模块之间存在经 core → batch 的依赖环）；此处原位再导出保持既有
+// 导入面（server.mjs 等）不变。
+export { i_latestAnalysisTestResult } from './refine-analysis-result.mjs';
 function f_refineLoopStatePath(dataDir) {
   return path.join(f_refineDir(dataDir), 'loop.json');
 }

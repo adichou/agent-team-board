@@ -148,11 +148,15 @@ function f_caseSpecEntries(text) {
 
 // 私有：「没有专用用例」问题行（REQ-20260916-008）——写明规格编号、被复用的用例（引用块里登记
 // 的测试文件与方法，多条逐个列出；登记内容不可解析时如实说明）与豁免/补块的标准形态。
+// BUG-20261221-009：条目范围内没有任何引用块时（无红灯声明收尾形态）如实说明「没有用例引用」，
+// 不再误报「登记内容不可解析」。
 function f_noDedicatedCaseProblem(id, entry) {
   const parsed = entry.refEntries.filter(Boolean);
   const reuse = parsed.length
     ? `只复用了 ${parsed.map((ref) => `\`${ref.path}\` 的 \`${ref.method}\``).join('、')}`
-    : '复用了条目下引用块指向的用例，登记内容不可解析';
+    : entry.refEntries.length
+      ? '复用了条目下引用块指向的用例，登记内容不可解析'
+      : '条目范围内没有用例引用';
   return `规格 ${id} 没有专用用例（条目范围内没有 ##### SC-xx 用例说明块，${reuse}）：`
     + '请在该规格条目内补「##### SC-数字 用例名」说明块，或写一行「豁免专用用例：理由」（全角冒号、理由非空）豁免';
 }
@@ -180,7 +184,11 @@ export function i_caseSpecScIds(cases) {
 // itemCount = README 带编号规格的项数（0 表示无编号规格、没有映射要求），供调用方写
 // 「N 项规格均有对应用例」这类反馈（REQ-20261201-003 开发上报复用）；exempted = 写了有效豁免行
 // 而放行的规格编号清单（REQ-20260916-008），供调用方在反馈里注明「豁免通过」。
-export function i_verifySpecMapping({ readme, cases } = {}) {
+// noRedDeclared（BUG-20261221-009）：本次收尾携带理由合规的无红灯声明时置 true——豁免「每项规格
+// 至少一个用例引用」的检查，其余要求保持（同编号条目、完整规格文字一致、专用用例块或有效豁免行、
+// 编号重复、多余条目）；分析侧由 refine done 的声明直接传入，开发上报侧按分析阶段落账的声明
+//（i_latestAnalysisTestResult 的 declared 形态）套用同一豁免。缺省 false 行为不变。
+export function i_verifySpecMapping({ readme, cases, noRedDeclared = false } = {}) {
   const items = f_readmeSpecItems(readme);
   if (!items.length) return { ok: true, problems: [], itemCount: 0, exempted: [] }; // README 没有编号规格清单：没有映射要求
   const problems = [];
@@ -205,7 +213,9 @@ export function i_verifySpecMapping({ readme, cases } = {}) {
     if (!f_normalizeSpecText(entry.text).includes(f_normalizeSpecText(item.text))) {
       problems.push(`规格 ${item.id} 的完整规格文字与用例文档不一致`);
     }
-    if (!entry.refs) {
+    // BUG-20261221-009：无红灯声明收尾形态豁免「每项规格至少一个用例引用」；引用块出现（如开发
+    // 新增已登记用例）时走常规核对，专用用例块或有效豁免行要求两种形态都保持。
+    if (!entry.refs && !noRedDeclared) {
       problems.push(`规格 ${item.id} 没有用例引用（code-ref-js / code-ref-swift）`);
     } else if (!entry.scBlocks) {
       // REQ-20260916-008：有引用而没有自己的用例说明块 = 没有专用用例；有效豁免行放行并记录编号。
