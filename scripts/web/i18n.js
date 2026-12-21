@@ -2445,10 +2445,17 @@ const EN_CLI = {
   '暂无版本计划：点右上「＋ 新建版本」创建（只填版本号，范围自动为当前已合入条目）': 'No release plans yet: click “＋ New plan” at the top right (version number only; scope is all currently merged items)',
   '稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定，发布检查需求不计入）；发布检查需求在版本从不稳定变为稳定时自动创建并直接置为已接受。': 'Stability is re-evaluated and persisted by the server as item statuses change (accepted / planned / in-progress items make the version unstable, while release-check requirements are not counted); release-check requirements are created automatically and accepted in place whenever the version becomes stable again.',
   '本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。': 'This tab is a read-only quote; the changelog entry is generated in CHANGELOG.md by the release-check requirement.',
-  '正在等待 npm 返回验证网址…': 'Waiting for npm to return the verification URL…',
-  '请在浏览器完成验证': 'Finish verification in your browser',
-  // BUG-20261221-004：系统打开命令失败时 otp 面板的「请手动打开」提示（openFailed 标记的数据面由 SC-2 守护）
-  '浏览器自动打开失败，请点击上方链接手动打开。': 'The browser could not be opened automatically; click the link above to open it manually.',
+  // BUG-20261220-005 网页验证等待面板重构：发起中状态行 /「打开验证页」入口 / 时效说明 /
+  // 网址退路行 / 已等待时长（插值句见 EN_DYNAMIC 同编号区块）；说明行按独立文本节点拆分登记
+  '已发起网页验证，正在获取验证网址…': 'Web verification started — fetching the verification URL…',
+  '打开验证页': 'Open verification page',
+  'npm 已返回验证链接，请在浏览器完成验证（': 'npm has returned the verification link; finish verification in your browser (',
+  '看板已尝试自动打开浏览器，未弹出时请手动打开': 'the board has tried to open it automatically — open it manually if nothing popped up',
+  // BUG-20261221-004：系统打开命令失败时 otp 面板的手动打开提示（openFailed 标记的数据面由 SC-2 守护）
+  '浏览器自动打开失败，请点击「打开验证页」手动打开': 'the browser could not be opened automatically; click "Open verification page" to open it manually',
+  '）。': ').',
+  '链接约 5 分钟内有效': 'The link is valid for about 5 minutes',
+  '无法自动打开时可访问：': 'If it does not open, visit: ',
   '验证码': 'One-time code',
   '网页验证': 'Web verification',
   '提交验证码': 'Submit code',
@@ -2978,8 +2985,12 @@ const EN_DYNAMIC = {
   // REQ-20261210-005 npm 两步验证：EOTP 面板错误原文前缀与网页验证失败 / 超时 / 取消反馈（动态拼接，
   // 插值槽内是 npm 原文，保持不译）
   'npm 发布需要两步验证：◇': 'npm release requires two-factor authentication: $1',
-  '网页验证未完成：◇': 'Web verification did not complete: $1',
+  // BUG-20261220-005 EXPECT-04：链接已交出但未在有效期内完成验证的失败兜底句（npm 原文降为尾部
+  // 详情，插值槽内原样透传）；「网页验证未完成：◇」旧模板随旧文案退役删除
+  '网页验证未完成：验证链接未在有效期内完成验证。可重试网页验证或改用验证码方式（npm 详情：◇）': 'Web verification did not complete: the verification link was not used to finish verification within its validity period. Retry web verification or use the code method instead (npm detail: $1)',
   '网页验证未完成：◇。该账号可能仅支持验证器验证码，请改用验证码方式': 'Web verification did not complete: $1. This account may only support authenticator codes — use the code method instead',
+  // BUG-20261220-005 EXPECT-03：等待面板的已等待时长（◇ = 秒数，按服务端发起时间连续计算）
+  '已等待 ◇ 秒': 'Waited $1 s',
   // BUG-20261215-010：script 自身启动失败（npm 未被启动）的明确提示——插值槽内是 script 的报错行，保持不译
   '无法启动终端包装命令 script：◇。请在终端执行 npm publish 完成验证，或在下方输入验证器验证码': 'Cannot start the terminal wrapper command script: $1. Run npm publish in a terminal to complete verification, or enter an authenticator code below',
   '验证等待超时：可重试网页验证或改用验证码方式': 'Verification wait timed out: retry web verification or use the code method instead',

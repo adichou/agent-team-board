@@ -233,6 +233,9 @@ function f_createBuildActions(components) {
     if (v0 && state.step === 'info' && (!state.changelog || state.changelog.verId !== v0.id)) ensureChangelog();
     if (v0 && state.step === 'diff' && (!state.diff || state.diff.verId !== v0.id)) ensureReleaseDiff();
     ensureReleasePoll();
+    // BUG-20261220-005 EXPECT-03：等待态轮询随生命周期自愈重启——刷新 / 重进发布页后等待中的
+    // 运行详情已带 otp，由此恢复 2 秒等待轮询，等待面板（已等待时长、验证网址出现）继续跟踪。
+    ensureOtpPoll();
   }
   function render(...args) { renderView(...args); reconcileLifecycle(); }
 
@@ -701,13 +704,18 @@ function f_createBuildActions(components) {
   function ensureOtpPoll() {
     if (state.tab !== 'versions' || state.step !== 'release') { stopOtpPoll(); return; }
     const rel = state.rel;
-    if (!(rel?.runs || []).some((r) => r.status === 'running' && r.otp)) return;
+    // BUG-20261220-005 EXPECT-01：发起请求在途（webAuthBusy）时页面 runs 还停在失败态、运行
+    // 详情尚未带 otp，同样维持等待轮询——等接口返回才启动会错过整个等待期（等待面板只能靠
+    // 手动刷新出现，正是本单修的缺口）。
+    if (!(rel?.runs || []).some((r) => r.status === 'running' && r.otp) && !rel?.webAuthBusy) return;
     if (state.otpPollTimer) return;
     state.otpPollTimer = setInterval(async () => {
       const active = (state.rel?.runs || []).find((r) => r.status === 'running' && r.otp);
-      if (!active) { stopOtpPoll(); return; }
+      // BUG-20261220-005 EXPECT-01：发起在途而页面 runs 未更新时，轮询目标回落到点击时记录的运行
+      const pendingId = state.rel?.webAuthBusy ? state.rel.webAuthRunId : null;
+      if (!active && !pendingId) { stopOtpPoll(); return; }
       try {
-        const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active.id)}?project=${encodeURIComponent(state.project || '')}`);
+        const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active?.id || pendingId)}?project=${encodeURIComponent(state.project || '')}`);
         const data = await r.json();
         if (!r.ok) return;
         const run = data.run;
@@ -784,6 +792,15 @@ function f_createBuildActions(components) {
     const rel = state.rel;
     const run = otpTargetRun(rel);
     if (!rel || !run) return;
+    // BUG-20261220-005 EXPECT-01：点击立即给出进行中反馈——按钮置灰不可重复点击、面板显示
+    // 「已发起网页验证，正在获取验证网址…」，并提前启动等待态轮询。web-auth 接口要等验证收尾
+    // 才返回，等它回来再渲染会让页面从点击到收尾全程无反馈（本单修的缺口）；发起失败的既有
+    // 错误 toast 分流不变。
+    if (rel.webAuthBusy) return;
+    rel.webAuthBusy = true;
+    rel.webAuthRunId = run.id;
+    render();
+    ensureOtpPoll();
     try {
       const r = await fetch(`/api/build-publish/run/${encodeURIComponent(run.id)}/web-auth?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await r.json();
@@ -795,6 +812,10 @@ function f_createBuildActions(components) {
       render();
     } catch (e) {
       toast(`✕ ${e.message}`, true);
+    } finally {
+      rel.webAuthBusy = false;
+      rel.webAuthRunId = null;
+      render();
     }
   }
   async function doNpmWebAuthCancel() {

@@ -398,9 +398,11 @@ async function f_publishNpmStep(dataDir, root, id, { precheck = false } = {}) {
 // 验证网址只保存在内存（f_webAuths），任何磁盘文件（run.json、日志）都不含网址与验证码。
 const f_webAuths = new Map(); // 运行编号 → { child, timer, url, opened, openFailed, timedOut }
 // 内部：运行在途网页验证的状态（等待期间附带 otp 字段——网址未解析出时为空对象；
-// BUG-20261221-004：系统打开命令失败时附带 openFailed 标记，页面据此提示手动打开，
-// 失败详情与网址同口径只进内存、不落盘）。
-export function i_otpStateOf(id) { const st = f_webAuths.get(String(id)); if (!st) return null; return { ...(st.url ? { url: st.url } : {}), ...(st.openFailed ? { openFailed: true } : {}) }; }
+// BUG-20261221-004：系统打开命令失败时附带 openFailed 标记，页面据此提示手动打开；
+// BUG-20261220-005 EXPECT-03：附带发起时间 startedAt（ISO 字符串），页面据此显示已等待
+// 时长，刷新 / 重进发布页后按同一发起时间连续计算、不归零。失败详情、网址与发起时间
+// 同口径只进内存、不落盘）。
+export function i_otpStateOf(id) { const st = f_webAuths.get(String(id)); if (!st) return null; return { ...(st.url ? { url: st.url } : {}), ...(st.openFailed ? { openFailed: true } : {}), ...(st.startedAt ? { startedAt: st.startedAt } : {}) }; }
 // 私有：系统默认浏览器的打开命令（BUG-20261221-004 EXPECT-01 平台口径）——macOS 走 open，Linux 走 xdg-open。
 const f_openCommandOf = () => (process.platform === 'darwin' ? 'open' : 'xdg-open');
 // 私有：用系统默认浏览器打开授权网址（BUG-20261221-004）——npm 的网页授权把打开浏览器的动作
@@ -488,7 +490,7 @@ export async function i_startNpmWebAuth(dataDir, root, id) {
     // （--browser=false 时 npm 只打印网址、没有回车读取），stdin 接 /dev/null 不影响功能；
     // stdout/stderr 仍由看板读取。
     const child = liteChildProcess.spawn('script', ['-q', '/dev/null', 'npm', 'publish', npm.tarball, '--registry', npm.registry, '--browser=false'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    const st = { child, timer: null, url: null, opened: false, openFailed: false, timedOut: false };
+    const st = { child, timer: null, url: null, opened: false, openFailed: false, timedOut: false, startedAt: new Date().toISOString() };
     f_webAuths.set(id, st);
     const finished = new Promise((resolve) => {
       let out = '', err = '';
@@ -533,7 +535,13 @@ export async function i_startNpmWebAuth(dataDir, root, id) {
       return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message, kind: 'web-auth' }; });
     }
     const reason = output ? f_npmReason(output) : 'npm 未提供错误信息';
-    const message = st.url ? `网页验证未完成：${reason}` : `网页验证未完成：${reason}。该账号可能仅支持验证器验证码，请改用验证码方式`;
+    // BUG-20261220-005 EXPECT-04：链接已交出（用户未能在有效期内打开完成验证）与「账号不支持
+    // 网页验证」分流为两条文案——前者说明真实原因（验证链接未在有效期内完成验证）并给出重试 /
+    // 改用验证码指引，npm 的 E404 等原文降为尾部详情；后者维持既有回退文案（SC-6 护栏不动）。
+    // 看板自身等待上限（st.timedOut）与用户取消的既有文案不在此分支，维持现状。
+    const message = st.url
+      ? `网页验证未完成：验证链接未在有效期内完成验证。可重试网页验证或改用验证码方式（npm 详情：${reason}）`
+      : `网页验证未完成：${reason}。该账号可能仅支持验证器验证码，请改用验证码方式`;
     f_stepFailed(dataDir, id, 'publish', message);
     return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message, kind: 'web-auth' }; });
   } finally { active.delete(key); }

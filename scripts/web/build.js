@@ -463,6 +463,14 @@ const ATBBuild = (() => {
     </div>`;
   }
 
+  // BUG-20261220-005 EXPECT-03：按 otp 发起时间（服务端内存附带 startedAt）计算已等待秒数；
+  // 发起时间缺失或不可解析时返回 null（不显示时长，避免误显「已等待 0 秒」）。
+  function f_webAuthElapsedSeconds(startedAt) {
+    const started = Date.parse(startedAt || '');
+    if (Number.isNaN(started)) return null;
+    return Math.max(0, Math.round((Date.now() - started) / 1000));
+  }
+
   function npmOutcomePanel(v, run, rel) {
     // npm 上传失败 / 待核对出口（REQ-20261127-003 / REQ-20261210-005 口径，作用于 publish 步）。
     // BUG-20261218-019：Git 发布已成功而 npm 被跳过的历史运行（publish 步 skipped）同样开查询
@@ -470,11 +478,33 @@ const ATBBuild = (() => {
     // 等待两步验证（otpRequired）时补传入口收起，先查询 / 先验证。
     const step = (run.steps || []).find((s) => s.key === 'publish');
     const skippedNpm = run.status === 'succeeded' && step?.status === 'skipped' && !!run.npm?.registry;
-    if (!skippedNpm && (run.status !== 'failed' || !run.npm?.registry)) return '';
-    if (!skippedNpm && !(run.npmPending || step?.otpRequired || step?.uploadReady)) return '';
+    // BUG-20261220-005：等待两步验证的运行（running 且带 otp 内存状态）放行进等待面板——
+    // 此前守卫只认 failed，运行重启进入 running 后整个面板分支不可达，等待反馈无从呈现。
+    const waitingOtp = run.status === 'running' && !!run.otp;
+    if (!skippedNpm && !waitingOtp && (run.status !== 'failed' || !run.npm?.registry)) return '';
+    if (!skippedNpm && !waitingOtp && !(run.npmPending || step?.otpRequired || step?.uploadReady)) return '';
+    // BUG-20261220-005 EXPECT-01/02/03：等待面板按「发起中 → 网址已呈现」两态组织，信息层级
+    // 自上而下——发起中显示状态行与「取消等待」；网址出现后为醒目验证区块：说明行（手动打开
+    // 语义，自动打开失败换措辞）→「打开验证页」链接按钮（新标签打开）→ 时效说明 + 已等待时长
+    // （每轮轮询刷新）+ 网址原文退路 →「取消等待」。
     if (run.status === 'running' && run.otp) {
+      if (!run.otp.url) {
+        return `<div class="bld-otp-panel" role="note">
+          <p role="status">已发起网页验证，正在获取验证网址…</p>
+          <button type="button" class="btn small" data-rel-webauth-cancel>取消等待</button>
+        </div>`;
+      }
+      const elapsed = f_webAuthElapsedSeconds(run.otp.startedAt);
+      const openNote = run.otp.openFailed
+        ? '浏览器自动打开失败，请点击「打开验证页」手动打开'
+        : '看板已尝试自动打开浏览器，未弹出时请手动打开';
+      // 说明文案按独立文本节点拆分（i18n 层按节点整段匹配词条）；已等待时长独立成行（role=timer）。
       return `<div class="bld-otp-panel" role="note">
-        <p>${run.otp.url ? `请在浏览器完成验证：<a href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">${i_esc(run.otp.url)}</a>${run.otp.openFailed ? '<span class="muted small">浏览器自动打开失败，请点击上方链接手动打开。</span>' : ''}` : '正在等待 npm 返回验证网址…'}</p>
+        <p>npm 已返回验证链接，请在浏览器完成验证（${openNote}）。</p>
+        <p><a class="btn small" href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">打开验证页</a></p>
+        <p class="muted small">链接约 5 分钟内有效</p>
+        ${elapsed === null ? '' : `<p class="muted small" role="timer">已等待 ${elapsed} 秒</p>`}
+        <p class="muted small">无法自动打开时可访问：<a href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">${i_esc(run.otp.url)}</a></p>
         <button type="button" class="btn small" data-rel-webauth-cancel>取消等待</button>
       </div>`;
     }
@@ -493,7 +523,8 @@ const ATBBuild = (() => {
           <input type="text" id="bldRelOtp" value="${i_esc(rel?.otpCode || '')}" autocomplete="off"></label>
         <span class="muted small" role="status">${i_esc(rel?.otpHint || '')}</span>
         <button type="button" class="btn small" data-rel-otp="${i_esc(run.id)}">提交验证码</button>
-        <button type="button" class="btn small quiet" data-rel-webauth>网页验证</button>` : ''}
+        <button type="button" class="btn small quiet" data-rel-webauth${rel?.webAuthBusy ? ' disabled' : ''}>网页验证</button>
+        ${rel?.webAuthBusy ? '<span class="muted small" role="status">已发起网页验证，正在获取验证网址…</span>' : ''}` : ''}
     </div>`;
   }
 
