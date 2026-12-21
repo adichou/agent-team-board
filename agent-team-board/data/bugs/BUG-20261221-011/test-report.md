@@ -41,8 +41,23 @@ ok 1 - SC-06 看板单跑 suite 用例按带链实参真实运行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:29:55.304Z · /Users/adichou/Documents/src/agent-team-board · 0c83999092da9025732566c9dede9e74b1365ab1 · `node --test --test-name-pattern ^(?:SC-01 分析核验对 suite 内用例生成带链过滤实参|SC-02 合回验证对 suite 内用例生成带链过滤实参|SC-03 嵌套 suite 用例实参带完整类型链|SC-04 XCTestCase 类方法实参同规则覆盖|SC-05 全量失败重跑实参带 suite 链)$ scripts/tests/bin/tasks/swift-suite-filter-bug-20261221-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分析核验对 suite 内用例生成带链过滤实参
+ok 2 - SC-02 合回验证对 suite 内用例生成带链过滤实参
+ok 3 - SC-03 嵌套 suite 用例实参带完整类型链
+ok 4 - SC-04 XCTestCase 类方法实参同规则覆盖
+ok 5 - SC-05 全量失败重跑实参带 suite 链
+````
+
+- 2026-12-21T16:29:57.028Z · /Users/adichou/Documents/src/agent-team-board · 0c83999092da9025732566c9dede9e74b1365ab1 · `node --test --test-name-pattern ^(?:SC-06 看板单跑 suite 用例按带链实参真实运行)$ scripts/tests/ui/requirements/swift-suite-case-run-bug-20261221-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 看板单跑 suite 用例按带链实参真实运行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-011/1797870474744-207ec56d`。
