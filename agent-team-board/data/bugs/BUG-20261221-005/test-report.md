@@ -36,8 +36,18 @@ ok 6 - SC-06 新增界面文案中英文同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:09:17.381Z · /Users/adichou/Documents/src/agent-team-board · 524ffba3262c67db7ba3b08d732e5bf682188f12 · `node --test --test-name-pattern ^(?:SC-01 发布页展示被跳过条目与原因|SC-02 残留收口后经发布页补做完成|SC-03 补做范围限定固化清单且跳过保守|SC-04 补做零发布动作|SC-05 未成功的运行拒绝补做|SC-06 新增界面文案中英文同步)$ scripts/tests/ui/build/release-autodone-redo-bug-20261221-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 发布页展示被跳过条目与原因
+ok 2 - SC-02 残留收口后经发布页补做完成
+ok 3 - SC-03 补做范围限定固化清单且跳过保守
+ok 4 - SC-04 补做零发布动作
+ok 5 - SC-05 未成功的运行拒绝补做
+ok 6 - SC-06 新增界面文案中英文同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-005/1797869243175-0436150b`。
