@@ -70,3 +70,35 @@ REQ-20261216-018 把 JS / TS 项目的「公开接口」默认规则定为「`pa
 - 路线 B 是默认规则扩展，对所有 JS / TS 项目生效：需要护栏用例保证「`bin` 直接指向 JS 文件」的常见形态结果不变（EXPECT-02、EXPECT-04）。
 - 已发布版本的清单对比按发布锚点还原（BUG-20261218-021），规则变更后重新计算历史版本的结果会多出 `scripts/atb.mjs`，属于如实修正，不是数据丢失。
 - 本单不改变 `bin/atb` 的任何运行时行为，`atb` 命令的安装方式、模式判定、端口均不变。
+
+## 分析补充（2026-12-21，AI 完善轮）
+
+分析阶段按路线 B 的建议口径产出验收标准与红灯用例（登记于 test-cases.md，共 3 例，实现前全部红灯）：
+
+- SC-01（EXPECT-01）：包装器转发目标默认进公开接口，夹具用真实形状包装器（噪声在前、`exec node "$root/scripts/atb.mjs"` 在末尾，与本仓 `bin/atb` 同构）。
+- SC-02（EXPECT-02 误判边界）：只取 `exec node` 的转发目标；包装器里普通 `node` 调用（自检脚本）不进公开接口。此即上文「误判边界」建议口径的固化。
+- SC-03（EXPECT-02 异常反馈）：转发目标含运行时变量段解析不了时，保持现状（只列 bin 文件本身）并经 `stack.notices` 给出提到该 bin 文件的页面提示。
+- 包根变量解析约定（`$root` 按「包根」解析）按上文建议口径；`$basedir`、`$(dirname "$0")` 等其他写法本轮不展开（test-cases.md 未覆盖范围未登记——属于实现细节，实施时按「解析不了就不加、不猜」原则处理，无需新口径确认）。
+- 影响面反查结论：清单对比全部既有用例夹具的 `bin` 均为 node 直指形态，规则扩展不影响其断言；生产消费方（清单对比接口、目录预览、设置分区、分析提示词、发布检查 release-stability）同走一条 `f_releaseDiff` 分类链，无第二套口径。
+
+## 实施记录（2026-12-21，AI 开发轮）
+
+按路线 B 建议口径实施，生产改动只有一处：`scripts/lib/release-inspect.mjs`（`f_jsRules` 一条链），新增三个私有函数：
+
+- `f_isShellShebang`：首行 `#!` 指向 sh/bash/dash/zsh/ksh（直接写或经 `env` 调用）才判为 Shell 包装器；`#!/usr/bin/env node` 等 JS 入口不是。
+- `f_wrapperTargetRel`：只认 `` $root/… `` / `${root}/…` 写法（变量后必须紧跟「/ + 路径」，`$root` 单独出现或其他变量写法都不认），按包根解析为相对路径；残留运行时变量（`$`）、越出包根的 `..` 段、非 `.js/.cjs/.mjs` 一律返回 null——解析不了就不加、不猜。
+- `f_traceWrapperTargets`：bin 指向 `.js/.cjs/.mjs` 文件时直接返回、不读内容（EXPECT-02 护栏）；读不到文件（bin 指向缺失文件）也按现状跳过；脚本内容跳过空行与注释行后只认 `exec node <目标>` 行（普通 `node` 调用是自检等内部用途，不误伤，SC-02）；目标解析为包内真实存在的脚本才计入公开接口；识别不出确定目标时不加任何路径，经 `stack.notices` 提示是哪个 bin 文件解析不了（SC-03：`bin 入口 bin/atb 是 Shell 包装器，未能从脚本内容识别出确定的转发目标，公开接口保持只列 bin 文件本身。`）。
+
+`f_jsRules` 在收集 bin / main / exports 指向文件后，对每个 bin 调 `f_traceWrapperTargets`，转发目标与 bin 文件本身同进公开接口集合（`bin/atb` 与 `scripts/atb.mjs` 都算 api）。
+
+**口径说明（识别成功不提示）**：路线 B 讨论记录里有「识别到 / 未识别到都走 stack.notices 提示」一句，但 README「界面设计（修复后）」与其引用的 ui-demo.html 都只描述两处变化——api 多一行、解析不了时多一条提示；已确认用例 SC-01 ～ SC-03 也只要求失败提示。按「以 README 为准」口径实现为：识别成功静默、失败可见。若人工希望成功也提示，属一行改动，可在验收时提出。
+
+手动补充优先级不动（`f_classifyPath` 手动声明优先于默认规则），EXPECT-03 沿现行口径；单文件差异、分析提示词、发布检查同走一条分类链，无需另改。
+
+**验证（工作区 BUG-20261220-013，2026-12-21）**：
+
+- 本单 3 例实现前全部红灯（ERR_ASSERTION），实现后 `node --test scripts/tests/ui/build/release-diff-wrapper-bin-bug-20261220-013.test.mjs` 全绿。
+- `npm run lint`（eslint 全仓 --max-warnings 0）：0 错误 0 警告。
+- 回归抽查：release-diff-rules-req-20261216-018（13 例）、release-diff-req-20261215-004 / release-diff-add-files-req-20261216-018 / release-diff-released-bug-20261218-021（12 例）全绿。
+- 稳定性复核：本单用例单跑循环 10 次全部通过；与相邻 4 个同族清单对比用例文件（rules / req-20261215-004 / add-files / config-scope）并行跑一次，共 23 例全部通过。
+- 真仓形状核对：本仓 `bin/atb` 首行 `#!/bin/sh`、第 35 行 `exec node "$root/scripts/atb.mjs" --via-wrapper "$@"`，与 SC-01 夹具同构，新规则可识别。
