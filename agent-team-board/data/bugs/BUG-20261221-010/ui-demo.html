@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BUG-20261221-010 发布模块移除左缘单页签竖形导航 — 修复前后对照演示</title>
+<style>
+  /* 内联样式，无外网依赖；配色取自看板 style.css 浅色主题变量值 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --viewrail-accent: #4f46e5;
+    --viewrail-accent-soft: rgba(79, 70, 229, 0.1); --ok-bg: #ecfdf5; --ok-text: #047857;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .switch { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+  .switch button { border: none; background: var(--panel); color: var(--muted); padding: 6px 16px;
+    cursor: pointer; font: inherit; }
+  .switch button.active { background: var(--primary); color: #fff; font-weight: 600; }
+  .note { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .note b { color: var(--text); }
+
+  /* 发布模块骨架（演示用简化版，结构与真实 .build-view 同构） */
+  .demo { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: 0 1px 3px rgba(20,30,50,.08); padding: 14px 18px 18px; }
+  .demo h2 { font-size: 14px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+  .layout { display: flex; gap: 12px; align-items: flex-start; }
+  /* 修复前：左缘竖向导航（真实 .bld-rail 形态：宽 64px 竖排 chips） */
+  .rail { display: flex; flex-direction: column; gap: 8px; flex: none; width: 64px; padding: 2px 10px 20px; }
+  .rail .chip { border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    border-radius: 8px; padding: 5px 4px; font: inherit; font-size: 13px; text-align: center; cursor: pointer; }
+  .rail .chip.active { color: var(--viewrail-accent); border-color: var(--viewrail-accent);
+    background: var(--viewrail-accent-soft); font-weight: 600; }
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* 版本页签行（真实 .bld-ver-tabs 形态） */
+  .ver-tabs { display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border);
+    padding-bottom: 8px; margin-bottom: 10px; }
+  .ver-tab { border: 1px solid transparent; background: transparent; color: var(--muted);
+    border-radius: 8px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  .ver-tab.active { color: var(--primary); border-color: var(--primary); background: var(--panel); font-weight: 600; }
+  .ver-tools { margin-left: auto; }
+  .btn-new { background: var(--primary); color: #fff; border: none; border-radius: 8px;
+    padding: 5px 12px; font: inherit; cursor: pointer; }
+  /* 详情区（标题栏 + 步骤页签 + 内容占位） */
+  .detail { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .detail-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .detail-head h3 { font-size: 15px; margin: 0; }
+  .status-chip { display: inline-block; background: var(--ok-bg); color: var(--ok-text);
+    border-radius: 999px; padding: 1px 10px; font-size: 12px; }
+  .step-nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+  .step-tab { border: 1px solid transparent; background: transparent; color: var(--muted);
+    border-radius: 8px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  .step-tab.active { color: var(--primary); border-color: var(--primary); background: var(--panel); font-weight: 600; }
+  .step-body { min-height: 64px; color: var(--muted); }
+  /* 非 git 空态（真实 .rel-empty 语义） */
+  .empty { text-align: center; padding: 36px 16px; }
+  .empty h3 { margin: 0 0 8px; font-size: 15px; }
+  .empty p { margin: 0; color: var(--muted); }
+  code { background: rgba(102,116,140,.12); border-radius: 4px; padding: 0 4px; }
+  .callout { margin-top: 14px; padding: 10px 12px; border-radius: 8px; font-size: 13px;
+    background: rgba(37,99,235,.07); color: var(--text); }
+</style>
+</head>
+<body>
+  <h1>BUG-20261221-010 发布模块移除左缘单页签竖形导航</h1>
+  <p class="sub">修复前后对照演示：切换下方开关查看两种形态（简化骨架，配色与布局关系取自看板真实样式）。</p>
+
+  <div class="switch" role="tablist" aria-label="修复前后切换">
+    <button type="button" id="btnBefore" class="active" onclick="showState('before')">修复前（现状）</button>
+    <button type="button" id="btnAfter" onclick="showState('after')">修复后（期望）</button>
+  </div>
+  <p class="note" id="note"></p>
+
+  <!-- 形态一：git 项目常规形态 -->
+  <div class="demo">
+    <h2>发布模块（git 项目）</h2>
+    <div class="layout" id="layout">
+      <!-- 修复前才有：左缘竖向导航，仅一个「版本计划」页签 -->
+      <nav class="rail" id="rail" aria-label="发布模块导航">
+        <button type="button" class="chip active">版本计划</button>
+      </nav>
+      <div class="content">
+        <div class="ver-tabs" role="tablist" aria-label="版本计划页签">
+          <button type="button" class="ver-tab active" data-ver="BLD-20261211-001" onclick="pickVersion(this)">BLD-20261211-001 · 2.0.2</button>
+          <button type="button" class="ver-tab" data-ver="BLD-20261205-003" onclick="pickVersion(this)">BLD-20261205-003 · 2.0.1</button>
+          <span class="ver-tools"><button type="button" class="btn-new">＋ 新建版本</button></span>
+        </div>
+        <div class="detail">
+          <div class="detail-head">
+            <h3 id="verTitle">BLD-20261211-001 · 2.0.2</h3>
+            <span class="status-chip">计划中</span>
+          </div>
+          <nav class="step-nav" role="tablist" aria-label="版本计划页签">
+            <button type="button" class="step-tab active" onclick="pickStep(this, '展示创建时间、版本计划状态与版本稳定性，及从 CHANGELOG 引用的变更记录。')">基本信息</button>
+            <button type="button" class="step-tab" onclick="pickStep(this, '以 main 为基准，按 配置变更 / 公开接口变更 / 产品文档变更 三类分组对比。')">清单对比</button>
+            <button type="button" class="step-tab" onclick="pickStep(this, '点「发布」直接执行十三步动作清单，失败即停、从失败步重试。')">发布</button>
+            <button type="button" class="step-tab" onclick="pickStep(this, '未发布版本自动列当前已合入条目；已发布版本读固化结果。')">需求和 Bug</button>
+          </nav>
+          <div class="step-body" id="stepBody">展示创建时间、版本计划状态与版本稳定性，及从 CHANGELOG 引用的变更记录。</div>
+        </div>
+      </div>
+    </div>
+    <div class="callout" id="callout"></div>
+  </div>
+
+  <!-- 形态二：非 git 空态 -->
+  <div class="demo" style="margin-top:16px;">
+    <h2>发布模块（未初始化 git 的项目）</h2>
+    <div class="layout">
+      <nav class="rail rail-non-git" aria-label="发布模块导航">
+        <button type="button" class="chip active">版本计划</button>
+      </nav>
+      <div class="content">
+        <div class="empty">
+          <h3>当前项目不是 git 仓库</h3>
+          <p>发布模块基于 git（版本计划发布）：可在终端执行 <code>git init</code>，或经 <code>atb init</code> 初始化项目（设置模块「Git 工作流」亦有初始化入口）。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // 两态切换：修复后移除左缘导航节点（含非 git 空态里的同款导航），内容占满整行
+  function showState(state) {
+    var after = state === 'after';
+    document.getElementById('btnBefore').classList.toggle('active', !after);
+    document.getElementById('btnAfter').classList.toggle('active', after);
+    for (var i = 0; i < document.querySelectorAll('.rail').length; i++) {
+      document.querySelectorAll('.rail')[i].style.display = after ? 'none' : '';
+    }
+    document.getElementById('note').innerHTML = after
+      ? '<b>修复后：</b>左缘导航（<code>.bld-rail</code>）与唯一的「版本计划」页签按钮整链路移除，版本页签行与详情占满整行宽度；非 git 空态下同样没有导航。'
+      : '<b>修复前（现状）：</b>左缘有一条宽约 64px 的竖向导航，仅含一个「版本计划」页签——没有可切换目标，却把内容区压窄。';
+    document.getElementById('callout').textContent = after
+      ? '导航节点不存在（DOM 里没有 .bld-rail、没有 data-bld-tab 按钮）＝验收事实；版本页签行、详情、步骤页签、非 git 空态均保持原有形态与交互。'
+      : '红框区域即本 Bug 要求移除的单页签竖形导航（点它没有第二个页签可切换）。';
+    document.getElementById('layout').style.outline = after ? 'none' : '2px dashed rgba(225,29,72,.55)';
+    document.getElementById('layout').style.outlineOffset = '4px';
+  }
+  // 版本页签点击切换选中（演示交互，真实行为以看板为准）
+  function pickVersion(btn) {
+    for (var i = 0; i < document.querySelectorAll('.ver-tab').length; i++) {
+      document.querySelectorAll('.ver-tab')[i].classList.remove('active');
+    }
+    btn.classList.add('active');
+    document.getElementById('verTitle').textContent = btn.getAttribute('data-ver') + '（所选版本详情）';
+  }
+  // 步骤页签点击切换内容（演示交互，真实行为以看板为准）
+  function pickStep(btn, text) {
+    for (var i = 0; i < document.querySelectorAll('.step-tab').length; i++) {
+      document.querySelectorAll('.step-tab')[i].classList.remove('active');
+    }
+    btn.classList.add('active');
+    document.getElementById('stepBody').textContent = text;
+  }
+  showState('before');
+</script>
+</body>
+</html>
