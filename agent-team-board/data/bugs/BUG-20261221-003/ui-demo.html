@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261221-003 第⑬步等待人工上传演示</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background: #f5f6f8; margin: 0; padding: 24px; color: #1d2129; }
+  h1 { font-size: 18px; }
+  .hint { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
+  .state-switch { margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .state-switch button { padding: 6px 14px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+  .state-switch button.on { background: #2f6fed; color: #fff; border-color: #2f6fed; }
+  .panel { max-width: 640px; background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06); margin-bottom: 16px; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; }
+  .desc { font-size: 13px; color: #475467; margin: 0 0 14px; }
+  .step { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px dashed #e4e7ec; font-size: 13px; }
+  .step:last-child { border-bottom: none; }
+  .badge { flex: none; min-width: 64px; text-align: center; font-size: 12px; border-radius: 10px; padding: 2px 8px; background: #f2f4f7; color: #475467; }
+  .badge.done { background: #ecfdf3; color: #067647; }
+  .badge.manual { background: #eff8ff; color: #175cd3; border: 1px solid #b2ddff; }
+  .cmd-line { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; }
+  .cmd { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: #f8fafc; border: 1px solid #e4e7ec; border-radius: 6px; padding: 8px 10px; word-break: break-all; flex: 1; }
+  .cmd-note { font-size: 12px; color: #6b7280; margin: 2px 0 10px; }
+  .btn { padding: 6px 14px; border-radius: 6px; border: 1px solid transparent; font-size: 13px; cursor: pointer; }
+  .btn-primary { background: #2f6fed; color: #fff; }
+  .btn-secondary { background: #fff; border-color: #d0d5dd; color: #344054; }
+  .ok { display: none; font-size: 13px; color: #067647; background: #ecfdf3; border: 1px solid #abefc6; border-radius: 6px; padding: 8px 12px; margin-top: 12px; }
+  .miss { display: none; font-size: 13px; color: #b54708; background: #fffaeb; border: 1px solid #fedf89; border-radius: 6px; padding: 8px 12px; margin-top: 12px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #1d2129; color: #fff; font-size: 13px; border-radius: 8px; padding: 8px 16px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<h1>BUG-20261221-003 发布第⑬步——等待人工上传的界面形态</h1>
+<p class="hint">演示改动后发布页签第⑬步的目标交互：看板不再自动上传，第⑬步停在「等待人工上传」并显示上传命令（可复制）；人工在终端上传后点「查询版本」核对收口；查不到时如实提示、保持等待。第三个按钮给非 NPM 目标的跳过态对照。命令输入框可改，复制与查询在演示页内可点。</p>
+<div class="state-switch">
+  <button id="btnStateWaiting" class="on" onclick="showState('waiting')">① 等待人工上传</button>
+  <button id="btnStateMiss" onclick="showState('miss')">② 查询未命中提示</button>
+  <button id="btnStateSkip" onclick="showState('skip')">③ 对照：非 NPM 跳过态</button>
+</div>
+
+<div class="panel">
+  <h2>发布动作清单（v2.0.3）</h2>
+  <div id="stepsNormal">
+    <div class="step"><span class="badge done">已完成</span><span>① 检查版本号已写入 dev — 版本号 2.0.3 已写入 dev</span></div>
+    <div class="step"><span class="badge done">已完成</span><span>⑤ dev 分支全量测试 — 通过 · 1286 个用例 · 耗时 96s</span></div>
+    <div class="step"><span class="badge done">已完成</span><span>⑨ main 本地打包（保留产物）— agent-team-board-2.0.3.tgz</span></div>
+    <div class="step"><span class="badge done">已完成</span><span>⑫ 版本计划置为已发布 — 范围已固化 items.json</span></div>
+    <div class="step" id="stepPublish">
+      <span class="badge" id="publishBadge">等待人工上传</span>
+      <span>
+        <span id="publishTitle">⑬ 发布到上架目标（NPM）</span>
+        <span id="waitingBlock">
+          <span class="cmd-line"><span class="cmd" id="cmdText" contenteditable="true" spellcheck="false">npm publish /Users/me/agent-team-board/runtime/builds/publish-runs/BPUB-6f1e0c92-7a44-4d5e-9b21-8ac3f7d20e15/agent-team-board-2.0.3.tgz --registry https://registry.npmjs.org/</span><button class="btn btn-secondary" onclick="doCopy()">复制</button></span>
+          <span class="cmd-note">在终端执行上传后点「查询版本」收口。安装包在本次运行的目录下，上传用的是人的终端登录态。</span>
+          <button class="btn btn-primary" onclick="doQuery()">查询版本</button>
+        </span>
+        <span id="skippedBlock" style="display:none">未配置上架目标（npm / App Store），跳过发布</span>
+      </span>
+    </div>
+  </div>
+  <div id="missTip" class="miss">仓库里还没有这个版本：release-demo@2.0.3 尚未发布，请在终端执行上方命令上传后再次查询。</div>
+  <div id="doneTip" class="ok">已确认：仓库已有该版本，发布完成（release-demo@2.0.3 → npmjs.com 包页面）。</div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script>
+function f_toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1800);
+}
+function showState(state) {
+  for (const [id, key] of [['btnStateWaiting', 'waiting'], ['btnStateMiss', 'miss'], ['btnStateSkip', 'skip']]) {
+    document.getElementById(id).classList.toggle('on', key === state);
+  }
+  document.getElementById('missTip').style.display = state === 'miss' ? 'block' : 'none';
+  const skip = state === 'skip';
+  document.getElementById('waitingBlock').style.display = skip ? 'none' : 'inline';
+  document.getElementById('skippedBlock').style.display = skip ? 'inline' : 'none';
+  const badge = document.getElementById('publishBadge');
+  badge.textContent = skip ? '已跳过' : '等待人工上传';
+  badge.className = `badge ${skip ? '' : 'manual'}`;
+  document.getElementById('doneTip').style.display = 'none';
+}
+async function doCopy() {
+  const text = document.getElementById('cmdText').textContent.trim();
+  try { await navigator.clipboard.writeText(text); f_toast('✓ 已复制上传命令'); }
+  catch { f_toast('✕ 复制失败：请在命令上手动选择复制'); }
+}
+function doQuery() {
+  // 演示：第一次查询未命中（提示并保持等待），再次查询演示命中收口。
+  const miss = document.getElementById('missTip').style.display === 'none';
+  if (miss) {
+    document.getElementById('missTip').style.display = 'block';
+    f_toast('查询完成：仓库里还没有这个版本');
+    return;
+  }
+  document.getElementById('missTip').style.display = 'none';
+  document.getElementById('publishBadge').textContent = '已完成';
+  document.getElementById('publishBadge').className = 'badge done';
+  document.getElementById('waitingBlock').style.display = 'none';
+  document.getElementById('doneTip').style.display = 'block';
+  f_toast('✓ 已确认：仓库已有该版本，发布完成');
+}
+showState('waiting');
+</script>
+</body>
+</html>
