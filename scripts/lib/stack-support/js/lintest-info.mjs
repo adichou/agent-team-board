@@ -12,7 +12,7 @@
 // 覆盖率能力（REQ-20261218-006 SPEC-01 / SPEC-03 / SPEC-05）：i_extractCoverageTable 从
 // node:test 输出截取覆盖率表（起止标记之间，含标记；无标记保留完整输出），i_coverageRun 给出
 // 覆盖率运行命令（`node --test --experimental-test-coverage` 加统计范围排除旗标；files 定向
-// 运行引用文件、省略全量）。两方法均为可选方法，不进启动门禁必选方法表。
+// 运行引用文件、省略全量）。两方法均为可选方法（arch/ 清单标 false 非必选，REQ-20261221-005）。
 // REQ-20261218-011：模块导出统一 i_ 前缀（包内协作）——由 lang-router 静态导入并装配成
 // 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
 // BUG-20261218-011：JS 用例运行器推导收敛到本文件唯一事实源（i_jsTestRunnerOf）——test 脚本为

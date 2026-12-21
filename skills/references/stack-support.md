@@ -17,47 +17,50 @@
 
 ## 一、栈目录静态路由：新增一门语言或一个栈文件类型要新增哪些文件
 
-先讲结论：**新增一门语言或一个栈文件类型，主路径就是往栈目录加文件并在路由与门禁两处登记**，不再有「十几个模块各改一处」的散装清单（旧清单降级为第九节历史参考）。
+先讲结论：**新增一门语言或一个栈文件类型，主路径就是往栈目录加文件、在路由登记，并在 `arch/` 清单里登记**，不再有「十几个模块各改一处」的散装清单（旧清单降级为第九节历史参考）。
 
-栈目录 `scripts/lib/stack-support/` 的现状：根上一个静态路由器 `lang-router.mjs`，下面 `js/`、`ts/`、`swift/` 三个语言目录；每个语言目录按栈文件类型放契约文件——`package-info.mjs`（包配置读取）、`code-parser.mjs`（用例源码定位）、`lintest-info.mjs`（用例运行装配与结果解析）、`release-info.mjs`（统一打包命令与上架目标，目前 js / ts 提供，Swift 目录不提供）。路由**静态导入**各语言目录现存的全部契约文件，在 `i_stackOf` 按语言 switch 固化分发：栈对象按文件类型分组，方法名保持裸名。
+栈目录 `scripts/lib/stack-support/` 的现状：根上一个静态路由器 `lang-router.mjs`，下面 `js/`、`ts/`、`swift/` 三个语言目录；每个语言目录按栈文件类型放契约文件——`package-info.mjs`（包配置读取）、`code-parser.mjs`（用例源码定位）、`lintest-info.mjs`（用例运行装配与结果解析）、`release-info.mjs`（统一打包命令与上架目标，目前 js / ts 提供，Swift 目录不提供）。路由**静态导入**各语言目录现存的全部契约文件，在 `i_stackOf` 按语言 switch 固化分发：栈对象按文件类型分组，方法名保持裸名。公共接口的唯一事实源是仓库根 `arch/` 目录下的清单 `arch/stack-public-api.json`：门面导出函数、每种语言每个分组的全部方法名（栈对象上的裸名）与必选标记、每个分组的必选语言都逐项登记在清单里；清单与代码的一致性由 lint 在开发期检查（本地规则 `atb-local/stack-api-manifest-consistency`，经 `npm run lint` 运行，多一项、少一项、名字对不上都报错并点名差异项）。
+
+**对外方法的命名约定**：栈对象上的对外方法用裸名（`testOne`、`getName` 这样，`i_` 前缀只出现在契约文件的模块导出上，路由在装配处摘掉），且同一能力在不同语言下同名——调用方按能力名取用，不因语言换方法名。
 
 ### 每个栈契约文件必须提供什么
 
 - **模块导出统一 i_ 前缀**：包内协作导出（如 `i_testOne`、`i_getName`）；文件私有实现一律 f_ 前缀、不导出。
-- **接口版本号常量 `version`**：当前必须是 `1`，启动门禁核对。
+- **接口版本号常量 `version`**：当前必须是 `1`，由 lint 在开发期检查（读装配字面量与契约文件的版本常量）。
 - **契约方法**：供使用方经栈对象调用的方法；路由装配后方法名保持裸名，`i_` 前缀只出现在契约文件的模块导出上（路由在装配处把前缀摘掉，栈对象上看到的是 `testOne`、`getName` 这样的裸名）。
 
-### 新增四步
+### 新增三步
 
 1. **加栈目录文件**：在该语言目录下放契约文件（文件名就是栈文件类型名，如 `lintest-info.mjs`），按上面的三条要求写。
-2. **路由登记**：在 `scripts/lib/stack-support/lang-router.mjs` 为该语言或文件类型加一行静态导入，并在 `i_stackOf` 的 switch 加一个 case——栈对象按文件类型分组装配，方法名保持裸名。
-3. **启动门禁语言清单追加**（新语言才需要）：`scripts/atb.mjs` 的启动门禁语言清单 `f_STACK_ROUTE_LANGUAGES` 追加该语言，与 case 一一对应；`lang-router.mjs` 的 `f_ROUTE_LANGUAGES` 同步追加（code-ref 围栏正则与前端白名单从这里取语言清单）。识别口径也要跟上：新语言的清单标记（如 `go.mod`）加进 `lang-router.mjs` 的 `i_getLanguages`，项目根出现该标记才会被识别成这门语言。
-4. **必选方法表登记**（新栈文件类型才需要）：`scripts/atb.mjs` 的 `f_REQUIRED_STACK_METHODS` 按同一机制登记该文件类型的必选方法表（现存四类的登记见下表）。
+2. **路由登记**：在 `scripts/lib/stack-support/lang-router.mjs` 为该语言或文件类型加一行静态导入，并在 `i_stackOf` 的 switch 加一个 case——栈对象按文件类型分组装配，方法名保持裸名。新语言还要同步 `lang-router.mjs` 的 `f_ROUTE_LANGUAGES`（code-ref 围栏正则与前端白名单从这里取语言清单）；识别口径也要跟上：新语言的清单标记（如 `go.mod`）加进 `lang-router.mjs` 的 `i_getLanguages`，项目根出现该标记才会被识别成这门语言。
+3. **在 `arch/` 清单里登记**：`arch/stack-public-api.json` 补上这次的接口变化——新语言在相关分组的 `methods` 下加该语言的「方法名 → 布尔」登记（true 为必选、false 为可选）并更新各分组 `requiredIn`；新栈文件类型在 `groups` 加一个分组（方法名用裸名、逐语言登记，标明必选方法与 `requiredIn`）；门面新导出的函数加进顶层 `exports`。清单与代码不一致时 `npm run lint` 直接报错并指出差异项，改完任一侧都要把两侧对齐。
 
-红线：不得出现运行时目录扫描、动态 require / import() 或语言登记表——路由是写死的 switch，这正是启动门禁能在命令入口静态核对全部契约的前提。
+红线：不得出现运行时目录扫描、动态 require / import() 或语言登记表——路由是写死的 switch，这正是 lint 能在开发期静态核对全部契约的前提。
 
 ### 现存四类栈文件类型与必选方法
 
-| 栈文件类型 | 管什么 | 必选方法（启动门禁核对） | 可选方法与协作方法 | 现状 |
+必选信息以 `arch/stack-public-api.json` 清单为准（下表是现状速览；改接口先改清单，lint 会核对两侧一致）。
+
+| 栈文件类型 | 管什么 | 必选方法（arch/ 清单标 true，lint 开发期核对） | 可选方法与协作方法 | 现状 |
 | --- | --- | --- | --- | --- |
 | `package-info.mjs` | 包配置读取（名称、版本、依赖、lint 配置文件） | getName / getVersion / getDependencies / setVersion / getLitenviDependency / getLintDependency / getLintConfigFile | hasManifest（协作方法） | js / ts / swift 都有；js / ts 同契约（ts 再导出 js 实现），swift 独立实现 |
-| `code-parser.mjs` | 用例源码定位与方法解析 | locate / listMethods / extensions | cases（仅 ts 的协作方法） | js / ts / swift 都有；扩展名跨语言不得重复声明（门禁核对） |
+| `code-parser.mjs` | 用例源码定位与方法解析 | locate / listMethods / extensions | cases（仅 ts 的协作方法） | js / ts / swift 都有；扩展名跨语言不得重复声明（lint 核对） |
 | `lintest-info.mjs` | 用例运行装配与结果解析（测试、lint、覆盖率） | testOne / testFile / testAll / lintestAll / lintestAllWithCoverage / parseResults | lint / extractCoverageTable / coverageRun；Swift 另带使用方协作方法 | js / ts / swift 都有 |
 | `release-info.mjs` | 统一打包命令与上架目标 | pack / target | — | js / ts 提供；Swift 目录不提供（纯 SwiftPM 项目由发布链路在流程开始前拦阻，组缺失不报错） |
 
 ### 栈文件契约必读规则（接入前先读懂这五条）
 
-1. **接口版本号**：每个栈契约文件导出接口版本号常量 `version`，当前必须是 `1`；启动门禁核对不到或不是 `1` 就中止命令。
-2. **启动门禁静态核对**：命令入口（`scripts/atb.mjs` 的 `f_ensureStackSupport`）按静态路由表逐语言、逐栈文件类型核对 `version` 与必选方法，任一不合规即命令中止——不合规的栈目录不允许带着运行。静态路由下坏目录不可注入：改坏任何一个契约文件，`npm run lint` 或任一命令入口立即失败，改动现场即暴露。
+1. **接口版本号**：每个栈契约文件导出接口版本号常量 `version`，当前必须是 `1`；lint 在开发期核对，不是 `1` 即报错。
+2. **由 lint 在开发期检查**：栈目录的架构核对（版本号为 1、必选分组与方法齐全、扩展名跨语言不重复、清单与代码三方一致）由本地 lint 规则 `atb-local/stack-api-manifest-consistency` 在 `npm run lint` 时承担，`arch/stack-public-api.json` 是契约与必选信息的事实源——不再有命令入口的启动门禁。改坏任何一个契约文件或清单，`npm run lint` 立即失败，坏目录进不了 dev。
 3. **契约测试**：栈文件的契约方法都要有用例；断言经路由返回的栈对象、命令行或接口入口进行，测试不直接引用生产 i_ 导出（栈对象上是裸名方法）。
-4. **可选与必选方法的区别**：必选方法进启动门禁核对表，缺一个命令就中止；可选方法不进表。lintest-info 的必选方法是 testOne / testFile / testAll / lintestAll / lintestAllWithCoverage / parseResults 六个；lint、extractCoverageTable、coverageRun 是可选方法——Swift 栈文件无 lint 不报错。
+4. **可选与必选方法的区别**：必选方法在 `arch/` 清单里标 `true`，缺一个 lint 就报错；可选方法标 `false`。lintest-info 的必选方法是 testOne / testFile / testAll / lintestAll / lintestAllWithCoverage / parseResults 六个；lint、extractCoverageTable、coverageRun 是可选方法——Swift 栈文件无 lint 不报错。
 5. **不支持要明示**：向 `i_stackOf` 传未登记语言返回空（null），调用方按未识别处理、不抛错，不得静默当作识别成功；识别口径同理——项目根没有清单标记时返回空清单，调用方明示「未识别到支持的技术栈」再走流程。
 
-文件与路由登记就位后，这门语言走到哪一层、各层还要什么，见第二节。
+文件、路由与 `arch/` 清单登记都就位后，这门语言走到哪一层、各层还要什么，见第二节。
 
 ## 二、三层接入，从哪层开始
 
-根 `AGENTS.md` 的技术栈对照表写着「换用或新增其他语言时，只改这张表，规则不动」——这句话**只对第①层（V1）成立**。想走到第②③层，就要按第一节接入栈目录并动相关源码；误以为改表就够，漏掉的环节不会报错，而是静默按 JS 处理或静默跳过（静态路由后，栈目录本身的坏改动会在启动门禁即失败，但运行装配之外的环节仍要按清单核对）。
+根 `AGENTS.md` 的技术栈对照表写着「换用或新增其他语言时，只改这张表，规则不动」——这句话**只对第①层（V1）成立**。想走到第②③层，就要按第一节接入栈目录并动相关源码；误以为改表就够，漏掉的环节不会报错，而是静默按 JS 处理或静默跳过（静态路由后，栈目录本身的坏改动会在 `npm run lint` 即失败——一致性核对由 lint 在开发期检查，但运行装配之外的环节仍要按清单核对）。
 
 | 层次 | 能做到什么 | 要改 ATB 源码吗 | 前提 |
 | --- | --- | --- | --- |
@@ -188,6 +191,7 @@ Swift 全链路（模式判定、七类场景统一、覆盖率接入）由后�
 
 ## 七、流程约束
 
+- **新增、修改、删除公共接口，必须在需求的分析阶段提出，并在条目规格里逐项列出**要加、要改、要删的接口（含栈目录契约方法与 `lang-router.mjs` 门面导出）；**开发阶段不得自行增加**——公共接口的唯一事实源是 `arch/stack-public-api.json` 清单，接口变化先在分析阶段定进规格，开发按规格改代码与清单，lint 核对两侧一致。没有走这道流程的接口变动，按「不合规改动」处理。
 - **改 ATB 源码前先登记**：`/req`（或 `/bug`）登记条目 → 人工在看板「接受」→ 人工「移入计划」→ `atb claim` 认领（认领后在 `agent-team-board-worktrees/<条目编号>/` 独立工作区开发）→ `atb report` 上报（系统自动收口提交并合回 dev）。铁律与收尾细则见仓库根 `AGENTS.md` 与 atb-req 技能，不在本文复述。
 - **接入工作本身用 TDD**：分析阶段用 `code-ref-<lang>` 登记红灯用例并核验，开发按已确认用例跑绿；不删改已确认用例、不调 lint 规则换取通过。技能与文档改动同样随条目登记可测的守护用例（本仓库对 `skills/references/` 文档的守护先例：`scripts/tests/bin/commands/test-writing-skill-req-20261214-006.test.mjs`——经模拟 npm 生成的真实分发包读交付原文断言）。
 - **找一个该语言的真实项目做端到端验收**：Swift 接入的先例是用真实 SwiftPM 包 atb-swift-lint 验收——真实包暴露了测试夹具盖不住的目标推导与清单解析问题（上面第六节的三个 Bug 有两个就是这样发现的）。
@@ -219,7 +223,7 @@ Swift 全链路（模式判定、七类场景统一、覆盖率接入）由后�
 
 ## 九、历史参考：静态路由之前的「按模块逐处修改」接入清单
 
-以下清单写于栈目录静态路由之前，按「哪些模块各改一处」组织，整段保留作历史参考。其中仍然有效的收口：围栏正则统一取语言路由的语言清单、前端白名单由服务端注入、扩展名与解析分派收进栈目录 code-parser；新增语言 / 栈文件类型的主路径已改为第一节栈目录接入，「漏掉不报错」的散装风险已被启动门禁静态核对取代（改坏契约文件任一命令入口立即失败）。
+以下清单写于栈目录静态路由之前，按「哪些模块各改一处」组织，整段保留作历史参考。其中仍然有效的收口：围栏正则统一取语言路由的语言清单、前端白名单由服务端注入、扩展名与解析分派收进栈目录 code-parser；新增语言 / 栈文件类型的主路径已改为第一节栈目录接入，「漏掉不报错」的散装风险已由 lint 在开发期检查取代（改坏契约文件或漏登记 `arch/` 清单，`npm run lint` 立即失败）。
 
 ### 第③层接入清单：按环节要改的文件
 

@@ -111,6 +111,17 @@ export function createConfig() {
         }],
       },
     },
+    // REQ-20261221-005 SPEC-02 / SPEC-03：公共接口清单一致性——arch/stack-public-api.json、
+    // lang-router.mjs 实际导出、i_stackOf 实际装配三方比对，版本号 / 必选分组与方法 / 扩展名
+    // 冲突检查由本规则承担（原启动门禁的三项检查迁入，启动门禁已删）。整个栈目录都在检查
+    // 范围内：扩展名比对需要读到各语言 code-parser 的声明。
+    {
+      plugins: { 'atb-local': i_atbLocalPlugin },
+      files: ['scripts/lib/stack-support/**/*.mjs'],
+      rules: {
+        'atb-local/stack-api-manifest-consistency': 'error',
+      },
+    },
     {
       files: [
         'scripts/tests/ui/requirements/feedback-shot-req-20261210-008.test.mjs',

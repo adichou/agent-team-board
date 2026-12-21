@@ -4,7 +4,8 @@
 // 供单条运行、合回验证、确认复验、批次全量、定时测试与发布前验证共用。
 // Swift 栈的 lintestAll 与覆盖率模板不含 lint 步骤（README SPEC-05）；lintest-info 另有独立的
 // 静态检查方法 i_lint（REQ-20261218-006：V1 swift build / V2 插件一次完成，unavailable）与覆盖率
-// 运行方法 i_coverageRun（本栈覆盖率能力声明），均为可选方法、不进启动门禁必选方法表。
+// 运行方法 i_coverageRun（本栈覆盖率能力声明），均为可选方法（arch/ 清单标 false 非必选，
+// REQ-20261221-005）。
 // 命令形态（README SPEC-07）：
 //   · testOne：`swift test --filter <目标>.<方法>`（V2 插件入口 `swift package --disable-sandbox
 //     atb-lintest --filter …`）；目标名推导顺序——Package.swift 声明的测试 target → 任务设置
