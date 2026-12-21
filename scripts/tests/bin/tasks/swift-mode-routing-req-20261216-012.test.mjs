@@ -417,7 +417,8 @@ test('SC-02 完善红灯核验按模式路由', async function testRefineVerific
     const entry = swiftCalls.filter((c) => c.argv[0] === 'package' && c.argv.includes('atb-lintest') && c.argv.includes('--filter'));
     assert.ok(entry.length >= 1, `V2 核验应经 swift package atb-lintest --filter 执行：${JSON.stringify(swiftCalls)}`);
     assert.deepEqual(entry[0].argv.slice(0, 4), ['package', '--disable-sandbox', 'atb-lintest', '--filter'], `V2 范围入口形态应为约定形态：${JSON.stringify(entry[0].argv)}`);
-    assert.ok(entry[0].argv.includes('DemoTests.testExample'), `范围实参应为「目标.方法」字面量：${JSON.stringify(entry[0].argv)}`);
+    // BUG-20261221-011 起登记方法在 struct DemoTests 内，实参带 suite 链（目标.suite/方法）
+    assert.ok(entry[0].argv.includes('DemoTests.DemoTests/testExample'), `范围实参应为「目标.suite/方法」字面量：${JSON.stringify(entry[0].argv)}`);
     f_disposeWorld();
   }
   // 变体②：V1 项目 → swift test --filter 保持不变
@@ -466,10 +467,11 @@ test('SC-03 合回验证按受检工作区模式路由', async function testMerg
     const { agent, swiftCalls } = await f_loopWorld(t, { root: roots[0], packageSwift: f_SWIFT_BOTH, seedTests: [[f_SWIFT_FILE, f_SWIFT_SAMPLE]], docs });
     const merge = await f_mergeback(agent);
     assert.equal(merge.merged, 1, `V2 变体合回应成功：${JSON.stringify(merge.results)}`);
-    // 预期 2：合回验证经插件范围入口执行（修复前固定 swift test --filter → 断言红灯）
+    // 预期 2：合回验证经插件范围入口执行（修复前固定 swift test --filter → 断言红灯）。
+    // BUG-20261221-011 起登记方法在 struct DemoTests 内，实参带 suite 链（目标.suite/方法）。
     const entry = swiftCalls.filter((c) => c.argv[0] === 'package' && c.argv.includes('atb-lintest') && c.argv.includes('--filter'));
     assert.ok(entry.length >= 1, `V2 合回验证应经 swift package atb-lintest --filter 执行：${JSON.stringify(swiftCalls)}`);
-    assert.ok(entry.every((c) => c.argv.includes('DemoTests.testExample')), `范围实参应为登记方法的字面量：${JSON.stringify(entry.map((c) => c.argv))}`);
+    assert.ok(entry.every((c) => c.argv.includes('DemoTests.DemoTests/testExample')), `范围实参应为登记方法的字面量：${JSON.stringify(entry.map((c) => c.argv))}`);
     f_disposeWorld();
   }
   // 变体②：V1 项目保持 swift test --filter
@@ -479,7 +481,7 @@ test('SC-03 合回验证按受检工作区模式路由', async function testMerg
     assert.equal(merge.merged, 1, `V1 变体合回应成功：${JSON.stringify(merge.results)}`);
     const filtered = swiftCalls.filter((c) => c.argv[0] === 'test' && c.argv.includes('--filter'));
     assert.ok(filtered.length >= 1, `V1 合回验证应经 swift test --filter 执行：${JSON.stringify(swiftCalls)}`);
-    assert.ok(filtered.every((c) => c.argv.includes('DemoTests.testExample')), `过滤实参应为登记方法的字面量：${JSON.stringify(filtered.map((c) => c.argv))}`);
+    assert.ok(filtered.every((c) => c.argv.includes('DemoTests.DemoTests/testExample')), `过滤实参应为登记方法的字面量：${JSON.stringify(filtered.map((c) => c.argv))}`);
     f_disposeWorld();
   }
 });

@@ -1,7 +1,10 @@
 // BUG-20261215-015 Swift 关联用例的 swift test --filter 在真实 SwiftPM 包上零匹配：本单 4 个关联用例。
+// （BUG-20261221-011 修订：登记方法在 struct 内时真实测试 ID 是「目标.suite/方法()」，过滤实参自
+// BUG-20261221-011 起按「目标.suite/方法」带链构造，本文件断言与形态说明同步修订；目标名推导与
+// 字面量化口径不变。）
 // 缺陷形态（当前实现）：测试目标名取 Tests/ 后第一段子目录（Tests/Plugin/Rules/ → Plugin），Package.swift
 // 声明的测试 target 与任务设置 testing.swiftTargets 都没有被读取；过滤表达式按正则构造
-//（^(?:Plugin/方法)$），而真实工具链按字面量匹配真实测试 ID（ATBSwiftLintTests.方法()），必然零匹配。
+//（^(?:Plugin/方法)$），而真实工具链按字面量匹配真实测试 ID，必然零匹配。
 // 覆盖面：refine done 分析核验路径下目标名取自 Package.swift 声明且过滤实参为字面量（SC-01）；
 // Package.swift 推导不出目标时任务设置 swiftTargets 声明作为目标名来源（SC-02）；登记方法全部出现在
 // 过滤实参、不同目标同名方法不混淆、形态为字面量（SC-03）；合回路径（report 合回前验证与 loop
@@ -309,12 +312,13 @@ test('SC-01 分析核验按 Package.swift 目标生成字面量过滤', async fu
   assert.equal(result.code, 0, `装配基线：refine done 应成功，实际 ${String(result.err || result.out).slice(0, 300)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
   assert.ok(filterArgs.length >= 1, `登记的 Swift 用例应经 swift test --filter 执行，实际账本 ${JSON.stringify(swiftCalls)}`);
-  // 预期 2：目标名取自 Package.swift 声明的 ATBSwiftLintTests（点号连接），不取子目录名 Plugin
-  assert.ok(filterArgs.some((arg) => arg.includes(`${f_TARGET}.${f_METHOD}`)), `过滤实参应包含 ${f_TARGET}.${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 2：目标名取自 Package.swift 声明的 ATBSwiftLintTests（点号连接），不取子目录名 Plugin。
+  // BUG-20261221-011 起登记方法在 struct 内，实参带 suite 链（目标.suite/方法）。
+  assert.ok(filterArgs.some((arg) => arg.includes(`${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}`)), `过滤实参应包含 ${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
   assert.ok(!filterArgs.some((arg) => arg.includes('Plugin')), `过滤实参不应携带从子目录推导的目标名 Plugin，实际 ${JSON.stringify(filterArgs)}`);
-  // 预期 3：过滤实参为字面量形态（真实测试 ID 的子串），无锚点与正则元字符
+  // 预期 3：过滤实参为字面量形态（真实测试 ID 的子串），无锚点与正则元字符（带 suite 链时含斜杠）
   for (const arg of filterArgs) {
-    assert.match(arg, /^[A-Za-z0-9_.()]+$/, `过滤实参应为字面量（目标.方法 或 方法），不得含锚点与正则元字符：${arg}`);
+    assert.match(arg, /^[A-Za-z0-9_.()/]+$/, `过滤实参应为字面量（目标.suite/方法 或 方法），不得含锚点与正则元字符：${arg}`);
   }
 });
 
@@ -341,12 +345,13 @@ test('SC-02 swiftTargets 声明作为目标名来源', async function testRefine
   assert.equal(result.code, 0, `装配基线：refine done 应成功，实际 ${String(result.err || result.out).slice(0, 300)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
   assert.ok(filterArgs.length >= 1, `登记的 Swift 用例应经 swift test --filter 执行，实际账本 ${JSON.stringify(swiftCalls)}`);
-  // 预期 2：目标名取任务设置声明的 ATBSwiftLintTests，不取从子目录推导的 Plugin
-  assert.ok(filterArgs.some((arg) => arg.includes(`${f_TARGET}.${f_METHOD}`)), `过滤实参应包含声明的 ${f_TARGET}.${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 2：目标名取任务设置声明的 ATBSwiftLintTests，不取从子目录推导的 Plugin。
+  // BUG-20261221-011 起登记方法在 struct 内，实参带 suite 链（目标.suite/方法）。
+  assert.ok(filterArgs.some((arg) => arg.includes(`${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}`)), `过滤实参应包含声明的 ${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
   assert.ok(!filterArgs.some((arg) => arg.includes('Plugin')), `过滤实参不应携带从子目录推导的目标名 Plugin，实际 ${JSON.stringify(filterArgs)}`);
-  // 预期 3：过滤实参为字面量形态
+  // 预期 3：过滤实参为字面量形态（带 suite 链时含斜杠）
   for (const arg of filterArgs) {
-    assert.match(arg, /^[A-Za-z0-9_.()]+$/, `过滤实参应为字面量（目标.方法 或 方法），不得含锚点与正则元字符：${arg}`);
+    assert.match(arg, /^[A-Za-z0-9_.()/]+$/, `过滤实参应为字面量（目标.suite/方法 或 方法），不得含锚点与正则元字符：${arg}`);
   }
 });
 
@@ -378,15 +383,16 @@ test('SC-03 登记方法全部入参且同名方法不混淆', async function te
   assert.equal(result.code, 0, `装配基线：refine done 应成功，实际 ${String(result.err || result.out).slice(0, 300)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
   assert.ok(filterArgs.length >= 3, `三个登记方法都应出现在过滤实参中，实际 ${JSON.stringify(swiftCalls)}`);
-  // 预期 2：每个登记方法都有携带「目标.方法」的过滤实参（点号连接）
-  assert.ok(filterArgs.some((arg) => arg.includes('AlphaTests.testExample')), `过滤实参应包含 AlphaTests.testExample，实际 ${JSON.stringify(filterArgs)}`);
-  assert.ok(filterArgs.some((arg) => arg.includes('AlphaTests.testAnotherExample')), `过滤实参应包含 AlphaTests.testAnotherExample，实际 ${JSON.stringify(filterArgs)}`);
-  assert.ok(filterArgs.some((arg) => arg.includes('BetaTests.testExample')), `过滤实参应包含 BetaTests.testExample，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 2：每个登记方法都有携带「目标.suite/方法」的过滤实参（点号接目标、斜杠接 suite 链与方法，
+  // BUG-20261221-011 起带链；样例方法都在 struct 内）
+  assert.ok(filterArgs.some((arg) => arg.includes('AlphaTests.AlphaTests/testExample')), `过滤实参应包含 AlphaTests.AlphaTests/testExample，实际 ${JSON.stringify(filterArgs)}`);
+  assert.ok(filterArgs.some((arg) => arg.includes('AlphaTests.AlphaTests/testAnotherExample')), `过滤实参应包含 AlphaTests.AlphaTests/testAnotherExample，实际 ${JSON.stringify(filterArgs)}`);
+  assert.ok(filterArgs.some((arg) => arg.includes('BetaTests.BetaTests/testExample')), `过滤实参应包含 BetaTests.BetaTests/testExample，实际 ${JSON.stringify(filterArgs)}`);
   // 预期 3：没有一条实参同时携带两个目标的同名方法（字面量匹配下合并必然漏跑）
-  assert.ok(!filterArgs.some((arg) => arg.includes('AlphaTests.testExample') && arg.includes('BetaTests.testExample')), `两个目标的同名方法不得合并进一条过滤实参，实际 ${JSON.stringify(filterArgs)}`);
-  // 预期 4：过滤实参为字面量形态
+  assert.ok(!filterArgs.some((arg) => arg.includes('AlphaTests.AlphaTests/testExample') && arg.includes('BetaTests.BetaTests/testExample')), `两个目标的同名方法不得合并进一条过滤实参，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 4：过滤实参为字面量形态（带 suite 链时含斜杠）
   for (const arg of filterArgs) {
-    assert.match(arg, /^[A-Za-z0-9_.()]+$/, `过滤实参应为字面量（目标.方法 或 方法），不得含锚点与正则元字符：${arg}`);
+    assert.match(arg, /^[A-Za-z0-9_.()/]+$/, `过滤实参应为字面量（目标.suite/方法 或 方法），不得含锚点与正则元字符：${arg}`);
   }
 });
 
@@ -422,15 +428,16 @@ test('SC-04 合回路径登记方法全部入参且字面量过滤', async funct
   assert.equal(merge.failed, 0, `装配基线：合回应成功，实际失败原因 ${JSON.stringify(merge.results)}`);
   assert.equal(merge.merged, 1, `条目应合回 1 条，实际 ${JSON.stringify(merge.results)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
-  // 预期 2：两个登记方法都出现在过滤实参中（目标名取自 Package.swift 声明的 ATBSwiftLintTests）
+  // 预期 2：两个登记方法都出现在过滤实参中（目标名取自 Package.swift 声明的 ATBSwiftLintTests；
+  // BUG-20261221-011 起登记方法在 struct 内，实参带 suite 链）
   assert.ok(filterArgs.length >= 2, `两个登记方法都应出现在过滤实参中（合回前后两阶段），实际账本 ${JSON.stringify(swiftCalls)}`);
-  assert.ok(filterArgs.some((arg) => arg.includes(`${f_TARGET}.${f_METHOD}`)), `过滤实参应包含 ${f_TARGET}.${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
-  assert.ok(filterArgs.some((arg) => arg.includes(`${f_TARGET}.testConfigLoads`)), `过滤实参应包含 ${f_TARGET}.testConfigLoads，实际 ${JSON.stringify(filterArgs)}`);
+  assert.ok(filterArgs.some((arg) => arg.includes(`${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}`)), `过滤实参应包含 ${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
+  assert.ok(filterArgs.some((arg) => arg.includes(`${f_TARGET}.ATBLintestTests/testConfigLoads`)), `过滤实参应包含 ${f_TARGET}.ATBLintestTests/testConfigLoads，实际 ${JSON.stringify(filterArgs)}`);
   assert.ok(!filterArgs.some((arg) => arg.includes('Plugin')), `过滤实参不应携带从子目录推导的目标名 Plugin，实际 ${JSON.stringify(filterArgs)}`);
   // 预期 3：没有一条实参同时携带两个方法（字面量匹配下合并必然漏跑）
-  assert.ok(!filterArgs.some((arg) => arg.includes(`${f_TARGET}.${f_METHOD}`) && arg.includes(`${f_TARGET}.testConfigLoads`)), `同一目标的多个登记方法不得合并进一条过滤实参，实际 ${JSON.stringify(filterArgs)}`);
-  // 预期 4：过滤实参为字面量形态
+  assert.ok(!filterArgs.some((arg) => arg.includes(`${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}`) && arg.includes(`${f_TARGET}.ATBLintestTests/testConfigLoads`)), `同一目标的多个登记方法不得合并进一条过滤实参，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 4：过滤实参为字面量形态（带 suite 链时含斜杠）
   for (const arg of filterArgs) {
-    assert.match(arg, /^[A-Za-z0-9_.()]+$/, `过滤实参应为字面量（目标.方法 或 方法），不得含锚点与正则元字符：${arg}`);
+    assert.match(arg, /^[A-Za-z0-9_.()/]+$/, `过滤实参应为字面量（目标.suite/方法 或 方法），不得含锚点与正则元字符：${arg}`);
   }
 });
