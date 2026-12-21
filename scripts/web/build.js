@@ -23,7 +23,6 @@ const ATBBuild = (() => {
       applyPendingRestore: (...args) => applyPendingRestore(...args),
       LEGACY_STEP_KEY: LEGACY_STEP_KEY,
       MAIN_TEST_TICK_MS,
-      OTP_POLL_MS,
       RELEASE_POLL_MS,
       STEP_KEYS: STEP_KEYS,
       TABS,
@@ -39,10 +38,11 @@ const ATBBuild = (() => {
 
   const STATUS_LABEL = { draft: '计划中', merging: '合并中', merged: '已合并', failed: '失败' };
   const STATUS_CLS = { draft: 'st-mute', merging: 'st-run', merged: 'st-ok', failed: 'st-fail' };
-  // 发布运行状态标签（succeeded 为「已发布」；draft 是草稿，不显示为已发布）
-  const REL_STATUS_LABEL = { draft: '草稿', running: '进行中', succeeded: '已发布', failed: '失败', canceled: '已取消' };
-  const REL_STEP_STATUS_CLS = { pending: 'st-mute', running: 'st-run', done: 'st-ok', skipped: 'st-mute', failed: 'st-fail' };
-  const REL_STEP_STATUS_LABEL = { pending: '待执行', running: '进行中', done: '已完成', skipped: '已跳过', failed: '失败' };
+  // 发布运行状态标签（succeeded 为「已发布」；draft 是草稿，不显示为已发布；manual-upload 为
+  // BUG-20261221-003 新增的等待人工上传停态）
+  const REL_STATUS_LABEL = { draft: '草稿', running: '进行中', succeeded: '已发布', failed: '失败', canceled: '已取消', 'manual-upload': '等待人工上传' };
+  const REL_STEP_STATUS_CLS = { pending: 'st-mute', running: 'st-run', done: 'st-ok', skipped: 'st-mute', failed: 'st-fail', manual: 'st-wait' };
+  const REL_STEP_STATUS_LABEL = { pending: '待执行', running: '进行中', done: '已完成', skipped: '已跳过', failed: '失败', manual: '等待人工上传' };
   const TABS = [['versions', '版本计划']];
   // 版本计划内四个页签（SPEC-04）：键与 data-step 一一对应。
   const STEP_KEYS = ['info', 'diff', 'release', 'items'];
@@ -52,11 +52,9 @@ const ATBBuild = (() => {
   // REQ-20261207-004 SPEC-03：版本页签默认只渲染前 3 个（创建倒序），其余经「更多」一次性展开。
   const VER_TAB_VISIBLE = 3;
   const HASH_RE = /^[0-9a-f]{40}$/i;
-  // BUG-20260928-012：发布执行轮询间隔（3 秒一轮）；REQ-20261201-009：全量测试进度秒级刷新；
-  // REQ-20261210-005：npm 网页验证等待轮询间隔（2 秒）。
+  // BUG-20260928-012：发布执行轮询间隔（3 秒一轮）；REQ-20261201-009：全量测试进度秒级刷新。
   const RELEASE_POLL_MS = 3000;
   const MAIN_TEST_TICK_MS = 1000;
-  const OTP_POLL_MS = 2000;
   // 稳定性展示（SPEC-08 / SPEC-09）：红绿文案，只读服务端落盘结果。
   // BUG-20261218-014：已发布版本用独立短文案 stableReleased——「可以准备发布」隐含的下一步动作
   // 对已发布版本早已走完，读起来像还没发布；未发布两种文案维持原状（对未发布版本仍是准确指引）。
@@ -450,6 +448,11 @@ const ATBBuild = (() => {
     const rerun = s.rerun ? `<span class="muted small" role="note">失败用例重跑一次：${i_esc((s.rerun.failures || []).join('、'))}${s.rerun.passedOnRerun ? '（重跑通过）' : '（重跑仍未通过）'}</span>` : '';
     const error = s.status === 'failed' && s.error ? `<span class="rel-form-err" role="alert">${i_esc(s.error)}</span>` : '';
     const detail = s.detail ? `<span class="muted small">${i_esc(s.detail)}</span>` : '';
+    // BUG-20261221-003：等待人工上传的第⑬步——说明区第一行显示上传命令（等宽、可选中，带
+    // data-rel-upload-cmd 供独立定位与复制），旁有「复制」按钮；第二行是终端上传指引。
+    const uploadCmd = s.status === 'manual' && s.uploadCommand
+      ? `<span class="rel-upload-cmd"><code data-rel-upload-cmd>${i_esc(s.uploadCommand)}</code><button type="button" class="btn small quiet" data-rel-copy-cmd title="复制上传命令">复制</button></span><span class="muted small">在终端执行上传后点「查询版本」收口</span>`
+      : '';
     // REQ-20261214-013：步骤带 links（推送 / 发布成功落盘的远端地址）时在说明文字后追加
     // 可点击链接——链接文字用 label（分支名、标签名或包名@版本），新标签页打开；无 links
     // 的步骤行（旧运行记录、检查步、跳过步）维持纯文本现状。
@@ -459,72 +462,31 @@ const ATBBuild = (() => {
     return `<div class="rel-step" data-rel-step="${i_esc(s.key)}">
       <span class="st ${cls}">${i_esc(label)}</span>
       <span class="rel-step-label">${i_esc(s.label || s.key)}</span>
-      <span class="rel-step-note">${detail}${links}${rerun}${error}</span>
+      <span class="rel-step-note">${uploadCmd}${detail}${links}${rerun}${error}</span>
     </div>`;
   }
 
-  // BUG-20261220-005 EXPECT-03：按 otp 发起时间（服务端内存附带 startedAt）计算已等待秒数；
-  // 发起时间缺失或不可解析时返回 null（不显示时长，避免误显「已等待 0 秒」）。
-  function f_webAuthElapsedSeconds(startedAt) {
-    const started = Date.parse(startedAt || '');
-    if (Number.isNaN(started)) return null;
-    return Math.max(0, Math.round((Date.now() - started) / 1000));
-  }
-
-  function npmOutcomePanel(v, run, rel) {
-    // npm 上传失败 / 待核对出口（REQ-20261127-003 / REQ-20261210-005 口径，作用于 publish 步）。
-    // BUG-20261218-019：Git 发布已成功而 npm 被跳过的历史运行（publish 步 skipped）同样开查询
-    // 入口；查询确认版本缺失（uploadReady 标记）后再开「补传 npm 包」——待核对（npmPending）与
-    // 等待两步验证（otpRequired）时补传入口收起，先查询 / 先验证。
+  function npmOutcomePanel(run) {
+    // npm 查询收口面板（BUG-20261221-003 起唯一 npm 出口）：等待人工上传的运行、Git 发布已成功
+    // 而 npm 被跳过的历史运行（publish 步 skipped）、带 npmPending / otpRequired / authRequired /
+    // uploadReady 标记的历史失败运行显示「查询版本」；两步验证面板（验证码 / 提交验证码 / 网页
+    // 验证 / 取消等待）与「补传 npm 包」随自动上传一并下线。查询未命中 / 查询失败时面板内如实
+    // 提示（run.error.message）。
     const step = (run.steps || []).find((s) => s.key === 'publish');
+    const manualUpload = run.status === 'manual-upload';
     const skippedNpm = run.status === 'succeeded' && step?.status === 'skipped' && !!run.npm?.registry;
-    // BUG-20261220-005：等待两步验证的运行（running 且带 otp 内存状态）放行进等待面板——
-    // 此前守卫只认 failed，运行重启进入 running 后整个面板分支不可达，等待反馈无从呈现。
-    const waitingOtp = run.status === 'running' && !!run.otp;
-    if (!skippedNpm && !waitingOtp && (run.status !== 'failed' || !run.npm?.registry)) return '';
-    if (!skippedNpm && !waitingOtp && !(run.npmPending || step?.otpRequired || step?.uploadReady)) return '';
-    // BUG-20261220-005 EXPECT-01/02/03：等待面板按「发起中 → 网址已呈现」两态组织，信息层级
-    // 自上而下——发起中显示状态行与「取消等待」；网址出现后为醒目验证区块：说明行（手动打开
-    // 语义，自动打开失败换措辞）→「打开验证页」链接按钮（新标签打开）→ 时效说明 + 已等待时长
-    // （每轮轮询刷新）+ 网址原文退路 →「取消等待」。
-    if (run.status === 'running' && run.otp) {
-      if (!run.otp.url) {
-        return `<div class="bld-otp-panel" role="note">
-          <p role="status">已发起网页验证，正在获取验证网址…</p>
-          <button type="button" class="btn small" data-rel-webauth-cancel>取消等待</button>
-        </div>`;
-      }
-      const elapsed = f_webAuthElapsedSeconds(run.otp.startedAt);
-      const openNote = run.otp.openFailed
-        ? '浏览器自动打开失败，请点击「打开验证页」手动打开'
-        : '看板已尝试自动打开浏览器，未弹出时请手动打开';
-      // 说明文案按独立文本节点拆分（i18n 层按节点整段匹配词条）；已等待时长独立成行（role=timer）。
-      return `<div class="bld-otp-panel" role="note">
-        <p>npm 已返回验证链接，请在浏览器完成验证（${openNote}）。</p>
-        <p><a class="btn small" href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">打开验证页</a></p>
-        <p class="muted small">链接约 5 分钟内有效</p>
-        ${elapsed === null ? '' : `<p class="muted small" role="timer">已等待 ${elapsed} 秒</p>`}
-        <p class="muted small">无法自动打开时可访问：<a href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">${i_esc(run.otp.url)}</a></p>
-        <button type="button" class="btn small" data-rel-webauth-cancel>取消等待</button>
-      </div>`;
-    }
-    const canUpload = step?.status === 'failed' && step?.uploadReady && !run.npmPending && !step?.otpRequired;
-    const lead = skippedNpm
-      ? 'npm 上传已跳过：可先查询仓库是否已有该版本（只查询不上传）；确认缺失时可用原运行产物补传。'
-      : canUpload
-        ? '仓库确认该版本尚未发布：可用原运行的打包产物补传 npm 包（按原包名与版本上传，成功后写回本运行）。'
-        : 'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交），或完成两步验证后重试。';
+    const legacyFailed = run.status === 'failed' && !!run.npm?.registry && (run.npmPending || step?.otpRequired || step?.authRequired || step?.uploadReady);
+    if (!manualUpload && !skippedNpm && !legacyFailed) return '';
+    const lead = run.error?.message
+      ? run.error.message
+      : manualUpload
+        ? '等待人工上传：复制上方命令在终端执行上传，完成后点「查询版本」收口。'
+        : skippedNpm
+          ? 'npm 上传已跳过：可查询仓库是否已有该版本（只查询不上传）。'
+          : 'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交）。';
     return `<div class="bld-otp-panel" role="note">
-      <p class="muted small">${lead}</p>
+      <p class="muted small">${i_esc(lead)}</p>
       <button type="button" class="btn small" data-rel-query="${i_esc(run.id)}">查询版本</button>
-      ${canUpload ? `<button type="button" class="btn small" data-rel-upload="${i_esc(run.id)}">补传 npm 包</button>` : ''}
-      ${step?.otpRequired ? `
-        <label class="field bld-otp-field">验证码
-          <input type="text" id="bldRelOtp" value="${i_esc(rel?.otpCode || '')}" autocomplete="off"></label>
-        <span class="muted small" role="status">${i_esc(rel?.otpHint || '')}</span>
-        <button type="button" class="btn small" data-rel-otp="${i_esc(run.id)}">提交验证码</button>
-        <button type="button" class="btn small quiet" data-rel-webauth${rel?.webAuthBusy ? ' disabled' : ''}>网页验证</button>
-        ${rel?.webAuthBusy ? '<span class="muted small" role="status">已发起网页验证，正在获取验证网址…</span>' : ''}` : ''}
     </div>`;
   }
 
@@ -565,8 +527,7 @@ const ATBBuild = (() => {
         </div>
         ${latest.status === 'failed' && latest.error?.message ? `<p class="rel-form-err" role="alert">发布失败：${i_esc(latest.error.message)}</p>` : ''}
         ${latest.status === 'succeeded' ? `<p class="st-ok" role="status">发布成功：v${i_esc(latest.version)}（main 已打标签并推送，范围固化 items.json）</p>` : ''}
-        ${Array.isArray(latest.npmNotices) ? latest.npmNotices.map((n) => `<p class="muted small" role="note">${i_esc(n?.text || '')}</p>`).join('') : ''}
-        ${npmOutcomePanel(v, latest, rel)}
+        ${npmOutcomePanel(latest)}
         ${relSkippedPanel(rel, latest)}
         <div class="rel-actions">
           ${latest.status === 'failed' || latest.status === 'canceled' ? `<button type="button" class="btn primary" data-rel-retry="${i_esc(latest.id)}">从失败步骤重试</button>` : ''}
@@ -754,14 +715,10 @@ const ATBBuild = (() => {
     bindCommon(view);
     state.rendered = true;
     ensureMainTestTick(); // 全量测试进行中时按最新状态重启秒级进度刷新
-    ensureOtpPoll();
   }
 
   function ensureMainTestTick() {
     return buildActions().ensureMainTestTick(...arguments);
-  }
-  function ensureOtpPoll() {
-    return buildActions().ensureOtpPoll(...arguments);
   }
 
   // 已发布只读锁：只锁写操作（删除版本 / 发起发布），保留发布续跑豁免（查询 / 验证 / 重试发布入口）。
@@ -784,7 +741,7 @@ const ATBBuild = (() => {
   }
   function npmResumeControl(i_el, v) {
     return !!v && buildActions().npmResumable(v)
-      && !!i_el.matches?.('[data-rel-start], [data-rel-retry], [data-rel-query], [data-rel-otp], [data-rel-webauth], [data-rel-webauth-cancel], #bldRelOtp');
+      && !!i_el.matches?.('[data-rel-start], [data-rel-retry], [data-rel-query], [data-rel-copy-cmd]');
   }
   function stopPublishedEvent(e) {
     const i_el = e.target?.closest?.(VERSION_WRITE_CONTROLS);
@@ -882,7 +839,8 @@ const ATBBuild = (() => {
         window.dispatchEvent?.(new CustomEvent('atb:open-item', { detail: { id: i_el.dataset.gotoItem } }));
       });
     }
-    // 发布：一键启动 / 重试 / 取消 / 刷新 / npm 出口
+    // 发布：一键启动 / 重试 / 取消 / 刷新 / 查询收口 / 复制上传命令（npm 代上传出口已随
+    // BUG-20261221-003 下线，只剩「查询版本」与命令复制）。
     for (const i_el of view.querySelectorAll('[data-rel-start]')) {
       i_el.addEventListener('click', () => buildActions().doPublishStart());
     }
@@ -896,23 +854,13 @@ const ATBBuild = (() => {
     for (const i_el of view.querySelectorAll('[data-rel-query]')) {
       i_el.addEventListener('click', () => buildActions().doNpmQuery(i_el.dataset.relQuery));
     }
-    for (const i_el of view.querySelectorAll('[data-rel-upload]')) {
-      i_el.addEventListener('click', () => buildActions().doNpmUpload(i_el.dataset.relUpload));
+    for (const i_el of view.querySelectorAll('[data-rel-copy-cmd]')) {
+      i_el.addEventListener('click', () => buildActions().copyUploadCommand(i_el));
     }
-    // 发布自动完成跳过条目的「补做完成」（BUG-20261221-005）：与查询 / 补传同款循环绑定。
+    // 发布自动完成跳过条目的「补做完成」（BUG-20261221-005）：与查询 / 刷新同款循环绑定。
     for (const i_el of view.querySelectorAll('[data-rel-complete-skipped]')) {
       i_el.addEventListener('click', () => buildActions().doCompleteSkipped(i_el.dataset.relCompleteSkipped));
     }
-    const otpInput = q('#bldRelOtp');
-    otpInput?.addEventListener('input', () => {
-      const rel = state.rel;
-      if (rel) rel.otpCode = otpInput.value;
-    });
-    for (const i_el of view.querySelectorAll('[data-rel-otp]')) {
-      i_el.addEventListener('click', () => buildActions().doNpmOtpSubmit());
-    }
-    q('[data-rel-webauth]')?.addEventListener('click', () => buildActions().doNpmWebAuth());
-    q('[data-rel-webauth-cancel]')?.addEventListener('click', () => buildActions().doNpmWebAuthCancel());
   }
 
   /* ---------- 导出（app.js 装配面） ---------- */

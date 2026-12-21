@@ -13,7 +13,6 @@ import { i_clipboardActions } from './clipboard.mjs';
 const f_BUILD_RULES = {
   RELEASE_POLL_MS: 3000, // 发布执行轮询间隔（运行记录逐笔落盘，3 秒一轮够看进度）
   MAIN_TEST_TICK_MS: 1000, // 全量测试进行中的秒级进度刷新
-  OTP_POLL_MS: 2000, // npm 网页验证等待轮询间隔
   STEP_KEYS: ['info', 'diff', 'release', 'items'],
 };
 
@@ -57,7 +56,6 @@ function f_createBuildActions(components) {
   const {
     RELEASE_POLL_MS = f_BUILD_RULES.RELEASE_POLL_MS,
     MAIN_TEST_TICK_MS = f_BUILD_RULES.MAIN_TEST_TICK_MS,
-    OTP_POLL_MS = f_BUILD_RULES.OTP_POLL_MS,
     STEP_KEYS = f_BUILD_RULES.STEP_KEYS,
     TABS = [['versions']],
     LEGACY_STEP_KEY = { link: 'info', plan: 'info', merge: 'release', docs: 'release', docmerge: 'release', beta: 'release' },
@@ -82,10 +80,12 @@ function f_createBuildActions(components) {
     toast('已发布，版本计划仅可查看；如需调整请新建版本', true);
     return true;
   };
-  // 已发布而 npm 上传失败 / 待核对的运行：查询与两步验证入口不受只读锁限制（续跑 publish 步）。
+  // 已发布而 npm 尚未收口的运行：查询与命令复制入口不受只读锁限制（等待人工上传的运行与
+  // 历史 npm 待核对 / 两步验证失败运行，BUG-20261221-003 起只剩查询一条出口）。
   const npmResumable = (v) => {
     const rel = relOf(v);
-    const run = (rel?.runs || []).find((r) => r.status === 'failed' && (r.npmPending || (r.steps || []).some((s) => s.key === 'publish' && (s.otpRequired || /npm/.test(String(s.error || ''))))));
+    const run = (rel?.runs || []).find((r) => ['manual-upload'].includes(r.status)
+      || (r.status === 'failed' && (r.npmPending || (r.steps || []).some((s) => s.key === 'publish' && (s.otpRequired || s.authRequired || /npm/.test(String(s.error || '')))))));
     return !!run;
   };
 
@@ -122,7 +122,6 @@ function f_createBuildActions(components) {
     state.step = 'info';
     stopReleasePoll();
     stopMainTestTick();
-    stopOtpPoll();
   }
 
   async function enter(project) {
@@ -137,7 +136,6 @@ function f_createBuildActions(components) {
       });
       stopReleasePoll();
       stopMainTestTick();
-      stopOtpPoll();
       render(); // 拉取前先呈现加载态
     }
     if (!state.data || changed) {
@@ -193,7 +191,6 @@ function f_createBuildActions(components) {
     render();
     stopReleasePoll(); // 离开发布步停止执行轮询（返回由 reconcileLifecycle 自愈重启）
     stopMainTestTick();
-    stopOtpPoll();
     if (state.step === 'release') ensureReleasePoll();
   }
 
@@ -233,9 +230,6 @@ function f_createBuildActions(components) {
     if (v0 && state.step === 'info' && (!state.changelog || state.changelog.verId !== v0.id)) ensureChangelog();
     if (v0 && state.step === 'diff' && (!state.diff || state.diff.verId !== v0.id)) ensureReleaseDiff();
     ensureReleasePoll();
-    // BUG-20261220-005 EXPECT-03：等待态轮询随生命周期自愈重启——刷新 / 重进发布页后等待中的
-    // 运行详情已带 otp，由此恢复 2 秒等待轮询，等待面板（已等待时长、验证网址出现）继续跟踪。
-    ensureOtpPoll();
   }
   function render(...args) { renderView(...args); reconcileLifecycle(); }
 
@@ -514,7 +508,7 @@ function f_createBuildActions(components) {
   /* ---------- 发布页签（十三步动作清单） ---------- */
 
   function defaultRel(verId) {
-    return { verId, seq: 0, phase: 'idle', error: null, runs: null, config: null, publishError: null, mainTestPending: null, otpCode: null, otpHint: null };
+    return { verId, seq: 0, phase: 'idle', error: null, runs: null, config: null, publishError: null, mainTestPending: null };
   }
   // 当前版本对应的发布页签数据（版本不匹配视为未加载——切换版本 / 项目后整体替换）
   function relOf(v) {
@@ -694,45 +688,16 @@ function f_createBuildActions(components) {
       releasePoll();
     }, MAIN_TEST_TICK_MS);
   }
-  /* ---------- npm 结果查询与两步验证 ---------- */
-  function stopOtpPoll() {
-    if (state.otpPollTimer) {
-      clearInterval(state.otpPollTimer);
-      state.otpPollTimer = null;
-    }
-  }
-  function ensureOtpPoll() {
-    if (state.tab !== 'versions' || state.step !== 'release') { stopOtpPoll(); return; }
-    const rel = state.rel;
-    // BUG-20261220-005 EXPECT-01：发起请求在途（webAuthBusy）时页面 runs 还停在失败态、运行
-    // 详情尚未带 otp，同样维持等待轮询——等接口返回才启动会错过整个等待期（等待面板只能靠
-    // 手动刷新出现，正是本单修的缺口）。
-    if (!(rel?.runs || []).some((r) => r.status === 'running' && r.otp) && !rel?.webAuthBusy) return;
-    if (state.otpPollTimer) return;
-    state.otpPollTimer = setInterval(async () => {
-      const active = (state.rel?.runs || []).find((r) => r.status === 'running' && r.otp);
-      // BUG-20261220-005 EXPECT-01：发起在途而页面 runs 未更新时，轮询目标回落到点击时记录的运行
-      const pendingId = state.rel?.webAuthBusy ? state.rel.webAuthRunId : null;
-      if (!active && !pendingId) { stopOtpPoll(); return; }
-      try {
-        const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active?.id || pendingId)}?project=${encodeURIComponent(state.project || '')}`);
-        const data = await r.json();
-        if (!r.ok) return;
-        const run = data.run;
-        if (state.rel) {
-          state.rel.runs = [run, ...(state.rel.runs || []).filter((x) => x.id !== run.id)];
-          if (!['running'].includes(run.status)) { stopOtpPoll(); await ensureReleaseData(true); }
-          render();
-        }
-      } catch (error) { console.debug('build：npm 网页验证轮询单轮失败，下轮再试', error); }
-    }, OTP_POLL_MS);
-  }
-  function otpTargetRun(rel) {
-    return (rel?.runs || []).find((r) => r.status === 'failed' && (r.npmPending || (r.steps || []).some((s) => s.key === 'publish' && s.otpRequired))) || null;
+  /* ---------- npm 查询收口与上传命令复制 ---------- */
+  // 查询目标兜底（按钮带 runId 时不走这里）：等待人工上传的运行与带 npmPending / otpRequired /
+  // authRequired 标记的历史失败运行（BUG-20261221-003 起查询是唯一 npm 出口）。
+  function queryTargetRun(rel) {
+    return (rel?.runs || []).find((r) => ['manual-upload'].includes(r.status)
+      || (r.status === 'failed' && (r.npmPending || (r.steps || []).some((s) => s.key === 'publish' && (s.otpRequired || s.authRequired))))) || null;
   }
   async function doNpmQuery(runIdArg) {
     const rel = state.rel;
-    const run = otpTargetRun(rel);
+    const run = queryTargetRun(rel);
     const runId = runIdArg || run?.id;
     if (!rel || !runId) return;
     try {
@@ -743,30 +708,26 @@ function f_createBuildActions(components) {
       const updated = data.run;
       rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
       if (['succeeded', 'failed'].includes(updated.status)) await ensureReleaseData(true);
-      toast(updated.status === 'succeeded' ? '✓ 已确认：仓库已有该版本，发布完成' : `查询完成：${updated.error?.message || '仍有待核对事项'}`);
+      // 反馈口径（BUG-20261221-003）：命中 → 已确认完成；未命中 / 查询失败 → 服务端落盘的如实
+      // 提示原句（「仓库里还没有这个版本」「查询失败：…」，词条均有英文同步，可再次查询）。
+      toast(updated.status === 'succeeded' ? '✓ 已确认：仓库已有该版本，发布完成' : (updated.error?.message || '仍有待核对事项'));
     } catch (e) {
       toast(`✕ ${e.message}`, true);
     }
     render();
   }
-  // 补传（BUG-20261218-019）：查询确认版本缺失后，用原运行产物按原包名 / 版本 / 仓库补一次上传，
-  // 成功后写回原发布运行；失败与结果待核对的反馈与查询同通道。
-  async function doNpmUpload(runId) {
-    const rel = state.rel;
-    if (!rel || !runId) return;
+  // 复制上传命令（BUG-20261221-003）：把第⑬步展示的上传命令原样写入剪贴板——门面直写，失败
+  // 抛错只给失败反馈、不显示成功提示（与「复制分析提示词」同通道、无降级）。
+  async function copyUploadCommand(button) {
+    const code = button?.closest?.('.rel-step')?.querySelector?.('[data-rel-upload-cmd]');
+    const text = String(code?.textContent || '').trim();
+    if (!text) return;
     try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/upload?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `补传失败（${r.status}）`);
-      if (state.rel !== rel) return;
-      const updated = data.run;
-      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
-      if (['succeeded', 'failed'].includes(updated.status)) await ensureReleaseData(true);
-      toast(updated.status === 'succeeded' ? '✓ 补传完成：npm 结果已写回原发布运行' : `补传未完成：${updated.error?.message || '仍有待核对事项'}`);
+      await i_clipboardActions.writeText(text);
+      toast('已复制');
     } catch (e) {
-      toast(`✕ ${e.message}`, true);
+      toast(`✕ 复制失败：${e.message}`, true);
     }
-    render();
   }
   // 补做完成（BUG-20261221-005）：对发布成功但自动完成有跳过的运行重走条目完成这一步——
   // 只写条目状态与运行记录（autoDoneRedo），不重新执行任何发布动作。在途期间置 busyRedo
@@ -796,74 +757,6 @@ function f_createBuildActions(components) {
       rel.busyRedo = false;
       render();
     }
-  }
-  async function doNpmOtpSubmit(codeArg) {
-    const rel = state.rel;
-    const run = otpTargetRun(rel);
-    if (!rel || !run) return;
-    const code = String(codeArg ?? rel.otpCode ?? '').trim();
-    if (!code) { rel.otpHint = '请输入验证码'; render(); return; }
-    rel.otpHint = null;
-    try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(run.id)}/verify-otp?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ otp: code }) });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `验证失败（${r.status}）`);
-      if (state.rel !== rel) return;
-      const updated = data.run;
-      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
-      if (['succeeded', 'failed'].includes(updated.status)) await ensureReleaseData(true);
-    } catch (e) {
-      toast(`✕ ${e.message}`, true);
-    }
-    render();
-  }
-  async function doNpmWebAuth() {
-    const rel = state.rel;
-    const run = otpTargetRun(rel);
-    if (!rel || !run) return;
-    // BUG-20261220-005 EXPECT-01：点击立即给出进行中反馈——按钮置灰不可重复点击、面板显示
-    // 「已发起网页验证，正在获取验证网址…」，并提前启动等待态轮询。web-auth 接口要等验证收尾
-    // 才返回，等它回来再渲染会让页面从点击到收尾全程无反馈（本单修的缺口）；发起失败的既有
-    // 错误 toast 分流不变。
-    if (rel.webAuthBusy) return;
-    rel.webAuthBusy = true;
-    rel.webAuthRunId = run.id;
-    render();
-    ensureOtpPoll();
-    try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(run.id)}/web-auth?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `发起网页验证失败（${r.status}）`);
-      if (state.rel !== rel) return;
-      const updated = data.run;
-      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
-      ensureOtpPoll();
-      render();
-    } catch (e) {
-      toast(`✕ ${e.message}`, true);
-    } finally {
-      rel.webAuthBusy = false;
-      rel.webAuthRunId = null;
-      render();
-    }
-  }
-  async function doNpmWebAuthCancel() {
-    const rel = state.rel;
-    const active = (rel?.runs || []).find((r) => r.status === 'running' && r.otp);
-    if (!rel || !active) return;
-    try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active.id)}/cancel?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `取消失败（${r.status}）`);
-      if (state.rel !== rel) return;
-      const updated = data.run;
-      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
-      stopOtpPoll();
-      await ensureReleaseData(true);
-    } catch (e) {
-      toast(`✕ ${e.message}`, true);
-    }
-    render();
   }
 
   /* ---------- 版本搜索（沿用既有口径） ---------- */
@@ -907,9 +800,7 @@ function f_createBuildActions(components) {
     defaultRel, relOf, ensureReleaseData, refreshReleasePane,
     stopReleasePoll, ensureReleasePoll, releasePoll, doPublishStart, doPublishRetry, doPublishCancel,
     stopMainTestTick, ensureMainTestTick,
-    stopOtpPoll, ensureOtpPoll, otpTargetRun,
-    doNpmQuery, doNpmUpload, doNpmOtpSubmit, doNpmWebAuth, doNpmWebAuthCancel,
-    doCompleteSkipped,
+    doNpmQuery, copyUploadCommand, doCompleteSkipped,
   };
 }
 

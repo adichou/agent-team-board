@@ -511,12 +511,14 @@ const EN = {
   '正在发布到 npm 仓库…': 'Publishing to the npm registry…',
   '正在查询仓库版本…': 'Querying the registry for this version…',
   '查询版本': 'Query version',
-  // BUG-20261218-019 npm 补传（Git 发布成功而 npm 被跳过的历史运行）：查询入口扩展到跳过运行、
-  // 查询确认缺失后的补传入口与两段说明；带 npm 报错摘要的拼接句见 EN_DYNAMIC。
-  '补传 npm 包': 'Re-upload npm package',
-  'npm 上传已跳过：可先查询仓库是否已有该版本（只查询不上传）；确认缺失时可用原运行产物补传。': 'npm upload was skipped: query the registry first to check whether the version already exists (query only, no upload); once it is confirmed missing, re-upload using the original run artifact.',
-  '仓库确认该版本尚未发布：可用原运行的打包产物补传 npm 包（按原包名与版本上传，成功后写回本运行）。': 'The registry confirmed the version is missing: re-upload the npm package from the original run artifact (uploaded under the original package name and version; on success the result is written back to this run).',
-  '✓ 补传完成：npm 结果已写回原发布运行': '✓ Re-upload finished — the npm result is written back to the original release run',
+  // BUG-20261221-003 发布第⑬步不再由看板自动上传 npm：等待人工上传徽标（运行与步骤同词）、
+  // 上传命令指引与查询收口面板、未命中如实提示（命令本身语言无关，不走词条）。旧「补传 npm 包」
+  // 入口与两段说明词条随入口下线一并清理。
+  '等待人工上传': 'Waiting for manual upload',
+  '在终端执行上传后点「查询版本」收口': 'Run the upload in your terminal, then click "Query version" to finish',
+  '等待人工上传：复制上方命令在终端执行上传，完成后点「查询版本」收口。': 'Waiting for manual upload: copy the command above, run the upload in your terminal, then click "Query version" to finish.',
+  '仓库里还没有这个版本': 'The registry does not have this version yet',
+  'npm 上传已跳过：可查询仓库是否已有该版本（只查询不上传）。': 'npm upload was skipped: you can query whether the registry already has this version (query only, no upload).',
   // BUG-20261221-005 发布自动完成跳过条目面板与「补做完成」入口（跳过原因行是服务端数据，
   // 原样透传不翻译；补做结果计数提示带数字插值，见 EN_DYNAMIC）
   '发布自动完成跳过的条目': 'Items the release auto-complete skipped',
@@ -541,7 +543,6 @@ const EN = {
   '验证并继续上传': 'Verify and continue upload',
   '等待你在浏览器完成验证…': 'Waiting for you to finish verification in the browser…',
   '验证网址：': 'Verification URL: ',
-  '取消等待': 'Cancel wait',
   '请输入验证码后再提交': 'Enter the verification code before submitting',
   '发布已取消：网页验证等待中被取消，已完成的步骤与「已发布」状态保持不变。': 'Release canceled: canceled while waiting for web verification. Completed steps and the "Published" status stay unchanged.',
   // BUG-20261215-011 两步验证面板下方兜底操作区的灰字引语（「重试」「查询版本」按钮与两条
@@ -2451,21 +2452,10 @@ const EN_CLI = {
   '暂无版本计划：点右上「＋ 新建版本」创建（只填版本号，范围自动为当前已合入条目）': 'No release plans yet: click “＋ New plan” at the top right (version number only; scope is all currently merged items)',
   '稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定，发布检查需求不计入）；发布检查需求在版本从不稳定变为稳定时自动创建并直接置为已接受。': 'Stability is re-evaluated and persisted by the server as item statuses change (accepted / planned / in-progress items make the version unstable, while release-check requirements are not counted); release-check requirements are created automatically and accepted in place whenever the version becomes stable again.',
   '本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。': 'This tab is a read-only quote; the changelog entry is generated in CHANGELOG.md by the release-check requirement.',
-  // BUG-20261220-005 网页验证等待面板重构：发起中状态行 /「打开验证页」入口 / 时效说明 /
-  // 网址退路行 / 已等待时长（插值句见 EN_DYNAMIC 同编号区块）；说明行按独立文本节点拆分登记
-  '已发起网页验证，正在获取验证网址…': 'Web verification started — fetching the verification URL…',
-  '打开验证页': 'Open verification page',
-  'npm 已返回验证链接，请在浏览器完成验证（': 'npm has returned the verification link; finish verification in your browser (',
-  '看板已尝试自动打开浏览器，未弹出时请手动打开': 'the board has tried to open it automatically — open it manually if nothing popped up',
-  // BUG-20261221-004：系统打开命令失败时 otp 面板的手动打开提示（openFailed 标记的数据面由 SC-2 守护）
-  '浏览器自动打开失败，请点击「打开验证页」手动打开': 'the browser could not be opened automatically; click "Open verification page" to open it manually',
-  '）。': ').',
-  '链接约 5 分钟内有效': 'The link is valid for about 5 minutes',
-  '无法自动打开时可访问：': 'If it does not open, visit: ',
-  '验证码': 'One-time code',
-  '网页验证': 'Web verification',
-  '提交验证码': 'Submit code',
-  'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交），或完成两步验证后重试。': 'npm upload is incomplete: query whether the registry already has this version (query only, never re-submit), or complete two-factor verification and retry.',
+  // BUG-20261221-003：npm 面板只剩查询收口——两步验证等待面板（验证网址 / 取消等待 / 手动打开
+  // 提示）与验证码 / 网页验证 / 提交验证码入口词条随入口下线清理；「npm 上传未完成」说明句
+  // 改为只保留查询指引，键随新文案同步。
+  'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交）。': 'npm upload is incomplete: you can query whether the registry already has this version (query only, never re-submit).',
   // REQ-20261216-018 清单对比识别规则改为「技术栈默认规则读项目配置 + 手动补充」：添加文件
   // 面板、补充标记与移出、识别不到技术栈 / 清单解析失败的如实提示（带插值的整句见 EN_DYNAMIC）
   '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点开一行在面板内看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。': 'Based on main, lists files to ship with this build among added / modified / deleted between dev and main; internal implementation and dev-only tests are excluded. Click a row to see its content diff. The three categories are recognized from project config (package.json / Package.swift); you can also add files manually.',
@@ -3041,21 +3031,9 @@ const EN_DYNAMIC = {
   '验证等待超时：可重试网页验证或改用验证码方式': 'Verification wait timed out: retry web verification or use the code method instead',
   '网页验证已取消': 'Web verification canceled',
   'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
-  // BUG-20261220-006 npm 暂存发布：上传退出 0 后先向仓库核对版本可见再成功——等待生效说明
-  //（第 N 次查询）、等待上限收尾、校验值不一致失败、占位版本 / dist-tags.latest 提示、对账出口
-  // 的「已上传未生效」与「不一致重申」。插值槽内是版本号、秒数、校验摘要等服务端数据，原样
-  // 透传不译；整句登记保证优先于 'npm 发布失败：◇' 等短模板命中
-  '已上传，等待仓库生效：正在向仓库核对版本是否可见（第 ◇ 次查询）': 'Uploaded — waiting for the registry to take effect: checking whether the version is visible (query $1)',
-  'npm 发布结果待核对：已上传但版本尚未在仓库生效（等待 ◇ 秒后仓库仍未见到 ◇）。仓库处理完成后可点「查询版本」核对，确认前不会重复提交': 'npm release result pending verification: uploaded but the version has not taken effect on the registry yet (after $1 seconds the registry still does not show $2). Query the version again once the registry finishes processing — nothing is re-submitted before confirmation',
-  'npm 发布校验失败：仓库校验值与打包产物不一致（仓库 ◇，本地 ◇）。为避免仓库内容与本地产物不符，不判定成功；请人工核对仓库上的包内容后再处理': 'npm release verification failed: the registry checksum does not match the built artifact (registry $1, local $2). Success is not declared, to avoid registry content differing from the local artifact — verify the package content on the registry manually',
-  '仓库存在 npm 生成的占位版本 ◇（npm 暂存发布产物，通常无需处理；atb 不会自动删除）': 'The registry has an npm-generated placeholder version $1 (an artifact of staged publishing; usually no action needed; atb will not delete it automatically)',
-  '仓库 dist-tags.latest 当前指向 ◇，不是本次发布的 ◇（可能存在并发发布，请人工核对）': 'Registry dist-tags.latest currently points to $1, not this release ($2) — a concurrent publish may exist; verify manually',
-  'npm 发布结果待核对：仓库暂未见到 ◇（包已上传，可能仍在仓库生效中）：请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: the registry does not show $1 yet (the package was uploaded and may still be taking effect) — query again later; nothing is re-submitted before confirmation',
-  'npm 发布结果待核对：仓库已有 ◇，但此前核对发现仓库校验值与打包产物不一致：请人工核实包内容后再处理（不判定成功、不重复上传）': 'npm release result pending verification: the registry already has $1, but an earlier check found the registry checksum did not match the built artifact — verify the package content manually (success is not declared; nothing is re-uploaded)',
-  '发布已取消': 'Release canceled',
-  // BUG-20261218-019 npm 补传的进行中反馈拼接句（◇ = 服务端消息或 HTTP 状态）
-  '补传未完成：◇': 'Re-upload not completed: $1',
-  '补传失败（◇）': 'Re-upload failed ($1)',
+  // BUG-20261221-003 等待人工上传运行的查询失败如实提示（◇ = npm 报错摘要，保持不译）；
+  // 旧补传进行中反馈拼接句随补传入口下线一并清理。
+  '查询失败：仓库查询失败（◇）；请稍后再次查询': 'Query failed: the registry query failed ($1); try again later',
   '失败阶段：◇': 'Failed stage: $1',
   '失败阶段：◇：◇': 'Failed stage: $1: $2',
   // REQ-20261213-004 发布检查新检查项「依赖版本是否存在」的明细拼接句：确认计数 / 未校验清单 /

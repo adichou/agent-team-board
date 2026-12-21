@@ -15,11 +15,11 @@
 // 接线随 REQ-20261218-005（Swift V2 通路已走 lintest-info，Node 通路保持 npm 门面）。
 // git 一律经 lite-child_process 门面（测试可换内存实现）；npm 走异步 execFile 门面（命令账本
 // 可观测）。REQ-20261201-010：命令被超时 / 信号打断（没有退出码）时错误带 unknown=true。
+// BUG-20261221-003：第⑬步不再由看板自动上传 npm——npm 目标的发布运行走到第⑬步时落为
+// manual-upload 停态（publish 步 manual、上传命令持久化在步骤上），由人工在终端执行上传后点
+// 「查询版本」收口；两步验证 / 网页验证 / 补传等代上传出口随之下线。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import zlib from 'node:zlib';
-// BUG-20261220-006：上传后的仓库校验值核对——本地打包产物的 sha1 摘要用 Node 内置 node:crypto 计算。
-import crypto from 'node:crypto';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFile } = liteChildProcess;
 import { promisify } from 'node:util';
@@ -38,8 +38,6 @@ import { i_parseTapFailures } from './tap-parse.mjs';
 // BUG-20261218-016：dev 全量测试步的依赖安装会冲掉本地调试链接，安装前读清单、结束后经统一
 // 应用通道恢复（与 BUG-20261218-005 在 worktree.mjs 的修复同一机制口径，各文件私有 helper 各自维护）。
 import { i_applyDepDebug, i_depDebugView } from './dep-debug.mjs';
-// REQ-20261214-002：定时器走 lite-timer 门面（未 mock 时原样转发原生定时器）。
-import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 const exec = promisify(execFile);
 const active = new Map();
 const f_gitUnknown = (r) => r.status === null || !!r.signal || ['ETIMEDOUT', 'ESOCKETTIMEDOUT'].includes(String(r.error?.code || '')); // 超时 / 被信号打断：没有可信退出码
@@ -119,56 +117,6 @@ function f_releaseStackOf(root) {
 // 已实现上传通道集合（REQ-20261218-007 SPEC-05）：target() 返回集合外目标时在流程开始前拦下
 //（内置 js / ts 的 target() 恒为 npm，集合外目标只可能来自未来新增栈的 release-info）。
 const f_UPLOAD_TARGETS = ['npm'];
-// REQ-20261127-003 结果不明识别：npm 超时 / 连接中断类错误代表响应未达、上传结果未知。
-const f_NPM_UNKNOWN_RE = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|EPIPE|socket hang up|network/i;
-// BUG-20261220-006 私有：npm 暂存发布生成的占位版本（实测形态 0.0.0-stage，仓库描述为
-// "Temporary package placeholder for staged publishing"）。占位识别只认这一已知形态，不按命名
-// 模式猜测其他版本，避免误报（design 风险与边界口径）。
-const f_NPM_PLACEHOLDER_VERSION = '0.0.0-stage';
-// BUG-20261220-006 私有：上传后仓库核对的节奏——核对查询按短超时分类（与 whoami / 依赖版本
-// 查询同一口径，不因网络悬挂拖住收尾）；轮询间隔 10 秒，单次休眠不超过距上限的剩余时间（等待
-// 上限到点即收尾，不多睡一轮）；等待上限读发布配置 npmVerifyTimeoutMs（缺省 600000——npm 暂存
-// 发布实测约两分钟后生效，与 npm 命令超时同量级）。
-const f_NPM_VERIFY_TIMEOUT_MS = 30000;
-const f_NPM_VERIFY_INTERVAL_MS = 10000;
-const f_verifyTimeoutMs = () => { let ms; try { ms = Number(i_readConfig().npmVerifyTimeoutMs); } catch { ms = 0; } return Number.isFinite(ms) && ms > 0 ? ms : 600000; };
-// 私有：去除 ANSI 转义序列（npm 套伪终端后 stdout 变终端输出会带颜色）。
-const f_ANSI_RE = /\u001b\[[0-9;?]*[A-Za-z]/g;
-// REQ-20261210-005 两步验证识别：npm 对「需要一次性验证码」的 401 拒绝（规范文案两要素同时出现）。
-const f_EOTP_CODE_RE = /^npm error code EOTP\b/m;
-const f_EOTP_SUMMARY_RE = /^npm error This operation requires a one-time password from your authenticator\./m;
-const f_isEotp = (stderr) => { const s = String(stderr || '').replace(f_ANSI_RE, ''); return f_EOTP_CODE_RE.test(s) && f_EOTP_SUMMARY_RE.test(s); };
-// 私有：EOTP 错误摘要——取 npm error 行去前缀、去错误码行，保留完整原句。
-const f_eotpReason = (stderr) => { const lines = String(stderr || '').replace(f_ANSI_RE, '').split('\n').map((l) => l.trim()).filter((l) => /^npm error/i.test(l)).map((l) => l.replace(/^npm error/i, '').trim()).filter(Boolean).filter((l) => !/^code\s/i.test(l)); return (lines.join('；') || 'npm 需要两步验证').slice(0, 600); };
-// 私有：EOTP 拒绝收尾——publish 步失败并带 otpRequired 标记（持久化，重开页面面板仍在），
-// 运行保持失败终态；版本已置为已发布（released 步先行完成），既有重试资格不变。
-function f_markEotp(dataDir, id, stderr) {
-  const message = `npm 发布需要两步验证：${f_eotpReason(stderr)}`;
-  f_stepFailed(dataDir, id, 'publish', message);
-  f_stepPatch(dataDir, id, 'publish', { otpRequired: true });
-  return Object.assign(new i_AtbError(message), { kind: 'eotp' });
-}
-// 私有：凭证失效收尾（BUG-20261215-009 EXPECT-02）——publish 步失败并带 authRequired 标记
-//（与 otpRequired 同构：持久化、失败终态、版本保持已发布、重试资格不变），运行错误
-// kind: 'npm-auth'、完整原始 stderr 留痕（BUG-20261210-004 口径不变）；本单未携带看板内
-// 登录面板（旧发布页签能力，待后续条目按新页签补回），提示引导终端登录后点「重试」。
-function f_markNpmAuth(dataDir, id, registry, stderr) {
-  const message = `npm 发布失败：未登录或登录凭证已失效（仓库：${registry}），请在终端登录后重试`;
-  f_stepFailed(dataDir, id, 'publish', message);
-  f_stepPatch(dataDir, id, 'publish', { authRequired: true });
-  return Object.assign(new i_AtbError(message), { kind: 'npm-auth', stderr });
-}
-// 私有：npm 登录态查询（BUG-20261215-009 EXPECT-01）——在 npm 发布将要使用的仓库上执行
-// `npm whoami --registry <仓库>`（与 f_npmExec 同一命令门面，命令账本可观测）。退出 0 →
-// 已登录（stdout 即账号名）；错误码为 E401（含凭证失效）或 ENEEDAUTH（完全未登录）→ 未登录；
-// 其余（网络类等）→ 未能确认，登录态未知。只查询：不上传、不改写 ~/.npmrc。
-const f_NPM_AUTH_CODE_RE = /^npm error code (?:E401|ENEEDAUTH)\b/m;
-// whoami 与依赖版本查询同一短超时（30 秒）：分类查询不因网络悬挂拖住发布收尾
-async function f_npmWhoamiState(root, registry) {
-  const r = await f_npmExec(root, ['whoami', '--registry', registry], { timeoutMs: 30000 });
-  if (r.status === 0) { const account = String(r.stdout || '').trim(); return account ? { state: 'logged-in', account } : { state: 'unknown' }; }
-  return f_NPM_AUTH_CODE_RE.test(String(r.stderr || '')) ? { state: 'logged-out' } : { state: 'unknown' };
-}
 // 私有：全量测试失败用例名列表（BUG-20261203-010：失败原因必须列出失败用例名）。最多列 5 个。
 const f_failureNames = (failures) => {
   const names = (Array.isArray(failures) ? failures : []).map((f) => String(f && f.name || '').trim()).filter(Boolean);
@@ -207,7 +155,8 @@ const f_mainTestElapsed = (result) => {
   return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m${secs % 60}s`;
 };
 /* ---------- 十三步动作清单（SPEC-19 ～ SPEC-23） ---------- */
-// 步骤键与界面 data-rel-step 一一对应；status 取 pending / running / done / failed / skipped，
+// 步骤键与界面 data-rel-step 一一对应；status 取 pending / running / done / failed / skipped /
+// manual（BUG-20261221-003：第⑬步等待人工上传），
 // detail 是成功或跳过时的说明，error 是失败原因。清单记在运行记录里：重试时已成功 / 已跳过
 // 的步骤不重做，从失败的那一步继续（SPEC-22）。
 const f_STEP_KEYS = ['version-check', 'deps-check', 'remote-version', 'dev-clean', 'dev-test', 'dev-pack', 'merge', 'main-test', 'main-pack', 'tag', 'push', 'released', 'publish'];
@@ -268,7 +217,10 @@ const f_stepRunning = (dataDir, id, key) => f_stepPatch(dataDir, id, key, { stat
 const f_stepDone = (dataDir, id, key, detail = '') => f_stepPatch(dataDir, id, key, { status: 'done', detail, error: null, at: new Date().toISOString() });
 const f_stepSkipped = (dataDir, id, key, detail = '') => f_stepPatch(dataDir, id, key, { status: 'skipped', detail, error: null, at: null });
 const f_stepFailed = (dataDir, id, key, error) => f_stepPatch(dataDir, id, key, { status: 'failed', detail: null, error: String(error || '').slice(0, 600), at: new Date().toISOString() });
-// 私有：步骤失败时把运行置为失败（extra 并入 error，如 npmPending / kind / otpRequired）。
+// 私有（BUG-20261221-003）：publish 步等待人工上传——状态落 manual，上传命令持久化在步骤上
+//（uploadCommand：npm publish <tarball 完整路径> --registry <仓库>，与页面展示、复制同一份）。
+const f_stepManual = (dataDir, id, uploadCommand) => f_stepPatch(dataDir, id, 'publish', { status: 'manual', detail: null, error: null, uploadCommand, at: null });
+// 私有：步骤失败时把运行置为失败（extra 并入 error，如 npmPending / kind / stderr）。
 function f_failRun(dataDir, id, error, extra) {
   return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.error = { message: String(error?.message || error || '').slice(0, 600), ...(extra || {}) }; });
 }
@@ -280,10 +232,14 @@ function f_failBeforeSteps(dataDir, id, message) {
   f_rollbackConfirm(dataDir, failed);
   return { run: failed };
 }
-// 私有：对账主体（不加锁检查——由调用方持锁；publish 步重试前的预查与查询接口共用）。向同一
-// 仓库查询同一精确版本：查到即视为已发布（补确认落账）；确认不存在才允许重新提交；查询失败
-// 保留「待核对」——不再次提交，可再次查询。BUG-20261218-019：确认缺失时同步给出补传标记
-//（uploadReady 持久化在 publish 步上），发布页据此显示「补传 npm 包」入口。
+// 私有：对账主体（不加锁检查——由调用方持锁；查询接口共用）。向同一仓库查询同一精确版本。
+// BUG-20261221-003 起看板不再代上传，查询是唯一的 npm 收口出口：
+//   查到 → 复用「上传完成」收尾（f_stepNpmPublished：说明为 包名@版本、links 落包页面地址），
+//          运行 succeeded、版本确认落账（幂等）；
+//   未命中（E404）→ 运行保持原状态（manual-upload 保持等待；历史 succeeded+skipped / failed
+//          保持原样），只把错误信息如实落为「仓库里还没有这个版本」，可再次查询；
+//   查询失败 → manual-upload 运行保持等待并如实提示查询失败原因；其余状态沿用现行「结果待
+//          核对」（npmPending）口径不变。
 async function f_npmReconcile(dataDir, root, id) {
   const run = i_readRun(dataDir, id), npm = run.npm;
   const publishStep = (Array.isArray(run.steps) ? run.steps : []).find((s) => s.key === 'publish');
@@ -298,31 +254,25 @@ async function f_npmReconcile(dataDir, root, id) {
     }
     try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
     catch (e) { f_stepFailed(dataDir, id, 'publish', `版本已在仓库，但发布确认落账失败（${e.message}）：请稍后再次查询`); return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = true; r.error = { message: `版本已在仓库，但发布确认落账失败（${e.message}）：请稍后再次查询` }; }); }
-    f_stepDone(dataDir, id, 'publish', '仓库已有该版本');
+    f_stepNpmPublished(dataDir, id, npm);
     return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.npmPending = false; r.error = null; });
   }
   if (/E404|NOT_FOUND/i.test(view.stderr)) {
-    // BUG-20261220-006 EXPECT-02：本运行已把包上传（上传命令曾退出 0，uploadedAt 留痕）而仓库
-    // 暂无该版本，是 npm 暂存发布的延迟生效形态——不得误报「尚未发布」开补传入口诱导重复上传；
-    // 保持结果待核对，可稍后再次查询。上传从未发生的运行（补传前预查、历史运行）维持原口径。
-    if (publishStep?.uploadedAt) {
-      const message = `npm 发布结果待核对：仓库暂未见到 ${npm.name}@${npm.version}（包已上传，可能仍在仓库生效中）：请稍后再次查询，确认前不会重复提交`;
-      f_stepFailed(dataDir, id, 'publish', message);
-      return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = true; r.error = { message }; });
-    }
-    const message = `npm 发布失败：仓库确认该版本尚未发布（${f_npmReason(view.stderr)}）：项目已配置 npm 目标时可用原运行产物补传`;
-    f_stepFailed(dataDir, id, 'publish', message);
-    f_stepPatch(dataDir, id, 'publish', { uploadReady: true });
-    return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message }; });
+    return i_updateRun(dataDir, id, r => { r.error = { message: '仓库里还没有这个版本' }; });
   }
-  const pending = `npm 发布结果待核对：仓库查询失败（${f_npmReason(view.stderr)}）；请稍后再次查询，确认前不会重复提交`;
+  const reason = f_npmReason(view.stderr);
+  if (run.status === 'manual-upload') {
+    const message = `查询失败：仓库查询失败（${reason}）；请稍后再次查询`;
+    return i_updateRun(dataDir, id, r => { r.error = { message }; });
+  }
+  const pending = `npm 发布结果待核对：仓库查询失败（${reason}）；请稍后再次查询，确认前不会重复提交`;
   f_stepFailed(dataDir, id, 'publish', pending);
   return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = true; r.error = { message: pending }; });
 }
-// 内部：结果待核对出口（发布页签「查询版本」与结果面板共用）——只查询、不提交。
-// BUG-20261218-019：Git 发布已成功而 npm 被跳过的历史运行（publish 步 skipped）也允许查询——
-// 运行整体 succeeded 只代表 Git 侧收尾，npm 上传从未发生；publish 步已 done 的真实发布成功
-// 运行仍然拒绝（该版本已发布，无需查询）。
+// 内部：查询收口出口（发布页签「查询版本」）——只查询、不上传。
+// BUG-20261221-003：等待人工上传（manual-upload）的运行经查询核对收口；Git 发布已成功而 npm
+// 被跳过的历史运行（publish 步 skipped）也允许查询——运行整体 succeeded 只代表 Git 侧收尾，
+// npm 上传从未发生；publish 步已 done 的真实发布成功运行仍然拒绝（该版本已发布，无需查询）。
 export async function i_npmReconcile(dataDir, root, id) {
   f_assertIdle(dataDir, id);
   const run = i_readRun(dataDir, id);
@@ -330,358 +280,6 @@ export async function i_npmReconcile(dataDir, root, id) {
   const publishStep = (Array.isArray(run.steps) ? run.steps : []).find((s) => s.key === 'publish');
   if (run.status === 'succeeded' && publishStep?.status !== 'skipped') throw new i_AtbError('该版本已发布，无需查询');
   return f_npmReconcile(dataDir, root, id);
-}
-/* ---------- BUG-20261220-006 上传后的仓库核对（三出口共用） ---------- */
-// 私有：解析包元数据（npm view <包名> --json 回包）里的版本清单与 dist-tags.latest——真实仓库的
-// versions 是按版本号为键的对象，测试契约的数组形态同样兼容；解析失败返回 null，调用方按
-// 「元数据查不到不阻塞成功判定、不提示」处理（私有仓库 packument 权限差异，design 风险口径）。
-function f_packumentOf(stdout) {
-  try {
-    const data = JSON.parse(String(stdout || ''));
-    const raw = data?.versions;
-    const versions = Array.isArray(raw) ? raw.map(String) : (raw && typeof raw === 'object' ? Object.keys(raw) : null);
-    const latest = data?.['dist-tags']?.latest;
-    return { versions, latest: latest == null ? null : String(latest) };
-  } catch (e) { return null; }
-}
-// 私有：读本地打包产物（发布所用 tarball）的 sha1 十六进制校验值；读不到返回 null（无法核对时
-// 不臆造，跳过校验值比对）。
-function f_localShasumOf(tarball) {
-  try { return crypto.createHash('sha1').update(fs.readFileSync(tarball)).digest('hex'); }
-  catch (e) { return null; }
-}
-// 私有：从 npm view <包名>@<版本> dist --json 回包提取仓库校验值（dist.shasum，sha1 十六进制）；
-// 回包非 JSON 或缺字段返回 null。
-function f_distShasumOf(stdout) {
-  try { const shasum = JSON.parse(String(stdout || ''))?.shasum; return typeof shasum === 'string' && shasum ? shasum : null; }
-  catch (e) { return null; }
-}
-// 私有：等待生效说明（README 界面口径的固定句式，第 N 次查询）。
-const f_waitingDetail = (n) => `已上传，等待仓库生效：正在向仓库核对版本是否可见（第 ${n} 次查询）`;
-// 私有：核对通过的收尾——publish 步置完成（包名@版本 + 包页面链接，f_stepNpmPublished 既有口径），
-// 仓库元数据带出的占位版本 / dist-tags.latest 提示以 npmNotices 随运行记录落盘（页面在成功提示
-// 下方渲染；元数据拿不到就不提示，不臆造），运行置成功。
-function f_finishNpmPublished(dataDir, id, npm, { placeholderVersion = null, latestMismatch = null } = {}) {
-  f_stepNpmPublished(dataDir, id, npm);
-  const notices = [];
-  if (placeholderVersion) notices.push({ kind: 'placeholder', version: placeholderVersion, text: `仓库存在 npm 生成的占位版本 ${placeholderVersion}（npm 暂存发布产物，通常无需处理；atb 不会自动删除）` });
-  if (latestMismatch) notices.push({ kind: 'latest-mismatch', version: latestMismatch, text: `仓库 dist-tags.latest 当前指向 ${latestMismatch}，不是本次发布的 ${npm.name}@${npm.version}（可能存在并发发布，请人工核对）` });
-  if (notices.length) i_updateRun(dataDir, id, r => { r.npmNotices = notices; });
-  return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
-}
-// 私有：等待核对期间的取消收口（沿用既有取消口径：publish 步失败说明 + 运行置已取消 + 确认锁
-// 回退，与网页验证取消同款）。
-function f_cancelWhileVerifying(dataDir, id) {
-  f_stepFailed(dataDir, id, 'publish', '发布已取消');
-  const canceled = i_updateRun(dataDir, id, r => { if (r.status === 'running') r.status = 'canceled'; });
-  f_rollbackConfirm(dataDir, canceled);
-  return canceled;
-}
-// 私有：上传后的仓库核对主体（BUG-20261220-006；直接发布 / 验证码重试 / 网页验证三个出口在
-// npm 上传命令退出 0 后统一调用）——npm 进程退出 0 只代表上传请求被 npm 接受，npm 暂存发布
-// 形态下仓库刚生成占位版本、真实版本约两分钟后才可见（README 实测时间线），因此成功判定前
-// 先向同一仓库核对：
-//   ① 版本可见：npm view <包名>@<版本> version --registry <仓库>（与既有对账同一查询形态；
-//      E404 = 尚未生效，其余查询失败同样按「尚未确认」继续轮询，不误判成败）；
-//   ② 可见后核对包元数据（npm view <包名> --json）：dist-tags.latest 不指向本版本时如实提示、
-//      不按失败拦截（并发发布，design 风险口径）；versions 含已知占位版本 0.0.0-stage 时随
-//      结果提示（EXPECT-04；atb 不自动 unpublish）；
-//   ③ 校验值：npm view <包名>@<版本> dist --json 与运行目录产物 sha1 比对，不一致如实失败
-//      （EXPECT-03；shasumMismatch 留痕，查询出口不再把它翻案成成功；不重复上传）。
-// 版本尚未可见：publish 步保持进行中并写「已上传，等待仓库生效」说明，按固定间隔自动轮询，
-// 不置补传标记（uploadReady）、不重复上传；等待期间用户取消（cancelRequested，既有取消口径）
-// 收口为已取消。到等待上限仍未可见：运行失败并保持「查询版本」入口（npmPending），确认前
-// 不会重复提交。返回收尾后的运行记录（succeeded / failed / canceled），调用方原样返回、
-// 不再改写终态。
-async function f_settleNpmUpload(dataDir, root, id, npm) {
-  f_stepPatch(dataDir, id, 'publish', { uploadedAt: new Date().toISOString() });
-  const timeoutMs = f_verifyTimeoutMs();
-  const deadline = Date.now() + timeoutMs;
-  for (let n = 1; ; n++) {
-    const cur = i_readRun(dataDir, id);
-    if (cur.status === 'running' && cur.cancelRequested) return f_cancelWhileVerifying(dataDir, id);
-    if (cur.status !== 'running') return cur; // 终态已被外部落账（防御：不覆盖他人结论）
-    const view = await f_npmExec(root, ['view', `${npm.name}@${npm.version}`, 'version', '--registry', npm.registry], { timeoutMs: f_NPM_VERIFY_TIMEOUT_MS });
-    if (view.status !== 0) {
-      if (Date.now() >= deadline) break;
-      f_stepPatch(dataDir, id, 'publish', { detail: f_waitingDetail(n) });
-      const remain = deadline - Date.now();
-      await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(f_NPM_VERIFY_INTERVAL_MS, remain))));
-      continue;
-    }
-    const meta = f_packumentOf((await f_npmExec(root, ['view', npm.name, '--json', '--registry', npm.registry], { timeoutMs: f_NPM_VERIFY_TIMEOUT_MS })).stdout);
-    const placeholderVersion = meta?.versions?.includes(f_NPM_PLACEHOLDER_VERSION) ? f_NPM_PLACEHOLDER_VERSION : null;
-    const latestMismatch = meta?.latest && meta.latest !== npm.version ? meta.latest : null;
-    const distView = await f_npmExec(root, ['view', `${npm.name}@${npm.version}`, 'dist', '--json', '--registry', npm.registry], { timeoutMs: f_NPM_VERIFY_TIMEOUT_MS });
-    const remoteShasum = f_distShasumOf(distView.stdout);
-    const localShasum = f_localShasumOf(npm.tarball);
-    if (remoteShasum && localShasum && remoteShasum !== localShasum) {
-      const message = `npm 发布校验失败：仓库校验值与打包产物不一致（仓库 ${remoteShasum}，本地 ${localShasum}）。为避免仓库内容与本地产物不符，不判定成功；请人工核对仓库上的包内容后再处理`;
-      f_stepPatch(dataDir, id, 'publish', { shasumMismatch: true });
-      f_stepFailed(dataDir, id, 'publish', message);
-      const failed = f_failRun(dataDir, id, new i_AtbError(message));
-      f_rollbackConfirm(dataDir, failed);
-      return failed;
-    }
-    return f_finishNpmPublished(dataDir, id, npm, { placeholderVersion, latestMismatch });
-  }
-  const message = `npm 发布结果待核对：已上传但版本尚未在仓库生效（等待 ${Math.round(timeoutMs / 1000)} 秒后仓库仍未见到 ${npm.name}@${npm.version}）。仓库处理完成后可点「查询版本」核对，确认前不会重复提交`;
-  f_stepFailed(dataDir, id, 'publish', message);
-  const failed = i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = true; r.error = { message }; });
-  f_rollbackConfirm(dataDir, failed);
-  return failed;
-}
-// 私有：读取 npm 产物（tgz）内 package/package.json 的包名与版本（BUG-20261218-019 EXPECT-03
-// 「按包名和版本校验」）。npm pack 产物是 gzip 压缩的 ustar 流，首条数据项固定为 package/package.json；
-// 经 lite-fs 读字节、zlib 解压后按 512 字节 tar 头逐项走（size 为八进制、数据按 512 对齐），命中
-// 即解析返回；读不出 / 解析失败返回 null，由调用方按身份不明拦下，不盲传。
-function f_readTarballManifest(tarball) {
-  let tar;
-  try { tar = zlib.gunzipSync(fs.readFileSync(tarball)); } catch (e) { return null; }
-  for (let off = 0; off + 512 <= tar.length; ) {
-    const head = tar.subarray(off, off + 512);
-    if (head.every((b) => b === 0)) return null;
-    const name = head.subarray(0, 100).toString('utf8').replace(/\0[\s\S]*$/, '');
-    const typeflag = String.fromCharCode(head[156]);
-    const size = parseInt(head.subarray(124, 136).toString('utf8').replace(/\0/g, '').trim(), 8) || 0;
-    off += 512;
-    if (name === 'package/package.json' && ['0', '\0'].includes(typeflag)) {
-      try { return JSON.parse(tar.subarray(off, off + size).toString('utf8')); } catch (e) { return null; }
-    }
-    off += Math.ceil(size / 512) * 512;
-  }
-  return null;
-}
-// 内部：补传出口（BUG-20261218-019 EXPECT-03 / EXPECT-04）——Git 发布已成功而 npm 被跳过
-//（publish 步 skipped），或查询已确认版本缺失（publish 步 failed 带 uploadReady 标记）的历史
-// 运行，用原运行已验证的产物按原包名 / 版本 / 仓库补一次上传：不重跑 Git 发布步骤、不新建运行，
-// 成功后写回原运行（publish 步完成、运行置成功）。产物缺失或身份与原运行不符时拦下并说明原因；
-// 结果待核对（npmPending）必须先查询，上传进行中不能重复提交（f_assertIdle + active 占用）。
-export async function i_npmReupload(dataDir, root, id) {
-  f_assertIdle(dataDir, id);
-  const run = i_readRun(dataDir, id), npm = run.npm;
-  if (!npm?.registry) throw new i_AtbError('该发布未配置 npm 仓库，无法补传');
-  if (run.npmPending) throw new i_AtbError('npm 发布结果待核对：请先查询仓库确认版本状态，确认前不会再次提交');
-  const publishStep = (Array.isArray(run.steps) ? run.steps : []).find((s) => s.key === 'publish');
-  if (!publishStep || !['skipped', 'failed'].includes(publishStep.status)) throw new i_AtbError('该运行没有可补传的 npm 步骤（已完成或仍在进行中）');
-  if (!npm.tarball || !fs.statSync(npm.tarball, { throwIfNoEntry: false })?.isFile()) throw new i_AtbError('发布产物缺失：原运行的打包产物不在运行目录，无法补传');
-  const manifest = f_readTarballManifest(npm.tarball);
-  if (!manifest || manifest.name !== npm.name || manifest.version !== npm.version) {
-    const actual = manifest?.name ? `${manifest.name}@${manifest.version || '?'}` : '无法读取产物内的 package.json';
-    throw new i_AtbError(`产物身份与原运行不符（实际 ${actual}，应为 ${npm.name}@${npm.version}）：为避免传错包，未执行补传`);
-  }
-  const key = `${dataDir}:${id}`; active.set(key, true);
-  try {
-    // 复位到进行中后复用第⑬步的 npm 上传执行（EOTP / 凭证失效 / 结果不明的分类与落账同口径）。
-    i_updateRun(dataDir, id, r => { r.status = 'running'; r.error = null; r.npmPending = false; });
-    f_stepPatch(dataDir, id, 'publish', { status: 'running', detail: null, error: null, at: null, uploadReady: false });
-    await f_publishNpmStep(dataDir, root, id);
-    // BUG-20261220-006：上传后的仓库核对可能已把运行收尾（等待生效超时失败 / 校验值不一致失败 /
-    // 等待期间取消）——以核对收尾结果为准，不再改写终态。
-    const settled = i_readRun(dataDir, id);
-    if (settled.status !== 'running') return settled;
-    return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
-  } catch (e) {
-    const selfMarked = ['eotp', 'npm-auth'].includes(String(e?.kind || ''));
-    if (!selfMarked) f_stepFailed(dataDir, id, 'publish', e.message);
-    const failed = f_failRun(dataDir, id, e, { ...(e?.kind ? { kind: e.kind } : {}), ...(e?.stderr ? { stderr: e.stderr } : {}) });
-    f_rollbackConfirm(dataDir, failed);
-    return failed;
-  } finally { active.delete(key); }
-}
-// 私有：npm 上传执行（第⑬步的 npm 目标形态）——提交 main 打包产物恰好一次；重试（此前已
-// 失败）先向同一仓库查询同一精确版本，查到即直接收口不再上传；响应丢失等结果不明交仓库对账。
-async function f_publishNpmStep(dataDir, root, id, { precheck = false } = {}) {
-  const run = i_readRun(dataDir, id), npm = run.npm;
-  if (precheck) {
-    const checked = await f_npmReconcile(dataDir, root, id);
-    if (checked.status === 'succeeded' || checked.npmPending) return;
-  }
-  if (!npm.tarball || !fs.statSync(npm.tarball, { throwIfNoEntry: false })?.isFile()) throw new i_AtbError('发布产物缺失：main 打包产物不在运行目录，请重试发布（重新打包后再上传）');
-  const pub = await f_npmExec(root, ['publish', npm.tarball, '--registry', npm.registry]);
-  if (pub.status !== 0 && !f_NPM_UNKNOWN_RE.test(pub.stderr)) {
-    if (f_isEotp(pub.stderr)) throw f_markEotp(dataDir, id, pub.stderr);
-    // BUG-20261215-009（EXPECT-02）：凭证失效与「仓库明确拒绝」区分开——错误码直接是 E401 /
-    // ENEEDAUTH 即定性；报 404 时单看输出与「包不存在」不可区分（npm 对带失效凭证的发布故意回
-    // 404），补一次登录态查询、答复「未登录」才定性为凭证失效，不臆断。定性后 publish 步带
-    // authRequired 标记，失败提示引导终端登录后重试。
-    const s404 = String(pub.stderr || '').replace(f_ANSI_RE, '');
-    if (f_NPM_AUTH_CODE_RE.test(s404)) throw f_markNpmAuth(dataDir, id, npm.registry, pub.stderr);
-    if (/^npm error code E404\b/m.test(s404)) {
-      const auth = await f_npmWhoamiState(root, npm.registry);
-      if (auth.state === 'logged-out') throw f_markNpmAuth(dataDir, id, npm.registry, pub.stderr);
-    }
-    throw new i_AtbError(`npm 发布失败：${f_npmReason(pub.stderr)}`);
-  }
-  if (pub.status === 0) {
-    try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
-    catch (e) {
-      console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`);
-      const fin = await f_npmReconcile(dataDir, root, id); // 落账失败兜底：查仓库定论
-      if (fin.status !== 'succeeded') throw new i_AtbError(String(fin.error?.message || 'npm 发布收尾未确认'));
-      f_stepNpmPublished(dataDir, id, npm);
-      return;
-    }
-    // BUG-20261220-006：退出 0 不等于发布成功——先向仓库核对版本可见（npm 暂存发布延迟生效），
-    // 核对通过才置完成与成功；版本未可见时在本调用内自动轮询等待（三出口共用 f_settleNpmUpload）。
-    return f_settleNpmUpload(dataDir, root, id, npm);
-  }
-  console.warn('npm 发布响应不明（超时 / 中断），转入仓库对账');
-  const fin = await f_npmReconcile(dataDir, root, id);
-  if (fin.status !== 'succeeded') throw new i_AtbError(String(fin.error?.message || 'npm 发布结果待核对'));
-}
-// REQ-20261210-005 网页验证：经 macOS script 命令给 npm 套伪终端等待用户完成安全密钥验证。
-// 验证网址只保存在内存（f_webAuths），任何磁盘文件（run.json、日志）都不含网址与验证码。
-const f_webAuths = new Map(); // 运行编号 → { child, timer, url, opened, openFailed, timedOut }
-// 内部：运行在途网页验证的状态（等待期间附带 otp 字段——网址未解析出时为空对象；
-// BUG-20261221-004：系统打开命令失败时附带 openFailed 标记，页面据此提示手动打开；
-// BUG-20261220-005 EXPECT-03：附带发起时间 startedAt（ISO 字符串），页面据此显示已等待
-// 时长，刷新 / 重进发布页后按同一发起时间连续计算、不归零。失败详情、网址与发起时间
-// 同口径只进内存、不落盘）。
-export function i_otpStateOf(id) { const st = f_webAuths.get(String(id)); if (!st) return null; return { ...(st.url ? { url: st.url } : {}), ...(st.openFailed ? { openFailed: true } : {}), ...(st.startedAt ? { startedAt: st.startedAt } : {}) }; }
-// 私有：系统默认浏览器的打开命令（BUG-20261221-004 EXPECT-01 平台口径）——macOS 走 open，Linux 走 xdg-open。
-const f_openCommandOf = () => (process.platform === 'darwin' ? 'open' : 'xdg-open');
-// 私有：用系统默认浏览器打开授权网址（BUG-20261221-004）——npm 的网页授权把打开浏览器的动作
-// 留在「按回车」之后，看板启动的上传进程没有人按回车，浏览器永远不会弹出，必须由看板在链接
-// 解析出后主动打开。打开命令与 script 同口径经 lite 子进程门面发起（生产经 lite 导入控制环境，
-// 测试才能在命令边界打桩观察）；只在链接首次解析出时发起一次（EXPECT-02，轮询运行详情不触发）；
-// 命令不存在或非 0 退出只记 openFailed 标记（EXPECT-04），不抛错、不落账失败，npm 等待继续、
-// 页面链接仍是退路。
-const f_openAuthUrl = (st, url) => {
-  if (st.opened) return;
-  st.opened = true;
-  const opener = liteChildProcess.spawn(f_openCommandOf(), [url], { stdio: 'ignore' });
-  opener.once('error', () => { st.openFailed = true; });
-  opener.once('close', (code) => { if (code !== 0) st.openFailed = true; });
-};
-// 私有：从 npm 输出解析「Authenticate your account at:」之后的验证网址（容忍 ANSI 转义）。
-const f_authUrlOf = (text) => { const m = String(text || '').replace(f_ANSI_RE, '').match(/Authenticate your account at:\s*\n?\s*(https?:\/\/\S+)/i); return m ? m[1] : null; };
-// 私有：落盘用输出清洗——去 ANSI 并丢弃验证网址相关行（网址不进运行记录与日志）。
-const f_sanitizedOutput = (text) => String(text || '').replace(f_ANSI_RE, '').split('\n').filter((l) => !/Authenticate your account at:|https?:\/\//i.test(l)).join('\n');
-// 私有：script 自身启动失败判定（BUG-20261215-010）——终端包装命令没把 npm 启动起来就退出：
-// stderr 以 script 的报错行开头，且输出里没有任何 npm 标识。与「npm 已启动但没有网址」（账号
-// 确实不支持网页验证）分流，避免把包装命令故障误报成账号不支持。判定是启发式：输出含 npm 字样
-// 即视为 npm 已启动、退回现行文案（SC-6），不做更强的推断。
-const f_scriptStartupFailed = (out, err) => {
-  if (/\bnpm\b/i.test(f_sanitizedOutput(`${out}\n${err}`))) return false;
-  return /^script:/im.test(String(err || '').replace(f_ANSI_RE, ''));
-};
-// 私有：网页验证等待上限（毫秒）——发布配置 npmWebAuthTimeoutMs，缺省 600000。
-const f_webAuthTimeoutMs = () => { let ms; try { ms = Number(i_readConfig().npmWebAuthTimeoutMs); } catch { ms = 0; } return Number.isFinite(ms) && ms > 0 ? ms : 600000; };
-// 私有：两步验证重试的公共校验——只在 publish 步被 EOTP 拒绝后可用；产物沿用同一 tarball
-//（不重新打包）、前序步骤不重做。
-function f_otpTargetRun(dataDir, id) {
-  f_assertIdle(dataDir, id);
-  const run = i_readRun(dataDir, id);
-  if (!run.npm?.registry) throw new i_AtbError('该发布未配置 npm 仓库，无需两步验证');
-  if (run.status === 'succeeded') throw new i_AtbError('该版本已发布，无需再验证');
-  if (!(Array.isArray(run.steps) ? run.steps : []).some((s) => s.key === 'publish' && s.otpRequired)) throw new i_AtbError('本次发布不需要两步验证');
-  if (!run.npm.tarball || !fs.statSync(run.npm.tarball, { throwIfNoEntry: false })?.isFile()) throw new i_AtbError('发布产物缺失：请重新发布后再完成验证');
-  return run;
-}
-// 私有：验证执行前的运行复位——运行回到进行中、publish 步进行中，结束后进入终态。
-function f_otpRestart(dataDir, id) {
-  i_updateRun(dataDir, id, r => { r.status = 'running'; r.error = null; r.npmPending = false; });
-  f_stepRunning(dataDir, id, 'publish');
-  return i_readRun(dataDir, id);
-}
-// 内部：验证器验证码重试——以 `--otp=<验证码>` 只重跑 publish 步的 npm 上传；验证码只进
-// npm 命令行参数，不写运行记录；本地仅校验非空，格式由 npm 校验并如实反馈。
-export async function i_verifyNpmOtp(dataDir, root, id, otp) {
-  const code = String(otp || '').trim();
-  if (!code) throw new i_AtbError('请输入验证码');
-  const run = f_otpTargetRun(dataDir, id);
-  const key = `${dataDir}:${id}`; active.set(key, true);
-  try {
-    f_otpRestart(dataDir, id);
-    const npm = i_readRun(dataDir, id).npm;
-    const pub = await f_npmExec(root, ['publish', npm.tarball, '--registry', npm.registry, `--otp=${code}`]);
-    if (pub.status === 0) {
-      try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
-      catch (e) { console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`); }
-      // BUG-20261220-006：验证码重试出口与直接发布同口径——退出 0 后先向仓库核对版本可见再成功。
-      return f_settleNpmUpload(dataDir, root, id, npm);
-    }
-    if (f_isEotp(pub.stderr)) throw f_markEotp(dataDir, id, pub.stderr);
-    if (!f_NPM_UNKNOWN_RE.test(pub.stderr)) {
-      const message = `npm 发布失败：${f_npmReason(pub.stderr)}`;
-      f_stepFailed(dataDir, id, 'publish', message);
-      return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message }; });
-    }
-    console.warn('npm 发布响应不明（超时 / 中断），转入仓库对账');
-    return f_npmReconcile(dataDir, root, id);
-  } finally { active.delete(key); }
-}
-// 内部：网页验证入口——以终端方式重新执行 npm 发布并等待用户在浏览器完成安全密钥验证。
-// 退出 0 即成功；被取消（信号）置为已取消、超时置为失败、非 0 退出如实反馈 npm 输出。
-export async function i_startNpmWebAuth(dataDir, root, id) {
-  const run = f_otpTargetRun(dataDir, id);
-  const key = `${dataDir}:${id}`; active.set(key, true);
-  try {
-    f_otpRestart(dataDir, id);
-    const npm = i_readRun(dataDir, id).npm;
-    // BUG-20261215-010：script 的标准输入必须不接管（stdio[0]='ignore'）——Node 默认 stdio 走管道，
-    // libuv 在 macOS 上以 Unix 套接字对实现，macOS 27 的 script 对套接字 stdin 启动即报
-    // 「tcgetattr/ioctl」退出，npm 根本没被启动。网页验证期间 npm 不从看板接收任何输入
-    // （--browser=false 时 npm 只打印网址、没有回车读取），stdin 接 /dev/null 不影响功能；
-    // stdout/stderr 仍由看板读取。
-    const child = liteChildProcess.spawn('script', ['-q', '/dev/null', 'npm', 'publish', npm.tarball, '--registry', npm.registry, '--browser=false'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    const st = { child, timer: null, url: null, opened: false, openFailed: false, timedOut: false, startedAt: new Date().toISOString() };
-    f_webAuths.set(id, st);
-    const finished = new Promise((resolve) => {
-      let out = '', err = '';
-      // BUG-20261221-004：链接首次解析出即经系统命令打开浏览器（EXPECT-01），此后重复输出不重开
-      child.stdout?.on('data', (chunk) => { out += chunk; const url = f_authUrlOf(out); if (url) { st.url = url; f_openAuthUrl(st, url); } });
-      child.stderr?.on('data', (chunk) => { err += chunk; });
-      child.once('error', (e) => { err += `\n${String(e?.message || e)}`; });
-      child.once('close', (code, signal) => resolve({ code, signal, out, err }));
-    });
-    st.timer = setTimeout(() => { st.timedOut = true; try { child.kill('SIGTERM'); } catch (e) { console.warn(`网页验证超时终止进程失败：${e.message}`); } }, f_webAuthTimeoutMs());
-    const { code, signal, out, err } = await finished;
-    clearTimeout(st.timer);
-    f_webAuths.delete(id);
-    const cur = i_readRun(dataDir, id);
-    if (cur.status !== 'running') return cur; // 取消 / 服务恢复已给出定论：不改写终态
-    if (st.timedOut) {
-      const message = '验证等待超时：可重试网页验证或改用验证码方式';
-      f_stepFailed(dataDir, id, 'publish', message);
-      return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message, kind: 'otp-timeout' }; });
-    }
-    if (signal) {
-      f_stepFailed(dataDir, id, 'publish', '网页验证已取消');
-      const canceled = i_updateRun(dataDir, id, r => { r.status = 'canceled'; });
-      f_rollbackConfirm(dataDir, canceled);
-      return canceled;
-    }
-    if (code === 0) {
-      try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
-      catch (e) { console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`); }
-      // BUG-20261220-006：网页验证出口同口径——npm 退出 0 后先向仓库核对版本可见再成功
-      //（README 实测：npm 暂存发布在占位版本生成时退出 0，真实版本约两分钟后才可见）。
-      return f_settleNpmUpload(dataDir, root, id, npm);
-    }
-    const output = f_sanitizedOutput(`${out}\n${err}`).trim();
-    // BUG-20261215-010：没有给出验证网址时先分流「script 自身启动失败」（包装命令没启动 npm 就
-    // 退出——此时 npm 根本没被运行，与账号能力无关），给出明确提示与终端替代做法，验证码入口
-    // 保持可用；其余（npm 已启动但没有网址，如仅支持验证器验证码的经典 OTP 账号）保持附改用
-    // 验证码的提示（SC-6）。
-    if (!st.url && f_scriptStartupFailed(out, err)) {
-      const wrapper = f_commandReason(String(err || '').replace(f_ANSI_RE, ''), /^script:/, 2);
-      const message = `无法启动终端包装命令 script：${wrapper}。请在终端执行 npm publish 完成验证，或在下方输入验证器验证码`;
-      f_stepFailed(dataDir, id, 'publish', message);
-      return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message, kind: 'web-auth' }; });
-    }
-    const reason = output ? f_npmReason(output) : 'npm 未提供错误信息';
-    // BUG-20261220-005 EXPECT-04：链接已交出（用户未能在有效期内打开完成验证）与「账号不支持
-    // 网页验证」分流为两条文案——前者说明真实原因（验证链接未在有效期内完成验证）并给出重试 /
-    // 改用验证码指引，npm 的 E404 等原文降为尾部详情；后者维持既有回退文案（SC-6 护栏不动）。
-    // 看板自身等待上限（st.timedOut）与用户取消的既有文案不在此分支，维持现状。
-    const message = st.url
-      ? `网页验证未完成：验证链接未在有效期内完成验证。可重试网页验证或改用验证码方式（npm 详情：${reason}）`
-      : `网页验证未完成：${reason}。该账号可能仅支持验证器验证码，请改用验证码方式`;
-    f_stepFailed(dataDir, id, 'publish', message);
-    return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message, kind: 'web-auth' }; });
-  } finally { active.delete(key); }
 }
 /* ---------- 十三步的每一步实现 ---------- */
 // 第①步：版本号已写入 dev（SPEC-19）：package.json、锁文件（存在时）与存在的插件清单的
@@ -1194,12 +792,16 @@ const f_resolveTargetOf = (root, releaseTarget) => {
   if (releaseTarget != null) return releaseTarget === 'app-store' ? 'app-store' : releaseTarget === 'npm' ? 'npm' : 'none';
   return i_effectiveReleaseTargetOf(root);
 };
-// 第⑬步：发布到上架目标（SPEC-21）：上传通道由栈目录 release-info.target() 选择（REQ-20261218-007，
-// JS / TS 为 npm）；目标判定按「有效上架目标」（BUG-20261219-004：npm 发布配置有效即进入上传，
-// 未保存 releaseTargets 映射不再跳过——与设置页查询同口径；App Store「按本地版本包完成」分支
-// 不动，分析轮人工作答 q2），未配置 npm 的项目按存量映射与缺省行为跳过（EXPECT-03 口径不变），
-// 未配置 npm 仓库按跳过展示；App Store 适配随对应项目另行验证，本仓库口径按本地版本包完成。
-async function f_publishStep(dataDir, root, run, { retryNpm = false } = {}) {
+// 第⑬步：发布到上架目标（SPEC-21；BUG-20261221-003 起不再由看板自动上传 npm）：上传通道由
+// 栈目录 release-info.target() 选择（REQ-20261218-007，JS / TS 为 npm）；目标判定按「有效上架
+// 目标」（BUG-20261219-004：npm 发布配置有效即进入 npm 形态，未保存 releaseTargets 映射不再
+// 跳过——与设置页查询同口径；App Store「按本地版本包完成」分支不动，分析轮人工作答 q2），
+// 未配置 npm 的项目按存量映射与缺省行为跳过（EXPECT-03 口径不变），未配置 npm 仓库按跳过展示；
+// App Store 适配随对应项目另行验证，本仓库口径按本地版本包完成。npm 目标：落为等待人工上传
+//（publish 步 manual、持久化上传命令，运行置 manual-upload 停态）——上传命令与原自动上传完全
+// 一致：npm publish <tarball 完整路径> --registry <registry>，tarball 取第⑨步保留产物，由人工
+// 在终端执行，再经「查询版本」（i_npmReconcile）核对收口。
+async function f_publishStep(dataDir, root, run) {
   // SPEC-05 防御分支：流程开始前拦阻已确保 target() 在已实现通道集合内，这里兜住目标不在
   // 集合内的形态——发布不算完成，不显示为发布成功（内置 js / ts 的 target() 恒为 npm，不可达）。
   const stackTarget = f_releaseStackOf(root)?.['release-info']?.target() || null;
@@ -1210,7 +812,12 @@ async function f_publishStep(dataDir, root, run, { retryNpm = false } = {}) {
     return;
   }
   if (!run.npm?.registry) { f_stepSkipped(dataDir, run.id, 'publish', '未配置 npm 仓库（package.json 缺 publishConfig.registry），按本地版本包完成，不上传'); return; }
-  await f_publishNpmStep(dataDir, root, run.id, { precheck: retryNpm });
+  // BUG-20261221-003：产物在第⑨步已保留在运行目录（main-pack 落盘 run.npm.tarball，此处重读
+  // 运行记录取最新）；产物缺失仍按失败拦下——命令必须指向真实存在的安装包，不展示空路径。
+  const npm = i_readRun(dataDir, run.id).npm;
+  if (!npm?.tarball || !fs.statSync(npm.tarball, { throwIfNoEntry: false })?.isFile()) throw new i_AtbError('发布产物缺失：main 打包产物不在运行目录，请重试发布（重新打包后再上传）');
+  f_stepManual(dataDir, run.id, `npm publish ${npm.tarball} --registry ${npm.registry}`);
+  return i_updateRun(dataDir, run.id, r => { r.status = 'manual-upload'; r.error = null; });
 }
 /* ---------- 运行创建与启动 ---------- */
 // 私有：冻结输入收敛为本地只读 refs：mainBranch / mainSha / devSha / version。
@@ -1239,10 +846,11 @@ const f_rollbackConfirm = (dataDir, run) => { if (run?.bldId) { try { i_rollback
 //（SPEC-22）；重试时已成功 / 已跳过的步骤直接越过，从失败的那一步继续。
 export async function i_start(dataDir, root, id) {
   f_assertIdle(dataDir, id); const run0 = i_readRun(dataDir, id);
+  // 状态门不放行 manual-upload（BUG-20261221-003）：等待人工上传的运行不能重复发布——人工上传
+  // 后经「查询版本」收口；版本计划已置为已发布时 from-build 的已发布守卫同样拒绝，两条守卫兜底。
   if (!['draft', 'failed', 'canceled'].includes(run0.status)) throw new i_AtbError('当前状态不可发布');
   // REQ-20261127-003：结果待核对的运行必须先查询仓库定论——确认前不再次提交。
   if (run0.npmPending) throw new i_AtbError('npm 发布结果待核对：请先查询仓库确认版本状态，确认前不会再次提交');
-  const retryNpm = (Array.isArray(run0.steps) ? run0.steps : []).find((s) => s.key === 'publish')?.status === 'failed';
   // await 后重新抢占，防两个同时通过的启动重复执行。
   f_assertIdle(dataDir, id); const key = `${dataDir}:${id}`; active.set(key, true);
   try {
@@ -1299,13 +907,13 @@ export async function i_start(dataDir, root, id) {
         else if (stepKey === 'tag') await f_tagStep(dataDir, root, run);
         else if (stepKey === 'push') await f_pushStep(dataDir, root, run);
         else if (stepKey === 'released') f_releasedStep(dataDir, root, run);
-        else if (stepKey === 'publish') await f_publishStep(dataDir, root, run, { retryNpm });
+        else if (stepKey === 'publish') await f_publishStep(dataDir, root, run);
         run = i_readRun(dataDir, id);
+        // 第⑬步等待人工上传（BUG-20261221-003）：发布运行停在 manual-upload 停态——不是失败也
+        // 不是完成，确认锁不回退（第⑫步已完成的落账保持有效），人工上传后点「查询版本」收口。
+        if (run.status === 'manual-upload') return { run };
       } catch (e) {
-        // publish 步的 EOTP / 凭证失效 / 对账路径已自行落账步骤状态（otpRequired / authRequired
-        // 标记等），这里只收运行终态；凭证失效的完整原始 stderr 随运行错误留痕（BUG-20261210-004 口径）。
-        const selfMarked = ['eotp', 'npm-auth'].includes(String(e?.kind || ''));
-        if (!selfMarked) f_stepFailed(dataDir, id, stepKey, e.message);
+        f_stepFailed(dataDir, id, stepKey, e.message);
         const failed = f_failRun(dataDir, id, e, { ...(e?.kind ? { kind: e.kind } : {}), ...(e?.stderr ? { stderr: e.stderr } : {}) });
         f_rollbackConfirm(dataDir, failed);
         return { run: failed };
@@ -1321,17 +929,9 @@ export async function i_start(dataDir, root, id) {
   } finally { active.delete(key); }
 }
 export function i_cancel(dataDir, id) {
-  // 网页验证等待中的取消：终止 npm 进程（进程收到 SIGTERM 结束）、运行直接置为已取消；
-  // 已发布的版本不回退（released 步已完成时确认回退为无操作），可从面板重新发起。
-  const web = f_webAuths.get(id);
-  if (web) {
-    try { web.child.kill('SIGTERM'); } catch (e) { console.warn(`终止网页验证进程失败（继续取消流程）：${e.message}`); }
-    const run = i_updateRun(dataDir, id, r => { if (r.status === 'running') r.status = 'canceled'; });
-    f_stepFailed(dataDir, id, 'publish', '网页验证已取消');
-    f_rollbackConfirm(dataDir, run);
-    return i_readRun(dataDir, id);
-  }
-  const run = i_updateRun(dataDir, id, r => { if (['running'].includes(r.status)) r.cancelRequested = true; else if (r.status !== 'succeeded') r.status = 'canceled'; });
+  // 已发布的版本不回退（released 步已完成时确认回退为无操作）；manual-upload（等待人工上传）
+  // 不改写状态——保持等待，不新增取消语义（BUG-20261221-003）。
+  const run = i_updateRun(dataDir, id, r => { if (['running'].includes(r.status)) r.cancelRequested = true; else if (!['succeeded', 'manual-upload'].includes(r.status)) r.status = 'canceled'; });
   if (run.status === 'canceled') f_rollbackConfirm(dataDir, run);
   return run;
 }
