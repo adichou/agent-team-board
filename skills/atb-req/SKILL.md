@@ -106,11 +106,11 @@ $ATB report <ID> --framework "…" --summary "…" [--by 会话] [--run RUN-ID]
                                                  # 写测试报告并记录上报信息；不带 --run（手动 /dev）时
                                                  # report 成功后系统自动收口提交本单源码、测试与条目文档到 dev
                                                  # （持本条目认领锁可经 Bash 按合规主题与显式 pathspec 提交
-                                                 # 根目录产品文档，提交即视同已登记；经条目 README
-                                                 # atb:root-docs 登记标记登记的与工作分支上已提交的文档、
-                                                 # 配置随收口 doc 组进 dev；未提交未登记的根目录文档
-                                                 # 不随收口提交、不触发暂扣，保留带回主仓走人工/发布文档
-                                                 # 流程；收尾细则见 closeout.md）
+                                                 # 根目录产品文档，提交即视同已登记；根第一层文档改动默认
+                                                 # 随收口 doc 组进 dev，条目 README 用独占一行
+                                                 # <!-- atb:root-docs-hold 路径… --> 反向声明「暂不进 dev」
+                                                 # 的才不随收口提交、带回主仓走人工/发布文档流程，去向见
+                                                 # 回执 rootDocs 清单；收尾细则见 closeout.md）
 $ATB status <ID> <状态>                          # 仅人工终端用；Agent 会被拦
 $ATB move <BUG-ID> --req <REQ-ID> | --standalone # 整理存量 Bug 归属（新建一律独立，不再归属）
 $ATB loop prompt [--json]                        # 输出 AI 开发主调度提示词（复制到 Agent 会话开一轮；无需创建批次）
@@ -148,7 +148,7 @@ $ATB hold resume <ID> | cancel <ID> [--note "…"] # 人工复工（决策齐备
 2. **读文档**：条目 `README.md`、`design.md`、`test-cases.md`（Bug 读 README 与 design 的引入来源节）。信息不足先澄清或补文档（直接编辑 markdown，允许）；实施要点写入 design.md 作为实施记录。
 3. `$ATB claim <ID> --by <会话名>`（accepted/planned → in-progress）。失败说明被其他会话认领或状态不对，如实转告用户。
 4. **按 atb-dev 实施**：先读 [atb-dev](../atb-dev/SKILL.md)——未引入 litenvi 按 v1.md 先补用例跑红再实现；已引入按 v2.md 按已确认用例实现、跑 lint 与本单关联用例；方法与约束在 atb-dev/core.md，技术栈装配在 tech/。新问题按 `/bug` 登记（登记时不填引入来源）；修复 Bug 必须归因引入来源（见上文数据规范）。开源选型：优先复用成熟开源库并以依赖方式引入，禁止复制库源码进仓库，License 白名单与 licenses.md 要求见 atb-dev/core.md。
-5. **提交与已合入核验**：必须读取并执行 [收尾规则](./closeout.md)：真实测试通过 → report（系统随后自动收口提交本单代码、测试与条目文档；未提交未登记的根目录文档保留带回主仓）→ 核验提交 hash 和本轮已合入状态（合回落账成功即自动置为已合入）。用户明确授权例外开发也须按该规则收尾；收口/上报失败时明确报告未完成项，不宣称完整交付。不自动 push，不代替人工验收。
+5. **提交与已合入核验**：必须读取并执行 [收尾规则](./closeout.md)：真实测试通过 → report（系统随后自动收口提交本单代码、测试与条目文档；根目录文档改动默认随收口进 dev，条目 README 用 `atb:root-docs-hold` 反向声明「暂不进 dev」的才带回主仓）→ 核验提交 hash 和本轮已合入状态（合回落账成功即自动置为已合入）。用户明确授权例外开发也须按该规则收尾；收口/上报失败时明确报告未完成项，不宣称完整交付。不自动 push，不代替人工验收。
 6. **实施中需人工决策**（范围/口径确认、方案取舍、账号或真机操作等）：`$ATB hold declare <ID> (--question "决策问题")… [--reason "…"] --by <会话名>` 声明后告知用户到 Status Board「待人工确认」区作答并复工；不得代替人工作答或复工（`hold answer/resume` 为人工专属）。
 
 ## 会话调度规则
