@@ -1496,11 +1496,15 @@ export function i_completeItemOnRelease(dataDir, id, { by = 'release', note = ''
   // 条目目录有未提交文档（含未跟踪文件）时抛错——调用方（发布自动完成）按保守口径只跳过
   // 本条目并把报错原文留痕进 autoDone.skipped（点名残留文件），不阻塞发布、不回退已发布。
   // 判定与跳过口径同 f_strayBoardResidueOf：非 Git 项目或 Git 状态读取失败时返回空不拦。
+  // 句尾指引指发布页「补做完成」（BUG-20261221-005）：这句原文会作为跳过原因落进
+  // autoDone.skipped 与发布页跳过面板，必须与实际入口相符——补做入口在发布页，发布运行
+  // 成功后「重试完成」的路径已不存在。i_setStatus 人工完成路径的同类文案不动：那条路径
+  // 的「重试完成」仍然真实存在。
   const strays = f_strayBoardResidueOf(dataDir, id);
   if (strays.length) {
     throw new i_AtbError(
       `${id} 看板目录里有本条目条目目录的未提交文档：${f_strayResidueNote(strays)}。` +
-      '残留不会随完成提交带走，发布自动完成按保守口径跳过；请先收口提交或人工核对移除后重试完成'
+      '残留不会随完成提交带走，发布自动完成按保守口径跳过；请先收口提交或人工核对移除，再在发布页点「补做完成」'
     );
   }
   const from = st.status;

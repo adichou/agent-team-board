@@ -982,30 +982,37 @@ function f_releasedStep(dataDir, root, run) {
   // 消费同一份有效范围，不各算各的（BUG-20261218-020）。
   f_autoCompleteVersionItems(dataDir, i_readRun(dataDir, run.id), scope);
 }
+// 私有：单条目的「随发布自动完成」逐条分支（发布时与补做共用同一份口径，避免复制分叉）：
+// 已合入（merged）条目经 i_completeItemOnRelease 置为已完成（返回无 reason 的行）；已完成
+// 条目幂等跳过；非已合入条目（含存量旧形态）与看板缺失条目跳过、不流转不阻塞；完成被拒
+//（残留防呆、待人工决策等）按保守口径跳过并把报错原文（≤300 字）记入跳过原因。
+// 返回 { itemId, reason? }——reason 缺省即完成。
+function f_completeItemRow(dataDir, run, id, st) {
+  if (!st) return { itemId: id, reason: '条目不在看板中（存量版本计划兼容），跳过' };
+  if (st.status === 'done') return { itemId: id, reason: '已是已完成，幂等跳过' };
+  // REQ-20261215-003（SPEC-07）起自动完成只认「已合入（merged）」条目；其余状态与看板缺失
+  // 条目一律跳过、不流转不阻塞，结果里写明「当前状态 X（非已合入），不流转」。
+  if (st.status !== 'merged') return { itemId: id, reason: `当前状态 ${st.status || '未知'}（非已合入），不流转` };
+  try {
+    i_completeItemOnRelease(dataDir, id, { by: 'release', note: `发布成功自动完成（版本 ${run.bldId} v${run.version}）` });
+    return { itemId: id };
+  } catch (e) {
+    console.warn(`发布自动完成跳过 ${id}：${e.message}`);
+    return { itemId: id, reason: String(e.message || e).slice(0, 300) };
+  }
+}
 // REQ-20261210-003（SC-3）：发布成功那一刻的条目自动完成（系统专用通路，尽力而为）。
 // 遍历调用方传入的有效范围（f_effectiveReleaseScope 解析结果；BUG-20261218-020 起不再遍历
-// 版本计划创建时清单）：已合入（merged）条目经 i_completeItemOnRelease 置为已完成；已完成
-// 条目幂等跳过；非已合入条目（含存量旧形态）与看板缺失条目跳过、不流转不阻塞；结果汇总进
-// 运行记录 autoDone。
+// 版本计划创建时清单），逐条分支走与补做共用的 f_completeItemRow；结果汇总进运行记录 autoDone。
 function f_autoCompleteVersionItems(dataDir, run, scope) {
   const results = { at: new Date().toISOString(), completed: [], skipped: [] };
   try {
     const board = new Map(i_listItems(dataDir).map((it) => [it.id, it]));
     for (const it of Array.isArray(scope) ? scope : []) {
       const id = String(it?.itemId || ''); if (!id) continue;
-      const st = board.get(id);
-      if (!st) { results.skipped.push({ itemId: id, reason: '条目不在看板中（存量版本计划兼容），跳过' }); continue; }
-      if (st.status === 'done') { results.skipped.push({ itemId: id, reason: '已是已完成，幂等跳过' }); continue; }
-      // REQ-20261215-003（SPEC-07）起自动完成只认「已合入（merged）」条目；其余状态与看板缺失
-      // 条目一律跳过、不流转不阻塞，结果里写明「当前状态 X（非已合入），不流转」。
-      if (st.status !== 'merged') { results.skipped.push({ itemId: id, reason: `当前状态 ${st.status || '未知'}（非已合入），不流转` }); continue; }
-      try {
-        i_completeItemOnRelease(dataDir, id, { by: 'release', note: `发布成功自动完成（版本 ${run.bldId} v${run.version}）` });
-        results.completed.push(id);
-      } catch (e) {
-        results.skipped.push({ itemId: id, reason: String(e.message || e).slice(0, 300) });
-        console.warn(`发布自动完成跳过 ${id}：${e.message}`);
-      }
+      const row = f_completeItemRow(dataDir, run, id, board.get(id));
+      if (row.reason) results.skipped.push(row);
+      else results.completed.push(row.itemId);
     }
   } catch (e) {
     results.error = String(e.message || e).slice(0, 300);
@@ -1014,6 +1021,34 @@ function f_autoCompleteVersionItems(dataDir, run, scope) {
   try { i_updateRun(dataDir, run.id, r => { r.autoDone = results; }); }
   catch (e) { console.warn(`发布自动完成结果写回失败（不影响条目状态）：${e.message}`); }
   return results;
+}
+// BUG-20261221-005：已发布版本「发布自动完成被跳过条目」的补做完成（发布页「补做完成」按钮
+// 的后端通路）。只消费发布成功时固化的 items.json（不按当前落账重算范围——固化范围外后来才
+// 合入的条目不会被误完成），逐条与发布自动完成共用 f_completeItemRow 口径：已合入且无残留才
+// 置为已完成，其余保守跳过并留原因。全程只写条目状态文件与运行记录，不执行任何 git / npm
+// 动作（补做不是发布重放）；补做结果写运行记录新字段 autoDoneRedo，原发布时的 autoDone
+// 跳过记录保持不变（原始跳过是发布当时的事实留痕，补做是之后的新事实，两笔都留）。
+export function i_completeSkippedItems(dataDir, root, id) {
+  const run = i_readRun(dataDir, id);
+  if (run.status !== 'succeeded') {
+    throw new i_AtbError(`只有发布成功的运行才能补做完成（当前状态 ${run.status || '未知'}）`);
+  }
+  const itemsFile = path.join(dataDir, 'runtime', 'builds', 'versions', String(run.bldId || ''), 'items.json');
+  let fixed;
+  try { fixed = JSON.parse(fs.readFileSync(itemsFile, 'utf8')); }
+  catch { throw new i_AtbError('发布范围固化清单缺失，无法补做完成'); }
+  if (!Array.isArray(fixed?.items) || !fixed.items.length) {
+    throw new i_AtbError('发布范围固化清单缺失，无法补做完成');
+  }
+  const board = new Map(i_listItems(dataDir).map((it) => [it.id, it]));
+  const results = { at: new Date().toISOString(), completed: [], skipped: [] };
+  for (const it of fixed.items) {
+    const itemId = String(it?.itemId || ''); if (!itemId) continue;
+    const row = f_completeItemRow(dataDir, run, itemId, board.get(itemId));
+    if (row.reason) results.skipped.push(row);
+    else results.completed.push(row.itemId);
+  }
+  return i_updateRun(dataDir, id, (r) => { r.autoDoneRedo = results; });
 }
 // REQ-20260929-004 上架目标解析：可注入 releaseTarget（测试用）；生产按「有效上架目标」读取
 //（BUG-20261219-004：npm 发布配置有效时为 npm，否则回落存量映射与缺省 none——与设置页查询

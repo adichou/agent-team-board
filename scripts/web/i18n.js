@@ -517,6 +517,11 @@ const EN = {
   'npm 上传已跳过：可先查询仓库是否已有该版本（只查询不上传）；确认缺失时可用原运行产物补传。': 'npm upload was skipped: query the registry first to check whether the version already exists (query only, no upload); once it is confirmed missing, re-upload using the original run artifact.',
   '仓库确认该版本尚未发布：可用原运行的打包产物补传 npm 包（按原包名与版本上传，成功后写回本运行）。': 'The registry confirmed the version is missing: re-upload the npm package from the original run artifact (uploaded under the original package name and version; on success the result is written back to this run).',
   '✓ 补传完成：npm 结果已写回原发布运行': '✓ Re-upload finished — the npm result is written back to the original release run',
+  // BUG-20261221-005 发布自动完成跳过条目面板与「补做完成」入口（跳过原因行是服务端数据，
+  // 原样透传不翻译；补做结果计数提示带数字插值，见 EN_DYNAMIC）
+  '发布自动完成跳过的条目': 'Items the release auto-complete skipped',
+  '以下条目发布成功时未能自动完成，原因见各条说明；文档收口提交后可点「补做完成」。': 'These items could not be auto-completed when the release succeeded; commit or clean up their pending docs, then click "Redo auto-complete".',
+  '补做完成': 'Redo auto-complete',
   'npm 发布结果待核对': 'npm release result pending verification',
   'npm 发布结果未确认': 'npm release result unconfirmed',
   'npm 发布失败': 'npm release failed',
@@ -2532,6 +2537,9 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // BUG-20261221-005 发布自动完成跳过条目的「补做完成」结果提示：完成 / 仍跳过计数为数据插值
+  //（面板标题、说明句与按钮的静态词条见上方 EN 词典）
+  '补做完成：完成 ◇ 个，仍跳过 ◇ 个': 'Redo complete: $1 completed, $2 still skipped',
   // REQ-20261220-009 设置「清单对比补充文件」分区：带插值的加载失败句与添加 / 移出反馈
   //（静态控件词条见上方 EN 词典；服务端校验错误文案原样透传不翻译）
   '补充清单加载失败：◇': 'Failed to load the manual list: $1',

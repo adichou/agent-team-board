@@ -768,6 +768,35 @@ function f_createBuildActions(components) {
     }
     render();
   }
+  // 补做完成（BUG-20261221-005）：对发布成功但自动完成有跳过的运行重走条目完成这一步——
+  // 只写条目状态与运行记录（autoDoneRedo），不重新执行任何发布动作。在途期间置 busyRedo
+  // 让按钮禁用（防重复点击造成并发补做；补做本身幂等，禁用只为反馈清晰），结束后刷新发布
+  // 数据并按响应里的补做结果提示完成 / 仍跳过计数。
+  async function doCompleteSkipped(runId) {
+    const rel = state.rel;
+    if (!rel || !runId || rel.busyRedo) return;
+    rel.busyRedo = true;
+    render();
+    try {
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/complete-skipped?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || `补做失败（${r.status}）`);
+      if (state.rel === rel) {
+        const updated = data.run;
+        rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
+      }
+      const redo = data.run?.autoDoneRedo;
+      const doneCount = (Array.isArray(redo?.completed) ? redo.completed : []).length;
+      const skipCount = (Array.isArray(redo?.skipped) ? redo.skipped : []).length;
+      await ensureReleaseData(true);
+      toast(`补做完成：完成 ${doneCount} 个，仍跳过 ${skipCount} 个`);
+    } catch (e) {
+      toast(`✕ ${e.message}`, true);
+    } finally {
+      rel.busyRedo = false;
+      render();
+    }
+  }
   async function doNpmOtpSubmit(codeArg) {
     const rel = state.rel;
     const run = otpTargetRun(rel);
@@ -880,6 +909,7 @@ function f_createBuildActions(components) {
     stopMainTestTick, ensureMainTestTick,
     stopOtpPoll, ensureOtpPoll, otpTargetRun,
     doNpmQuery, doNpmUpload, doNpmOtpSubmit, doNpmWebAuth, doNpmWebAuthCancel,
+    doCompleteSkipped,
   };
 }
 

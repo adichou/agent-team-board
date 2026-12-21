@@ -528,6 +528,25 @@ const ATBBuild = (() => {
     </div>`;
   }
 
+  // BUG-20261221-005：发布自动完成跳过条目面板（成功运行的「补做完成」入口）。展示清单优先读
+  // 补做后的最新事实 autoDoneRedo（补做后仍跳过的条目留在清单里、已完成的消失），没有则用发布
+  // 当时的 autoDone；清单为空（无跳过，或补做后全部完成）时整个面板不渲染。逐行跳过原因是
+  // 服务端数据（用户可见的原始报错），按既有口径原样透传不翻译；补做在途（busyRedo）期间
+  // 按钮禁用，防重复点击造成并发补做。
+  function relSkippedPanel(rel, latest) {
+    if (latest?.status !== 'succeeded') return '';
+    const source = Array.isArray(latest.autoDoneRedo?.skipped) ? latest.autoDoneRedo
+      : Array.isArray(latest.autoDone?.skipped) ? latest.autoDone : null;
+    const skipped = Array.isArray(source?.skipped) ? source.skipped : [];
+    if (!skipped.length) return '';
+    return `<div class="bld-autodone-panel" role="note">
+      <p><strong>${i_esc('发布自动完成跳过的条目')}</strong></p>
+      <p class="muted small">${i_esc('以下条目发布成功时未能自动完成，原因见各条说明；文档收口提交后可点「补做完成」。')}</p>
+      ${skipped.map((s) => `<div class="bld-autodone-row"><span class="bld-item-id">${i_esc(String(s?.itemId || ''))}</span><span class="muted small">${i_esc(String(s?.reason || ''))}</span></div>`).join('')}
+      <button type="button" class="btn primary" data-rel-complete-skipped="${i_esc(latest.id)}"${rel?.busyRedo ? ' disabled' : ''}>${i_esc('补做完成')}</button>
+    </div>`;
+  }
+
   function renderReleasePane(v) {
     const rel = state.rel && state.rel.verId === v.id ? state.rel : null;
     const loading = !rel || rel.phase === 'loading';
@@ -547,6 +566,7 @@ const ATBBuild = (() => {
         ${latest.status === 'failed' && latest.error?.message ? `<p class="rel-form-err" role="alert">发布失败：${i_esc(latest.error.message)}</p>` : ''}
         ${latest.status === 'succeeded' ? `<p class="st-ok" role="status">发布成功：v${i_esc(latest.version)}（main 已打标签并推送，范围固化 items.json）</p>` : ''}
         ${npmOutcomePanel(v, latest, rel)}
+        ${relSkippedPanel(rel, latest)}
         <div class="rel-actions">
           ${latest.status === 'failed' || latest.status === 'canceled' ? `<button type="button" class="btn primary" data-rel-retry="${i_esc(latest.id)}">从失败步骤重试</button>` : ''}
           ${running ? `<button type="button" class="btn quiet" data-rel-cancel="${i_esc(running.id)}">取消发布</button>` : ''}
@@ -879,6 +899,10 @@ const ATBBuild = (() => {
     }
     for (const i_el of view.querySelectorAll('[data-rel-upload]')) {
       i_el.addEventListener('click', () => buildActions().doNpmUpload(i_el.dataset.relUpload));
+    }
+    // 发布自动完成跳过条目的「补做完成」（BUG-20261221-005）：与查询 / 补传同款循环绑定。
+    for (const i_el of view.querySelectorAll('[data-rel-complete-skipped]')) {
+      i_el.addEventListener('click', () => buildActions().doCompleteSkipped(i_el.dataset.relCompleteSkipped));
     }
     const otpInput = q('#bldRelOtp');
     otpInput?.addEventListener('input', () => {
