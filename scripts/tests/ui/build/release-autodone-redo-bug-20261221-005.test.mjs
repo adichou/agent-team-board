@@ -43,7 +43,6 @@ const f_manifest = (version, registry = null) => `${JSON.stringify({
   scripts: { test: 'node --test "tests/**/*.test.mjs"' },
 }, null, 2)}\n`;
 const f_lock = (version) => `${JSON.stringify({ name: 'release-demo', version, lockfileVersion: 3, requires: true, packages: { '': { name: 'release-demo', version } } }, null, 2)}\n`;
-const f_REGISTRY = 'https://registry.example.test/';
 
 // npm test 全部通过时的 TAP 输出（与既有发布夹具同款）
 const f_TAP_PASS = [
@@ -332,18 +331,19 @@ test('SC-03 补做范围限定固化清单且跳过保守', async function testR
 });
 
 /** 场景：补做不重新执行任何发布动作（EXPECT-04）。
- * 输入：【文件】条目 001 已合入且带未提交文档；配置 npm 仓库让发布真实上传一次；发布成功后
- * 提交残留。【操作】记录远端推送、npm 上传、标签与 main 指向、动作清单快照，调补做接口后逐一比对。
+ * 输入：【文件】条目 001 已合入且带未提交文档；未配置 npm 仓库（BUG-20261221-003 起看板不再
+ * 代上传 npm，npm 目标发布停在等待人工上传、无法作为自动收尾夹具，故按本地版本包口径让第⑬步
+ * 跳过、发布自行成功收尾）；发布成功后提交残留。【操作】记录远端推送、npm 上传、标签与 main
+ * 指向、动作清单快照，调补做接口后逐一比对。
  * 预期：补做后条目完成；推送次数、上传次数、标签与 main 指向、动作清单（含时间戳）全部不变，
  * 运行状态仍为成功。
  * 单号：BUG-20261221-005
  */
 test('SC-04 补做零发布动作', async function testRedoPerformsNoReleaseActions(t) {
   const f = await f_openRelease(t, {
-    withRegistry: true,
     seedExtra(fs) { f_seedItem(fs, 1, { status: 'merged', title: '示例计划条目' }); },
     async gitSetup(env) {
-      env.fs.writeTextFile(f_PKG_FILE, f_manifest('2.0.2', f_REGISTRY));
+      env.fs.writeTextFile(f_PKG_FILE, f_manifest('2.0.2'));
       env.fs.writeTextFile(f_LOCK_FILE, f_lock('2.0.2'));
       assert.equal(env.git.i_run(['init', '-b', 'main']).status, 0, '夹具应初始化实际 main 分支');
       assert.equal(env.git.i_run(['add', '--', ...f_DOCS, 'package.json', 'package-lock.json', `${f_ITEM_DATA_REL}/REQ-20261001-001`]).status, 0, '夹具文件应实际暂存');
@@ -353,12 +353,12 @@ test('SC-04 补做零发布动作', async function testRedoPerformsNoReleaseActi
       env.fs.writeTextFile(f_VERSION_FILE, f_VERSION_JSON([{ itemId: 'REQ-20261001-001', title: '示例计划条目', commits: [] }]));
     },
   });
-  // 输入：残留 + 完整发布（真实上传一次），等收尾。
+  // 输入：残留 + 完整发布（未配置仓库，第⑬步按本地版本包口径跳过），等收尾。
   f_writeResidue('REQ-20261001-001', 'notes-late.md', '# 迟到的说明\n');
   const runId = await f_createAndStart(f);
   const run = await f_waitRunFinished(runId);
   assert.equal(run?.status, 'succeeded', `发布应成功，实得：${run?.status} ${JSON.stringify(run?.error)}`);
-  assert.equal(f.publishCalls.length, 1, `基线：发布应恰好上传一次，实得：${JSON.stringify(f.publishCalls)}`);
+  assert.equal(f.publishCalls.length, 0, `基线：未配置 npm 仓库且看板不再代上传，发布全程零上传，实得：${JSON.stringify(f.publishCalls)}`);
   assert.ok(f.remote.pushes.length > 0, '基线：发布应产生远端推送');
   // 输入：收口残留；记录发布动作基线（推送 / 上传 / 标签 / main / 动作清单）。
   f_commitResidue(f.environment, 'REQ-20261001-001', 'notes-late.md', 'docs: 补交条目说明 REQ-20261001-001');

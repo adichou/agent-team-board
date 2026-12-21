@@ -4,7 +4,6 @@ import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_CONFIG_FILE, i_BOARD_ROOT, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_VERSION, i_openBuild } from '../../lib/lite-build-util.mjs';
-import { i_npmViewReplies } from '../../lib/npm-view-replies.mjs';
 
 const RUN = 'BPUB-b61b7f6b-3e75-4cda-ab29-2919ce17f420';
 const VERSION = '2.0.2';
@@ -40,22 +39,12 @@ async function f_openRelease(t, replies = [FOUND]) {
     async setup() {
       const npm = mgr.command('npm');
       let queries = 0;
-      let published = false;
       t.after(() => npm.t_onRun(null));
-      // BUG-20261220-006：补传上传成功后的仓库核对查询（带 --registry 的精确版本、裸包名元数据、
-      // 校验值字段）由共用助手应答——运行目录里种子的原产物摘要真实可算；补传前的查询接口沿用
-      // 既有 replies 序列（以是否发生过 publish 区分两个阶段）。
-      const viewReplies = i_npmViewReplies({ name: 'sample-release', version: VERSION, runsRoot: `${i_BOARD_ROOT}/runtime/builds/publish-runs` });
       npm.t_onRun((call) => {
         const [action, target] = call.argv;
         if (action === 'publish') {
-          published = true;
           calls.push([...call.argv]);
           return { status: 0, stdout: `+ ${TARGET}\n`, stderr: '' };
-        }
-        if (action === 'view' && target === TARGET && published) {
-          calls.push([...call.argv]);
-          return viewReplies.view(call);
         }
         if (action === 'view' && target === TARGET) {
           calls.push([...call.argv]);
@@ -101,33 +90,31 @@ test('SC-02 旧运行精确查到版本且没有上传', async function testComp
   assert.equal(reply.json.run.steps.find((step) => step.key === 'publish').status, 'done', '仓库命中应在原运行记录 npm 步骤已完成');
 });
 
-/** 场景：仓库不存在版本时向已补齐目标的项目提供补传操作。
+/** 场景：仓库不存在该版本时如实提示并保持原状态（BUG-20261221-003 起看板不再代上传、补传下线）。
  * 输入：已补齐 NPM 目标，仓库精确查回 E404。
- * 预期：查询阶段无上传，确认缺失后显示补传操作。
- * 单号：BUG-20261218-019
+ * 预期：查询受理；运行保持原状态（Git 成功、npm 跳过）并如实提示「仓库里还没有这个版本」；
+ * 查询零上传；重开页面后不再出现「补传 npm 包」入口。
+ * 单号：BUG-20261218-019（随 BUG-20261221-003 修订）
  */
-test('SC-03 缺失版本可发起原运行补传', async function testMissingVersionOffersUpload(t) {
+test('SC-03 缺失版本如实提示不再提供补传', async function testMissingVersionOffersUpload(t) {
   // 输入：查询缺失版本。
   const f = await f_openRelease(t, [MISSING]);
   const result = await f.environment.http.request('POST', QUERY_PATH, {});
-  // 预期：服务应受理并确认缺失，页面可进入补传路径。
+  // 预期 1：查询应受理；运行保持原成功状态与跳过说明，错误如实提示；只查询不上传。
   assert.equal(result.status, 200, `已补齐目标后的原运行应能查询缺失版本：${JSON.stringify(result.json)}`);
-  assert.equal(f.calls.filter(([action]) => action === 'publish').length, 0, '确认缺失之前只查询，不上传');
+  const run = result.json.run;
+  assert.equal(run.status, 'succeeded', `查询未命中后运行应保持原成功状态，实得：${run.status}`);
+  const publish = (run.steps || []).find((step) => step.key === 'publish');
+  assert.equal(publish.status, 'skipped', `查询未命中后第⑬步应保持跳过，实得：${publish.status}`);
+  assert.ok(String(run.error?.message || '').includes('仓库里还没有这个版本'), `未命中应如实提示仓库里还没有这个版本，实得：${run.error?.message}`);
+  assert.equal(f.calls.filter(([action]) => action === 'publish').length, 0, '确认缺失只查询，不上传');
+  // 预期 2：重开页面后不再出现「补传 npm 包」入口。
   await f.page.reload();
-  // BUG-20261220-020：重载后恢复现场可能同时渲染顶栏「发布」模块页签与发布启动按钮（data-rel-start，
-  // 可访问名称同为「发布」），按角色裸定位会偶发 strict mode violation；改按页签自身的
-  // data-view 属性定位，意图（回到发布模块）不变且无歧义。
-  await f.page.locator('.view-tab[data-view="build"]').click();
+  await f.page.getByRole('button', { name: '发布', exact: true }).click();
   await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
-  const upload = f.page.getByRole('button', { name: '补传 npm 包' });
-  await expect(upload, '已确认缺失后应展示补传操作').toBeVisible();
-  await upload.click();
-  await expect(f.page.locator('[data-rel-step="publish"]'), '补传成功后应更新原运行的 npm 步骤').toContainText('完成');
-  // 预期 2：只上传一次历史运行的 tarball。
-  const uploads = f.calls.filter(([action]) => action === 'publish');
-  assert.equal(uploads.length, 1, '补传应恰好上传一次');
-  assert.ok(uploads[0].includes(`${i_BOARD_ROOT}/runtime/builds/publish-runs/${RUN}/sample-release-${VERSION}.tgz`), '上传命令应复用原运行产物');
+  await f.page.locator('[data-rel-step="publish"]').waitFor();
+  assert.equal(await f.page.getByRole('button', { name: '补传 npm 包' }).count(), 0, '补传入口应随 BUG-20261221-003 下线');
 });
 
 /** 场景：仓库查询超时后可再次查询。
