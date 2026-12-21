@@ -44,8 +44,13 @@ ok 1 - SC-01 模拟 Agent 在条目工作区可启动 ATB 并读取空看板
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T18:51:58.235Z · /Users/adichou/Documents/src/agent-team-board · 6ac916c125c933c745eee9e71b17eba602ec6445 · `node --test --test-name-pattern ^(?:SC-01 模拟 Agent 在条目工作区可启动 ATB 并读取空看板)$ scripts/tests/bin/agent/mock-agent-worktree-bug-20261221-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 模拟 Agent 在条目工作区可启动 ATB 并读取空看板
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-012/1797879013157-6805e303`。
