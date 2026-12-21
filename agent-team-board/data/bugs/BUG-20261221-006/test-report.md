@@ -34,8 +34,16 @@ ok 4 - SC-04 dev 前进后在当前 dev 上重新复验通过并完成清理
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:01:58.903Z · /Users/adichou/Documents/src/agent-team-board · 4d3419ea68ef98e025f621e385f758c04641c914 · `node --test --test-name-pattern ^(?:SC-01 复验前带回删除，收口一次完成|SC-02 复验失败时带回的差异保留在主仓不回滚|SC-03 重试收口幂等带回后复验通过并完成清理|SC-04 dev 前进后在当前 dev 上重新复验通过并完成清理)$ scripts/tests/bin/agent/root-doc-delete-reverify-bug-20261221-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 复验前带回删除，收口一次完成
+ok 2 - SC-02 复验失败时带回的差异保留在主仓不回滚
+ok 3 - SC-03 重试收口幂等带回后复验通过并完成清理
+ok 4 - SC-04 dev 前进后在当前 dev 上重新复验通过并完成清理
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-006/1797868793662-ab7ea958`。
