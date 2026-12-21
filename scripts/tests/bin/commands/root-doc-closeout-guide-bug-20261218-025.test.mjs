@@ -42,18 +42,22 @@ test('SC-01 合规产品文档提交可按条件放行并随 doc 组收口', fun
   assert.match(text, /无需[^。\n]*登记|视同已登记/, '须说明已合规提交者无需再次登记');
 });
 
-/** 场景：随包规则明确根产品文档提交、登记和保留的区别。
+/** 场景：随包规则写明根文档收口默认进 dev 与反向声明（BUG-20261221-008 修订）。
  * 输入：从 npm 发布快照读取「正常收尾」。
- * 预期：登记文档明确随 doc 组合回；未提交且未登记才保留未提交差异。
- * 单号：BUG-20261218-025
+ * 预期：写明未声明根文档默认随收口进 dev；写明 atb:root-docs-hold 反向声明后才带回主仓；旧口径
+ *「未提交且未登记即带回」删除。
+ * 单号：BUG-20261218-025 / BUG-20261221-008
  */
-test('SC-02 区分已登记收口与未登记保留', function testRootDocsRegistrationGuidance(t) {
+test('SC-02 写明根文档默认进 dev 与反向声明', function testRootDocsRegistrationGuidance(t) {
   // 输入：读 Agent 在正常收尾时收到的文档。
   const { result, text } = f_packGuide(t);
-  // 预期 1：技能交付内容明确条目 README 标记与收口去向。
+  // 预期 1：技能交付内容写明收口默认去向与反向声明标记。
   assert.equal(result.status, 0, `生成技能分发包应成功：${result.stderr}`);
-  assert.match(text, /atb:root-docs/, '须提供根产品文档登记标记');
-  assert.match(text, /登记[^。\n]*doc\s*组/, '登记文档应随 doc 组走收口');
-  // 预期 2：只有未提交且未登记时才带回。
-  assert.match(text, /未提交(?:且)?未登记[^。\n]*(?:带回|保留)/, '带回主仓的条件须同时包含未提交和未登记');
+  assert.match(text, /atb:root-docs/, '须保留根产品文档登记标记');
+  assert.match(text, /atb:root-docs-hold/, '须提供根产品文档反向声明标记');
+  // 预期 2：默认随收口进 dev；只有反向声明才带回。
+  assert.match(text, /默认[^。\n]*(?:随(?:本单)?(?:收口|文档组)[^。\n]*)?进\s*dev|随本单(?:收口|文档组)[^。\n]*进\s*dev/, '须写明默认随收口进 dev');
+  assert.match(text, /root-docs-hold[^。\n]*(?:带回|主仓|暂不[^。\n]*dev)/, '声明暂不进 dev 的根文档应写明带回主仓');
+  // 预期 3：旧口径（未提交且未登记即带回）删除。
+  assert.doesNotMatch(text, /未提交(?:且)?未登记[^。\n]*(?:带回|保留)/, '旧口径「未提交且未登记即带回/保留」应删除');
 });

@@ -20,6 +20,9 @@ import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.m
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-worktree-life-')));
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+// 工作区存放根的 node_modules 链接（工作区布局的依赖解析路径）同样走真实盘：atb 安装检查沿源码
+// 目录逐级向上核对依赖，须能透过链接读到看板目录那份 node_modules（主仓布局无此路径，不受影响）。
+const f_STORAGE_NODE_MODULES = path.join(path.dirname(f_REPOSITORY), 'node_modules');
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID_A = 'REQ-20261008-001';
 const f_ID_B = 'REQ-20261008-002';
@@ -110,7 +113,7 @@ async function f_worktreeOf(agent, id) {
 // files 为进入基线提交的文件（相对项目根）；git 为 false 时不建仓库（非 git 项目）；
 // autoPlan 打开「完善完成后自动转入计划」。
 function f_world(t, { items = [f_item(f_ID_A)], files = {}, git: withGit = true, autoPlan = false } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_STORAGE_NODE_MODULES] });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -429,12 +432,13 @@ test('SC-07 批量收口同口径，运行记录留痕', async function testBatc
 });
 
 /**
- * 场景：SC-08 根目录发布文档的差异带回看板目录，保持未提交。
+ * 场景：SC-08 根目录文档改动默认随收口进 dev（BUG-20261221-008 修订：不再带回看板目录保持未提交）。
  * 输入：【文件】基线里仓库根有 README.md；【命令】认领后在工作区改根 README.md 并写实现，再上报。
- * 预期：dev 上有提交包含实现；没有任何提交包含根 README.md；看板目录的 README.md 是工作区里的版本且是未提交改动。
- * 单号：REQ-20261125-005。
+ * 预期：dev 上有提交包含实现；dev 上有触及根 README.md 的文档提交且内容是工作区版本；看板目录无
+ * README.md 未提交差异；工作区删除。
+ * 单号：REQ-20261125-005 / BUG-20261221-008。
  */
-test('SC-08 根目录发布文档的差异带回看板目录，保持未提交', async function testRootReleaseDocsReturnUncommitted(t) {
+test('SC-08 根目录文档改动默认随收口进 dev', async function testRootReleaseDocsReturnUncommitted(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
   const changed = '# 根目录说明\n\n工作区里改过的版本。\n';
   // 输入：认领后在工作区改根文档并写实现
@@ -444,13 +448,15 @@ test('SC-08 根目录发布文档的差异带回看板目录，保持未提交',
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   fs.writeFileSync(path.join(worktree.path, 'README.md'), changed);
   const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
-  // 预期：实现进提交，根文档不进任何提交，差异带回看板目录
+  // 预期：实现进提交，根文档随文档组进 dev，看板目录无未提交差异
   assert.equal(report.code, 0, `上报应成功：${report.err || report.out}`);
   const commits = f_commitsOf(git, f_ID_A);
   assert.ok(commits.some((commit) => commit.paths.includes('src/fix.js')), 'dev 上应有提交包含实现文件');
-  assert.equal(commits.some((commit) => commit.paths.includes('README.md')), false, '根目录发布文档不得进入任何提交');
-  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changed, '根文档的差异应带回看板目录');
-  assert.match(git.i_run(['status', '--porcelain']).stdout, /M README\.md/m, '看板目录的根文档应保持未提交');
+  const docCommit = commits.find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('README.md'));
+  assert.ok(docCommit, `dev 上应有触及根 README.md 的文档提交：${JSON.stringify(commits.map((c) => [c.subject.slice(0, 40), c.paths]))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changed, 'dev 合回后看板目录的 README.md 应是工作区版本');
+  assert.doesNotMatch(git.i_run(['status', '--porcelain']).stdout, /README\.md/m, '看板目录不应有 README.md 的未提交差异');
+  assert.equal(fs.existsSync(worktree.path), false, '收口成功后工作区应删除');
 });
 
 /**
@@ -1881,8 +1887,10 @@ test('BUG-20261203-006 整理后仍有未提交业务文件时停止合回', asy
 
 /**
  * 场景：整理提交后工作区遗留的未提交改动仅为按归还规则带回看板目录的两类路径（BUG-20261203-006
- * 人工决策 q1 的排除口径）：仓库根第一层发布文档与别的条目目录里的文件，它们本就不在分组提交计划里。
- * 输入：经 CLI 上报；工作区里写实现、改根 README.md，并改另一个条目目录里的 design.md。
+ * 人工决策 q1 的排除口径；BUG-20261221-008 起根文档需条目 README 反向声明 atb:root-docs-hold 才
+ * 归还）：声明暂不进 dev 的仓库根第一层发布文档与别的条目目录里的文件，它们本就不在分组提交计划里。
+ * 输入：经 CLI 上报；工作区里写实现、改根 README.md（条目 README 声明暂不进 dev），并改另一个条目
+ * 目录里的 design.md。
  * 预期：合回不停下——上报成功、dev 快进且实现进提交、两类路径不进任何提交、差异带回看板目录
  *       并保持未提交、工作区目录删除且记录清空。
  * 单号：BUG-20261203-006（REQ-20261125-005 SC-08 为回归约束，本条目合回后复验按本单登记用例执行）。
@@ -1895,10 +1903,11 @@ test('BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合
   const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
   const returnedRel = `${f_itemRel(f_ID_B)}/design.md`;
   const changedReturned = '# 设计 — REQ-20261008-002\n\n在工作区里补了一笔别的条目的文档。\n';
-  // 输入：认领后在工作区写实现，同时改动根发布文档与退回文件两类路径
+  // 输入：认领后在工作区写实现，同时改动根发布文档（声明暂不进 dev）与退回文件两类路径
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
+  fs.appendFileSync(path.join(worktree.path, f_itemRel(f_ID_A), 'README.md'), '\n<!-- atb:root-docs-hold README.md -->\n');
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
@@ -2064,16 +2073,19 @@ function f_atRegroupCommit(t, worktreePath, act) {
 }
 
 /**
- * 场景：整理提交后，工作区里同时有「提交计划外的业务文件」和「按归还规则带回的根发布文档」。
- * 输入：认领后写实现并改根 README.md；经 CLI 上报，模拟 Git 在业务组提交时留下一个计划外的业务文件。
- * 预期：停下合回（dev 不快进、记合回失败）；点名的是业务遗留路径，根发布文档不算遗留、不被点名，
- *       其改动仍完整留在工作区等重试。
+ * 场景：整理提交后，工作区里同时有「提交计划外的业务文件」和「按归还规则带回的根发布文档」
+ *（BUG-20261221-008 起根文档需条目 README 反向声明 atb:root-docs-hold 才归还）。
+ * 输入：认领后写实现并改根 README.md（条目 README 声明暂不进 dev）；经 CLI 上报，模拟 Git 在业务组
+ * 提交时留下一个计划外的业务文件。
+ * 预期：停下合回（dev 不快进、记合回失败）；点名的是业务遗留路径，声明的根发布文档不算遗留、不被
+ *       点名，其改动仍完整留在工作区等重试。
  * 单号：BUG-20261203-006。
  */
 test('BUG-20261203-006 遗留与归还路径并存时只点名遗留并停下合回', async function testGateNamesOnlyLeftoverBesideSparePaths(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
+  fs.appendFileSync(path.join(worktree.path, f_itemRel(f_ID_A), 'README.md'), '\n<!-- atb:root-docs-hold README.md -->\n');
   const leftover = 'src/leftover.js';
   const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
@@ -2095,11 +2107,12 @@ test('BUG-20261203-006 遗留与归还路径并存时只点名遗留并停下合
 
 /**
  * 场景：兜底闸停下合回后，人工核对遗留文件，再重试合回。
- * 输入：批量领取并认领，写实现并改根 README.md 后上报；交回执触发合回，模拟 Git 在业务组提交
- *       留下计划外的业务文件，闸门停下（回执记合回失败、dev 不动、遗留文件保留在工作区）；
- *       注入只触发一次，随后人工核对后经 atb run autocommit 用原运行重试。
+ * 输入：批量领取并认领，写实现并改根 README.md（条目 README 声明暂不进 dev——BUG-20261221-008 起
+ *       需反向声明才归还）后上报；交回执触发合回，模拟 Git 在业务组提交留下计划外的业务文件，闸门
+ *       停下（回执记合回失败、dev 不动、遗留文件保留在工作区）；注入只触发一次，随后人工核对后经
+ *       atb run autocommit 用原运行重试。
  * 预期：重试完成合回——dev 快进、实现与遗留文件都进 dev、同一路径不重复出现在两笔提交里、
- *       根发布文档仍按归还规则带回看板目录、工作区删除、记录清空、条目退出待人工确认。
+ *       声明的根发布文档仍按归还规则带回看板目录、工作区删除、记录清空、条目退出待人工确认。
  * 单号：BUG-20261203-006。
  */
 test('BUG-20261203-006 停下后人工重试可完成合回且不重复提交', async function testRetryAfterGateStopsCompletesMerge(t) {
@@ -2108,6 +2121,7 @@ test('BUG-20261203-006 停下后人工重试可完成合回且不重复提交', 
   const id = next.itemId;
   await agent.call(['claim', id, '--by', 'b1']);
   const worktree = await f_worktreeOf(agent, id);
+  fs.appendFileSync(path.join(worktree.path, f_itemRel(id), 'README.md'), '\n<!-- atb:root-docs-hold README.md -->\n');
   const leftover = 'src/leftover.js';
   const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
@@ -2258,11 +2272,13 @@ test('BUG-20261203-006 整理后读取工作区改动失败时按合回失败处
 
 /**
  * 场景：工作区只改了根发布文档，没有任何实现或测试（业务与测试分组为空）。
- * 输入：基线含根 README.md；认领后只改根 README.md 并上报。
- * 预期：合回照常完成——闸门不因「只剩根发布文档」停下；dev 上本单的提交只有收口自动写入的
- *       测试报告文档，不含任何业务或测试文件；根文档差异带回看板目录并保持未提交；
- *       工作区目录删除、记录清空，不留下合回失败。
- * 单号：BUG-20261203-006。
+ * 输入：基线含根 README.md；认领后只改根 README.md 并上报（BUG-20261221-008 起根文档默认随
+ *       收口进 dev，「只剩根文档不进提交」的归还形态改由条目 README atb:root-docs-hold 反向
+ *       声明表达，与同文件其余兜底闸用例同一语义迁移）。
+ * 预期：合回照常完成——闸门不因「只剩根发布文档」停下；dev 上本单的提交只有条目目录内的
+ *       文档（声明的根文档不进提交），不含任何业务或测试文件；根文档差异带回看板目录并保持
+ *       未提交；工作区目录删除、记录清空，不留下合回失败。
+ * 单号：BUG-20261203-006 / BUG-20261221-008。
  */
 test('BUG-20261203-006 只改根发布文档没有实现时合回照常完成', async function testGateSparesWhenOnlyRootDocChanged(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
@@ -2271,6 +2287,7 @@ test('BUG-20261203-006 只改根发布文档没有实现时合回照常完成', 
   const worktree = await f_worktreeOf(agent, f_ID_A);
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
   fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
+  fs.appendFileSync(path.join(worktree.path, f_itemRel(f_ID_A), 'README.md'), '\n<!-- atb:root-docs-hold README.md -->\n');
   const report = await agent.run(['report', f_ID_A, '--summary', '只改发布文档', '--by', 'w1']);
   const text = report.out + report.err;
   assert.equal(report.code, 0, `上报本身应成功：${text}`);

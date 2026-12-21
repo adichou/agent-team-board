@@ -1,6 +1,6 @@
 // 覆盖面：工作分支上已提交的产品文档（SPEC-18 清单：README/GUIDE/FEATURES/CHANGELOG/AGENTS/DESIGN/
 // LICENSE 及语言变体）随独立工作区开发收口自动进 dev 的 doc 组（REQ-20261216-001，提交即视同已登记）；
-// 未提交未登记的产品文档改动照旧带回主仓（REQ-20260923-002 / REQ-20261213-003 既有行为保持）。
+// BUG-20261221-008 修订：未提交未声明的产品文档改动默认同样随收口进 dev（SC-07 按新默认断言）。
 // 业务真实执行：atb CLI 经 mock agent 在内存 Git 世界跑真实 loop next / claim / report / run receipt，
 // 收口合回走生产分组提交代码；工作分支上的过程提交由用例经内存 Git 在工作区真实创建；环境边界走
 // litenvi-node 门面（lite-fs 内存卷 + lite-child_process + lite-cmd-git 真 Git）。
@@ -22,6 +22,9 @@ import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+// 工作区存放根的 node_modules 链接（工作区布局的依赖解析路径）同样走真实盘：atb 安装检查沿源码
+// 目录逐级向上核对依赖，须能透过链接读到看板目录那份 node_modules（主仓布局无此路径，不受影响）。
+const f_STORAGE_NODE_MODULES = path.join(path.dirname(f_REPOSITORY), 'node_modules');
 const f_ID = 'REQ-20261008-001';
 const f_ITEM_DIR = `agent-team-board/data/requirements/${f_ID}`;
 // 根目录产品文档基线（进 dev 基线提交，工作区检出后可直接改动）
@@ -41,7 +44,7 @@ function f_world(t, { files = {} } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-root-doc-closeout-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_STORAGE_NODE_MODULES] });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -144,15 +147,15 @@ test('SC-06 已提交的产品文档随收口 doc 组进 dev', async function te
 });
 
 /**
- * 场景：SC-07 已提交进 doc 组、未提交未登记带回主仓，两形态并存各按其路径（对应 SPEC-04 与
- * SPEC-05 边界）。
+ * 场景：SC-07 已提交与未提交未声明的产品文档都随收口进 dev（对应 SPEC-04 边界；
+ * BUG-20261221-008 修订：未提交未声明的根文档改动默认随本单收口进 dev，不再带回主仓）。
  * 输入：【文件】dev 基线含 DESIGN.md 与 GUIDE.md，条目 README 无登记标记；【命令】领取后在工作区
  * 提交 DESIGN.md 改动（合规主题），GUIDE.md 追加本单小节但保持未提交，report --run、run receipt。
- * 预期：收口 committed；DESIGN.md 进 dev 的 doc 组提交且含本单小节；GUIDE.md 不进任何本单提交、
- * 带回主工作区保留为未提交差异、dev 内容保持基线；工作区删除。
- * 单号：REQ-20261216-001
+ * 预期：收口 committed；DESIGN.md 与 GUIDE.md 都进 dev 的 doc 组提交且含本单小节；主工作区无两者
+ * 的未提交遗留；工作区删除。
+ * 单号：REQ-20261216-001 / BUG-20261221-008
  */
-test('SC-07 已提交与未提交的产品文档收口各按其路径处理', async function testCommittedAndUncommittedDocsSplit(t) {
+test('SC-07 已提交与未提交未声明的产品文档都随收口进 dev', async function testCommittedAndUncommittedDocsSplit(t) {
   const { agent, git } = f_world(t);
   // 输入：工作区提交 DESIGN.md，GUIDE.md 只改不提交
   const next = await f_claim(agent);
@@ -162,14 +165,15 @@ test('SC-07 已提交与未提交的产品文档收口各按其路径处理', as
   const receipt = await f_reportAndReceipt(agent, next);
   // 预期 0：收口按 committed 完成
   assert.equal(receipt.autoCommit.status, 'committed', `收口应完成：${JSON.stringify(receipt.autoCommit)}`);
-  // 预期 1：已提交的 DESIGN.md 进 doc 组提交且内容进 dev（本单新行为）
+  // 预期 1：已提交的 DESIGN.md 进 doc 组提交且内容进 dev
   const docCommit = f_itemCommits(git).find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('DESIGN.md'));
   assert.ok(docCommit, `dev 应有触及 DESIGN.md 的文档提交：${f_commitSummary(git)}`);
   assert.ok(f_headContent(git, 'DESIGN.md').includes('本单新增'), 'dev 的 DESIGN.md 应含本单新增小节');
-  // 预期 2：未提交未登记的 GUIDE.md 不进任何本单提交，带回主工作区保留为未提交差异（既有行为保持）
-  assert.ok(f_itemCommits(git).every((commit) => !commit.paths.includes('GUIDE.md')), `未提交未登记的 GUIDE.md 不应进任何本单提交：${f_commitSummary(git)}`);
-  assert.equal(f_dirtyLines(git, 'GUIDE.md').length, 1, '未提交未登记的 GUIDE.md 应带回主工作区保留为未提交改动');
-  assert.ok(f_headContent(git, 'GUIDE.md').includes('基线使用说明'), 'dev 的 GUIDE.md 应保持基线内容');
+  // 预期 2：未提交未声明的 GUIDE.md 默认随本单文档提交进 dev，主工作区无未提交遗留（BUG-20261221-008 新默认）
+  const guideCommit = f_itemCommits(git).find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('GUIDE.md'));
+  assert.ok(guideCommit, `未提交未声明的 GUIDE.md 应随本单文档提交进 dev：${f_commitSummary(git)}`);
+  assert.deepEqual(f_dirtyLines(git, 'GUIDE.md'), [], '未提交未声明的 GUIDE.md 不应带回主工作区保留为未提交改动');
+  assert.ok(f_headContent(git, 'GUIDE.md').includes('本单新增'), 'dev 的 GUIDE.md 应含本单新增小节');
   // 预期 3：工作区删除
   assert.equal(fs.existsSync(wt), false, '收口成功后工作区应删除');
 });

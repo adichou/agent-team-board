@@ -1,5 +1,6 @@
 // 覆盖面：条目登记的根目录 Markdown 随独立工作区开发收口提交（REQ-20261213-003）——登记标记行
-// 生效、未登记路径不受影响、同步与冲突边界。业务真实执行：atb CLI 经 mock agent 在内存 Git 世界
+// 生效、同步与冲突边界；BUG-20261221-008 修订：未声明根文档改动默认随收口进 dev（SC-03 按新默认
+// 断言，登记标记保留为显式「进 dev」声明）。业务真实执行：atb CLI 经 mock agent 在内存 Git 世界
 // 跑真实 loop next / claim / report / run receipt / run autocommit，收口合回走生产分组提交代码；
 // 环境边界走 litenvi-node 门面（lite-fs 内存卷 + lite-child_process + lite-cmd-git 真 Git）。
 // 被测项目刻意使用不含 litenvi-node 与 lint 脚本的清单：本单验证收口归组行为，不把用例登记等
@@ -20,6 +21,9 @@ import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+// 工作区存放根的 node_modules 链接（工作区布局的依赖解析路径）同样走真实盘：atb 安装检查沿源码
+// 目录逐级向上核对依赖，须能透过链接读到看板目录那份 node_modules（主仓布局无此路径，不受影响）。
+const f_STORAGE_NODE_MODULES = path.join(path.dirname(f_REPOSITORY), 'node_modules');
 const f_ID = 'REQ-20261008-001';
 const f_ITEM_DIR = `agent-team-board/data/requirements/${f_ID}`;
 const f_BASE_FEATURES = '# FEATURES\n\n## 功能清单\n\n- 既有功能 A\n';
@@ -38,7 +42,7 @@ function f_world(t, { marker = '', files = {} } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-root-doc-closeout-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_STORAGE_NODE_MODULES] });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -166,20 +170,21 @@ test('SC-02 仅改登记文档时收口照常并提交文档', async function te
 });
 
 /**
- * 场景：SC-03 只有标记列出的根目录文档生效（对应 SPEC-02 边界）。
+ * 场景：SC-03 未声明根文档默认随收口进 dev，带目录分隔的登记项不生效（对应 SPEC-02 边界；
+ * BUG-20261221-008 修订：未声明根文档改动默认随本单收口进 dev，不再带回主仓保持未提交）。
  * 输入：【文件】标记行为「atb:root-docs FEATURES.md docs/notes.md」（后者带目录分隔）；基线含
  * FEATURES.md、GUIDE.md、docs/notes.md；【命令】领取后在工作区改 src/feat.js、FEATURES.md、
  * GUIDE.md、docs/notes.md，report --run、run receipt。
- * 预期：FEATURES.md 进文档提交；GUIDE.md 不进任何本单提交、带回主工作区保留为未提交差异；
- * docs/notes.md 维持既有业务归组进 dev；工作区删除。
- * 单号：REQ-20261213-003
+ * 预期：FEATURES.md 进文档提交；未声明的 GUIDE.md 同样随本单文档提交进 dev（主工作区无未提交
+ * 差异）；docs/notes.md 维持既有业务归组进 dev；工作区删除。
+ * 单号：REQ-20261213-003 / BUG-20261221-008
  */
-test('SC-03 未登记路径与带目录分隔的登记项不受登记影响', async function testUnregisteredPathsUnaffected(t) {
+test('SC-03 未声明根文档默认随收口进 dev，带目录分隔的登记项不生效', async function testUnregisteredPathsUnaffected(t) {
   const { agent, git } = f_world(t, {
     marker: '<!-- atb:root-docs FEATURES.md docs/notes.md -->',
     files: { 'GUIDE.md': '# GUIDE\n\n基线说明。\n', 'docs/notes.md': '# notes\n\n基线记录。\n' },
   });
-  // 输入：工作区同时改源码、登记文档、未登记文档与带目录分隔的登记项
+  // 输入：工作区同时改源码、登记文档、未声明文档与带目录分隔的登记项
   const next = await f_claim(agent);
   const wt = next.worktree.path;
   f_write(wt, 'src/feat.js', "export const feat = '需求能力 X';\n");
@@ -189,14 +194,15 @@ test('SC-03 未登记路径与带目录分隔的登记项不受登记影响', as
   const receipt = await f_reportAndReceipt(agent, next);
   // 预期 0：收口按 committed 完成
   assert.equal(receipt.autoCommit.status, 'committed', `收口应完成：${JSON.stringify(receipt.autoCommit)}`);
-  // 预期 1：登记文档进文档提交（本单新行为）
+  // 预期 1：登记文档进文档提交
   const docCommit = f_itemCommits(git).find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('FEATURES.md'));
   assert.ok(docCommit, `dev 应有触及 FEATURES.md 的文档提交：${f_commitSummary(git)}`);
-  // 预期 2：未登记文档不进任何本单提交，带回主工作区保留为未提交差异
-  assert.ok(f_itemCommits(git).every((commit) => !commit.paths.includes('GUIDE.md')), `未登记的 GUIDE.md 不应进任何本单提交：${f_commitSummary(git)}`);
-  assert.equal(f_dirtyLines(git, 'GUIDE.md').length, 1, '未登记的 GUIDE.md 应带回主工作区保留为未提交改动');
-  assert.ok(f_headContent(git, 'GUIDE.md').includes('基线说明'), 'dev 的 GUIDE.md 应保持基线内容');
-  // 预期 3：带目录分隔的登记项按未登记处理，维持既有业务归组
+  // 预期 2：未声明根文档默认随本单文档提交进 dev，主工作区无未提交差异（BUG-20261221-008 新默认）
+  const guideCommit = f_itemCommits(git).find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('GUIDE.md'));
+  assert.ok(guideCommit, `未声明的 GUIDE.md 应随本单文档提交进 dev：${f_commitSummary(git)}`);
+  assert.deepEqual(f_dirtyLines(git, 'GUIDE.md'), [], '未声明的 GUIDE.md 不应带回主工作区保留为未提交改动');
+  assert.ok(f_headContent(git, 'GUIDE.md').includes('本单补充说明'), 'dev 的 GUIDE.md 应含本单补充说明');
+  // 预期 3：带目录分隔的登记项不生效，维持既有业务归组
   const bizCommit = f_itemCommits(git).find((commit) => commit.subject.startsWith('feat:') && commit.paths.includes('docs/notes.md'));
   assert.ok(bizCommit, `docs/notes.md 应按既有归组随业务提交进 dev：${f_commitSummary(git)}`);
   assert.equal(docCommit.paths.includes('docs/notes.md'), false, '带目录分隔的登记项不应进入文档提交');

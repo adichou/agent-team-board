@@ -27,6 +27,9 @@ import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.m
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-cleanup-release-')));
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+// 工作区存放根的 node_modules 链接（工作区布局的依赖解析路径）同样走真实盘：atb 安装检查沿源码
+// 目录逐级向上核对依赖，须能透过链接读到看板目录那份 node_modules（主仓布局无此路径，不受影响）。
+const f_STORAGE_NODE_MODULES = path.join(path.dirname(f_REPOSITORY), 'node_modules');
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'BUG-20261008-001';
 const f_CASE_REL = 'scripts/tests/bin/example.test.mjs';
@@ -100,7 +103,7 @@ async function f_worktreeOf(agent, id) {
 
 // 私有：装配一个独立项目：内存卷里的看板目录、一条已计划的条目、可选的 lint 脚本，以及 dev 上的一笔基线提交。
 function f_world(t, { lint = false, lintCalls = [] } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_STORAGE_NODE_MODULES] });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -208,8 +211,12 @@ function f_seedPlannedForReclaim() {
 async function f_reachDeadlock(t, agent, git, calls, { toPlanned = true, rootDraft = false } = {}) {
   await agent.call(['claim', f_ID, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID);
-  // 根目录草稿按设计不随收口提交，合回后以未提交形态留在工作区，等清理时带回看板目录。
-  if (rootDraft) f_write(worktree?.path, 'DRAFT-NOTES.md', '# 发布草稿（不随收口提交）\n');
+  // 根目录草稿声明「暂不进 dev」（BUG-20261221-008 起需条目 README 反向声明才归还），合回后以
+  // 未提交形态留在工作区，等清理时带回看板目录。
+  if (rootDraft) {
+    f_write(worktree?.path, 'DRAFT-NOTES.md', '# 发布草稿（不随收口提交）\n');
+    fs.appendFileSync(path.join(worktree?.path, f_ITEM_REL, 'README.md'), '\n<!-- atb:root-docs-hold DRAFT-NOTES.md -->\n');
+  }
   f_registerCase(worktree?.path);
   f_controlCase(t, calls, { failInMain: () => true });
   const first = await agent.run(['report', f_ID, '--summary', '开发自测通过', '--by', 'w1']);
