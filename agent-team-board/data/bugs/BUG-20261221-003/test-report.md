@@ -36,8 +36,18 @@ ok 6 - SC-06 等待人工上传文案中英文同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T18:47:14.408Z · /Users/adichou/Documents/src/agent-team-board · 7efe2861e00cac9f15be705d48f79a9ee5278471 · `node --test --test-name-pattern ^(?:SC-01 第⑬步不自动上传停在等待人工上传并展示可复制命令|SC-02 人工上传后查询版本命中即收口成功|SC-03 查询未命中或失败保持等待可再次查询|SC-04 自动上传相关入口与接口出口一并下线|SC-05 历史两步验证失败运行只保留查询版本|SC-06 等待人工上传文案中英文同步)$ scripts/tests/ui/build/release-manual-upload-bug-20261221-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 第⑬步不自动上传停在等待人工上传并展示可复制命令
+ok 2 - SC-02 人工上传后查询版本命中即收口成功
+ok 3 - SC-03 查询未命中或失败保持等待可再次查询
+ok 4 - SC-04 自动上传相关入口与接口出口一并下线
+ok 5 - SC-05 历史两步验证失败运行只保留查询版本
+ok 6 - SC-06 等待人工上传文案中英文同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261221-003/1797878711725-0f620114`。
