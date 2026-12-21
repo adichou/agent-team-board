@@ -565,6 +565,7 @@ const ATBBuild = (() => {
         </div>
         ${latest.status === 'failed' && latest.error?.message ? `<p class="rel-form-err" role="alert">发布失败：${i_esc(latest.error.message)}</p>` : ''}
         ${latest.status === 'succeeded' ? `<p class="st-ok" role="status">发布成功：v${i_esc(latest.version)}（main 已打标签并推送，范围固化 items.json）</p>` : ''}
+        ${Array.isArray(latest.npmNotices) ? latest.npmNotices.map((n) => `<p class="muted small" role="note">${i_esc(n?.text || '')}</p>`).join('') : ''}
         ${npmOutcomePanel(v, latest, rel)}
         ${relSkippedPanel(rel, latest)}
         <div class="rel-actions">

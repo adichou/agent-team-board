@@ -18,6 +18,8 @@
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+// BUG-20261220-006：上传后的仓库校验值核对——本地打包产物的 sha1 摘要用 Node 内置 node:crypto 计算。
+import crypto from 'node:crypto';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { execFile } = liteChildProcess;
 import { promisify } from 'node:util';
@@ -119,6 +121,17 @@ function f_releaseStackOf(root) {
 const f_UPLOAD_TARGETS = ['npm'];
 // REQ-20261127-003 结果不明识别：npm 超时 / 连接中断类错误代表响应未达、上传结果未知。
 const f_NPM_UNKNOWN_RE = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|ECONNABORTED|EAI_AGAIN|EPIPE|socket hang up|network/i;
+// BUG-20261220-006 私有：npm 暂存发布生成的占位版本（实测形态 0.0.0-stage，仓库描述为
+// "Temporary package placeholder for staged publishing"）。占位识别只认这一已知形态，不按命名
+// 模式猜测其他版本，避免误报（design 风险与边界口径）。
+const f_NPM_PLACEHOLDER_VERSION = '0.0.0-stage';
+// BUG-20261220-006 私有：上传后仓库核对的节奏——核对查询按短超时分类（与 whoami / 依赖版本
+// 查询同一口径，不因网络悬挂拖住收尾）；轮询间隔 10 秒，单次休眠不超过距上限的剩余时间（等待
+// 上限到点即收尾，不多睡一轮）；等待上限读发布配置 npmVerifyTimeoutMs（缺省 600000——npm 暂存
+// 发布实测约两分钟后生效，与 npm 命令超时同量级）。
+const f_NPM_VERIFY_TIMEOUT_MS = 30000;
+const f_NPM_VERIFY_INTERVAL_MS = 10000;
+const f_verifyTimeoutMs = () => { let ms; try { ms = Number(i_readConfig().npmVerifyTimeoutMs); } catch { ms = 0; } return Number.isFinite(ms) && ms > 0 ? ms : 600000; };
 // 私有：去除 ANSI 转义序列（npm 套伪终端后 stdout 变终端输出会带颜色）。
 const f_ANSI_RE = /\u001b\[[0-9;?]*[A-Za-z]/g;
 // REQ-20261210-005 两步验证识别：npm 对「需要一次性验证码」的 401 拒绝（规范文案两要素同时出现）。
@@ -273,14 +286,30 @@ function f_failBeforeSteps(dataDir, id, message) {
 //（uploadReady 持久化在 publish 步上），发布页据此显示「补传 npm 包」入口。
 async function f_npmReconcile(dataDir, root, id) {
   const run = i_readRun(dataDir, id), npm = run.npm;
+  const publishStep = (Array.isArray(run.steps) ? run.steps : []).find((s) => s.key === 'publish');
   const view = await f_npmExec(root, ['view', `${npm.name}@${npm.version}`, 'version', '--registry', npm.registry]);
   if (view.status === 0) {
+    // BUG-20261220-006 EXPECT-03：本运行此前核对发现仓库校验值与打包产物不一致——版本虽在仓库，
+    // 内容与本地产物不符，查询不得把它翻案成发布成功；如实重申不一致并请人工核实（不重复上传）。
+    if (publishStep?.shasumMismatch) {
+      const message = `npm 发布结果待核对：仓库已有 ${npm.name}@${npm.version}，但此前核对发现仓库校验值与打包产物不一致：请人工核实包内容后再处理（不判定成功、不重复上传）`;
+      f_stepFailed(dataDir, id, 'publish', message);
+      return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = false; r.error = { message }; });
+    }
     try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
     catch (e) { f_stepFailed(dataDir, id, 'publish', `版本已在仓库，但发布确认落账失败（${e.message}）：请稍后再次查询`); return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = true; r.error = { message: `版本已在仓库，但发布确认落账失败（${e.message}）：请稍后再次查询` }; }); }
     f_stepDone(dataDir, id, 'publish', '仓库已有该版本');
     return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.npmPending = false; r.error = null; });
   }
   if (/E404|NOT_FOUND/i.test(view.stderr)) {
+    // BUG-20261220-006 EXPECT-02：本运行已把包上传（上传命令曾退出 0，uploadedAt 留痕）而仓库
+    // 暂无该版本，是 npm 暂存发布的延迟生效形态——不得误报「尚未发布」开补传入口诱导重复上传；
+    // 保持结果待核对，可稍后再次查询。上传从未发生的运行（补传前预查、历史运行）维持原口径。
+    if (publishStep?.uploadedAt) {
+      const message = `npm 发布结果待核对：仓库暂未见到 ${npm.name}@${npm.version}（包已上传，可能仍在仓库生效中）：请稍后再次查询，确认前不会重复提交`;
+      f_stepFailed(dataDir, id, 'publish', message);
+      return i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = true; r.error = { message }; });
+    }
     const message = `npm 发布失败：仓库确认该版本尚未发布（${f_npmReason(view.stderr)}）：项目已配置 npm 目标时可用原运行产物补传`;
     f_stepFailed(dataDir, id, 'publish', message);
     f_stepPatch(dataDir, id, 'publish', { uploadReady: true });
@@ -301,6 +330,106 @@ export async function i_npmReconcile(dataDir, root, id) {
   const publishStep = (Array.isArray(run.steps) ? run.steps : []).find((s) => s.key === 'publish');
   if (run.status === 'succeeded' && publishStep?.status !== 'skipped') throw new i_AtbError('该版本已发布，无需查询');
   return f_npmReconcile(dataDir, root, id);
+}
+/* ---------- BUG-20261220-006 上传后的仓库核对（三出口共用） ---------- */
+// 私有：解析包元数据（npm view <包名> --json 回包）里的版本清单与 dist-tags.latest——真实仓库的
+// versions 是按版本号为键的对象，测试契约的数组形态同样兼容；解析失败返回 null，调用方按
+// 「元数据查不到不阻塞成功判定、不提示」处理（私有仓库 packument 权限差异，design 风险口径）。
+function f_packumentOf(stdout) {
+  try {
+    const data = JSON.parse(String(stdout || ''));
+    const raw = data?.versions;
+    const versions = Array.isArray(raw) ? raw.map(String) : (raw && typeof raw === 'object' ? Object.keys(raw) : null);
+    const latest = data?.['dist-tags']?.latest;
+    return { versions, latest: latest == null ? null : String(latest) };
+  } catch (e) { return null; }
+}
+// 私有：读本地打包产物（发布所用 tarball）的 sha1 十六进制校验值；读不到返回 null（无法核对时
+// 不臆造，跳过校验值比对）。
+function f_localShasumOf(tarball) {
+  try { return crypto.createHash('sha1').update(fs.readFileSync(tarball)).digest('hex'); }
+  catch (e) { return null; }
+}
+// 私有：从 npm view <包名>@<版本> dist --json 回包提取仓库校验值（dist.shasum，sha1 十六进制）；
+// 回包非 JSON 或缺字段返回 null。
+function f_distShasumOf(stdout) {
+  try { const shasum = JSON.parse(String(stdout || ''))?.shasum; return typeof shasum === 'string' && shasum ? shasum : null; }
+  catch (e) { return null; }
+}
+// 私有：等待生效说明（README 界面口径的固定句式，第 N 次查询）。
+const f_waitingDetail = (n) => `已上传，等待仓库生效：正在向仓库核对版本是否可见（第 ${n} 次查询）`;
+// 私有：核对通过的收尾——publish 步置完成（包名@版本 + 包页面链接，f_stepNpmPublished 既有口径），
+// 仓库元数据带出的占位版本 / dist-tags.latest 提示以 npmNotices 随运行记录落盘（页面在成功提示
+// 下方渲染；元数据拿不到就不提示，不臆造），运行置成功。
+function f_finishNpmPublished(dataDir, id, npm, { placeholderVersion = null, latestMismatch = null } = {}) {
+  f_stepNpmPublished(dataDir, id, npm);
+  const notices = [];
+  if (placeholderVersion) notices.push({ kind: 'placeholder', version: placeholderVersion, text: `仓库存在 npm 生成的占位版本 ${placeholderVersion}（npm 暂存发布产物，通常无需处理；atb 不会自动删除）` });
+  if (latestMismatch) notices.push({ kind: 'latest-mismatch', version: latestMismatch, text: `仓库 dist-tags.latest 当前指向 ${latestMismatch}，不是本次发布的 ${npm.name}@${npm.version}（可能存在并发发布，请人工核对）` });
+  if (notices.length) i_updateRun(dataDir, id, r => { r.npmNotices = notices; });
+  return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
+}
+// 私有：等待核对期间的取消收口（沿用既有取消口径：publish 步失败说明 + 运行置已取消 + 确认锁
+// 回退，与网页验证取消同款）。
+function f_cancelWhileVerifying(dataDir, id) {
+  f_stepFailed(dataDir, id, 'publish', '发布已取消');
+  const canceled = i_updateRun(dataDir, id, r => { if (r.status === 'running') r.status = 'canceled'; });
+  f_rollbackConfirm(dataDir, canceled);
+  return canceled;
+}
+// 私有：上传后的仓库核对主体（BUG-20261220-006；直接发布 / 验证码重试 / 网页验证三个出口在
+// npm 上传命令退出 0 后统一调用）——npm 进程退出 0 只代表上传请求被 npm 接受，npm 暂存发布
+// 形态下仓库刚生成占位版本、真实版本约两分钟后才可见（README 实测时间线），因此成功判定前
+// 先向同一仓库核对：
+//   ① 版本可见：npm view <包名>@<版本> version --registry <仓库>（与既有对账同一查询形态；
+//      E404 = 尚未生效，其余查询失败同样按「尚未确认」继续轮询，不误判成败）；
+//   ② 可见后核对包元数据（npm view <包名> --json）：dist-tags.latest 不指向本版本时如实提示、
+//      不按失败拦截（并发发布，design 风险口径）；versions 含已知占位版本 0.0.0-stage 时随
+//      结果提示（EXPECT-04；atb 不自动 unpublish）；
+//   ③ 校验值：npm view <包名>@<版本> dist --json 与运行目录产物 sha1 比对，不一致如实失败
+//      （EXPECT-03；shasumMismatch 留痕，查询出口不再把它翻案成成功；不重复上传）。
+// 版本尚未可见：publish 步保持进行中并写「已上传，等待仓库生效」说明，按固定间隔自动轮询，
+// 不置补传标记（uploadReady）、不重复上传；等待期间用户取消（cancelRequested，既有取消口径）
+// 收口为已取消。到等待上限仍未可见：运行失败并保持「查询版本」入口（npmPending），确认前
+// 不会重复提交。返回收尾后的运行记录（succeeded / failed / canceled），调用方原样返回、
+// 不再改写终态。
+async function f_settleNpmUpload(dataDir, root, id, npm) {
+  f_stepPatch(dataDir, id, 'publish', { uploadedAt: new Date().toISOString() });
+  const timeoutMs = f_verifyTimeoutMs();
+  const deadline = Date.now() + timeoutMs;
+  for (let n = 1; ; n++) {
+    const cur = i_readRun(dataDir, id);
+    if (cur.status === 'running' && cur.cancelRequested) return f_cancelWhileVerifying(dataDir, id);
+    if (cur.status !== 'running') return cur; // 终态已被外部落账（防御：不覆盖他人结论）
+    const view = await f_npmExec(root, ['view', `${npm.name}@${npm.version}`, 'version', '--registry', npm.registry], { timeoutMs: f_NPM_VERIFY_TIMEOUT_MS });
+    if (view.status !== 0) {
+      if (Date.now() >= deadline) break;
+      f_stepPatch(dataDir, id, 'publish', { detail: f_waitingDetail(n) });
+      const remain = deadline - Date.now();
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, Math.min(f_NPM_VERIFY_INTERVAL_MS, remain))));
+      continue;
+    }
+    const meta = f_packumentOf((await f_npmExec(root, ['view', npm.name, '--json', '--registry', npm.registry], { timeoutMs: f_NPM_VERIFY_TIMEOUT_MS })).stdout);
+    const placeholderVersion = meta?.versions?.includes(f_NPM_PLACEHOLDER_VERSION) ? f_NPM_PLACEHOLDER_VERSION : null;
+    const latestMismatch = meta?.latest && meta.latest !== npm.version ? meta.latest : null;
+    const distView = await f_npmExec(root, ['view', `${npm.name}@${npm.version}`, 'dist', '--json', '--registry', npm.registry], { timeoutMs: f_NPM_VERIFY_TIMEOUT_MS });
+    const remoteShasum = f_distShasumOf(distView.stdout);
+    const localShasum = f_localShasumOf(npm.tarball);
+    if (remoteShasum && localShasum && remoteShasum !== localShasum) {
+      const message = `npm 发布校验失败：仓库校验值与打包产物不一致（仓库 ${remoteShasum}，本地 ${localShasum}）。为避免仓库内容与本地产物不符，不判定成功；请人工核对仓库上的包内容后再处理`;
+      f_stepPatch(dataDir, id, 'publish', { shasumMismatch: true });
+      f_stepFailed(dataDir, id, 'publish', message);
+      const failed = f_failRun(dataDir, id, new i_AtbError(message));
+      f_rollbackConfirm(dataDir, failed);
+      return failed;
+    }
+    return f_finishNpmPublished(dataDir, id, npm, { placeholderVersion, latestMismatch });
+  }
+  const message = `npm 发布结果待核对：已上传但版本尚未在仓库生效（等待 ${Math.round(timeoutMs / 1000)} 秒后仓库仍未见到 ${npm.name}@${npm.version}）。仓库处理完成后可点「查询版本」核对，确认前不会重复提交`;
+  f_stepFailed(dataDir, id, 'publish', message);
+  const failed = i_updateRun(dataDir, id, r => { r.status = 'failed'; r.npmPending = true; r.error = { message }; });
+  f_rollbackConfirm(dataDir, failed);
+  return failed;
 }
 // 私有：读取 npm 产物（tgz）内 package/package.json 的包名与版本（BUG-20261218-019 EXPECT-03
 // 「按包名和版本校验」）。npm pack 产物是 gzip 压缩的 ustar 流，首条数据项固定为 package/package.json；
@@ -347,6 +476,10 @@ export async function i_npmReupload(dataDir, root, id) {
     i_updateRun(dataDir, id, r => { r.status = 'running'; r.error = null; r.npmPending = false; });
     f_stepPatch(dataDir, id, 'publish', { status: 'running', detail: null, error: null, at: null, uploadReady: false });
     await f_publishNpmStep(dataDir, root, id);
+    // BUG-20261220-006：上传后的仓库核对可能已把运行收尾（等待生效超时失败 / 校验值不一致失败 /
+    // 等待期间取消）——以核对收尾结果为准，不再改写终态。
+    const settled = i_readRun(dataDir, id);
+    if (settled.status !== 'running') return settled;
     return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
   } catch (e) {
     const selfMarked = ['eotp', 'npm-auth'].includes(String(e?.kind || ''));
@@ -386,9 +519,12 @@ async function f_publishNpmStep(dataDir, root, id, { precheck = false } = {}) {
       console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`);
       const fin = await f_npmReconcile(dataDir, root, id); // 落账失败兜底：查仓库定论
       if (fin.status !== 'succeeded') throw new i_AtbError(String(fin.error?.message || 'npm 发布收尾未确认'));
+      f_stepNpmPublished(dataDir, id, npm);
+      return;
     }
-    f_stepNpmPublished(dataDir, id, npm);
-    return;
+    // BUG-20261220-006：退出 0 不等于发布成功——先向仓库核对版本可见（npm 暂存发布延迟生效），
+    // 核对通过才置完成与成功；版本未可见时在本调用内自动轮询等待（三出口共用 f_settleNpmUpload）。
+    return f_settleNpmUpload(dataDir, root, id, npm);
   }
   console.warn('npm 发布响应不明（超时 / 中断），转入仓库对账');
   const fin = await f_npmReconcile(dataDir, root, id);
@@ -463,8 +599,8 @@ export async function i_verifyNpmOtp(dataDir, root, id, otp) {
     if (pub.status === 0) {
       try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
       catch (e) { console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`); }
-      f_stepNpmPublished(dataDir, id, npm);
-      return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
+      // BUG-20261220-006：验证码重试出口与直接发布同口径——退出 0 后先向仓库核对版本可见再成功。
+      return f_settleNpmUpload(dataDir, root, id, npm);
     }
     if (f_isEotp(pub.stderr)) throw f_markEotp(dataDir, id, pub.stderr);
     if (!f_NPM_UNKNOWN_RE.test(pub.stderr)) {
@@ -520,8 +656,9 @@ export async function i_startNpmWebAuth(dataDir, root, id) {
     if (code === 0) {
       try { if (run.bldId) i_recordReleaseConfirm(dataDir, run.bldId, { runId: run.id }); }
       catch (e) { console.warn(`npm 上传成功但发布确认落账失败，转入仓库对账：${e.message}`); }
-      f_stepNpmPublished(dataDir, id, npm);
-      return i_updateRun(dataDir, id, r => { r.status = 'succeeded'; r.error = null; });
+      // BUG-20261220-006：网页验证出口同口径——npm 退出 0 后先向仓库核对版本可见再成功
+      //（README 实测：npm 暂存发布在占位版本生成时退出 0，真实版本约两分钟后才可见）。
+      return f_settleNpmUpload(dataDir, root, id, npm);
     }
     const output = f_sanitizedOutput(`${out}\n${err}`).trim();
     // BUG-20261215-010：没有给出验证网址时先分流「script 自身启动失败」（包装命令没启动 npm 就
@@ -1175,6 +1312,10 @@ export async function i_start(dataDir, root, id) {
       }
     }
     // 全部动作完成：终态 succeeded（发布成功；已发布不可逆，后续不再开放版本写入）。
+    // BUG-20261220-006：npm 上传后的仓库核对可能在步内把运行收尾为失败 / 已取消（等待生效超时、
+    // 校验值不一致、等待期间取消）——已是终态就不再改写为成功。
+    const current = i_readRun(dataDir, id);
+    if (current.status !== 'running') return { run: current };
     const fin = i_updateRun(dataDir, id, r => { r.status = 'succeeded'; });
     return { run: fin };
   } finally { active.delete(key); }

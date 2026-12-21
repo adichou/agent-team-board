@@ -3005,6 +3005,18 @@ const EN_DYNAMIC = {
   '验证等待超时：可重试网页验证或改用验证码方式': 'Verification wait timed out: retry web verification or use the code method instead',
   '网页验证已取消': 'Web verification canceled',
   'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
+  // BUG-20261220-006 npm 暂存发布：上传退出 0 后先向仓库核对版本可见再成功——等待生效说明
+  //（第 N 次查询）、等待上限收尾、校验值不一致失败、占位版本 / dist-tags.latest 提示、对账出口
+  // 的「已上传未生效」与「不一致重申」。插值槽内是版本号、秒数、校验摘要等服务端数据，原样
+  // 透传不译；整句登记保证优先于 'npm 发布失败：◇' 等短模板命中
+  '已上传，等待仓库生效：正在向仓库核对版本是否可见（第 ◇ 次查询）': 'Uploaded — waiting for the registry to take effect: checking whether the version is visible (query $1)',
+  'npm 发布结果待核对：已上传但版本尚未在仓库生效（等待 ◇ 秒后仓库仍未见到 ◇）。仓库处理完成后可点「查询版本」核对，确认前不会重复提交': 'npm release result pending verification: uploaded but the version has not taken effect on the registry yet (after $1 seconds the registry still does not show $2). Query the version again once the registry finishes processing — nothing is re-submitted before confirmation',
+  'npm 发布校验失败：仓库校验值与打包产物不一致（仓库 ◇，本地 ◇）。为避免仓库内容与本地产物不符，不判定成功；请人工核对仓库上的包内容后再处理': 'npm release verification failed: the registry checksum does not match the built artifact (registry $1, local $2). Success is not declared, to avoid registry content differing from the local artifact — verify the package content on the registry manually',
+  '仓库存在 npm 生成的占位版本 ◇（npm 暂存发布产物，通常无需处理；atb 不会自动删除）': 'The registry has an npm-generated placeholder version $1 (an artifact of staged publishing; usually no action needed; atb will not delete it automatically)',
+  '仓库 dist-tags.latest 当前指向 ◇，不是本次发布的 ◇（可能存在并发发布，请人工核对）': 'Registry dist-tags.latest currently points to $1, not this release ($2) — a concurrent publish may exist; verify manually',
+  'npm 发布结果待核对：仓库暂未见到 ◇（包已上传，可能仍在仓库生效中）：请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: the registry does not show $1 yet (the package was uploaded and may still be taking effect) — query again later; nothing is re-submitted before confirmation',
+  'npm 发布结果待核对：仓库已有 ◇，但此前核对发现仓库校验值与打包产物不一致：请人工核实包内容后再处理（不判定成功、不重复上传）': 'npm release result pending verification: the registry already has $1, but an earlier check found the registry checksum did not match the built artifact — verify the package content manually (success is not declared; nothing is re-uploaded)',
+  '发布已取消': 'Release canceled',
   // BUG-20261218-019 npm 补传的进行中反馈拼接句（◇ = 服务端消息或 HTTP 状态）
   '补传未完成：◇': 'Re-upload not completed: $1',
   '补传失败（◇）': 'Re-upload failed ($1)',
