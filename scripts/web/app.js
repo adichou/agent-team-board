@@ -1973,7 +1973,7 @@ function f_reqRowEl(it) {
       ${f_commitBadgeHtml(it)} <!-- BUG-20260912-003 → BUG-20261129-010：卡片只留「未提交」标记与重试按钮，不再直显短提交号 -->
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
-      ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
+      ${im.confirmWaiting ? `<span class="flag confirm-flag${im.confirmProtected ? ' confirm-protected-flag' : ''}" title="${im.confirmProtected ? '本次改动触及受保护路径，须人工确认差异后才能合回：' : im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmProtected ? '等待确认受保护改动' : im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       ${im.submitted && window.ATBActions.items.deleteBusyOf(it.id) ? `<span class="flag info-flag" data-delete-busy="${f_esc(it.id)}" title="删除请求进行中">删除中</span>` : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
@@ -2839,9 +2839,16 @@ function f_confirmCardHtml(c) {
   const badge = c.partialBadge && isDev
     ? '<span class="flag confirm-flag" title="部分提交，开发未完成——文档或部分文件提交不构成完成">部分提交，开发未完成</span>'
     : '';
+  // REQ-20261220-004：受保护挂起卡片带琥珀徽标（与「待确认提交」的红色提示旗区分），并按
+  // 受保护 / 普通改动计数给出人话结论行。
+  const protectedFlag = isDev && c.protectedBlock
+    ? '<span class="flag confirm-protected-flag" title="本次改动触及受保护路径：须人工确认差异后才能合回">等待确认受保护改动</span>'
+    : '';
   let bodyLine = '';
   if (isDev) {
-    bodyLine = `已提交：${c.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(c)}${c.legacy ? ' · 历史账本恢复' : ''}`;
+    bodyLine = c.protectedBlock
+      ? `受保护改动 ${(c.protectedBlock.files || []).length} 个 · 普通改动 ${(c.protectedBlock.others || []).length} 个——整体转人工确认，确认前不写入 dev${c.legacy ? ' · 历史账本恢复' : ''}`
+      : `已提交：${c.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(c)}${c.legacy ? ' · 历史账本恢复' : ''}`;
   } else {
     const miss = cm.miss;
     bodyLine = `${c.total} 项问题（必答未答 ${miss}）${cm.confirmed ? ' · 已确认，续跑中' : ''}`;
@@ -2864,6 +2871,7 @@ function f_confirmCardHtml(c) {
         <span class="cid link" data-goto-item="${f_esc(c.itemId)}" role="button">${f_esc(c.itemId)}</span>
         <span class="confirm-title">${f_esc(f_shortOwner(c.title))}</span>
         ${badge}
+        ${protectedFlag}
       </div>
       <span class="muted small">已等待 ${f_fmtElapsed(c.declaredAt)}</span>
     </header>
@@ -3037,7 +3045,32 @@ function f_renderConfirmForm(d) {
       </tr>`;
 
     let filesHtml = '';
-    if (cm.scopeUnknown) {
+    if (d.protectedBlock) {
+      // REQ-20261220-004：受保护挂起按「受保护改动 + 普通改动」呈现（SPEC-02 界面）——每行
+      // 受保护文件带变更类型与 +/− 差异摘要、可展开完整差异（查看差异经服务端按条目工作区读）；
+      // 普通改动整体列出（SPEC-05 不拆分）。不按候选范围口径渲染，避免工作区运行显示误导性的 0。
+      const pb = d.protectedBlock;
+      const statText = (f) => (f.adds == null ? '行数待核对' : `+${f.adds} −${f.dels}`);
+      const kindCls2 = (k) => (k === '新增' ? 'k-add' : k === '删除' ? 'k-del' : 'k-mod');
+      const protectedTable = (pb.files || []).length ? `
+        <div class="confirm-group-head">受保护改动（${(pb.files || []).length}）——逐文件核对差异后确认</div>
+        <table class="confirm-files"><thead><tr><th>文件</th><th>变更</th><th>摘要</th><th>差异</th></tr></thead><tbody>
+          ${pb.files.map((f) => `
+            <tr>
+              <td class="cfile-path" title="${f_esc(f.path)}">${f_esc(f.path)}</td>
+              <td><span class="chg ${kindCls2(f.kind)}">${f_esc(f.kind)}</span></td>
+              <td class="mono">${f_esc(statText(f))}</td>
+              <td><button type="button" class="btn small" data-confirm-diff="${f_esc(f.path)}">查看差异</button></td>
+            </tr>`).join('')}
+        </tbody></table>` : '';
+      const othersTable = (pb.others || []).length ? `
+        <div class="confirm-group-head">普通改动（${(pb.others || []).length}）——整体一并确认，不拆分合回</div>
+        <ul class="confirm-plain-list">${pb.others.map((p) => `<li class="mono cfile-path" title="${f_esc(p)}">${f_esc(p)}</li>`).join('')}</ul>` : '';
+      filesHtml = `
+        <div class="confirm-protected-hint" role="alert">本次改动触及受保护路径（清单 ${f_esc(pb.listPath || 'arch/protected-paths.json')}），需要人工确认后才能合回${pb.unparsable ? `；清单无法解析${pb.parseError ? `（${f_esc(pb.parseError)}）` : ''}——宁可误拦、不可漏放，本次改动整体转人工确认` : ''}</div>
+        ${protectedTable}
+        ${othersTable}`;
+    } else if (cm.scopeUnknown) {
       filesHtml = '<p class="muted small confirm-empty">待核对：无法扫描工作区确定候选范围（非 git 仓库 / 缺少预留快照 / 运行记录缺失）——请人工核对后确认，不显示误导性 0。</p>';
     } else if (!files.length) {
       filesHtml = '<p class="muted small confirm-empty">无待提交文件：全部路径已入库。核验口径与计数一致。</p>';
@@ -3067,7 +3100,9 @@ function f_renderConfirmForm(d) {
           <div class="confirm-err-actions"><button type="button" class="btn small" id="confirmCopyErrBtn">复制完整错误</button><span class="muted small">摘要可折叠，全文可展开 / 复制</span></div>`
   : '<p class="muted small">此记录只有上面的摘要，没有附加 Git 输出。</p>'}
       </div>` : '';
-    const countsLine = `已提交：${d.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(d)}`
+    const countsLine = d.protectedBlock
+      ? '本次改动集整体转人工确认：受保护与普通改动一起等待确认，确认前不写入 dev'
+      : `已提交：${d.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(d)}`
       + (cm.scopeUnknown ? '' : ' <span class="muted small">｜口径：与文件表 / 最近核验同源</span>');
     const needReverify = cm.needReverify;
     const verifyRows = d.verify && d.verify.lastCheckAt
@@ -3095,14 +3130,26 @@ function f_renderConfirmForm(d) {
     f_$('#confirmFormFoot').innerHTML = `
       <p class="confirm-scope-summary" id="confirmScopeSummary"></p>
       ${d.task ? f_confirmTaskHtml(d.task) : ''}
-      ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，现场与队列暂停保留 · 重新核验＝只检查不改现场，重核提交状态并跑测试，刷新「最近核验」结论 · 确认并继续＝授权补交剩余路径＋复验测试＋恢复队列</p>'}
+      ${resolved ? '' : (d.protectedBlock
+        ? '<p class="muted small confirm-btn-guide">确认合回＝看过差异后整个改动集按原有流程合回（其余核验照常）· 退回修改＝填写原因后退回开发，工作区保留，可修改后重新上报 · 保持挂起＝暂不处理，说明留档</p>'
+        : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，现场与队列暂停保留 · 重新核验＝只检查不改现场，重核提交状态并跑测试，刷新「最近核验」结论 · 确认并继续＝授权补交剩余路径＋复验测试＋恢复队列</p>')}
       <!-- BUG-20261204-008 开发确认形态同批统一小号规范（同壳 #confirmFormFoot 同口径，README 范围外不设验收） -->
+      ${cm.waiting && d.protectedBlock && !resolved ? `
+      <div class="confirm-return-block hidden" id="confirmReturnBlock">
+        <label class="field">退回原因（必填，写明为什么退回）
+          <textarea id="confirmReturnReason" rows="2" placeholder="如：受保护文件的改动会放松守卫，请恢复原配置后重新上报"></textarea>
+        </label>
+        <button type="button" class="btn small warn" id="confirmReturnSubmitBtn">确认退回</button>
+      </div>` : ''}
       <footer class="modal-foot">
         <button type="button" class="btn small" id="confirmPanelCancel">关闭</button>
         ${cm.waiting ? `<button type="button" class="btn small" id="confirmCancelBtn"${controls.actionDisabled ? ' disabled' : ''} title="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）" aria-label="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）">解除挂起</button>` : ''}
         <button type="button" class="btn small" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
+        ${cm.waiting && d.protectedBlock ? `<button type="button" class="btn small warn" id="confirmReturnBtn"${controls.actionDisabled ? ' disabled' : ''} title="退回修改：填写原因后退回开发，工作区现场保留，开发方可修改后重新上报" aria-label="退回修改：填写原因后退回开发，工作区现场保留，开发方可修改后重新上报">退回修改</button>` : ''}
         <button type="button" class="btn small" id="confirmVerifyBtn"${controls.actionDisabled ? ' disabled' : ''} title="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论" aria-label="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论">${busy ? '正在核验提交与测试…' : '重新核验'}</button>
-        <button type="button" class="btn small primary" id="confirmContinueBtn"${controls.continueDisabled ? ' disabled' : ''} title="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}" aria-label="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}">${resolved ? '已确认恢复' : '确认并继续'}</button>
+        <button type="button" class="btn small primary" id="confirmContinueBtn"${controls.continueDisabled ? ' disabled' : ''} title="${d.protectedBlock
+          ? (needReverify ? '内容已变化：先「重新核验」核对最新差异' : '确认合回：看过受保护差异后，整个改动集按原有流程合回（其余核验照常）')
+          : (needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环')}" aria-label="${d.protectedBlock ? '确认合回：看过受保护差异后，整个改动集按原有流程合回（其余核验照常）' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}">${resolved ? (d.protectedBlock ? '已确认合回' : '已确认恢复') : (d.protectedBlock ? '确认合回' : '确认并继续')}</button>
       </footer>`;
     f_updateConfirmScopeSummary(d);
     f_bindConfirmFormActions(d);
@@ -3178,6 +3225,13 @@ function f_bindConfirmFormActions(d) {
   foot.querySelector('#confirmKeepBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmKeepAction(d); });
   // BUG-20261128-006 解除挂起（仅提交挂起面板渲染该按钮；分析面板没有此节点，绑定自然落空）
   foot.querySelector('#confirmCancelBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmCancelAction(d); });
+  // REQ-20261220-004：退回修改（受保护挂起的人工处置）——按钮先展开原因填写区，确认退回走
+  // confirmReturnAction（原因必填由动作层校验，空原因就地提示不发请求）。
+  foot.querySelector('#confirmReturnBtn')?.addEventListener('click', () => {
+    f_confirmPanelMsg('');
+    document.getElementById('confirmReturnBlock')?.classList.toggle('hidden');
+  });
+  foot.querySelector('#confirmReturnSubmitBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmReturnAction(d); });
   foot.querySelector('#confirmVerifyBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_verifyConfirmItem(d.itemId, null).then(() => {}); });
   foot.querySelector('#confirmDraftBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmDraftAction(d); });
   foot.querySelector('#confirmContinueBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmContinueAction(d); });
@@ -3250,7 +3304,8 @@ function f_collectAnalysisAnswers() {
 }
 
 function f_setConfirmButtonsDisabled(disabled) {
-  for (const sel of ['#confirmCancelBtn', '#confirmKeepBtn', '#confirmVerifyBtn', '#confirmDraftBtn', '#confirmContinueBtn']) {
+  // REQ-20261220-004：退回修改两键（展开 / 确认退回）随动作在途态一并禁用。
+  for (const sel of ['#confirmCancelBtn', '#confirmKeepBtn', '#confirmVerifyBtn', '#confirmDraftBtn', '#confirmContinueBtn', '#confirmReturnBtn', '#confirmReturnSubmitBtn']) {
     const i_el = f_$(sel);
     if (i_el) i_el.disabled = disabled;
   }
@@ -7693,7 +7748,45 @@ function f_taskSettingsAreaHtml() {
   }
   const ts = state.tasks.settings;
   // REQ-20261220-009 SPEC-01：「清单对比补充文件」分区插在「测试运行器」之后（唯一添加入口）。
-  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_rdDeclareSectionHtml() + f_litenviModeSettingsHtml();
+  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_rdDeclareSectionHtml() + f_litenviModeSettingsHtml() + f_protectedPathsSettingsHtml();
+}
+
+// REQ-20261220-004 项目设置「受保护路径」只读展示（SPEC 界面设计第 3 项）：清单文件位置
+// （arch/protected-paths.json）与当前生效的路径模式；清单缺失时提示未配置（所有上报照常
+// 自动合回）。清单是仓库内随 git 管理的纯数据文件，页面只读展示、不做增删——可编辑形态
+// 由 REQ-20261221-011 分析确定。数据经 /api/protected-paths 现读（渲染后异步回填区块）。
+function f_protectedPathsSettingsHtml() {
+  void f_loadProtectedPathsView();
+  return `
+    <section class="cx-config protected-paths-settings" aria-label="受保护路径">
+      <h3 style="margin:0 0 4px">受保护路径</h3>
+      <p class="muted small" style="margin:2px 0 8px">清单里的文件被 AI 改动后不自动合回 dev，转人工确认差异；清单文件随仓库 git 管理。</p>
+      <div class="ts-block" id="protectedPathsBlock"><p class="muted small">正在读取受保护路径清单…</p></div>
+    </section>`;
+}
+
+async function f_loadProtectedPathsView() {
+  const readBlock = () => document.getElementById('protectedPathsBlock');
+  try {
+    const r = await window.ATBActions.settings.fetchProtectedPaths();
+    const block = readBlock();
+    if (!block) return; // 分区已随页面重绘移除：迟到回包丢弃
+    if (!r.exists) {
+      block.innerHTML = '<p class="muted small">未配置（仓库根没有 arch/protected-paths.json）：所有上报照常自动合回，不新增任何环节。</p>';
+      return;
+    }
+    if (!r.ok) {
+      block.innerHTML = `<p class="edit-error-text">清单无法解析：${f_esc(r.parseError || 'JSON 损坏')}——收口时按「宁可误拦、不可漏放」把改动整体转人工确认；请修复 ${f_esc(r.listPath)} 后再看板重试。</p>`;
+      return;
+    }
+    const patterns = Array.isArray(r.patterns) ? r.patterns : [];
+    block.innerHTML = patterns.length
+      ? `<p class="muted small" style="margin:0 0 4px">清单文件：<code>${f_esc(r.listPath)}</code> · 当前生效 ${patterns.length} 条模式：</p><ul class="confirm-plain-list">${patterns.map((p) => `<li class="mono">${f_esc(p)}</li>`).join('')}</ul>`
+      : `<p class="muted small">清单文件：<code>${f_esc(r.listPath)}</code> · paths 为空数组：当前不保护任何路径。</p>`;
+  } catch (e) {
+    const block = readBlock();
+    if (block) block.innerHTML = `<p class="muted small">读取失败：${f_esc(e?.message || e)}</p>`;
+  }
 }
 
 // REQ-20261214-004 「V1 / V2 模式」分区块（任务流程面板，「测试运行器」之后）：三个模式单选

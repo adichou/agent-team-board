@@ -1939,6 +1939,19 @@ async function f_confirmCmd(rest) {
     console.log(`  声明：${d.declaredAt}（${d.declaredBy}）${d.runId ? ` · 运行 ${d.runId}` : ''} · 已等待 ${confirmStore__waitingText(d.declaredAt)}`);
     if (d.reason) console.log(`  原因：${d.reason}`);
     if (d.kind === 'develop') {
+      // REQ-20261220-004：受保护路径挂起详情（SPEC-02）——受保护文件与差异摘要（+新增 −删除）、
+      // 普通改动一并呈现；人工按 Status Board 的「确认合回 / 退回修改」处置。
+      if (d.protectedBlock) {
+        const pb = d.protectedBlock;
+        console.log(`  受保护改动（清单 ${pb.listPath || 'arch/protected-paths.json'}${pb.unparsable ? `，无法解析${pb.parseError ? `：${pb.parseError}` : ''}——宁可误拦，整体转确认` : ''}）：`);
+        for (const f of pb.files || []) {
+          console.log(`    - ${f.path}  ${f.kind}${f.adds == null ? '  行数待核对' : `  +${f.adds} −${f.dels}`}`);
+        }
+        if ((pb.others || []).length) {
+          console.log('  普通改动（整体一并确认，不拆分合回）：');
+          for (const p of pb.others) console.log(`    - ${p}`);
+        }
+      }
       if (d.committedCount != null) {
         const pending = d.pendingCount == null ? '待核对' : `${d.pendingCount} 路径`;
         const parts = d.attributedCount != null && d.uncertainCount != null

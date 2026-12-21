@@ -37,6 +37,9 @@ const f_fetchReleaseDiffDeclares = (components) => i_fetchApi('/api/build/releas
 const f_declareReleaseDiffFiles = (components, payload) => i_fetchApi('/api/build/release-diff/declare', { method: 'POST', body: payload ?? {} }, components.state.project);
 const f_undeclareReleaseDiffFiles = (components, payload) => i_fetchApi('/api/build/release-diff/undeclare', { method: 'POST', body: payload ?? {} }, components.state.project);
 const f_previewReleaseDiffDir = (components, payload) => i_fetchApi('/api/build/release-diff/preview-dir', { method: 'POST', body: payload ?? {} }, components.state.project);
+// REQ-20261220-004 设置「受保护路径」只读展示：清单文件位置与当前生效的路径模式（GET，服务端
+// 按仓库根现读；缺失 / 损坏形态随载荷带出供页面如实提示。可编辑形态由 REQ-20261221-011 确定）。
+const f_fetchProtectedPaths = (components) => i_fetchApi('/api/protected-paths', {}, components.state.project);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs） ----------
 
@@ -350,4 +353,4 @@ function f_createSettingsInteractionActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_settingsActions = { fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchReleaseDiffDeclares: f_fetchReleaseDiffDeclares, declareReleaseDiffFiles: f_declareReleaseDiffFiles, undeclareReleaseDiffFiles: f_undeclareReleaseDiffFiles, previewReleaseDiffDir: f_previewReleaseDiffDir, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, fetchDepDebugList: f_fetchDepDebugList, applyDepDebug: f_applyDepDebug, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };
+export const i_settingsActions = { fetchProtectedPaths: f_fetchProtectedPaths, fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchReleaseDiffDeclares: f_fetchReleaseDiffDeclares, declareReleaseDiffFiles: f_declareReleaseDiffFiles, undeclareReleaseDiffFiles: f_undeclareReleaseDiffFiles, previewReleaseDiffDir: f_previewReleaseDiffDir, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, fetchDepDebugList: f_fetchDepDebugList, applyDepDebug: f_applyDepDebug, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };

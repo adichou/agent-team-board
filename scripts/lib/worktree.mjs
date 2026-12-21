@@ -27,10 +27,10 @@ import { i_runDevChanges } from './case-dev-changes.mjs';
 import {
   i_closeoutCases,
   i_closeoutCommand,
+  i_closeoutLintStepOf,
   i_deletedCaseFiles,
   i_deletedCaseFilesReason,
   i_closeoutFailure,
-  i_hasCloseoutLint,
   i_INSTALL_TIMEOUT_MS,
   i_runCloseoutChecks,
   i_runCloseoutChecksAsync,
@@ -51,6 +51,10 @@ import { i_applyDepDebug, i_depDebugView } from './dep-debug.mjs';
 // BUG-20261218-013 调度执行构建一致性校验：合回体在「合回前验证通过、即将写 dev」的点位
 // 校验执行构建与项目（或承载服务）同源。叶子模块（core-base + litenvi 门面），不构成依赖循环。
 import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
+// REQ-20261220-004 受保护路径：清单装载、模式匹配与差异摘要（叶子模块，不构成依赖循环）。
+// 合回内核在改动集分组提交前逐路径匹配清单，命中即挂起转人工确认；收口静态检查按目标分支
+// 版守卫配置执行（SPEC-06）。
+import { i_protectedCheckOf, i_protectedDiffstat, i_protectedListRel } from './protected-paths.mjs';
 
 // 已存在的旧版记录创建于 dev，缺少目标字段时保持原交付目标。
 const LEGACY_TARGET = 'dev';
@@ -1087,6 +1091,104 @@ function f_removeCleanupRef(root, branch, expected) {
   f_gitOk(root, ['update-ref', '-d', ref, expected], `删除分支 ${branch}`);
 }
 
+// ---------- REQ-20261220-004 受保护路径拦截与收口守卫版本（同步 / 异步两体共用） ----------
+
+// 私有（SPEC-06）：收口守卫配置文件判定——这些文件决定收口静态检查（lint）的松紧，本单改动集
+// 里的此类文件在合回前验证期间一律以目标分支版本为准。范围：根目录 package.json（lint 脚本
+// 声明）与任意层级的 ESLint 配置（eslint.config.* / .eslintrc*）。其余验证命令（登记用例等）
+// 不读这些文件，不在恢复范围。
+function f_guardConfigPathOf(rel) {
+  const p = String(rel || '').replace(/\\/g, '/');
+  if (p === 'package.json') return true;
+  const base = p.split('/').pop();
+  return /^eslint\.config\.(mjs|js|cjs|ts)$/.test(base) || /^\.eslintrc(\.(js|cjs|mjs|json|yaml|yml))?$/.test(base);
+}
+
+// 私有（SPEC-06）：目标分支提交上有没有声明 lint 脚本。工作区删掉 lint 脚本不能让收口静态
+// 检查整段消失——收口 lint 是否存在以目标分支声明为准。目标分支读不到清单（无 package.json
+// 或读取失败）时按「未声明」处理，与无清单项目的既有口径一致。
+function f_targetHasLintScript(root, targetTip) {
+  const show = f_gitRaw(root, ['show', `${targetTip}:package.json`]);
+  if (show.status !== 0) return false;
+  try {
+    const manifest = JSON.parse(String(show.stdout || ''));
+    return Boolean(manifest && typeof manifest === 'object' && manifest.scripts && manifest.scripts.lint);
+  } catch {
+    return false;
+  }
+}
+
+// 私有（SPEC-06）：把本单改动过的守卫配置文件在验证期间暂换成目标分支版本，验证后还原。
+// 暂换口径：目标分支上有该文件 → `git checkout <targetTip> -- 路径`（工作区与暂存区临时变为
+// dev 版）；目标分支上没有（本单新增）→ 从磁盘临时移走（dev 版语义 = 该文件不存在）。
+// 还原口径：磁盘内容按验证前快照写回（或删除），再 `git reset -q HEAD -- 路径` 对齐暂存区
+// ——验证时点工作分支已被现场保存收编为干净状态，快照即 HEAD 内容，还原后工作区恢复干净。
+// 恢复必须在 finally 中执行；进程中断留下的临时形态会以「未提交改动」出现在兜底闸，由人工
+// 核对，不会静默进 dev。单个文件暂换失败不阻断验证（按工作区版本继续并留警告）。
+function f_stageGuardConfigsForVerify(wtPath, targetTip, changedPaths) {
+  const incoming = Array.isArray(changedPaths) ? changedPaths : [...(changedPaths || [])];
+  const files = [...new Set(incoming.filter((p) => f_guardConfigPathOf(p)))];
+  const snapshots = files.map((rel) => {
+    const abs = path.join(wtPath, rel);
+    let content = null;
+    try { content = fs.readFileSync(abs, 'utf8'); } catch { content = null; }
+    return { rel, abs, content };
+  });
+  const staged = [];
+  for (const snap of snapshots) {
+    try {
+      // 目标分支上有没有该文件按 `git show <targetTip>:<路径>` 判定（读不到 = 不在那棵树里）。
+      if (f_gitRaw(wtPath, ['show', `${targetTip}:${snap.rel}`]).status === 0) {
+        f_gitOk(wtPath, ['checkout', targetTip, '--', snap.rel], '暂换守卫配置为目标分支版本');
+      } else {
+        fs.rmSync(snap.abs, { force: true });
+      }
+      staged.push(snap);
+    } catch (e) {
+      console.warn(`守卫配置 ${snap.rel} 未能按目标分支版本验证（继续按工作区版本）：${f_clip(String(e && e.message ? e.message : e), 160)}`);
+    }
+  }
+  return {
+    files: staged.map((s) => s.rel),
+    restore() {
+      for (const snap of staged) {
+        try {
+          if (snap.content === null) fs.rmSync(snap.abs, { force: true });
+          else {
+            fs.mkdirSync(path.dirname(snap.abs), { recursive: true });
+            fs.writeFileSync(snap.abs, snap.content);
+          }
+          f_gitRaw(wtPath, ['reset', '-q', 'HEAD', '--', snap.rel]);
+        } catch (e) {
+          console.warn(`守卫配置 ${snap.rel} 验证后还原失败（请人工核对工作区）：${f_clip(String(e && e.message ? e.message : e), 160)}`);
+        }
+      }
+    },
+  };
+}
+
+// 私有（SPEC-01/02/05/08）：受保护路径拦截判定——改动集逐路径与清单匹配，命中任一模式、
+// 清单文件自身被本单改动（含删除，清单内容没把自身登记进去也算），或清单存在但无法解析
+// （宁可误拦：全部改动视为命中）时，返回拦截结果；无清单或未命中返回 null。
+// allowProtected 为人工「确认合回」重入口径：越过本拦截，其余核验照常。
+function f_protectedInterceptOf({ rec, changed, base, allowProtected = false }) {
+  if (allowProtected) return null;
+  const check = i_protectedCheckOf(rec.path, changed);
+  if (!check.exists || (!check.unparsable && !check.hits.length)) return null;
+  const files = check.unparsable
+    ? check.hits.map((p) => ({ path: p, adds: null, dels: null, kind: '待核对' }))
+    : i_protectedDiffstat(rec.path, base, check.hits);
+  const head = check.unparsable
+    ? `受保护路径清单无法解析（${f_clip(check.error || '清单不可读', 80)}）：按「宁可误拦、不可漏放」本次改动整体转人工确认，修复清单后再处置`
+    : `本次改动触及受保护路径（清单 ${i_protectedListRel()}），须人工确认差异后才能合回：${check.hits.slice(0, 5).join('、')}${check.hits.length > 5 ? ` 等 ${check.hits.length} 个文件` : ''}`;
+  const errorFull = [
+    head,
+    ...files.map((f) => `  ${f.path}  ${f.kind}${f.adds == null ? '' : `  +${f.adds} −${f.dels}`}`),
+    `普通改动（整体一并确认，不拆分合回）：${check.others.join('、') || '无'}`,
+  ].join('\n');
+  return { unparsable: check.unparsable, reason: f_clip(head, REASON_MAX_CHARS), errorFull, files, others: check.others };
+}
+
 // 私有：检查执行前后的输入，包括未暂存和未跟踪的本单文件。
 function f_verificationInput(root, targetTip) {
   const sha = f_gitOk(root, ['rev-parse', 'HEAD'], '核对工作区提交').trim();
@@ -1713,7 +1815,9 @@ export async function i_mergeBack(options) {
 // 私有：按验证、快进、复验的顺序执行并记录收口。BUG-20261218-013 起为 async：合回前验证
 // 通过后、对 dev 产生真实写入前经 i_assertDispatchBuildConsistency 做执行构建同源校验
 //（校验是异步服务探测，见插入点注释）。
-async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
+// REQ-20261220-004：allowProtected 为人工「确认合回」的重入口径——越过受保护路径拦截，
+// 其余核验（依赖一致性、合回前验证、兜底闸、快进核对）照常执行。
+async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProtected = false }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   const f_fail = (reason, errorFull = null, conflictFiles = []) => {
@@ -1721,6 +1825,7 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       rec.state = 'merge-failed';
       rec.reason = f_clip(reason, REASON_MAX_CHARS);
       delete rec.syncConflicts;
+      delete rec.protectedBlock; // REQ-20261220-004：非受保护失败不留旧轮受保护块（新拦截会重设）
       // 完整原因随记录保存，供看板和人工核对（短原因只有 200 字）。
       if (errorFull) rec.errorFull = String(errorFull);
       else delete rec.errorFull;
@@ -1793,23 +1898,37 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
       }
       const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
       verification = null;
-      if (cases.size || i_hasCloseoutLint(rec.path)) {
-        const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
-        const inputs = f_verificationInput(rec.path, targetTip);
-        const before = i_runCloseoutChecks(logDir, '合回前验证', rec.path, revision, cases);
-        if (inputs !== f_verificationInput(rec.path, targetTip)) {
-          if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
-          continue;
+      // REQ-20261220-004 SPEC-06：收口 lint 按目标分支（dev）上的声明执行——工作区删掉 lint
+      // 脚本不能让收口静态检查整段消失（dev 声明了 lint 而工作区推导不出时回退 `npm run lint`
+      // 规范形态）；dev 未声明时沿工作区推导（工作区自己加的 lint 照跑，只会更严不更松）。
+      const lintStep = f_targetHasLintScript(root, targetTip)
+        ? (i_closeoutLintStepOf(rec.path) || { command: 'npm', args: ['run', 'lint'] })
+        : i_closeoutLintStepOf(rec.path);
+      // SPEC-06：本单改动过的守卫配置（package.json / ESLint 配置）在验证期间暂换为目标分支
+      // 版本——工作区把守卫改松时，合回前检查仍按原规则执行；验证后 finally 还原现场
+      //（不把恢复动作写进归因差集，恢复走内存快照 + reset，见 f_stageGuardConfigsForVerify）。
+      const guardStage = f_stageGuardConfigsForVerify(rec.path, targetTip, f_reportedChangeSet(rec.path, targetTip, reportedDirty));
+      try {
+        if (cases.size || lintStep) {
+          const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
+          const inputs = f_verificationInput(rec.path, targetTip);
+          const before = i_runCloseoutChecks(logDir, '合回前验证', rec.path, revision, cases, { lintStep });
+          if (inputs !== f_verificationInput(rec.path, targetTip)) {
+            if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
+            continue;
+          }
+          const error = i_closeoutFailure(before, Infinity);
+          verification = { itemRel, logDir, before, development };
+          if (error) {
+            const reason = `合回前验证失败：${error}`;
+            i_writeCloseoutReport(itemDir, { ...verification, error: reason });
+            const prefix = '合回前验证失败：';
+            const summary = prefix + i_closeoutFailure(before, REASON_MAX_CHARS - prefix.length);
+            return f_fail(f_clip(summary, REASON_MAX_CHARS), reason);
+          }
         }
-        const error = i_closeoutFailure(before, Infinity);
-        verification = { itemRel, logDir, before, development };
-        if (error) {
-          const reason = `合回前验证失败：${error}`;
-          i_writeCloseoutReport(itemDir, { ...verification, error: reason });
-          const prefix = '合回前验证失败：';
-          const summary = prefix + i_closeoutFailure(before, REASON_MAX_CHARS - prefix.length);
-          return f_fail(f_clip(summary, REASON_MAX_CHARS), reason);
-        }
+      } finally {
+        guardStage.restore();
       }
       if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
       if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
@@ -1833,6 +1952,27 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     // 同口径：只补条目目录内当前有差异的验证报告。
     for (const rel of [`${itemRel}/test-report.md`]) {
       if (String(f_gitRaw(rec.path, ['status', '--porcelain', '-uall', '--', rel]).stdout || '').trim()) changed.add(rel);
+    }
+    // REQ-20261220-004 SPEC-01/02/05/07/08 受保护路径拦截：改动集已按 f_reportedChangeSet 口径
+    // 算出、尚未产生任何 dev 写入（分组提交与快进都在后面）——逐路径与清单匹配，命中任一模式、
+    // 清单文件自身被本单改动（含删除）或清单无法解析（宁可误拦）时，按「合回失败」同形态挂起为
+    // 待人工确认：不分组提交、不快进，工作区现场原样保留；普通改动整体一并等确认（SPEC-05，
+    // 不拆分）。人工「确认合回」经确认闭环以 allowProtected 重入时越过本拦截，其余核验照常。
+    const protectedHit = f_protectedInterceptOf({ rec, changed: [...changed], base: regroupBase, allowProtected });
+    if (protectedHit) {
+      const failed = f_fail(protectedHit.reason, protectedHit.errorFull, protectedHit.files.map((f) => f.path));
+      // 挂起记录补受保护块（f_fail 已按「合回失败」落盘；受保护块随工作区记录保存供看板呈现
+      // 受保护文件与差异摘要），并把同一结构随返回值带给收口编排层（→ 确认记录字段）。
+      rec.protectedBlock = {
+        listPath: i_protectedListRel(),
+        unparsable: protectedHit.unparsable,
+        files: protectedHit.files,
+        others: protectedHit.others,
+        at: f_nowIso(),
+      };
+      f_saveWorktree(dataDir, rec);
+      failed.protectedBlock = { ...rec.protectedBlock };
+      return failed;
     }
     // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
@@ -2000,7 +2140,8 @@ export async function i_mergeBackAsync(options) {
 }
 
 // 私有：按验证、快进、复验的顺序执行并记录收口（f_mergeBack 的异步孪生，BUG-20261210-001）。
-async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onStage = null }) {
+// REQ-20261220-004：allowProtected 与同步体同口径（人工「确认合回」重入越过受保护路径拦截）。
+async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onStage = null, allowProtected = false }) {
   const root = path.resolve(projectRoot);
   const rec = i_readWorktree(dataDir, itemId);
   const f_fail = (reason, errorFull = null, conflictFiles = []) => {
@@ -2008,6 +2149,7 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       rec.state = 'merge-failed';
       rec.reason = f_clip(reason, REASON_MAX_CHARS);
       delete rec.syncConflicts;
+      delete rec.protectedBlock; // REQ-20261220-004：非受保护失败不留旧轮受保护块（新拦截会重设）
       // 完整原因随记录保存，供看板和人工核对（短原因只有 200 字）。
       if (errorFull) rec.errorFull = String(errorFull);
       else delete rec.errorFull;
@@ -2077,23 +2219,32 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       }
       const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
       verification = null;
-      if (cases.size || i_hasCloseoutLint(rec.path)) {
-        const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
-        const inputs = f_verificationInput(rec.path, targetTip);
-        const before = await i_runCloseoutChecksAsync(logDir, '合回前验证', rec.path, revision, cases, { onStage });
-        if (inputs !== f_verificationInput(rec.path, targetTip)) {
-          if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
-          continue;
+      // REQ-20261220-004 SPEC-06：lintStep 与守卫配置暂换口径与同步体完全一致（两体同步维护）。
+      const lintStep = f_targetHasLintScript(root, targetTip)
+        ? (i_closeoutLintStepOf(rec.path) || { command: 'npm', args: ['run', 'lint'] })
+        : i_closeoutLintStepOf(rec.path);
+      const guardStage = f_stageGuardConfigsForVerify(rec.path, targetTip, f_reportedChangeSet(rec.path, targetTip, reportedDirty));
+      try {
+        if (cases.size || lintStep) {
+          const revision = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '核对合回前工作区提交').trim();
+          const inputs = f_verificationInput(rec.path, targetTip);
+          const before = await i_runCloseoutChecksAsync(logDir, '合回前验证', rec.path, revision, cases, { onStage, lintStep });
+          if (inputs !== f_verificationInput(rec.path, targetTip)) {
+            if (attempt === 2) return f_fail('验证期间条目工作区持续变化，未合回；请重试');
+            continue;
+          }
+          const error = i_closeoutFailure(before, Infinity);
+          verification = { itemRel, logDir, before, development };
+          if (error) {
+            const reason = `合回前验证失败：${error}`;
+            i_writeCloseoutReport(itemDir, { ...verification, error: reason });
+            const prefix = '合回前验证失败：';
+            const summary = prefix + i_closeoutFailure(before, REASON_MAX_CHARS - prefix.length);
+            return f_fail(f_clip(summary, REASON_MAX_CHARS), reason);
+          }
         }
-        const error = i_closeoutFailure(before, Infinity);
-        verification = { itemRel, logDir, before, development };
-        if (error) {
-          const reason = `合回前验证失败：${error}`;
-          i_writeCloseoutReport(itemDir, { ...verification, error: reason });
-          const prefix = '合回前验证失败：';
-          const summary = prefix + i_closeoutFailure(before, REASON_MAX_CHARS - prefix.length);
-          return f_fail(f_clip(summary, REASON_MAX_CHARS), reason);
-        }
+      } finally {
+        guardStage.restore();
       }
       if (f_gitOk(root, ['rev-parse', ref], '核对验证期间目标分支').trim() === targetTip) break;
       if (attempt === 2) return f_fail(`目标分支 ${target} 持续前进，未使用旧验证结果合回；请重试`);
@@ -2117,6 +2268,21 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     // 同口径：只补条目目录内当前有差异的验证报告。
     for (const rel of [`${itemRel}/test-report.md`]) {
       if (String(f_gitRaw(rec.path, ['status', '--porcelain', '-uall', '--', rel]).stdout || '').trim()) changed.add(rel);
+    }
+    // REQ-20261220-004 SPEC-01/02/05/07/08 受保护路径拦截：点位与结构同同步体（两体同步维护）。
+    const protectedHit = f_protectedInterceptOf({ rec, changed: [...changed], base: regroupBase, allowProtected });
+    if (protectedHit) {
+      const failed = f_fail(protectedHit.reason, protectedHit.errorFull, protectedHit.files.map((f) => f.path));
+      rec.protectedBlock = {
+        listPath: i_protectedListRel(),
+        unparsable: protectedHit.unparsable,
+        files: protectedHit.files,
+        others: protectedHit.others,
+        at: f_nowIso(),
+      };
+      f_saveWorktree(dataDir, rec);
+      failed.protectedBlock = { ...rec.protectedBlock };
+      return failed;
     }
     // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。

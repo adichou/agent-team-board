@@ -754,6 +754,8 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
         ...(merged.reason ? { reason: merged.reason } : {}),
         ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
         ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+        // REQ-20261220-004：受保护路径拦截随收口结果上抛（批量通道与单条同口径，SPEC-07）。
+        ...(merged.protectedBlock ? { protectedBlock: merged.protectedBlock } : {}),
         // BUG-20261221-008（EXPECT-03）：根文档去向清单随收口结果上抛
         ...(Array.isArray(merged.rootDocs) && merged.rootDocs.length ? { rootDocs: merged.rootDocs.slice(0, 10) } : {}),
       };
@@ -938,6 +940,8 @@ export async function i_retryAutoCommit(dataDir, runId) {
       ...(merged.reason ? { reason: merged.reason } : {}),
       ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
       ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+      // REQ-20261220-004：重试合回遇受保护拦截同样上抛——重试不越过人工确认（无 allowProtected）。
+      ...(merged.protectedBlock ? { protectedBlock: merged.protectedBlock } : {}),
       // BUG-20261221-008（EXPECT-03）：根文档去向清单随重试合回结果透出（与上报回执同一口径）
       ...(Array.isArray(merged.rootDocs) && merged.rootDocs.length ? { rootDocs: merged.rootDocs.slice(0, 10) } : {}),
     };

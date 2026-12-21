@@ -2528,6 +2528,30 @@ const EN_CLI = {
   '无变更，无需分析': 'No changes; nothing to analyze',
   '清单对比加载中': 'Manifest diff is loading',
   '清单对比读取失败，重试后可用': 'Manifest diff failed to load; available again after retry',
+  // REQ-20261220-004 受保护路径：条目卡片琥珀徽标 / 确认面板受保护块 / 确认合回与退回修改
+  //（两个处置按钮、原因填写区、对照说明与成功态）；带插值的整句（提示条 / 卡片结论行 /
+  // 确认对话框正文）见下方 EN_DYNAMIC。清单损坏提示句里的原因属服务端文案透传不走翻译。
+  '等待确认受保护改动': 'Awaiting protected-change review',
+  '确认合回': 'Merge with confirmation',
+  '退回修改': 'Return for rework',
+  '确认退回': 'Confirm return',
+  '退回原因（必填，写明为什么退回）': 'Return reason (required — state why you are returning it)',
+  '已确认合回': 'Merge confirmed',
+  '受保护改动': 'Protected changes',
+  '普通改动': 'Regular changes',
+  '行数待核对': 'line count pending',
+  '本次改动集整体转人工确认：受保护与普通改动一起等待确认，确认前不写入 dev': 'The whole change set is sent to a human: protected and regular changes wait together, and nothing lands on dev before confirmation',
+  '确认合回：看过受保护差异后，整个改动集按原有流程合回（其余核验照常）': 'Merge with confirmation: after reviewing the protected diffs, the whole change set merges back through the standard flow (all other checks still run)',
+  '退回修改：填写原因后退回开发，工作区现场保留，开发方可修改后重新上报': 'Return for rework: give a reason and send it back to development; the workspace scene is kept so the developer can revise and report again',
+  '确认合回＝看过差异后整个改动集按原有流程合回（其余核验照常）· 退回修改＝填写原因后退回开发，工作区保留，可修改后重新上报 · 保持挂起＝暂不处理，说明留档': 'Merge with confirmation = after reviewing the diffs the whole change set merges back through the standard flow (other checks still run) · Return for rework = give a reason and send it back to development; the workspace is kept for revised re-reporting · Keep suspended = not now; note archived',
+  '退回原因必填：请写明为什么退回（人工看过差异后的处置说明）': 'Return reason is required: state why you are returning it (the reviewer\'s disposition after reading the diff)',
+  // REQ-20261220-004 项目设置「受保护路径」只读分区（清单缺失 / 损坏形态的整句与带插值计数见 EN_DYNAMIC）
+  '受保护路径': 'Protected paths',
+  '清单里的文件被 AI 改动后不自动合回 dev，转人工确认差异；清单文件随仓库 git 管理。': 'Changes by AI to files on the list do not merge back to dev automatically; a human reviews the diff. The list file is managed in the repo git.',
+  '正在读取受保护路径清单…': 'Loading the protected-paths list…',
+  '未配置（仓库根没有 arch/protected-paths.json）：所有上报照常自动合回，不新增任何环节。': 'Not configured (no arch/protected-paths.json at the repo root): every report merges back automatically, with no extra step.',
+  '清单文件：': 'List file: ',
+  ' · paths 为空数组：当前不保护任何路径。': ' · paths is empty: no path is protected right now.',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -2538,6 +2562,18 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // REQ-20261220-004 受保护路径：带插值的整句——确认面板顶部提示条（清单位置）、受保护 /
+  // 普通改动分组标题（计数）、挂起卡片结论行、退回确认对话框正文与成功反馈、设置分区模式计数
+  //（损坏提示句里的原因属服务端文案透传不翻译；静态控件词条见上方 EN 词典）
+  '本次改动触及受保护路径（清单 ◇），需要人工确认后才能合回': 'This change touches protected paths (list $1); a human must review the diff before it can merge back',
+  '受保护改动（◇）——逐文件核对差异后确认': 'Protected changes ($1) — review each file\'s diff before confirming',
+  '普通改动（◇）——整体一并确认，不拆分合回': 'Regular changes ($1) — confirmed together with the rest; no split merge-back',
+  '受保护改动 ◇ 个 · 普通改动 ◇ 个——整体转人工确认，确认前不写入 dev': '$1 protected change(s) · $2 regular change(s) — the whole set goes to a human; nothing lands on dev before confirmation',
+  '将退回 ◇ 的受保护改动：挂起作废，条目保持开发中，工作区现场保留，开发方可修改后重新上报。退回原因：◇': 'This returns the protected changes of $1: the suspension is voided, the item stays in development and the workspace scene is kept for the developer to revise and report again. Return reason: $2',
+  '✓ ◇ 已退回修改': '✓ $1 returned for rework',
+  '已退回修改：◇：挂起已作废，条目保持开发中，工作区现场保留；开发方可修改后重新上报': 'Returned for rework: $1 — the suspension is voided, the item stays in development and the workspace scene is kept; the developer can revise and report again',
+  '退回失败：◇（可重试）': 'Return failed: $1 (retryable)',
+  ' · 当前生效 ◇ 条模式：': ' · $1 pattern(s) in effect: ',
   // BUG-20261221-005 发布自动完成跳过条目的「补做完成」结果提示：完成 / 仍跳过计数为数据插值
   //（面板标题、说明句与按钮的静态词条见上方 EN 词典）
   '补做完成：完成 ◇ 个，仍跳过 ◇ 个': 'Redo complete: $1 completed, $2 still skipped',

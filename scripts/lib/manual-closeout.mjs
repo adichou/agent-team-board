@@ -83,6 +83,8 @@ export async function i_closeoutManualReport({ dataDir, projectRoot, itemId, cro
       ...(merged.reason ? { reason: merged.reason } : {}),
       ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
       ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+      // REQ-20261220-004：受保护路径拦截随收口结果上抛（→ 挂起确认记录字段，SPEC-02）。
+      ...(merged.protectedBlock ? { protectedBlock: merged.protectedBlock } : {}),
     };
     if (run) {
       run.worktree = { path: worktree.path, state: merged.worktreeState };
@@ -179,6 +181,8 @@ export async function i_retryDeferredMergeBack({ dataDir, projectRoot, itemId })
     ...(merged.reason ? { reason: merged.reason } : {}),
     ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
     ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+    // REQ-20261220-004：受保护路径拦截随收口结果上抛（补做路径与上报路径同口径，SPEC-07）。
+    ...(merged.protectedBlock ? { protectedBlock: merged.protectedBlock } : {}),
   };
   const saved = i_saveManualRunResult(dataDir, itemId, autoCommit);
   i_updateManualRun(dataDir, itemId, { mergeBackDeferred: null });

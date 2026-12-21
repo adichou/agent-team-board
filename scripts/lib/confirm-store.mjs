@@ -24,7 +24,7 @@ const { spawn, spawnSync } = liteChildProcess;
 // 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后由测试推进。
 import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import {
-  i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_writeJsonAtomic,
+  i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_writeJsonAtomic, i_statusFileOfItemDir,
 } from './core-base.mjs';
 import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_saveManualRunResult, i_supplementCommitForRun } from './git-flow.mjs';
 import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from './git-index-lock.mjs';
@@ -57,6 +57,17 @@ function f_event(kind, by, note = '') {
   return { at: new Date().toISOString(), kind, by: by || 'human', ...(note ? { note } : {}) };
 }
 
+// 私有（REQ-20261220-004）：条目历史追加留痕（谁、做了什么、时间），不改条目状态——
+// 确认合回（SPEC-03）与退回修改（SPEC-04）的 history 留痕与既有 history 形态一致
+//（from = to = 当前状态）。失败由调用方决定是否阻断（退回留痕失败不阻断退回）。
+function f_appendItemHistory(dataDir, itemId, { by, note }) {
+  const { dir } = i_resolveItemDir(dataDir, itemId);
+  const st = i_readStatus(dir);
+  st.history = st.history || [];
+  st.history.push({ at: new Date().toISOString(), from: st.status, to: st.status, by: by || 'human', note: String(note || '') });
+  i_writeJsonAtomic(i_statusFileOfItemDir(dir), st);
+}
+
 // ---------- 开发侧：挂起声明（batch.finishRun 自动触发；legacy 由服务端物化） ----------
 
 // 自动提交结果是否构成「提交不完整」挂起（design 口径 1：提交完整性是收尾与后续派发的前置）。
@@ -70,6 +81,14 @@ function f_event(kind, by, note = '') {
 // 完整原文由 errorFull 落运行明细与确认记录 error 字段（BUG-20260915-003），展示层折叠查看。
 export function i_commitIncompleteReason(autoCommit) {
   if (!autoCommit || typeof autoCommit !== 'object') return null;
+  // REQ-20261220-004：触及受保护路径的收口挂起（SPEC-02）——不是「自动提交失败」的故障形态，
+  // 是有意的转人工确认差异；清单无法解析的兜底挂起（SPEC-08）沿用同一通道，原因里注明。
+  if (autoCommit.protectedBlock) {
+    return i_clipReasonKeepEnds(
+      String(autoCommit.reason || '本次改动触及受保护路径，待人工确认差异后才能合回'),
+      i_REASON_MAX_CHARS,
+    );
+  }
   if ((Array.isArray(autoCommit.pendingManual) && autoCommit.pendingManual.length)
     || autoCommit.heldGroups) {
     return '自动提交不完整：存在归属不明或暂扣待人工路径';
@@ -153,6 +172,19 @@ export function i_declareCommitConfirm(dataDir, { run, batch, autoCommit, projec
     heldGroups: autoCommit.heldGroups
       ? { test: [...(autoCommit.heldGroups.test || [])], biz: [...(autoCommit.heldGroups.biz || [])] }
       : null,
+    // REQ-20261220-004：受保护路径拦截挂起（SPEC-02）——受保护文件与差异摘要、普通改动清单
+    // 随记录保存，供看板「等待确认受保护改动」呈现与人工逐文件核对；没有该字段即为普通挂起。
+    ...(autoCommit.protectedBlock
+      ? {
+        protectedBlock: {
+          listPath: autoCommit.protectedBlock.listPath || null,
+          unparsable: Boolean(autoCommit.protectedBlock.unparsable),
+          ...(autoCommit.protectedBlock.parseError ? { parseError: String(autoCommit.protectedBlock.parseError) } : {}),
+          files: (autoCommit.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
+          others: [...(autoCommit.protectedBlock.others || [])],
+        },
+      }
+      : {}),
     ...(error ? { error } : {}),
     supplement: null,
     verify: null,
@@ -686,6 +718,35 @@ export function i_releaseCommitConfirm(dataDir, itemId, { note = '', by = 'human
   return { ok: true, itemId, state: 'cancelled', idempotent: r.outcome === 'already-cancelled', batchId: r.batchId };
 }
 
+// REQ-20261220-004 SPEC-04 退回修改（人工专属）：人工查看受保护差异后选择退回并填写原因——
+// 挂起记录作废（确认闭环关闭、队列不再被本条目阻塞），条目保持开发中、工作区现场原样保留，
+// 开发方可修改后重新上报；退回留痕条目历史（谁退回、原因、时间）。仅受保护路径挂起提供本
+// 处置：普通合回失败挂起没有「退回修改」语义，仍走既有「解除挂起」（i_releaseCommitConfirm）。
+export function i_returnProtectedConfirm(dataDir, itemId, { reason = '', by = 'human' } = {}) {
+  const rec = i_confirmOf(dataDir, itemId);
+  if (!rec) throw new i_AtbError(`${itemId} 没有挂起确认记录（atb confirm list 查看全部）`);
+  if (rec.kind !== 'develop') {
+    throw new i_AtbError(`${itemId} 的挂起是「${i_BLOCK_TYPE_LABEL[rec.blockType] || rec.blockType}」：只有受保护路径提交挂起可以退回修改`);
+  }
+  if (rec.state !== 'waiting') {
+    throw new i_AtbError(`${itemId} 的待人工确认提交已闭环（${i_CONFIRM_STATE_LABEL[rec.state] || rec.state}），无需退回`);
+  }
+  if (!rec.protectedBlock) {
+    throw new i_AtbError(`${itemId} 的挂起不是受保护路径拦截（无受保护改动清单）：请走「解除挂起」或「确认并继续」`);
+  }
+  reason = f_cleanText(reason);
+  if (!reason) throw new i_AtbError('退回修改必须填写原因：人工看过差异后说明为什么退回（≤200 字）');
+  if (f_clipped(reason) > i_REASON_MAX_CHARS) throw new i_AtbError(`退回原因过长（≤${i_REASON_MAX_CHARS} 字）`);
+  // 留痕先行（谁退回、原因、时间）；留痕失败不阻断退回——挂起必须能关掉，避免记录无法闭环。
+  try {
+    f_appendItemHistory(dataDir, itemId, { by, note: `退回修改受保护改动：${reason}` });
+  } catch (e) {
+    console.warn(`退回修改历史留痕失败（不影响退回）：${e.message}`);
+  }
+  const r = i_cancelCommitConfirm(dataDir, itemId, { by, note: `退回修改：${reason}` });
+  return { ok: true, itemId, state: 'cancelled', idempotent: r.outcome === 'already-cancelled', batchId: r.batchId };
+}
+
 // 确认并继续（人工专属，C05–C08；BUG-20260915-003 范围收口）：
 // 1) 指纹绑定核验：确认携带声明/上次核验时指纹；脏→脏内容变 → 过期保持挂起；脏→clean
 //    （终端已补交）放行；
@@ -767,11 +828,25 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
     emit('supplement');
     // BUG-20261210-001：合回走异步孪生——合回前验证（lint 与登记用例）spawn 后台执行，不在服务
     // 事件循环上同步跑；本函数本就 async 且由看板后台任务 await，接口照常立即返回任务句柄。
-    const merged = await i_mergeBackAsync({ dataDir, projectRoot: root, itemId, run });
+    // REQ-20261220-004 SPEC-03：受保护路径挂起的「确认合回」= 人工看过差异后重试合回——以
+    // allowProtected 越过受保护路径拦截（其余核验照常）；失败保持挂起（确认记录不丢）。
+    const merged = await i_mergeBackAsync({ dataDir, projectRoot: root, itemId, run, ...(rec.protectedBlock ? { allowProtected: true } : {}) });
     if (merged.status !== 'committed') {
       reasons.push(`合回重试失败：${merged.reason || '未知原因'}`);
     } else {
       supplement = { status: 'committed', commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })) };
+      // SPEC-03：确认合回留痕条目历史（谁确认、确认了哪些受保护文件、时间）；失败不影响合回结果。
+      if (rec.protectedBlock) {
+        try {
+          const protectedFiles = (rec.protectedBlock.files || []).map((f) => f.path).join('、');
+          f_appendItemHistory(dataDir, itemId, {
+            by,
+            note: `确认合回受保护改动（受保护文件 ${protectedFiles || '—'}；连同普通改动整体按分组流程入库）`,
+          });
+        } catch (e) {
+          console.warn(`确认合回历史留痕失败（不影响确认）：${e.message}`);
+        }
+      }
     }
     // 运行账本的工作区状态随合回结果落账（成功 merged / 失败 merge-failed），运行记录据此展示
     try {
@@ -1236,6 +1311,17 @@ function f_viewRecord(dataDir, rec, { projectRoot = null } = {}) {
         ? { test: [...(rec.heldGroups.test || [])], biz: [...(rec.heldGroups.biz || [])] }
         : null,
       supplementCommits: supplementHashes,
+      // REQ-20261220-004：受保护路径挂起呈现（SPEC-02 界面）——受保护文件与 +/− 差异摘要、
+      // 普通改动清单随视图带出；null = 普通挂起（非受保护路径拦截）。
+      protectedBlock: rec.protectedBlock
+        ? {
+          listPath: rec.protectedBlock.listPath || null,
+          unparsable: Boolean(rec.protectedBlock.unparsable),
+          parseError: rec.protectedBlock.parseError || null,
+          files: (rec.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
+          others: [...(rec.protectedBlock.others || [])],
+        }
+        : null,
       lockProbe,
       staleLockCleared: rec.state === 'resolved' && (rec.events || []).some((event) => event.kind === 'stale-lock-cleared'),
       verify: rec.verify || null,

@@ -216,17 +216,12 @@ function f_escapePattern(name) {
   return name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// 内部：从项目清单识别既定 lint 入口。
-export function i_hasCloseoutLint(root) {
-  const filename = path.join(root, 'package.json');
-  if (!fs.existsSync(filename)) return false;
-  return Boolean(JSON.parse(fs.readFileSync(filename, 'utf8')).scripts?.lint);
-}
-
-// 私有（BUG-20261219-016）：收口 lint 步骤经语言路由栈对象取用——i_stackOf 取 js 栈实例后调
+// 内部（BUG-20261219-016）：收口 lint 步骤经语言路由栈对象取用——i_stackOf 取 js 栈实例后调
 // lint 方法拿可执行步骤（`npm run lint` 形态），与定时任务静态检查段同一口径；清单没有 lint
 // 脚本时 lint 方法返回 unavailable，返回 null，调用方沿用「清单有 lint 脚本才跑」的判断。
-function f_closeoutLintStepOf(root) {
+// REQ-20261220-004 起包内导出：合回内核在 SPEC-06 下按目标分支声明推导收口 lint 是否存在
+//（工作区删掉 lint 脚本不能让收口静态检查整段消失），复用同一推导。
+export function i_closeoutLintStepOf(root) {
   const stack = i_stackOf('js')?.['lintest-info'] ?? null;
   const step = stack && typeof stack.lint === 'function' ? stack.lint({ root }) : null;
   return step && !step.unavailable ? step : null;
@@ -244,10 +239,13 @@ function f_closeoutLintStepOf(root) {
 // 记录仍判零匹配失败（口径不变）。命令形态按 root 的 Package.swift 判定模式：V1 swift test
 // --filter、V2 swift package --disable-sandbox atb-lintest --filter；非 SwiftPM 目录沿 V1 形态。
 // TS 运行器同样在收集时已定（tsRunner）：推导不可用的登记 .ts 用例在收集时即失败，不会进入本函数。
-export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false } = {}) {
+export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false, lintStep: lintStepOverride } = {}) {
   const results = [];
-  // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint
-  const lintStep = f_closeoutLintStepOf(root);
+  // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint。
+  // REQ-20261220-004 SPEC-06：合回内核可显式传入 lintStep（按目标分支声明推导，含工作区删脚本
+  // 时回退 `npm run lint` 的规范形态）；显式传 null = 本轮无 lint（与推导为 null 同义），缺省沿
+  // 用按受检工作区清单推导的既有口径。
+  const lintStep = lintStepOverride === undefined ? i_closeoutLintStepOf(root) : lintStepOverride;
   if ((step === '合回前验证' || withLint) && lintStep) {
     const lint = i_closeoutCommand(logDir, step, root, revision, lintStep.command, lintStep.args);
     results.push(lint);
@@ -319,10 +317,11 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
 // onStage 上报（'lint' / 'test'，进度落任务账本供页面轮询）；判定顺序与记录口径与同步版一致
 //（含 Swift 用例按受检工作区模式路由的范围命令与空匹配核对，REQ-20261215-002 /
 // REQ-20261216-012 SPEC-05；过滤实参逐方法字面量，BUG-20261215-015）。
-export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage } = {}) {
+export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage, lintStep: lintStepOverride } = {}) {
   const results = [];
-  // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint
-  const lintStep = f_closeoutLintStepOf(root);
+  // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint。
+  // REQ-20261220-004 SPEC-06：lintStep 显式传参口径与同步版一致（undefined = 现场推导，null = 无 lint）。
+  const lintStep = lintStepOverride === undefined ? i_closeoutLintStepOf(root) : lintStepOverride;
   if ((step === '合回前验证' || withLint) && lintStep) {
     onStage?.('lint');
     const lint = await f_closeoutCommandAsync(logDir, step, root, revision, lintStep.command, lintStep.args);

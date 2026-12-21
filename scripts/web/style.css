@@ -4892,3 +4892,37 @@ dl.bld-beta-facts dd { margin: 0; }
 .bld-diff-add-dirrow { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
 .bld-diff-add-dirrow code { overflow-wrap: anywhere; }
 .bld-diff-add-acts { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ---------- REQ-20261220-004 受保护路径：等待确认受保护改动（琥珀徽标与确认面板受保护块） ----------
+   徽标与「开发中」同色系（--inprogress 琥珀，深浅色主题各自成对），区别于既有「待确认提交」
+   的紫色提示旗（.flag.confirm-flag 用 --warn 红——沿用既有口径不动）；面板顶部提示条用琥珀淡底
+   （--pending-bg）+ 琥珀左条，与文档「待确认」高亮同一对变量，不新增配色体系。 */
+.flag.confirm-protected-flag {
+  background: var(--inprogress);
+  color: #fff;
+}
+.confirm-protected-hint {
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  background: var(--pending-bg);
+  border-left: 3px solid var(--inprogress);
+  border-radius: 6px;
+  font-size: 12.5px;
+  word-break: break-all;
+}
+.confirm-plain-list {
+  margin: 2px 0 6px;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.confirm-plain-list li { margin: 1px 0; }
+.confirm-return-block {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.confirm-return-block.hidden { display: none; }

@@ -26,7 +26,9 @@ import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+// REQ-20261220-004 受保护路径：设置页只读展示清单位置与当前生效的模式（叶子模块）。
+import { i_loadProtectedList, i_protectedListRel } from './lib/protected-paths.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_cancelPublish, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 // REQ-20261215-003：已合入独立状态——服务启动 / 看板轮询时的存量迁移（SPEC-06）
 import { i_migrateLegacyMergedItems } from './lib/merged-status.mjs';
@@ -67,7 +69,7 @@ import { i_licenseCatalogView } from './lib/license-catalog.mjs';
 import { i_readRefineStates, i_refineStateOf } from './lib/refine-states.mjs';
 import { i_activeHoldOf, i_readHolds, i_unansweredCount } from './lib/hold-states.mjs';
 import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_readHoldAnswersFile, i_resumeHold } from './lib/hold-store.mjs';
-import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_readConfirmAnswersFile, i_releaseCommitConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
+import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_readConfirmAnswersFile, i_releaseCommitConfirm, i_returnProtectedConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
 import { i_confirmTaskOf, i_readConfirms, i_saveConfirmTask } from './lib/confirm-states.mjs';
 import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/confirm-recovery.mjs';
 // BUG-20261202-007 收口复验异步任务账本（worktree-cleanup 后台任务的账本、互斥恢复与重启收场）
@@ -3693,6 +3695,10 @@ async function f_handleApi(req, res, u, pathname) {
             reason: confirmRec.reason || null,
             declaredAt: confirmRec.declaredAt,
             runId: confirmRec.runId || null,
+            // REQ-20261220-004：受保护路径挂起标记——列表卡片「等待确认受保护改动」琥珀徽标
+            // 与「待人工确认提交」紫色提示旗的区分依据（文件清单与差异经确认详情接口取）。
+            // 仅受保护挂起携带该键（普通挂起不带，徽标载荷形状对既有账本一致）。
+            ...(confirmRec.protectedBlock ? { protected: true } : {}),
           };
         }
       }
@@ -3808,6 +3814,28 @@ async function f_handleApi(req, res, u, pathname) {
     return f_sendJson(res, 200, r);
   }
 
+  // REQ-20261220-004 SPEC-04 退回修改（人工专属）：受保护路径挂起的人工处置之二——填写原因后退回，
+  // 挂起作废（闭环关闭），条目保持开发中、工作区现场保留，开发方可修改后重新上报；退回留痕条目
+  // 历史。与「解除挂起」同口径互斥：核验/确认任务运行中返回 409。原因必填由 i_returnProtectedConfirm
+  // 校验（空原因经 AtbError → 400）。
+  const confirmReturnMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/protected-return$/);
+  if (confirmReturnMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(confirmReturnMatch[1]);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const cur = i_confirmTaskOf(dataDir, id);
+    if (cur && cur.status === 'running' && !i_recoverAbandonedConfirmTask(dataDir, cur)) {
+      return f_sendJson(res, 409, {
+        ok: false,
+        error: `${id} 核验/确认任务运行中（${CONFIRM_TASK_ACTION_LABEL[cur.action] || cur.action}，开始于 ${String(cur.startedAt || '').slice(11, 19)}）：完成后再退回`,
+        task: f_confirmTaskView(cur),
+      });
+    }
+    const r = i_returnProtectedConfirm(dataDir, id, { reason: body.reason || '', by: 'board' });
+    i_resumeAfterConfirmCancel(dataDir, r);
+    return f_sendJson(res, 200, r);
+  }
+
   const confirmActMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/(answer|verify|keep|continue)$/);
   if (confirmActMatch && req.method === 'POST') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
@@ -3899,7 +3927,11 @@ async function f_handleApi(req, res, u, pathname) {
     const id = decodeURIComponent(confirmDiffMatch[1]);
     const p = String(u.searchParams.get('path') || '');
     if (!p) return f_sendJson(res, 400, { error: '缺少 path 查询参数' });
-    const diff = i_fileDiffText(root, p);
+    // REQ-20261220-004：条目在独立工作区时差异按工作区读——受保护挂起的改动还在工作区里，
+    // 主仓工作树看不到这些路径（非工作区条目照旧按主仓读）。
+    const wtRec = i_readWorktree(dataDir, id);
+    const diffRoot = wtRec && wtRec.path && fs.existsSync(path.join(wtRec.path, '.git')) ? wtRec.path : root;
+    const diff = i_fileDiffText(diffRoot, p);
     // BUG-20260915-003：读取失败（null）明确报错并可重试——不冒充「无差异」（空字符串）
     // 只表示工作区与 Git 基线一致（如已补交入库）。
     if (diff == null) {
@@ -3918,6 +3950,20 @@ async function f_handleApi(req, res, u, pathname) {
     // BUG-20260915-008：详情附带核验/确认任务运行态（侧拉面板进度数据源）
     if (d.kind === 'develop') d.task = f_confirmTaskView(i_confirmTaskOf(dataDir, id));
     return f_sendJson(res, 200, d);
+  }
+
+  // REQ-20261220-004：项目设置「受保护路径」只读展示数据源——清单文件位置与当前生效的路径
+  // 模式；清单缺失时 exists=false（页面提示未配置、上报照常自动合回），损坏时 ok=false 并带
+  // 解析错误。清单位置的终态与可编辑形态由 REQ-20261221-011 确定，本单只读。
+  if (pathname === '/api/protected-paths' && req.method === 'GET') {
+    const list = i_loadProtectedList(root);
+    return f_sendJson(res, 200, {
+      listPath: i_protectedListRel(),
+      exists: list.exists,
+      ok: list.ok,
+      parseError: list.ok ? null : (list.error || null),
+      patterns: list.patterns,
+    });
   }
 
 
