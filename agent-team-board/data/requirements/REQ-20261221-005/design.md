@@ -107,3 +107,29 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 - **`f_ROUTE_LANGUAGES` 不只是门禁用的。** 它还给 code-ref 围栏正则和前端白名单供语言清单。删门禁时不能顺手删它，否则条目里登记用例的围栏会失效。
 - **静态核对 `i_stackOf` 返回值有技术风险。** 见方案第 2 点。
 - **改名约定只写不执行。** 现有接口里 `swiftModeOf` 这类带栈名前缀的方法本单不动，由 REQ-20261221-006 改。REQ-20261219-008 新装配的方法名以本单写下的约定为准，006 不用再改一遍。
+
+## 开发轮记录（run-20261221-1323，交回分析）
+
+开发轮（owner dev-7）实测确认已确认用例 SC-02 内部矛盾，按流程交回分析：
+
+- SC-02 预期 1 用 `Array.isArray` 判断清单 `groups[分组].methods[语言]`，要求每语言值为**数组**；同用例预期 2 与 SC-03 又要求该值为**「方法名 → 布尔」对象**（与 README SPEC-01 原文一致）。JSON 数组的 `Object.keys` 只有下标键，两形状互斥，任何清单都无法同时满足，用例跑不了绿。
+- 实测：按 README 对象口径写好 `arch/stack-public-api.json` 后，SC-01 / SC-03 转绿，仅 SC-02 预期 1 落红（`listed=[]`）。
+- 建议修复：按对象口径把预期 1 的过滤条件改为「该语言键存在」判断（如 `methods?.[language] !== undefined`）；其余断言不动。
+- 现场与证据：`arch/stack-public-api.json` 草稿保留在工作区；完整证明、实测输出与清单草稿全文见运行账本 `agent-team-board/runtime/dispatch/runs/run-20261221-1323/return-evidence-sc02.md`。SC-04 ～ SC-20 未实施（一致性规则读清单的口径以本次分析定论为准）。
+
+## 分析轮记录（run-20261221-223108-1abd，交回后修订）
+
+- **定论：清单 `methods` 采用 README SPEC-01 已确认的「方法名 → 布尔」对象口径，规格不改**；SC-02 预期 1 的 `Array.isArray` 过滤属用例自身缺陷（与同用例预期 2、SC-03 的对象断言互斥），按开发轮建议修订为「该语言键存在」判断（`manifest.groups[group]?.methods?.[language] !== undefined`），其余断言、SC-01 / SC-03 与引用块（path / method）均不变。一致性规则（SC-04 ～ SC-10）读清单即按此对象口径。
+- **实测复核（工作区现场，2026-12-21）**：修订后按对象口径清单草稿 SC-01 ～ SC-03 全绿；移走清单后三例全红（红灯语义不变：清单缺失时断言失败）；SC-11、SC-13 ～ SC-20 维持实现前红灯，红灯原因与用例文档记载一致（门禁符号在、arch 提法缺失）；REQ-20261218-010 文件 SC-01 / SC-04 不受影响仍绿、修订的 SC-02 / SC-03（本单 SC-14 / SC-15）红因正确。修订文件 lint 通过（0 错误 0 警告）。
+- **现场保留**：`arch/stack-public-api.json` 对象口径清单草稿留在工作区供开发复用（内容与 `lang-router.mjs` 现状逐项核对过，经 SC-01 ～ SC-03 实测验证）；SC-04 ～ SC-20 未实施，由开发按已确认用例实施。
+
+## 开发轮记录（run-20261221-1329，owner dev-14）
+
+按已确认用例实施，无新增用例（19 条登记红灯全部转绿，护栏零诊断）。实现要点：
+
+- **清单（SPEC-01）**：沿用分析轮留下的 `arch/stack-public-api.json` 对象口径草稿，未再改动（SC-01 ～ SC-03 实现前已绿，逐项核对仍与现状一致）。
+- **一致性规则（SPEC-02 / SPEC-03）**：`atb-local/stack-api-manifest-consistency` 落在 `scripts/lint/atb-local-plugin.mjs`，根配置以 error 接线 `scripts/lib/stack-support/**/*.mjs`。全静态核对（espree 读源码字面量，不 import 生产模块）：路由文件做「清单 vs 门面导出 vs `i_stackOf` 装配」三方比对（方案第 2 点选了静态读——装配当前是纯字面量 switch，读不出字面量时报错而不是跳过）；版本检查沿「装配值标识符 → 静态导入 → 契约文件导出常量」解析，ts 的 package-info / release-info 是 js 实现的具名再导出，沿 `export { x } from '…'` 再导出链取值；必选分组与方法按清单 `requiredIn` 与 `true` 标记核对；扩展名冲突在 code-parser 契约文件上核对（本文件读被检源码、其他语言读真实盘，探针场景因此可注入）。清单侧与装配侧双向遍历，同一处差异只报一次，消息点名差异项与所在语言 / 分组。
+- **插件文件读盘走 lite 门面**：规则实现最初直接 import `node:fs`，被 `atb/no-blacklist-module-imports` 拦下（该规则不开放项目例外）——改 import `litenvi-node/lite-fs.mjs`（与 lang-router 生产代码同一门面；ESLint 进程内无测试世界时透传真实盘，用例进程内 exclude 仓库根同样透传真实盘，两个场景语义一致）。
+- **删启动门禁（SPEC-03）**：`f_ensureStackSupport`、`f_REQUIRED_STACK_METHODS`、`f_STACK_ROUTE_LANGUAGES`、`i_stackOf` 导入与 refine next / loop prompt / serve 三处调用点（连同各自的门禁注释）一并删除；`lang-router.mjs` 的 `f_ROUTE_LANGUAGES` 与 `i_stackLanguages`、`i_stackLanguagePattern` 按规格保留不动。栈目录内各文件注释里的「启动门禁」措辞同步改为 lint 开发期核对口径。
+- **文档（SPEC-04 / SPEC-05 / SPEC-06）**：接入指南第一节改「新增三步」（原门禁两步退役，改为「在 `arch/` 清单里登记」）、必读规则第 2 条改「由 lint 在开发期检查」、第一节点名命名约定（裸名 + 同一能力在不同语言下同名）、第七节加接口变更流程约定，第二 / 九节的门禁描述同步改为 lint 口径；`lang-router.mjs` 头注释补同一命名约定；`atb-refine` / `atb-dev` 两份技能各加一条约定；根 `AGENTS.md` 与 `AGENTS_en.md` 在「开发与收口约定」各加一条（内容对应一致）。分发文档新增文字均无完整条目编号（SC-PACK-01 既有守护跑绿佐证）。
+- **验证**：`npm run lint` 0 错误 0 警告；本单 4 个测试文件 22 例 + 受影响既有用例（code-parser-req-20261218-004 守护 2 例、SC-PACK-01 打包守护等）共 37 例全部通过；完好仓库一致性规则零诊断（护栏）。`arch/` 随 npm 包分发维持 README「明确不做」口径（一致性规则只在开发本仓库经 `npm run lint` 运行），不改打包清单。

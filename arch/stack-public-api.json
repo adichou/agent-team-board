@@ -1,0 +1,125 @@
+{
+  "exports": [
+    "i_getLanguage",
+    "i_getLanguages",
+    "i_languageOfFilePath",
+    "i_manifestLanguageWarning",
+    "i_readManifestLanguage",
+    "i_stackLanguagePattern",
+    "i_stackLanguages",
+    "i_stackOf"
+  ],
+  "groups": {
+    "code-parser": {
+      "requiredIn": ["js", "swift", "ts"],
+      "methods": {
+        "js": {
+          "extensions": true,
+          "listMethods": true,
+          "locate": true
+        },
+        "swift": {
+          "extensions": true,
+          "listMethods": true,
+          "locate": true
+        },
+        "ts": {
+          "cases": false,
+          "extensions": true,
+          "listMethods": true,
+          "locate": true
+        }
+      }
+    },
+    "lintest-info": {
+      "requiredIn": ["js", "swift", "ts"],
+      "methods": {
+        "js": {
+          "coverageRun": false,
+          "extractCoverageTable": false,
+          "lint": false,
+          "lintestAll": true,
+          "lintestAllWithCoverage": true,
+          "parseResults": true,
+          "testAll": true,
+          "testFile": true,
+          "testOne": true,
+          "testRunner": false
+        },
+        "swift": {
+          "coverageRun": false,
+          "lint": false,
+          "lintestAll": true,
+          "lintestAllWithCoverage": true,
+          "parseResults": true,
+          "parseSwiftFailures": false,
+          "swiftCaseExecuted": false,
+          "swiftLabel": false,
+          "swiftModeOf": false,
+          "swiftRangeArgsOf": false,
+          "testAll": true,
+          "testFile": true,
+          "testOne": true
+        },
+        "ts": {
+          "coverageRun": false,
+          "extractCoverageTable": false,
+          "lint": false,
+          "lintestAll": true,
+          "lintestAllWithCoverage": true,
+          "parseResults": true,
+          "testAll": true,
+          "testFile": true,
+          "testOne": true
+        }
+      }
+    },
+    "package-info": {
+      "requiredIn": ["js", "swift", "ts"],
+      "methods": {
+        "js": {
+          "getDependencies": true,
+          "getLintConfigFile": true,
+          "getLintDependency": true,
+          "getLitenviDependency": true,
+          "getName": true,
+          "getVersion": true,
+          "hasManifest": false,
+          "setVersion": true
+        },
+        "swift": {
+          "getDependencies": true,
+          "getLintConfigFile": true,
+          "getLintDependency": true,
+          "getLitenviDependency": true,
+          "getName": true,
+          "getVersion": true,
+          "setVersion": true
+        },
+        "ts": {
+          "getDependencies": true,
+          "getLintConfigFile": true,
+          "getLintDependency": true,
+          "getLitenviDependency": true,
+          "getName": true,
+          "getVersion": true,
+          "hasManifest": false,
+          "setVersion": true
+        }
+      }
+    },
+    "release-info": {
+      "requiredIn": ["js", "ts"],
+      "methods": {
+        "js": {
+          "pack": true,
+          "target": true
+        },
+        "ts": {
+          "pack": true,
+          "target": true
+        }
+      }
+    }
+  }
+}
