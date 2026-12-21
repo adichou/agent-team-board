@@ -1478,6 +1478,11 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
   };
   try {
     if (!(rec.cleanup.verification && atCurrent)) f_assertMerged();
+    // BUG-20261221-006：合回后复验在主仓检出目录执行，读不到还没带回的主仓差异——未提交根文档
+    // 删除等带回必须先于复验应用，否则依赖「文件不存在」的关联用例必败，复验与两个恢复入口全卡死。
+    // 指纹核对幂等（已带回空转、主仓被人工改动时仍拦下）；复验失败不回滚（EXPECT-02）：带回后的
+    // 状态是清理完成后必然到达的最终状态，回滚只会让同一用例在下次复验再次失败。
+    f_restoreCleanupFiles(root, rec);
     if (rec.cleanup.verification) {
       let failure;
       let verified = null;
@@ -1494,7 +1499,6 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
       verifiedTip = verified || (atCurrent ? null : mergedTip);
     }
     f_assertMerged();
-    f_restoreCleanupFiles(root, rec);
     if (fs.existsSync(rec.path)) {
       if (!f_isValidWorktreeDir(root, rec)) {
         // BUG-20261203-004：Git 已注销工作区但目录残留（首次删除中途失败）。
@@ -1554,6 +1558,12 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
   };
   try {
     if (!(rec.cleanup.verification && atCurrent)) f_assertMerged();
+    // BUG-20261221-006：合回后复验在主仓检出目录执行，读不到还没带回的主仓差异——未提交根文档
+    // 删除等带回必须先于复验应用，否则依赖「文件不存在」的关联用例必败，复验与两个恢复入口全卡死。
+    // 指纹核对幂等（已带回空转、主仓被人工改动时仍拦下）；复验失败不回滚（EXPECT-02）：带回后的
+    // 状态是清理完成后必然到达的最终状态，回滚只会让同一用例在下次复验再次失败。异步孪生与同步体
+    // 同步修改，两体需同步维护。
+    f_restoreCleanupFiles(root, rec);
     if (rec.cleanup.verification) {
       let failure;
       let verified = null;
@@ -1570,7 +1580,6 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
       verifiedTip = verified || (atCurrent ? null : mergedTip);
     }
     f_assertMerged();
-    f_restoreCleanupFiles(root, rec);
     if (fs.existsSync(rec.path)) {
       if (!f_isValidWorktreeDir(root, rec)) {
         // BUG-20261203-004：Git 已注销工作区但目录残留（首次删除中途失败）。
