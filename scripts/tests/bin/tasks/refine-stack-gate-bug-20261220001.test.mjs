@@ -49,6 +49,17 @@ test('${f_SAMPLE_CASE.title}', async function ${f_SAMPLE_CASE.name}(t) {
 });
 `;
 
+// 真实 .ts 测试文件（BUG-20261221-009 夹具修订）：门槛判定改看项目自身测试文件形态后，「未声明
+// + 实际存在 .ts 测试文件」的假项目才继续命中技术栈门槛、拒绝提示（含本单断言的声明出路提示）
+// 才继续出现——夹具补这个文件让前提成立，断言不动。
+const f_TS_TEST_FILE = 'scripts/tests/bin/tasks/sample-ts.test.ts';
+const f_TS_TEST_SOURCE = `import { test } from 'node:test';
+/** 场景：占位——证明项目自身实际存在 .ts 测试文件（技术栈门槛的判定依据）。 */
+test('占位', function placeholderCaseForTsStack(t) {
+  // 该文件在本场景只作为测试文件形态存在，不被执行。
+});
+`;
+
 // 假世界条目文档：README 预期行为与用例文档共用同一规格文字，登记 refs 中的引用块。
 const f_SPEC_TEXT = '未在 package.json 声明 atb.language、清单声明 typescript 依赖、以 JS 系扩展名（.js/.mjs/.cjs）测试文件为用例形态的项目，refine done 新登记 code-ref-js 引用指向 JS 系测试文件被技术栈一致性门槛拒绝时，拒绝提示在点名文件、提示改用 .test.ts 的同时，写明项目可在 package.json 用 "atb": { "language": "js" } 显式声明为 JS 项目来解除拒绝。';
 function f_itemDocs(refs) {
@@ -124,7 +135,8 @@ async function f_refineWorld(t, refs) {
   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/tasks`, { recursive: true });
   for (const name of ['hooks.json', 'codex.json']) fs.copyFileSync(`${f_REPOSITORY}hooks/${name}`, `${f_ROOT}/hooks/${name}`);
   // 假项目清单自建，不照抄本仓清单（本仓自 REQ-20261218-014 起已声明 atb.language=js，照抄前提失效）：
-  // 声明 litenvi-node 与 typescript 依赖、用例是 .test.mjs、不写 atb 字段。
+  // 声明 litenvi-node 与 typescript 依赖、用例是 .test.mjs、不写 atb 字段；BUG-20261221-009 起
+  // 另补真实 .ts 测试文件，门槛判定改看项目自身测试文件形态后本单断言的拒绝场景仍成立。
   fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({
     name: 'mixed-stack-demo', private: true,
     scripts: { test: 'node --test "scripts/tests/**/*.test.mjs"' },
@@ -136,6 +148,7 @@ async function f_refineWorld(t, refs) {
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT}/scripts/state-guard.mjs`, fs.readFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, 'utf8'));
   fs.writeFileSync(`${f_ROOT}/${f_SAMPLE_FILE}`, f_SAMPLE_SOURCE);
+  fs.writeFileSync(`${f_ROOT}/${f_TS_TEST_FILE}`, f_TS_TEST_SOURCE);
   fs.writeFileSync(`${f_BOARD}/runtime/tasks/settings.json`, JSON.stringify({ version: 1, refine: { autoPlanAfterDone: true } }));
   fs.writeFileSync(`${f_BOARD}/runtime/status/${f_ID}.json`, JSON.stringify({ id: f_ID, type: 'bug', status: 'accepted', title: '用例技术栈不一致检测', createdAt: '2026-12-17T00:00:00Z', history: [] }));
   const git = i_gitFace(f_ROOT);
