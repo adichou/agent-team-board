@@ -31,8 +31,13 @@ ok 1 - testCommitScanBudgetUnderLargeBoard
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:13:56.209Z · /Users/adichou/Documents/src/agent-team-board · ec8be8eb98f21b1c75ccede143622ac72b3eb0be · `node --test --test-name-pattern ^(?:testCommitScanBudgetUnderLargeBoard)$ scripts/tests/ui/tasks/board-commit-scan-budget-bug-20261220-019.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - testCommitScanBudgetUnderLargeBoard
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261220-019/1797869362302-c6336eb0`。
