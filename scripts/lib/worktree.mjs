@@ -672,6 +672,60 @@ function f_registeredRootDocsOf(worktreePath, itemRel) {
   return registered;
 }
 
+// BUG-20261221-008：条目 README 的根目录文档反向声明标记——独占一行、行首允许空白的
+// <!-- atb:root-docs-hold 路径… -->（语法与登记标记相同，路径为相对仓库根的根目录文件名、
+// 空格分隔）。声明的根第一层文档「暂不进 dev」：本单对它们的未提交改动合回后带回主仓保持
+// 未提交（人工把关出口，EXPECT-02）；已在工作分支普通提交里的内容不受声明影响（无法用声明
+// 撤回已提交内容，由分组判定 committedRootDocs 优先保证）。解析口径与 f_registeredRootDocsOf
+// 同构：README 缺失、无法读取或标记行残缺按未声明处理（返回空集），收口不因此失败；带目录
+// 分隔等非根第一层形态的名字永远不会命中 f_isRootLevelDoc，声明天然不生效。同一文档同时
+// 出现在登记标记（atb:root-docs）与反向声明里时按「暂不进 dev」处理（分组判定 hold 优先）。
+function f_heldRootDocsOf(worktreePath, itemRel) {
+  let readme;
+  try {
+    readme = fs.readFileSync(path.join(worktreePath, itemRel, 'README.md'), 'utf8');
+  } catch {
+    return new Set();
+  }
+  const held = new Set();
+  for (const line of String(readme || '').split('\n')) {
+    const m = /^\s*<!--\s*atb:root-docs-hold\s+(.*\S)\s*-->\s*$/.exec(line);
+    if (!m) continue;
+    for (const name of m[1].split(/\s+/)) {
+      if (name) held.add(name);
+    }
+  }
+  return held;
+}
+
+// 内部：包内协作（BUG-20261221-008 EXPECT-03）——延迟合回模式的上报回执在报告时预判根文档
+// 去向，给本单改动的每个根第一层文档一条 { rel, destination }——'held'（声明暂不进 dev，
+// 合回后带回主仓）或 'dev-doc-group'（默认随本单文档组进 dev）。根文档集合不能只读工作区
+// porcelain：report 在写报告前已把未提交改动收编为现场保存提交并同步 dev（core.mjs），
+// 回执装配时 porcelain 只剩条目目录内报告，读 porcelain 恒为空（重新分析轮定位的机制顺序
+// 缺陷）。改取「本单改动差集」的同一来源——当前未提交改动 + 工作分支自认领基点（base，
+// 认领时的 baseCommit）以来的最终差异（现场保存提交与普通提交都在分支上，与合回分组
+// f_reportedChangeSet 同口径）——叠加条目 README 反向声明解析得去向；声明的根文档若已在
+// 普通提交里（f_committedRootDocsOf，声明撤不回已提交内容）与分组判定同口径仍进 dev。
+// 此刻合回提交尚不存在，不带 hash；准确去向（含承载提交 hash 与主题）随串行合回结果与
+// `atb commit log <单号>` 可查。工作区读取失败按空清单处理，回执不因此失败；无认领基点时
+// 退化到只看未提交改动（旧记录兼容，宁可少列不误列）。
+export function i_rootDocDestinationsOf({ dataDir, projectRoot, itemId, wtPath, base }) {
+  if (!wtPath) return [];
+  try {
+    const itemRel = path.relative(path.resolve(projectRoot), i_resolveItemDir(dataDir, itemId).dir);
+    const held = f_heldRootDocsOf(wtPath, itemRel);
+    const dirty = [...f_porcelainPathsOf(wtPath)];
+    const changed = new Set(dirty);
+    if (base) for (const p of f_branchDiffPathsOf(wtPath, base)) changed.add(p);
+    const committed = f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty: dirty, changed });
+    return [...changed].filter((p) => f_isRootLevelDoc(p)).sort()
+      .map((rel) => ({ rel, destination: held.has(rel) && !committed.has(rel) ? 'held' : 'dev-doc-group' }));
+  } catch {
+    return [];
+  }
+}
+
 // 条目目录归属（相对仓库根）：agent-team-board/data/{requirements,bugs}/<ID>/ 前缀。
 // confirmations.md / decisions.md 是应用数据留痕（已迁 runtime），其删除/变更归板级共享
 // ——与 git-flow 收口归属同口径（出库迁移随执行迁移的单收口提交，不因原路径在他条目目录被排除）。
@@ -823,27 +877,29 @@ function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed })
   return committed;
 }
 
-// 分组（与收口规范一致）：根第一层发布文档带回看板目录不提交；看板数据路径（含本单条目
-// 目录）→ doc；统一解析的测试目录（REQ-20261203-001，与确认复验同口径；BUG-20261217-019 起
-// 项目配置声明与任务设置经 i_resolveTestDirs 取并集，都解析不到回落 scripts/tests）→
-// test；其余 → 业务组。别的条目目录里的改动不卷入本单提交，原样带回看板目录保持未提交（不丢失）。
-// REQ-20261213-003：条目 README 登记标记（f_registeredRootDocsOf）列出的根第一层 Markdown
-// 改动不再带回，改入 doc 组随收口提交；未登记的根文档照旧带回（SPEC-02 登记为唯一开关）。
-// REQ-20261216-001：工作分支上已提交的产品文档（SPEC-01 名单）随收口 doc 组自动进 dev
-//（SPEC-04，提交即视同已登记、不需要预先手写登记标记）；上报时仍未提交的产品文档照旧按
-// 登记标记决定（SPEC-05），非产品文档的根第一层文档照旧不随收口提交。
+// 分组（与收口规范一致）：看板数据路径（含本单条目目录）→ doc；统一解析的测试目录
+//（REQ-20261203-001，与确认复验同口径；BUG-20261217-019 起项目配置声明与任务设置经
+// i_resolveTestDirs 取并集，都解析不到回落 scripts/tests）→ test；其余 → 业务组。别的条目
+// 目录里的改动不卷入本单提交，原样带回看板目录保持未提交（不丢失）。
+// BUG-20261221-008（EXPECT-01/02，默认值翻转）：根第一层文档改动默认随本单 doc 组进 dev，
+// 不再带回主仓保持未提交；groups.rootDocs 只收「反向声明（atb:root-docs-hold，人工把关
+// 出口）且未提交」的改动——登记标记（REQ-20261213-003 保留，语义为显式「进 dev」）、已提交
+//（REQ-20261216-001 / BUG-20261217-023）与未声明默认三种来源同归 doc 组。已在工作分支普通
+// 提交里的根文档不受反向声明影响（committedRootDocs 优先，声明撤不回已提交内容）；同一文档
+// 登记与反向声明同写时按「暂不进 dev」处理（hold 优先）。groups.rootDocs 的既有三类消费方
+// 不动：主仓同文件人工改动仍冲突失败（不覆盖人工改动）、声明的文档合回后带回主仓、兜底闸
+// spare 集合继续放行归还路径。
 // BUG-20261217-023（SPEC-07）：已提交集合（committedRootDocs）已按位置判定预过滤——工作分支
 // 上已合规提交的文档与配置（任意位置 .md 与常见配置文件，排除 agent-team-board/ 目录与疑似
-// 密钥文件，含非标准命名的根第一层文档如 FEATURE.md）随收口 doc 组进 dev，主仓不再留下
-// 未提交遗留；集合外的根第一层文档照旧带回。
-function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set(), committedRootDocs = new Set()) {
+// 密钥文件，含非标准命名的根第一层文档如 FEATURE.md）随收口 doc 组进 dev。
+function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set(), committedRootDocs = new Set(), heldRootDocs = new Set()) {
   const testDirs = i_resolveTestDirs(projectRoot);
   const groups = { doc: [], test: [], biz: [], rootDocs: [], returned: [] };
   for (const p of paths) {
     if (f_isRootLevelDoc(p)) {
-      if (registeredRootDocs.has(p)) { groups.doc.push(p); continue; } // REQ-20261213-003：登记文档随收口提交
-      if (committedRootDocs.has(p)) { groups.doc.push(p); continue; } // 已提交文档随收口进 dev（REQ-20261216-001 / BUG-20261217-023 按位置扩面）
-      groups.rootDocs.push(p);
+      // BUG-20261221-008：反向声明且未提交 → 带回主仓（人工出口）；其余（登记、已提交、未声明默认）一律随本单 doc 组进 dev
+      if (heldRootDocs.has(p) && !committedRootDocs.has(p)) { groups.rootDocs.push(p); continue; }
+      groups.doc.push(p);
       continue;
     }
     if (f_isPositionDocConfigPath(p) && committedRootDocs.has(p)) { groups.doc.push(p); continue; } // BUG-20261217-023：已提交子目录文档与配置进 doc 组（疑似密钥不在集合内，排除在源头生效）
@@ -1494,6 +1550,7 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
         f_saveWorktree(dataDir, rec);
         // 失败或作废时带上实际核验过的提交（没有则不带），不把它记成已通过。
         return { status: 'failed', commits, reason: rec.reason, errorFull: failure, conflictFiles: [],
+          ...(Array.isArray(rec.cleanup.rootDocs) && rec.cleanup.rootDocs.length ? { rootDocs: rec.cleanup.rootDocs } : {}),
           ...(verified ? { verifiedTip: verified } : {}), worktreeState: 'cleanup-pending', removed: false };
       }
       verifiedTip = verified || (atCurrent ? null : mergedTip);
@@ -1534,6 +1591,8 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
   }
   return { status: 'committed', commits, reason, conflictFiles: [],
     worktreeState: reason ? 'cleanup-pending' : 'merged', removed: !fs.existsSync(rec.path),
+    // BUG-20261221-008：根文档去向清单随收口结果透出（EXPECT-03，合回与清理重试同一口径）。
+    ...(Array.isArray(rec.cleanup.rootDocs) && rec.cleanup.rootDocs.length ? { rootDocs: rec.cleanup.rootDocs } : {}),
     ...(rec.cleanup.verification ? { verifiedCloseout: true } : {}),
     ...(verifiedTip ? { verifiedTip } : {}),
     ...(rec.cleanup.verification ? { mergedTip } : {}) };
@@ -1575,6 +1634,7 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
         f_saveWorktree(dataDir, rec);
         // 失败或作废时带上实际核验过的提交（没有则不带），不把它记成已通过。
         return { status: 'failed', commits, reason: rec.reason, errorFull: failure, conflictFiles: [],
+          ...(Array.isArray(rec.cleanup.rootDocs) && rec.cleanup.rootDocs.length ? { rootDocs: rec.cleanup.rootDocs } : {}),
           ...(verified ? { verifiedTip: verified } : {}), worktreeState: 'cleanup-pending', removed: false };
       }
       verifiedTip = verified || (atCurrent ? null : mergedTip);
@@ -1615,6 +1675,8 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
   }
   return { status: 'committed', commits, reason, conflictFiles: [],
     worktreeState: reason ? 'cleanup-pending' : 'merged', removed: !fs.existsSync(rec.path),
+    // BUG-20261221-008：根文档去向清单随收口结果透出（EXPECT-03，合回与清理重试同一口径）。
+    ...(Array.isArray(rec.cleanup.rootDocs) && rec.cleanup.rootDocs.length ? { rootDocs: rec.cleanup.rootDocs } : {}),
     ...(rec.cleanup.verification ? { verifiedCloseout: true } : {}),
     ...(verifiedTip ? { verifiedTip } : {}),
     ...(rec.cleanup.verification ? { mergedTip } : {}) };
@@ -1639,7 +1701,9 @@ function f_targetCheckout(root, target) {
 // 内部：包内协作——收口合回（SPEC-03 第 3–7 步）。永不抛错：任何失败都以
 // { status:'failed', reason, errorFull } 返回，工作区原样保留并记为「合回失败」；
 // dev 与看板目录里的文件不变。重试只补做没完成的步骤（dev 没进过的提交不重复）。
-// 返回 { status:'committed'|'failed', commits, reason, errorFull, conflictFiles, worktreeState }。
+// 返回 { status:'committed'|'failed', commits, reason, errorFull, conflictFiles, worktreeState,
+// rootDocs? }——rootDocs 为 BUG-20261221-008 增加的根文档去向清单（{ rel, destination, hash?,
+// subject? }，destination: 'held' | 'dev-doc-group'），随 rec.cleanup 持久化、清理重试同一口径透出。
 // 看板服务的后台路径（确认并继续、cron 空闲补做）走下方异步孪生 i_mergeBackAsync（BUG-20261210-001）：
 // 同步版留给 atb CLI 进程，阻塞自身进程不影响看板服务。
 export async function i_mergeBack(options) {
@@ -1774,8 +1838,11 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
     // REQ-20261216-001：工作分支上已提交的产品文档（最终差异里有、上报时未提交快照里没有）
     // 一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
+    // BUG-20261221-008：反向声明（f_heldRootDocsOf）的根文档落 groups.rootDocs 带回主仓，
+    // 其余根文档改动默认随本单 doc 组进 dev（默认值翻转，EXPECT-01/02）。
     const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel),
-      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }));
+      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }),
+      f_heldRootDocsOf(rec.path, itemRel));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
     checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
@@ -1881,8 +1948,33 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null }) {
     const landedCommits = advanceTip
       ? [...keptDocCommits.map((c) => ({ hash: c.hash, subject: c.subject })), ...commits]
       : [];
+    // BUG-20261221-008（EXPECT-03）：根文档去向清单随收口结果上抛——本单改动的每个根第一层
+    // 文档一条：'held'（反向声明暂不进 dev，合回后带回主仓）或 'dev-doc-group'（随本单 doc 组
+    // 进 dev，附承载提交 hash 与主题——在 regroupBase..HEAD 范围提交（整理提交计划与被保留的
+    // 系统条目文档提交）内按「最新一笔触及该路径的提交」定位，与 dev 上可查的提交一致）。
+    const heldDocs = new Set(groups.rootDocs);
+    const rangeCommits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
+    const rangeLog = f_gitRaw(rec.path, ['log', '--format=%H%x00%s', '--name-only', '--no-renames', `${regroupBase}..HEAD`]);
+    if (rangeLog.status === 0) {
+      for (const line of String(rangeLog.stdout || '').split('\n')) {
+        if (!line.includes('\0')) {
+          const t = line.trim();
+          if (t && rangeCommits.length) rangeCommits[0].paths.push(t);
+          continue;
+        }
+        const [hash, subject] = line.split('\0');
+        rangeCommits.unshift({ hash, subject, paths: [] });
+      }
+    }
+    const rootDocs = [...changed].filter((p) => f_isRootLevelDoc(p)).sort()
+      .map((rel) => {
+        if (heldDocs.has(rel)) return { rel, destination: 'held' };
+        const carrying = rangeCommits.filter((c) => c.paths.includes(rel)).at(-1);
+        return { rel, destination: 'dev-doc-group', ...(carrying ? { hash: carrying.hash, subject: carrying.subject } : {}) };
+      });
     if (verification) verification.installRequired = f_dependenciesChanged(root, targetTip, mergedTip);
-    rec.cleanup = { target, mergedTip, workTip, commits: landedCommits, files, ...(verification ? { verification } : {}) };
+    rec.cleanup = { target, mergedTip, workTip, commits: landedCommits, files,
+      ...(rootDocs.length ? { rootDocs } : {}), ...(verification ? { verification } : {}) };
     rec.state = 'cleanup-pending';
     rec.reason = '已合回，清理待处理';
     f_saveWorktree(dataDir, rec);
@@ -2030,8 +2122,11 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
     // REQ-20261216-001：工作分支上已提交的产品文档（最终差异里有、上报时未提交快照里没有）
     // 一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
+    // BUG-20261221-008：反向声明（f_heldRootDocsOf）的根文档落 groups.rootDocs 带回主仓，
+    // 其余根文档改动默认随本单 doc 组进 dev（默认值翻转，EXPECT-01/02）。
     const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel),
-      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }));
+      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }),
+      f_heldRootDocsOf(rec.path, itemRel));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
     checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
@@ -2137,8 +2232,33 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     const landedCommits = advanceTip
       ? [...keptDocCommits.map((c) => ({ hash: c.hash, subject: c.subject })), ...commits]
       : [];
+    // BUG-20261221-008（EXPECT-03）：根文档去向清单随收口结果上抛——本单改动的每个根第一层
+    // 文档一条：'held'（反向声明暂不进 dev，合回后带回主仓）或 'dev-doc-group'（随本单 doc 组
+    // 进 dev，附承载提交 hash 与主题——在 regroupBase..HEAD 范围提交（整理提交计划与被保留的
+    // 系统条目文档提交）内按「最新一笔触及该路径的提交」定位，与 dev 上可查的提交一致）。
+    const heldDocs = new Set(groups.rootDocs);
+    const rangeCommits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
+    const rangeLog = f_gitRaw(rec.path, ['log', '--format=%H%x00%s', '--name-only', '--no-renames', `${regroupBase}..HEAD`]);
+    if (rangeLog.status === 0) {
+      for (const line of String(rangeLog.stdout || '').split('\n')) {
+        if (!line.includes('\0')) {
+          const t = line.trim();
+          if (t && rangeCommits.length) rangeCommits[0].paths.push(t);
+          continue;
+        }
+        const [hash, subject] = line.split('\0');
+        rangeCommits.unshift({ hash, subject, paths: [] });
+      }
+    }
+    const rootDocs = [...changed].filter((p) => f_isRootLevelDoc(p)).sort()
+      .map((rel) => {
+        if (heldDocs.has(rel)) return { rel, destination: 'held' };
+        const carrying = rangeCommits.filter((c) => c.paths.includes(rel)).at(-1);
+        return { rel, destination: 'dev-doc-group', ...(carrying ? { hash: carrying.hash, subject: carrying.subject } : {}) };
+      });
     if (verification) verification.installRequired = f_dependenciesChanged(root, targetTip, mergedTip);
-    rec.cleanup = { target, mergedTip, workTip, commits: landedCommits, files, ...(verification ? { verification } : {}) };
+    rec.cleanup = { target, mergedTip, workTip, commits: landedCommits, files,
+      ...(rootDocs.length ? { rootDocs } : {}), ...(verification ? { verification } : {}) };
     rec.state = 'cleanup-pending';
     rec.reason = '已合回，清理待处理';
     f_saveWorktree(dataDir, rec);

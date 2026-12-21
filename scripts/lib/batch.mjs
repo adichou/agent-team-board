@@ -62,7 +62,7 @@ import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
 
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
-import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_rootDocDestinationsOf, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 
 // REQ-20261125-005：交回分析的条目状态流转（in-progress → accepted）由 core 提供——经注册注入
 // 而非静态导入（core 已静态导入本模块，静态反向边会构成依赖循环，atb/no-import-cycles）。
@@ -734,8 +734,16 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
     if (deferMerge) {
       // REQ-20261212-001 SPEC-04：并发度 > 1 时上报不内联合回——运行只标「已上报待合回」，
       // 工作区现场原样保留，等在途清零且无活跃分析后由 atb loop mergeback 串行合回。
+      // BUG-20261221-008（EXPECT-03）：延迟合回的回执在报告时预判根文档去向（本单改动差集
+      //——此刻未提交改动已被 report 收编为现场保存提交，porcelain 恒近空，集合改取自认领
+      // 基点以来的分支最终差异 + 条目 README 反向声明解析；提交尚不存在不带 hash，准确去向
+      // 随合回结果与 atb commit log <单号> 可查）。
       autoCommit = { status: 'deferred', commits: [], reason: '并发模式下延迟合回：在途清零后由 atb loop mergeback 串行合回' };
-      if (wtRecord) run.worktree = { path: wtRecord.path, state: wtRecord.state };
+      if (wtRecord) {
+        run.worktree = { path: wtRecord.path, state: wtRecord.state };
+        const deferredRootDocs = i_rootDocDestinationsOf({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, wtPath: wtRecord.path, base: wtRecord.baseCommit });
+        if (deferredRootDocs.length) autoCommit.rootDocs = deferredRootDocs;
+      }
     } else if (wtRecord) {
       // BUG-20261218-013：i_mergeBack 为 async（合回体在验证通过后做构建同源校验）——构建
       // 不一致的拒绝从校验点重抛到这里（回执整体拒绝、非 0 退出），工作区保留、运行可重试。
@@ -746,6 +754,8 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
         ...(merged.reason ? { reason: merged.reason } : {}),
         ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
         ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+        // BUG-20261221-008（EXPECT-03）：根文档去向清单随收口结果上抛
+        ...(Array.isArray(merged.rootDocs) && merged.rootDocs.length ? { rootDocs: merged.rootDocs.slice(0, 10) } : {}),
       };
       run.worktree = { path: wtRecord.path, state: merged.worktreeState };
     } else if (run.worktree && run.worktree.state === 'merged') {
@@ -768,6 +778,11 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
       //（条目文档已恢复随收口 doc 组提交，不再出现在 ignoredDocs）
       ...(Array.isArray(autoCommit.ignoredDocs) && autoCommit.ignoredDocs.length
         ? { ignoredDocs: autoCommit.ignoredDocs.slice(0, 10) }
+        : {}),
+      // BUG-20261221-008（EXPECT-03）：根文档去向清单随回执上抛——held（声明暂不进 dev，
+      // 带回主仓）或 dev-doc-group（随本单文档组进 dev），调度员可逐文件核对去向
+      ...(Array.isArray(autoCommit.rootDocs) && autoCommit.rootDocs.length
+        ? { rootDocs: autoCommit.rootDocs.slice(0, 10) }
         : {}),
       ...(autoCommit.reason ? { reason: autoCommit.reason } : {}),
     };
@@ -923,6 +938,8 @@ export async function i_retryAutoCommit(dataDir, runId) {
       ...(merged.reason ? { reason: merged.reason } : {}),
       ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
       ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+      // BUG-20261221-008（EXPECT-03）：根文档去向清单随重试合回结果透出（与上报回执同一口径）
+      ...(Array.isArray(merged.rootDocs) && merged.rootDocs.length ? { rootDocs: merged.rootDocs.slice(0, 10) } : {}),
     };
     run.worktree = { ...(run.worktree || { path: wtRecord ? wtRecord.path : null }), state: merged.worktreeState };
     run.autoCommit = autoCommit;
@@ -1578,7 +1595,10 @@ async function f_mergebackOne(dataDir, run) {
     const { autoCommit } = await i_retryAutoCommit(dataDir, run.runId);
     const fresh = f_getRun(dataDir, run.runId);
     if (autoCommit.status === 'committed') {
-      return { state: 'merged', commits: autoCommit.commits, worktree: fresh.worktree || null };
+      // BUG-20261221-008（EXPECT-03）：串行合回的逐条结果带根文档去向清单（与回执同一口径）
+      return { state: 'merged', commits: autoCommit.commits,
+        ...(Array.isArray(autoCommit.rootDocs) && autoCommit.rootDocs.length ? { rootDocs: autoCommit.rootDocs } : {}),
+        worktree: fresh.worktree || null };
     }
     const suspendReason = i_commitIncompleteReason(autoCommit);
     if (suspendReason) {
@@ -2084,7 +2104,10 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
     phase: 'fulltest',
     merged: results.filter((r) => r.state === 'merged').length,
     failed: results.filter((r) => r.state === 'failed').length,
-    results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state, ...(r.reason ? { reason: r.reason } : {}) })),
+    results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state,
+      ...(r.reason ? { reason: r.reason } : {}),
+      // BUG-20261221-008（EXPECT-03）：逐条结果带根文档去向清单（atb loop mergeback 可核对）
+      ...(Array.isArray(r.rootDocs) && r.rootDocs.length ? { rootDocs: r.rootDocs } : {}) })),
     ...(unmerged.length ? { unmerged, unmergedCount: unmerged.length } : {}),
     ...(fulltest ? { fulltest: f_fulltestView(fulltest) } : {}),
     notice: f_fulltestNotice(fulltest, unmerged),
