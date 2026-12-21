@@ -23,6 +23,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_PASS_TAP = '# tests 8\n# pass 8\n# fail 0\n';
@@ -46,7 +47,9 @@ function f_world(t, { items = 1, npm = null } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-merge-rerun-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261221-012）：本文件世界自建
+  // fs mock，工作区布局下链接不在清单内会被内存卷遮住，安装测试用 atb 的依赖检查误报缺失。
+  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
   t_installGit();

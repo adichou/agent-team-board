@@ -6,6 +6,23 @@ import childProcess from 'litenvi-node/lite-child_process.mjs';
 
 const f_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const f_PREFIX = '/mock/atb-test-install';
+const f_LITENVI_DIR = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))); // <依赖根>/litenvi-node/scripts
+
+// 内部：依赖实际所在的那份 node_modules。litenvi-node 落在哪份 node_modules，本仓声明的依赖就在
+// 哪份：主仓布局是源码根内那一份；条目工作区布局（REQ-20261125-005 SPEC-01，BUG-20261212-011 起
+// 链接建在工作区存放根）解析沿父目录逐级向上命中存放根链接，落到主仓那份。钩子夹具的依赖符号链
+// 与 fs 模拟的依赖排除都以这份为准（BUG-20261221-012）。
+export function i_dependencyRoot() {
+  return path.resolve(f_LITENVI_DIR, '..', '..');
+}
+
+// 内部：工作区布局下 fs 模拟须额外排除的依赖路径。npm 依赖检查沿源码根逐级向上找依赖，工作区
+// 布局的依赖在存放根链接里；该链接路径不在既有排除清单内时会被内存卷遮住，已装依赖被误判缺失
+// （BUG-20261221-012）。主仓布局依赖本就在被排除的源码根内，返回空数组。
+export function i_dependencyExcludeRoots(source = f_ROOT) {
+  if (i_dependencyRoot() === path.join(path.resolve(source), 'node_modules')) return [];
+  return [path.resolve(path.resolve(source), '..', 'node_modules')];
+}
 
 // 内部：让本次内存卷获得 atb，并为调用方保留现有环境变量。
 export function i_installedAtbEnv(env = {}, source = f_ROOT) {

@@ -7,7 +7,7 @@
 // 宿主在首次使用工具时创建，钩子配置按宿主在初始化时传入（缺省读仓库 hooks/ 下的宿主配置）。
 // 宿主协议本夹具不校验：未登记的协议由 litenvi-node 的 initAdapter 报错（REQ-20261130-004）。
 // 人工在终端的操作不属于 Agent 行为，不经宿主工具与钩子：用 i_createHumanTerminal。
-import { i_installedAtbEnv } from './installed-atb.mjs';
+import { i_dependencyExcludeRoots, i_dependencyRoot, i_installedAtbEnv } from './installed-atb.mjs';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
 import os from 'litenvi-node/lite-os.mjs';
@@ -51,7 +51,8 @@ function f_ensureHookFixture() {
   const tmpRoot = liteFs.mkdtempSync(path.join(liteFs.realpathSync(os.tmpdir()), 'atb-mock-agent-hooks-'));
   const pluginRoot = path.join(tmpRoot, 'plugin');
   // 守卫 import 闭包：state-guard → lib/commit-store（lite 门面 + task-settings/core-base）
-  // + lib/publish-flow（node:crypto），裸 specifier 经临时根挂仓库 node_modules 符号链解析。
+  // + lib/publish-flow（node:crypto），裸 specifier 经临时根挂依赖所在的那份 node_modules 符号链
+  // 解析（i_dependencyRoot：工作区布局命中存放根链接指向的主仓那份，BUG-20261221-012）。
   // 副本清单须跟守卫的传递 import 链同步维护：副本缺失时钩子进程启动即失败，宿主按「钩子
   // 运行失败」放行，拦截类用例会整体失真（BUG-20261204-001 修复记录）。
   const MODULE_COPIES = [
@@ -72,7 +73,7 @@ function f_ensureHookFixture() {
     liteFs.copyFileSync(path.join(f_REPO_ROOT, rel), dest);
   }
   try {
-    liteFs.symlinkSync(path.join(f_REPO_ROOT, 'node_modules'), path.join(tmpRoot, 'node_modules'), 'dir');
+    liteFs.symlinkSync(i_dependencyRoot(), path.join(tmpRoot, 'node_modules'), 'dir');
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
   }
@@ -117,12 +118,14 @@ function f_seedWorldSkeleton(projectRoot) {
 // 工具调用边界逐例复位：卷重建 + 守卫调用账本清零（子进程 mock 保持在位）。
 // 排除清单含钩子夹具临时插件根：守卫走 lite-fs 门面后，其自身模块副本、PLUGIN_ROOT
 // realpath 与夹具卷外播种样本（scripts/web 样本、根发布文档、.git/HEAD）须经真实盘解析，
-// 与夹具同一落点（临时根 mkdtemp 私有，suite 结束清理）。
+// 与夹具同一落点（临时根 mkdtemp 私有，suite 结束清理）。工作区布局另排除存放根依赖链接
+//（i_dependencyExcludeRoots，BUG-20261221-012）：npm 依赖检查沿源码根逐级向上，链接被
+// 内存卷遮住会把已装依赖误判成缺失。
 export function i_resetHookWorld(projectRoot = i_MOCK_PROJECT_ROOT) {
   // 临时源码夹具可复用，但调用方上一例可能已 unmock；每次复位都重新确保进程门面可用。
   liteChildProcess.t_mock();
   liteFs.t_unmock();
-  liteFs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT, f_ensureHookFixture().tmpRoot] });
+  liteFs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT, f_ensureHookFixture().tmpRoot, ...i_dependencyExcludeRoots()] });
   liteChildProcess.t_reset();
   f_seedWorldSkeleton(projectRoot);
 }

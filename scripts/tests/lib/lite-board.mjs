@@ -9,7 +9,7 @@
 // 预检空闲口写入 ATB_PORT（server.mjs 模块加载期读取），serve 引导后取实际绑定值。
 // 装配边界：与 Agent 用例同经 CLI 入口（atb.mjs）驱动业务——不进程内 import 生产入口，
 // serve 子命令探活后守护 spawn server.mjs（同为内存执行），健康检查通过即退出。
-import { i_installedAtbEnv } from './installed-atb.mjs';
+import { i_dependencyExcludeRoots, i_installedAtbEnv } from './installed-atb.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -78,7 +78,7 @@ after(async () => {
     liteTimer.t_unmock(); // 冻结时钟文件收尾兜底（幂等；正常由各例 t.after 自行还原）
   }
 });
-const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。
+const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser.mjs'))), ...i_dependencyExcludeRoots()]; // 系统源码与浏览器依赖走真实盘（工作区布局另排除存放根依赖链接，BUG-20261221-012），业务数据留在内存卷。
 
 // 预检一个空闲端口（绑后即放）：动态端口世界，避免与开发态 8888 常驻服务撞口
 function f_reservePort() {
