@@ -4,6 +4,7 @@ import { expect } from '@playwright/test';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_CONFIG_FILE, i_BOARD_ROOT, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_VERSION, i_openBuild } from '../../lib/lite-build-util.mjs';
+import { i_npmViewReplies } from '../../lib/npm-view-replies.mjs';
 
 const RUN = 'BPUB-b61b7f6b-3e75-4cda-ab29-2919ce17f420';
 const VERSION = '2.0.2';
@@ -39,12 +40,22 @@ async function f_openRelease(t, replies = [FOUND]) {
     async setup() {
       const npm = mgr.command('npm');
       let queries = 0;
+      let published = false;
       t.after(() => npm.t_onRun(null));
+      // BUG-20261220-006：补传上传成功后的仓库核对查询（带 --registry 的精确版本、裸包名元数据、
+      // 校验值字段）由共用助手应答——运行目录里种子的原产物摘要真实可算；补传前的查询接口沿用
+      // 既有 replies 序列（以是否发生过 publish 区分两个阶段）。
+      const viewReplies = i_npmViewReplies({ name: 'sample-release', version: VERSION, runsRoot: `${i_BOARD_ROOT}/runtime/builds/publish-runs` });
       npm.t_onRun((call) => {
         const [action, target] = call.argv;
         if (action === 'publish') {
+          published = true;
           calls.push([...call.argv]);
           return { status: 0, stdout: `+ ${TARGET}\n`, stderr: '' };
+        }
+        if (action === 'view' && target === TARGET && published) {
+          calls.push([...call.argv]);
+          return viewReplies.view(call);
         }
         if (action === 'view' && target === TARGET) {
           calls.push([...call.argv]);

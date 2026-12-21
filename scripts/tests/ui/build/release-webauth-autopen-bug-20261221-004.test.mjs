@@ -14,6 +14,7 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { setTimeout as liteSetTimeout } from 'litenvi-node/lite-timer.mjs';
 import { i_CONFIG_FILE, i_item, i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 import { i_createPublishRemote, i_installPublishRemote } from '../../lib/publish-remote.mjs';
+import { i_npmViewReplies } from '../../lib/npm-view-replies.mjs';
 
 const f_VERSION = { id: 'BLD-20261008-001', name: '示例版本', status: 'draft', version: '2.0.2', items: [{ itemId: 'REQ-20261001-001', commits: ['01'.repeat(20)], title: '需求 1' }] };
 const f_RUNS_ROOT = `${i_BOARD_ROOT}/runtime/builds/publish-runs`;
@@ -75,10 +76,16 @@ async function f_openPublish(t) {
     t.after(i_installPublishRemote(remote));
     const npm = mgr.command('npm');
     t.after(() => npm.t_onRun(null));
+    // BUG-20261220-006：发布后仓库核对查询（带 --registry 的精确版本、裸包名元数据、校验值字段）
+    // 由共用助手应答——发布前冲突检查仍回 E404，发布后核对回版本可见与运行产物一致的真实摘要；
+    // 网页验证退出 0 后的核对查询不再把成功误判为版本缺失。
+    const viewReplies = i_npmViewReplies({ name: 'release-demo', version: f_VERSION.version, runsRoot: f_RUNS_ROOT });
     npm.t_onRun(async (call) => {
       const [action] = call.argv;
       if (action === 'install' || action === 'ci') return { status: 0, stdout: 'added 120 packages in 3s\n', stderr: '' };
       if (action === 'view') {
+        const verifyReply = viewReplies.view(call);
+        if (verifyReply) return verifyReply;
         const target = String(call.argv[1] || '');
         if (target.includes(`@${f_VERSION.version}`)) return { status: 1, stdout: '', stderr: 'npm error code E404' };
         return { status: 0, stdout: '1.0.0\n1.2.2\n', stderr: '' };

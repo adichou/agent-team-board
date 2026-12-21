@@ -16,6 +16,7 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_boardData, i_BOARD_ROOT, i_CONFIG_FILE, i_item, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 import { i_createPublishRemote, i_installPublishRemote } from '../../lib/publish-remote.mjs';
+import { i_npmViewReplies } from '../../lib/npm-view-replies.mjs';
 
 // 真实形状的 TAP 与覆盖率表
 const f_TAP_OK = ['TAP version 13', 'ok 1 - a', 'ok 2 - b', '# tests 2', '# pass 2', '# fail 0'].join('\n');
@@ -144,10 +145,15 @@ test('SC-16 显式 ts 的项目发布栈解析照常走 npm 通道', async funct
     t.after(i_installPublishRemote(remote));
     const npm = mgr.command('npm');
     t.after(() => npm.t_onRun(null));
+    // BUG-20261220-006：发布后仓库核对查询（带 --registry 的精确版本、裸包名元数据、校验值字段）
+    // 由共用助手应答——发布前冲突检查仍回 E404，发布后核对回版本可见与运行产物一致的真实摘要。
+    const viewReplies = i_npmViewReplies({ name: 'release-demo', version: '2.0.2', runsRoot: f_RUNS_ROOT });
     npm.t_onRun(async (call) => {
       const [action] = call.argv;
       if (action === 'install' || action === 'ci') return { status: 0, stdout: 'added 120 packages in 3s\n', stderr: '' };
       if (action === 'view') {
+        const verifyReply = viewReplies.view(call);
+        if (verifyReply) return verifyReply;
         const target = String(call.argv[1] || '');
         if (target.includes('@2.0.2')) return { status: 1, stdout: '', stderr: 'npm error code E404' };
         return { status: 0, stdout: '1.0.0\n1.2.2\n', stderr: '' };
