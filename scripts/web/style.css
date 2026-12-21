@@ -382,8 +382,9 @@ code {
 .filter-count { color: inherit; opacity: 0.72; font-weight: 500; }
 /* REQ-20260910-012：纵向栏内档位竖排——文字从上到下直排（汉字直立、计数跟随），
    仅作用于左缘纵向栏（全局任务面板等横向 chips 不受影响）；
-   REQ-20261207-004：发布模块左缘导航 .bld-rail 沿用同款竖排 chips（同边框 / 圆角 / 选中配色） */
-.filter-bar .filter-chip, .bld-rail .filter-chip {
+   BUG-20261221-010：发布模块左缘导航 .bld-rail 退役，其同款竖排 chips 规则一并移除，
+   本条只保留 .filter-bar（需求模块状态栏等共用形态不变） */
+.filter-bar .filter-chip {
   writing-mode: vertical-rl;
   text-orientation: mixed;
   display: flex;
@@ -3274,19 +3275,10 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   padding: 14px 18px 18px;
   overflow: auto;
 }
-/* REQ-20261207-004：发布模块改「左缘竖向导航 + 右侧内容」两列——导航栏沿用需求模块状态栏
-   形态（宽 64px、内边距与 .filter-bar 一致，档位 chips 竖排直排，见 .bld-rail .filter-chip 规则）；
-   内容列纵向排布（版本页签行 + 全宽详情），详情占满页签行以下整行宽度 */
+/* BUG-20261221-010：REQ-20261207-004 的「左缘竖向导航 + 右侧内容」两列随单页签导航退役
+   改为单列——内容列纵向排布（版本页签行 + 全宽详情），占满模块整行宽度；
+   .bld-rail 导航列规则随元素一并退役 */
 .bld-layout { display: flex; gap: 12px; align-items: flex-start; min-height: 0; }
-.bld-rail {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  flex: none;
-  width: 64px;
-  padding: 2px 10px 20px;
-}
 .bld-content { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* REQ-20261207-004 SPEC-02/03：版本页签行——每版本一个紧凑横向 chips 页签（名称超长截断 +
    状态标签缩至小字号），行尾「更多」与右端「＋ 新建版本」工具区；零版本容器仍在（空态文案）。

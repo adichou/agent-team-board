@@ -715,7 +715,6 @@ const ATBBuild = (() => {
       return;
     }
     const d = state.data;
-    const rail = `<nav class="bld-rail" aria-label="发布模块导航">${TABS.map(([k, label]) => `<button type="button" class="filter-chip${state.tab === k ? ' active' : ''}" data-bld-tab="${k}">${label}</button>`).join('')}</nav>`;
     let body = '';
     if (!d?.isRepo) {
       body = `<div class="rel-empty"><h3>当前项目不是 git 仓库</h3>
@@ -734,8 +733,11 @@ const ATBBuild = (() => {
     // 是加载态，旧清单还未被替换）记下滚动位置；数据回来后的重绘回填并消费标记。只读场景
     // 签名不变，仍走签名恢复路径，互不影响。
     if (state.keepDiffScroll === true && prevDiffList) state.keepDiffScroll = prevDiffList.scrollTop;
+    // BUG-20261221-010：左缘单页签竖形导航（.bld-rail）整链路移除，模块简化为内容单列——
+    // bld-layout 只剩 bld-content（版本页签行 + 详情占满整行）；模块导航的页签值回落校验
+    // 仍由 actions 层 TABS 承担（快照兼容口径不变）。
     view.innerHTML = `
-      <div class="bld-layout">${rail}<div class="bld-content">${body}</div></div>
+      <div class="bld-layout"><div class="bld-content">${body}</div></div>
       ${d?.isRepo ? renderCreatePanel() : ''}
       ${renderDeleteConfirm()}`;
     const nextDiffList = view.querySelector('.bld-diff-list');
@@ -807,10 +809,6 @@ const ATBBuild = (() => {
   function bindCommon(view) {
     const q = (s) => view.querySelector(s);
     q('#bldRetryLoad')?.addEventListener('click', () => refresh());
-    // 左缘导航
-    for (const i_el of view.querySelectorAll('[data-bld-tab]')) {
-      i_el.addEventListener('click', () => setTab(i_el.dataset.bldTab));
-    }
     // 版本页签行：点页签切换选中；「更多」一次性展开；「＋ 新建版本」开面板
     q('.bld-ver-tabs')?.addEventListener('click', (e) => {
       if (e.target?.closest?.('#bldMoreVers')) {

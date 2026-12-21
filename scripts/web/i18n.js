@@ -198,9 +198,9 @@ const EN = {
   '构建': 'Build',
   '搜版本 / 单号 / 分支…': 'Search versions / items / branches…',
   '版本计划': 'Version plans',
-  // REQ-20261207-004 布局迁移：左缘竖向导航（aria-label）与版本页签行（aria-label /「更多」
-  // 按钮及悬停提示、零版本详情引导文案改「上方页签」）；「显示其余 ◇ 个版本计划」插值句见 EN_DYNAMIC
-  '发布模块导航': 'Release module navigation',
+  // REQ-20261207-004 布局迁移：版本页签行（aria-label /「更多」按钮及悬停提示、零版本详情
+  // 引导文案改「上方页签」）；「显示其余 ◇ 个版本计划」插值句见 EN_DYNAMIC。
+  // BUG-20261221-010：左缘竖向导航随单页签导航退役，其 aria-label 键「发布模块导航」中英同步删除
   '版本计划页签': 'Version plan tabs',
   '更多': 'More',
   '点击上方版本页签查看详情': 'Click a version tab above to see details',
@@ -698,7 +698,8 @@ const EN = {
   '任务已收尾：待完善队列已清空（条目保持已接受）。': 'Task wrapped up: the refine queue is empty (items stay accepted).',
   '任务已收尾：本轮待处理队列已清空。': 'Task wrapped up: this round\'s pending queue is empty.',
   '任务已终止': 'Task aborted',
-  // REQ-20261212-002 布局迁移：任务模块左缘竖向导航（aria-label），口径对齐 REQ-20261207-004 的「发布模块导航」
+  // REQ-20261212-002 布局迁移：任务模块左缘竖向导航（aria-label），口径对齐 REQ-20261207-004
+  // 的发布模块左缘导航（该导航已随 BUG-20261221-010 退役，对应键已删）
   '任务模块导航': 'Task module navigation',
   '任务面板': 'Task panel',
   '会话 ID': 'Session ID',
