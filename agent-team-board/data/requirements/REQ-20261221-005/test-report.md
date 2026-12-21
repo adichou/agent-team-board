@@ -64,8 +64,48 @@ ok 2 - SC-03 指南写明栈文件契约必读规则
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-21T16:18:29.405Z · /Users/adichou/Documents/src/agent-team-board · 4aeb81d25ff5372c2ac481155752786fab406147 · `node --test --test-name-pattern ^(?:REQ-20261221-005 SC-01 清单存在且导出清单与门面实际导出一致|REQ-20261221-005 SC-02 每种语言的分组与方法覆盖实际装配|REQ-20261221-005 SC-03 必选标记与现行必选方法表一致|REQ-20261221-005 SC-04 一致性规则以 error 级接线到栈目录|REQ-20261221-005 SC-05 多导出一个函数被一致性规则报错|REQ-20261221-005 SC-06 少导出一个函数被一致性规则报错|REQ-20261221-005 SC-07 多装配一个方法被一致性规则报错|REQ-20261221-005 SC-08 少装配必选方法被一致性规则报错|REQ-20261221-005 SC-09 版本号改坏被一致性规则报错|REQ-20261221-005 SC-10 两个语言声明同一扩展名被一致性规则报错)$ scripts/tests/bin/commands/arch-api-manifest-req-20261221-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261221-005 SC-01 清单存在且导出清单与门面实际导出一致
+ok 2 - REQ-20261221-005 SC-02 每种语言的分组与方法覆盖实际装配
+ok 3 - REQ-20261221-005 SC-03 必选标记与现行必选方法表一致
+ok 4 - REQ-20261221-005 SC-04 一致性规则以 error 级接线到栈目录
+ok 5 - REQ-20261221-005 SC-05 多导出一个函数被一致性规则报错
+ok 6 - REQ-20261221-005 SC-06 少导出一个函数被一致性规则报错
+ok 7 - REQ-20261221-005 SC-07 多装配一个方法被一致性规则报错
+ok 8 - REQ-20261221-005 SC-08 少装配必选方法被一致性规则报错
+ok 9 - REQ-20261221-005 SC-09 版本号改坏被一致性规则报错
+ok 10 - REQ-20261221-005 SC-10 两个语言声明同一扩展名被一致性规则报错
+````
+
+- 2026-12-21T16:18:38.241Z · /Users/adichou/Documents/src/agent-team-board · 4aeb81d25ff5372c2ac481155752786fab406147 · `node --test --test-name-pattern ^(?:REQ-20261221-005 SC-11 命令入口不再含启动门禁符号)$ scripts/tests/bin/commands/stack-gate-retire-req-20261221-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - REQ-20261221-005 SC-11 命令入口不再含启动门禁符号
+````
+
+- 2026-12-21T16:18:39.100Z · /Users/adichou/Documents/src/agent-team-board · 4aeb81d25ff5372c2ac481155752786fab406147 · `node --test --test-name-pattern ^(?:REQ-20261221-005 SC-13 指南新增步骤改为 arch 清单登记|REQ-20261221-005 SC-16 指南写明对外方法命名约定|REQ-20261221-005 SC-17 lang-router 头注释写明命名约定|REQ-20261221-005 SC-18 指南写明接口变更流程约定|REQ-20261221-005 SC-19 两份技能写明接口变更流程约定|REQ-20261221-005 SC-20 根 AGENTS 中英文版写明接口变更流程约定)$ scripts/tests/bin/commands/stack-support-guide-arch-req-20261221-005.test.mjs` · 失败（退出码 1）
+
+````text
+ok 1 - REQ-20261221-005 SC-13 指南新增步骤改为 arch 清单登记
+ok 2 - REQ-20261221-005 SC-16 指南写明对外方法命名约定
+ok 3 - REQ-20261221-005 SC-17 lang-router 头注释写明命名约定
+ok 4 - REQ-20261221-005 SC-18 指南写明接口变更流程约定
+ok 5 - REQ-20261221-005 SC-19 两份技能写明接口变更流程约定
+not ok 6 - REQ-20261221-005 SC-20 根 AGENTS 中英文版写明接口变更流程约定
+````
+
+- 2026-12-21T16:18:43.460Z · /Users/adichou/Documents/src/agent-team-board · 4aeb81d25ff5372c2ac481155752786fab406147 · `node --test --test-name-pattern ^(?:SC-02 指南按新结构先讲栈目录要新增哪些文件|SC-03 指南写明栈文件契约必读规则)$ scripts/tests/bin/commands/stack-support-dist-req-20261218-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 指南按新结构先讲栈目录要新增哪些文件
+ok 2 - SC-03 指南写明栈文件契约必读规则
+````
+
+
+已合回，复验失败：关联用例未通过（1 条）：REQ-20261221-005 SC-20 根 AGENTS 中英文版写明接口变更流程约定；'AGENTS.md 应写明「新增、修改、删除公共接口」的约定范围'
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261221-005/1797869793935-75147562`。
