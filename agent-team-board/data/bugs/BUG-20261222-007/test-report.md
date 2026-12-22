@@ -74,8 +74,56 @@ ok 1 - SC-04 业务项目主仓文档合规提交放行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T23:47:12.374Z · /Users/adichou/Documents/src/agent-team-board · bc66a19c4beda61fb7d9e3b0610588be6361827b · `node --test --test-name-pattern ^(?:SC-01 带 2>&1 的只读测试命令在主仓会话下放行)$ scripts/tests/bin/agent/worktree-main-guard-readonly-bug-20261207-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 带 2>&1 的只读测试命令在主仓会话下放行
+````
+
+- 2026-12-22T23:47:12.594Z · /Users/adichou/Documents/src/agent-team-board · bc66a19c4beda61fb7d9e3b0610588be6361827b · `node --test --test-name-pattern ^(?:SC-01 Git 提交拦截说明全文没有条目编号且通道指引完整)$ scripts/tests/bin/agent/commit-guard-hint-no-item-ids-bug-20261212-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 Git 提交拦截说明全文没有条目编号且通道指引完整
+````
+
+- 2026-12-22T23:47:12.763Z · /Users/adichou/Documents/src/agent-team-board · bc66a19c4beda61fb7d9e3b0610588be6361827b · `node --test --test-name-pattern ^(?:SC-25 工作区里没有该条目的认领锁时，写源码被拦截)$ scripts/tests/bin/agent/worktree-guard-req-20261125-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-25 工作区里没有该条目的认领锁时，写源码被拦截
+````
+
+- 2026-12-22T23:47:13.226Z · /Users/adichou/Documents/src/agent-team-board · bc66a19c4beda61fb7d9e3b0610588be6361827b · `node --test --test-name-pattern ^(?:SC-01 有带独立工作区的在途条目时，往主仓写源码被拦下并给出工作区路径)$ scripts/tests/bin/agent/worktree-main-guard-req-20261129-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 有带独立工作区的在途条目时，往主仓写源码被拦下并给出工作区路径
+````
+
+- 2026-12-22T23:47:13.712Z · /Users/adichou/Documents/src/agent-team-board · bc66a19c4beda61fb7d9e3b0610588be6361827b · `node --test --test-name-pattern ^(?:SC-01 停放后 cd 进工作区再用相对路径重定向写源码应被拦截)$ scripts/tests/bin/agent/worktree-guard-cd-relative-bug-20261126-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 停放后 cd 进工作区再用相对路径重定向写源码应被拦截
+````
+
+- 2026-12-22T23:47:14.152Z · /Users/adichou/Documents/src/agent-team-board · bc66a19c4beda61fb7d9e3b0610588be6361827b · `node --test --test-name-pattern ^(?:SC-01 触及受保护文件的上报不自动合回，整体挂起待人工确认)$ scripts/tests/bin/agent/protected-paths-closeout-req-20261220-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 触及受保护文件的上报不自动合回，整体挂起待人工确认
+````
+
+- 2026-12-22T23:47:18.926Z · /Users/adichou/Documents/src/agent-team-board · bc66a19c4beda61fb7d9e3b0610588be6361827b · `node --test --test-name-pattern ^(?:SC-01 主仓无锁修改新增产品文档放行|SC-04 主仓通道②接受产品文档全集合规提交)$ scripts/tests/bin/agent/root-doc-guard-req-20261216-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 主仓无锁修改新增产品文档放行
+ok 2 - SC-04 主仓通道②接受产品文档全集合规提交
+````
+
+- 2026-12-22T23:47:19.140Z · /Users/adichou/Documents/src/agent-team-board · bc66a19c4beda61fb7d9e3b0610588be6361827b · `node --test --test-name-pattern ^(?:SC-04 业务项目主仓文档合规提交放行)$ scripts/tests/bin/agent/board-cred-doc-guard-bug-20261217-023.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 业务项目主仓文档合规提交放行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-007/1797981943172-9597b538`。
