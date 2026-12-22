@@ -37,8 +37,19 @@ ok 1 - SC-02 确认并继续重试合回时带显示名用例按登记文件确�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T22:59:49.512Z · /Users/adichou/Documents/src/agent-team-board · d4fe8a39197bffc5f86e374a4a460f5b9be062a1 · `node --test --test-name-pattern ^(?:SC-01 同目标多文件的带显示名用例按登记文件确认执行)$ scripts/tests/bin/tasks/swift-display-name-file-bug-20261222-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 同目标多文件的带显示名用例按登记文件确认执行
+````
+
+- 2026-12-22T22:59:54.910Z · /Users/adichou/Documents/src/agent-team-board · d4fe8a39197bffc5f86e374a4a460f5b9be062a1 · `node --test --test-name-pattern ^(?:SC-02 确认并继续重试合回时带显示名用例按登记文件确认执行)$ scripts/tests/bin/tasks/swift-display-name-async-bug-20261222-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 确认并继续重试合回时带显示名用例按登记文件确认执行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-012/1797980232298-4b38d137`。
