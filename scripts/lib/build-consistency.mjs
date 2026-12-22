@@ -7,11 +7,14 @@
 //     推导自身构建，git 经 lite-child_process 门面（测试世界取不到时为 null，不阻断）。
 //   · 调度执行一致性校验：所操作项目根本身是一份 ATB 构建（清单名 agent-team-board 且
 //     scripts/atb.mjs 在位，与 project-resolve 的 i_isAtbProjectRoot 同口径再加入口存在性）
-//     时，执行构建根必须与项目根同源；否则探测本机两个模式的缺省端口（default 8888 /
-//     beta 7777）上的看板服务，项目由其中某个服务承载（health.projects 含项目根）时，服务
-//     构建根（health.build.root）必须与执行构建根同源。不一致抛 i_AtbError（命令非 0 退出 /
-//     回执拒绝），文案点名两侧构建根与修正方式；探测不到服务或项目不在任何服务列表里时
-//     放行——离线操作与显式非缺省端口的服务不受阻碍（EXPECT-03 降级口径）。
+//     时，执行构建根必须与项目根同源；否则探测本机看板服务：先探执行环境 ATB_PORT 指向的端口
+//     （是 1–65535 的合法端口整数时，与 serve 命令解析端口的优先级一致，ATB_PORT 高于模式缺省
+//     值），再按 launch-mode 的模式缺省端口（i_modeDefaultPort，beta 在前、default 在后）探测，
+//     端口不在本模块定义——改缺省端口只动 launch-mode。项目由其中某个服务承载（health.projects
+//     含项目根）时，服务构建根（health.build.root）必须与执行构建根同源。不一致抛 i_AtbError
+//     （命令非 0 退出 / 回执拒绝），文案点名两侧构建根与修正方式；探测不到服务或项目不在任何
+//     服务列表里时放行——离线操作不受阻碍，`atb serve --port N` 显式端口的端口号只存在于那次
+//     启动参数里、其他 CLI 执行探测不到，同样不受阻碍（EXPECT-03 降级口径与已知限制）。
 // 本模块不导入 core / batch（避免依赖环）；i_AtbError 取自叶子模块 core-base。
 
 import fs from 'litenvi-node/lite-fs.mjs';
@@ -20,10 +23,29 @@ import liteHttp from 'litenvi-node/lite-http.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { i_AtbError, i_projectRootOfBoard } from './core-base.mjs';
+import { i_modeDefaultPort } from './launch-mode.mjs';
 
-// 两个模式的看板服务缺省端口（与 launch-mode 的 i_modeDefaultPort 同一组值；探测按端口做，
-// 不判模式——服务自报的 build.root 才是同源比对依据）
-const f_BOARD_PORTS = [8888, 7777];
+// 私有：执行环境 ATB_PORT 的端口值——是 1–65535 的合法端口整数时返回该值，未设置或取值不合法
+// 返回 null（忽略、不报错）。优先级与 serve 命令解析端口一致（ATB_PORT 高于模式缺省值）；serve
+// 还接受 --port 参数，那个端口号只存在于当次启动参数里、其他 CLI 执行看不到，不参与探测。
+function f_envPortOf() {
+  const n = Number(process.env.ATB_PORT);
+  return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
+}
+
+// 私有：本次探测的端口序列——执行环境 ATB_PORT（合法时最优先）+ launch-mode 的模式缺省端口
+// （beta 在前、default 在后）。缺省端口只在 launch-mode 定义一处（i_modeDefaultPort），本模块
+// 不保留端口字面量；每次调用现取——模块是进程级单例，同一进程串行处理多个执行时环境可能变化，
+// 不能在模块加载期固定。探测按端口做，不判模式——服务自报的 build.root 才是同源比对依据。
+function f_boardPorts() {
+  const envPort = f_envPortOf();
+  return [
+    ...(envPort === null ? [] : [envPort]),
+    i_modeDefaultPort('beta'),
+    i_modeDefaultPort('default'),
+  ];
+}
+
 // 服务健康探测超时：本地回环连接拒绝立即返回，超时只覆盖「端口被无关进程监听且不应答」，
 // 保持短超时避免给放行路径增加可感知延迟（EXPECT-05）
 const f_PROBE_TIMEOUT_MS = 1500;
@@ -231,9 +253,10 @@ export async function i_assertDispatchBuildConsistency(dataDir, { action = '调�
     f_consistencyOkCache.add(dataDir);
     return;
   }
-  // 普通受管项目：探测两个模式的缺省端口。项目由其中某个服务承载（projects 含项目根）时，
-  // 服务构建根必须与执行构建根同源；探测不到服务或项目不在任何服务列表里 → 放行。
-  for (const port of f_BOARD_PORTS) {
+  // 普通受管项目：按 f_boardPorts 的端口序列探测（ATB_PORT 合法时最优先，其次 beta、default
+  // 的模式缺省端口）。项目由其中某个服务承载（projects 含项目根）时，服务构建根必须与执行
+  // 构建根同源；探测不到服务或项目不在任何服务列表里 → 放行。
+  for (const port of f_boardPorts()) {
     const health = await f_probeBoardHealth(port);
     if (!health) continue;
     const projects = Array.isArray(health.projects) ? health.projects : [];
