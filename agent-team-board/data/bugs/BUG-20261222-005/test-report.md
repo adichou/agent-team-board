@@ -32,8 +32,14 @@ ok 2 - 其他显示名不能放行 Swift 收口
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T01:26:13.196Z · /Users/adichou/Documents/src/agent-team-board · 0697e645198922e7a900ee8027104cc8257b260c · `node --test --test-name-pattern ^(?:显示名可作为 Swift 收口复验的执行证据|其他显示名不能放行 Swift 收口)$ scripts/tests/bin/tasks/swift-suite-filter-bug-20261221-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 显示名可作为 Swift 收口复验的执行证据
+ok 2 - 其他显示名不能放行 Swift 收口
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-005/1797902654068-f4862fb7`。
