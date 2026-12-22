@@ -289,7 +289,9 @@ test('历史无归属任务保持互斥且零探测', async function test_历史
 
 /**
  * 场景：页面确认尚在运行时，另一个服务实例启动并打开同一看板。
- * 输入：【文件】历史无归属任务；【界面】启动确认，再通过第二实例打开确认面板；【命令】挂起测试命令。
+ * 输入：【文件】历史无归属任务；【界面】启动确认，再通过第二实例打开确认面板；【命令】挂起测试命令；
+ *       第二实例 serve 携带独立实例登记路径（ATB_SERVER_REGISTRY，REQ-20261222-006 单实例闸门装配，
+ *       与首实例登记互不串写）。
  * 预期：历史任务中断，存活任务保持运行且不能重复确认，放行后确认成功。
  * 单号：BUG-20260922-004、BUG-20261023-001、BUG-20261027-001。
  */
@@ -321,8 +323,10 @@ test('第二实例启动不会中断第一实例正在确认的任务', async fu
   // 第二实例 spawn 前摘 node 钩子：serve 需内置虚拟 node 且依赖流式 stdout（钩子回落会聚合输出）
   mgr.command('node').t_onRun(null);
   const port = await f_freePort();
+  // REQ-20261222-006 单实例闸门装配：本实例携带独立登记路径（ATB_SERVER_REGISTRY），与页面首实例
+  // 的缺省登记互不串写，闸门各自看到「没有实例」；验证意图（跨实例任务归属）与断言不变。
   const server = liteChildProcess.spawn('atb', ['serve'], {
-    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_SERVER_REGISTRY: '/mock/server-instance/confirm-multi/second-instance.json' }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });
@@ -354,7 +358,8 @@ test('第二实例启动不会中断第一实例正在确认的任务', async fu
 
 /**
  * 场景：旧实例确认仍在测试时，新实例恢复并完成确认，旧测试随后失败。
- * 输入：【命令】第一轮测试挂起并返回失败、第二轮测试成功，进程启动时间探测返回不一致；【界面】分别在两个实例确认。
+ * 输入：【命令】第一轮测试挂起并返回失败、第二轮测试成功，进程启动时间探测返回不一致；【界面】分别在两个实例确认；
+ *       第二实例 serve 携带独立实例登记路径（ATB_SERVER_REGISTRY，REQ-20261222-006 单实例闸门装配）。
  * 预期：新确认成功后，旧失败不得回退确认记录或覆盖新任务。
  * 单号：BUG-20260922-004。
  */
@@ -393,8 +398,9 @@ test('新实例完成确认后旧测试失败不能回退结果', async function
   // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout），就绪后重挂（第二轮确认的测试拦截）
   mgr.command('node').t_onRun(null);
   const port = await f_freePort();
+  // REQ-20261222-006 单实例闸门装配：本实例携带独立登记路径（ATB_SERVER_REGISTRY），验证意图与断言不变。
   const server = liteChildProcess.spawn('atb', ['serve'], {
-    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_SERVER_REGISTRY: '/mock/server-instance/confirm-multi/new-instance-recovery.json' }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });
@@ -428,7 +434,8 @@ test('新实例完成确认后旧测试失败不能回退结果', async function
 
 /**
  * 场景：旧核验测试未结束时，新实例恢复任务，旧核验随后成功。
- * 输入：【命令】挂起测试并让进程启动时间探测返回不一致；【界面】启动核验并打开新实例。
+ * 输入：【命令】挂起测试并让进程启动时间探测返回不一致；【界面】启动核验并打开新实例；
+ *       新实例 serve 携带独立实例登记路径（ATB_SERVER_REGISTRY，REQ-20261222-006 单实例闸门装配）。
  * 预期：中断事件和迟到的核验事件都保留，确认记录仍等待人工处理。
  * 单号：BUG-20260922-004。
  */
@@ -459,8 +466,9 @@ test('新实例恢复时保留中断留痕和旧核验结论', async function te
   // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout）
   mgr.command('node').t_onRun(null);
   const port = await f_freePort();
+  // REQ-20261222-006 单实例闸门装配：本实例携带独立登记路径（ATB_SERVER_REGISTRY），验证意图与断言不变。
   const server = liteChildProcess.spawn('atb', ['serve'], {
-    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_SERVER_REGISTRY: '/mock/server-instance/confirm-multi/verify-recovery.json' }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });
@@ -486,7 +494,8 @@ test('新实例恢复时保留中断留痕和旧核验结论', async function te
 
 /**
  * 场景：任务属主 PID 被复用时，页面展示新实例恢复后的确认任务。
- * 输入：【文件】记录旧启动时间与当前存活 PID 的确认任务；【命令】模拟 ps 返回新的启动时间；【界面】打开新实例。
+ * 输入：【文件】记录旧启动时间与当前存活 PID 的确认任务；【命令】模拟 ps 返回新的启动时间；【界面】打开新实例；
+ *       新实例 serve 携带独立实例登记路径（ATB_SERVER_REGISTRY，REQ-20261222-006 单实例闸门装配）。
  * 预期：启动时间不一致的任务被标记中断。
  * 单号：BUG-20261023-001。
  */
@@ -504,8 +513,9 @@ test('属主 PID 已被复用时新实例恢复历史确认任务', async functi
   });
   t.after(() => owner.kill('SIGKILL'));
   const port = await f_freePort();
+  // REQ-20261222-006 单实例闸门装配：本实例携带独立登记路径（ATB_SERVER_REGISTRY），验证意图与断言不变。
   const server = liteChildProcess.spawn('atb', ['serve'], {
-    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_SERVER_REGISTRY: '/mock/server-instance/confirm-multi/owner-reuse.json' }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });
@@ -652,7 +662,9 @@ test('换轮归档隔离：新一轮记录承接核验写、旧轮归档冻结',
 
 /**
  * 场景：原实例突然退出后，独立注册表和共享注册表实例分别启动。
- * 输入：【文件】隔离项目注册表；【界面】确认任务运行中终止其服务，在新实例重新核验；【命令】挂起测试命令。
+ * 输入：【文件】隔离项目注册表；【界面】确认任务运行中终止其服务，在新实例重新核验；【命令】挂起测试命令；
+ *       两个 serve 各携带独立实例登记路径（ATB_SERVER_REGISTRY，REQ-20261222-006 单实例闸门装配；
+ *       「独立 / 共享」的注册表口径仍是项目注册表 ATB_REGISTRY，验证意图与断言不变）。
  * 预期：独立注册表不触碰任务，共享注册表标记中断，页面可重新核验。
  * 单号：BUG-20261023-001。
  */
@@ -684,8 +696,10 @@ test('原实例退出后第二实例提示确认任务已中断', async function
   // 第二实例 spawn 前摘 node 钩子（serve 需内置虚拟 node 与流式 stdout），共享实例就绪后重挂（重新核验的测试拦截）
   mgr.command('node').t_onRun(null);
   const isolatedPort = await f_freePort();
+  // REQ-20261222-006 单实例闸门装配：两个 serve 各携带独立登记路径（ATB_SERVER_REGISTRY），互不
+  // 串写也覆盖不到页面首实例的缺省登记；「独立 / 共享」验证口径（项目注册表 ATB_REGISTRY）不变。
   const isolated = liteChildProcess.spawn('atb', ['serve'], {
-    cwd: '/mock/isolated-project', env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(isolatedPort), ATB_REGISTRY: '/mock/isolated-registry.json' }),
+    cwd: '/mock/isolated-project', env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(isolatedPort), ATB_REGISTRY: '/mock/isolated-registry.json', ATB_SERVER_REGISTRY: '/mock/server-instance/confirm-multi/isolated-instance.json' }),
   });
   const isolatedClosed = liteChildProcess.waitForClose(isolated);
   t.after(async () => { isolated.kill('SIGKILL'); await isolatedClosed; });
@@ -696,7 +710,7 @@ test('原实例退出后第二实例提示确认任务已中断', async function
   assert.equal(task().status, 'running', '独立注册表实例不能恢复其他项目的任务');
   const port = await f_freePort();
   const server = liteChildProcess.spawn('atb', ['serve'], {
-    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port) }),
+    cwd: i_PROJECT_ROOT, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_SERVER_REGISTRY: '/mock/server-instance/confirm-multi/shared-instance.json' }),
   });
   const closed = liteChildProcess.waitForClose(server);
   t.after(async () => { server.kill('SIGKILL'); await closed; });

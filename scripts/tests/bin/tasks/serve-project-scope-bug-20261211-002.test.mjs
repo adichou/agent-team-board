@@ -10,6 +10,9 @@
 // 默认按模式过滤下发）。复工轮（分析）修订 SC-01：原用例播种已初始化普通项目却断言初始化 200，与生产
 // 「已初始化不覆盖」语义矛盾（红灯证据见 runtime/dispatch/runs/run-20261212-943），改为播种未初始化
 // 普通项目验证初始化入口真实可用，并补「重复初始化 400 且不覆盖」防覆盖伴随断言（与默认模式同语义）。
+// REQ-20261222-006 装配适配（分析轮）：单实例闸门按实例登记文件裁决，本文件每次 serve 启动各携带
+// 独立的 ATB_SERVER_REGISTRY 登记路径（内存卷）——文件级世界里多次真启动互不误判「已有实例」，
+// 断言与验证意图不变。
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import path from 'node:path';
@@ -94,10 +97,19 @@ function f_seedRegistry(file, projects) {
   liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));
 }
 
+// REQ-20261222-006 单实例闸门装配：每次 serve 启动生成独立的实例登记路径（ATB_SERVER_REGISTRY，
+// 规格「检测方式」的测试覆盖项）——文件级 mock 世界里多次真启动互不串写登记，闸门各自看到
+// 「没有实例」，既有场景与断言保持原意图。
+let f_serverRegistrySeq = 0;
+function f_nextServerRegistry() {
+  f_serverRegistrySeq += 1;
+  return `/mock/bug-20261211-002/server-instance/server-${f_serverRegistrySeq}.json`;
+}
+
 // 私有：源码启动（beta 模式）——宿主终端直接以 node 运行真实源码入口，返回 serve 进程结果。
 // 装配同构 serve-beta-mode-req-20261206-002.test.mjs 的 f_betaServe：显式端口经 ATB_PORT 显式传入。
 async function f_betaServe(projectRoot, registryFile, port) {
-  const agent = i_createMockAgent({ projectRoot, env: { ATB_REGISTRY: registryFile, ATB_PORT: String(port) } });
+  const agent = i_createMockAgent({ projectRoot, env: { ATB_REGISTRY: registryFile, ATB_PORT: String(port), ATB_SERVER_REGISTRY: f_nextServerRegistry() } });
   const outcome = await agent.bash(`node '${f_REPO}scripts/atb.mjs' serve`);
   if (outcome.blocked) return { exitCode: null, stdout: '', stderr: `钩子拦截：${outcome.reason}` };
   return outcome.result;
@@ -113,7 +125,7 @@ async function f_defaultServe(projectRoot, registryFile, port) {
   }
   const child = liteChildProcess.spawn('atb', ['serve'], {
     cwd: projectRoot,
-    env: { ...process.env, ATB_REGISTRY: registryFile, ATB_PORT: String(port), PATH: bin + path.delimiter + process.env.PATH },
+    env: { ...process.env, ATB_REGISTRY: registryFile, ATB_PORT: String(port), ATB_SERVER_REGISTRY: f_nextServerRegistry(), PATH: bin + path.delimiter + process.env.PATH },
   });
   let stdout = '';
   let stderr = '';

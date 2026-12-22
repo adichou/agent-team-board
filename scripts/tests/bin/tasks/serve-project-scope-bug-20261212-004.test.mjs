@@ -96,6 +96,15 @@ function f_seedRegistry(file, projects) {
   liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));
 }
 
+// REQ-20261222-006 单实例闸门装配：每次 serve 启动生成独立的实例登记路径（ATB_SERVER_REGISTRY，
+// 规格「检测方式」的测试覆盖项）——文件级 mock 世界里多次真启动互不串写登记，闸门各自看到
+// 「没有实例」，既有场景与断言保持原意图。
+let f_serverRegistrySeq = 0;
+function f_nextServerRegistry() {
+  f_serverRegistrySeq += 1;
+  return `/mock/bug-20261212-004/server-instance/server-${f_serverRegistrySeq}.json`;
+}
+
 // 私有：命令启动（默认模式）——把安装形态源码根按 npm 全局流程装进内存前缀，再经声明的 atb 命令运行
 // serve（bin/atb 包装器注入 --via-wrapper 标记，入口物理路径含 node_modules 段 → 默认模式）。
 async function f_defaultServe(projectRoot, registryFile, port) {
@@ -106,7 +115,7 @@ async function f_defaultServe(projectRoot, registryFile, port) {
   }
   const child = liteChildProcess.spawn('atb', ['serve'], {
     cwd: projectRoot,
-    env: { ...process.env, ATB_REGISTRY: registryFile, ATB_PORT: String(port), PATH: bin + path.delimiter + process.env.PATH },
+    env: { ...process.env, ATB_REGISTRY: registryFile, ATB_PORT: String(port), ATB_SERVER_REGISTRY: f_nextServerRegistry(), PATH: bin + path.delimiter + process.env.PATH },
   });
   let stdout = '';
   let stderr = '';

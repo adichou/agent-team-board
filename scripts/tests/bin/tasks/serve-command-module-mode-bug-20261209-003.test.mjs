@@ -17,6 +17,12 @@
 // 子进程 spawn 未传 env 覆盖」两事实覆盖该语义（EXPECT-05，详见 test-cases.md 边界说明）。
 // BUG-20261216-015 G2 起世界环境在装配处显式声明（剔除 ATB_PORT / ATB_MODE / ATB_SERVICE_LOG），
 // 世界单轨不再隐式同源发起进程环境——由在跑看板服务派生的定时测试不再污染缺省档判定。
+// REQ-20261222-006 装配适配（分析轮）：单实例闸门按实例登记文件裁决，看板自身的每次 serve 启动
+// 各携带独立的 ATB_SERVER_REGISTRY 登记路径（内存卷，f_nextServerRegistry）——文件级世界里多次
+// 真启动互不误判「已有实例」，断言与验证意图不变；命令模块下发的 serve 子进程不带 env 覆盖
+//（EXPECT-05 既有断言），其环境走世界单轨（无 ATB_SERVER_REGISTRY）读缺省登记路径，而缺省路径
+// 在本文件无人写入（看板守护登记随各自独立路径、下发的守护 spawn 一律被拦截不真启动），闸门
+// 同样放行，下发的 serve 仍验证原有意图（模式判定 / 端口档 / 回执 CLI 路径）。
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -121,11 +127,20 @@ function f_seedRegistry(file, projects) {
   liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));
 }
 
+// REQ-20261222-006 单实例闸门装配：看板自身的每次 serve 启动生成独立的实例登记路径
+//（ATB_SERVER_REGISTRY，规格「检测方式」的测试覆盖项）——文件级 mock 世界里多次真启动互不串写
+// 登记，闸门各自看到「没有实例」，既有场景与断言保持原意图。
+let f_serverRegistrySeq = 0;
+function f_nextServerRegistry() {
+  f_serverRegistrySeq += 1;
+  return `/mock/bug-20261209-003/server-instance/server-${f_serverRegistrySeq}.json`;
+}
+
 // 私有：源码启动——宿主终端工具直接以 node 运行真实源码入口（不经安装包装器），显式端口（真实空闲
 // 端口；缺省 7777 档由 EXPECT-02 的拦截观测覆盖，不真绑）。守卫钩子经钩子夹具根的真实副本放行非写入
 // 命令，无需复位钩子世界（复位会重建内存卷，抹掉 /tmp 与本文件的排除清单）。
 async function f_betaServe(projectRoot, registryFile, port) {
-  const env = { ATB_REGISTRY: registryFile, ATB_PORT: String(port) };
+  const env = { ATB_REGISTRY: registryFile, ATB_PORT: String(port), ATB_SERVER_REGISTRY: f_nextServerRegistry() };
   const agent = i_createMockAgent({ projectRoot, env });
   const outcome = await agent.bash(`node '${f_REPO_ENTRY}' serve`);
   if (outcome.blocked) return { exitCode: null, stdout: '', stderr: `钩子拦截：${outcome.reason}` };
@@ -140,7 +155,7 @@ async function f_defaultServe(projectRoot, registryFile, port) {
     const installed = liteChildProcess.spawnSync('npm', ['install', '-g', f_CMDSTART_PKG, '--prefix', f_CMD_PREFIX], { cwd: f_CMDSTART_PKG, encoding: 'utf8' });
     if (installed.status !== 0) throw new Error(`安装形态源码根安装失败：${installed.stderr || installed.stdout}`);
   }
-  const baseEnv = { ...f_ISOLATED_ENV, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + f_ISOLATED_ENV.PATH };
+  const baseEnv = { ...f_ISOLATED_ENV, ATB_REGISTRY: registryFile, ATB_SERVER_REGISTRY: f_nextServerRegistry(), PATH: bin + path.delimiter + f_ISOLATED_ENV.PATH };
   const env = { ...baseEnv, ATB_PORT: String(port) };
   const child = liteChildProcess.spawn('atb', ['serve'], { cwd: projectRoot, env });
   let stdout = '';

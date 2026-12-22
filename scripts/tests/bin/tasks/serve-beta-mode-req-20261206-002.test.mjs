@@ -7,6 +7,9 @@
 // 运行——安装形态源码根建在真实临时目录的 node_modules 路径之下，包装器解析出的入口物理路径
 // 含 node_modules 段，忠实复现 npm 安装产物的启动环境。模式结论经看板公开健康接口 /api/health
 // 独立观测，项目限制经 /api/register、/api/init 与 /api/board 公开接口观测，徽标经浏览器页面观测。
+// REQ-20261222-006 装配适配（分析轮）：单实例闸门按实例登记文件裁决，本文件每次 serve 启动各携带
+// 独立的 ATB_SERVER_REGISTRY 登记路径（内存卷）——文件级世界里多次真启动互不误判「已有实例」，
+// 断言与验证意图不变。
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import path from 'node:path';
@@ -100,6 +103,16 @@ function f_seedRegistry(file, projects) {
   liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));
 }
 
+// REQ-20261222-006 单实例闸门装配：每次 serve 启动生成独立的实例登记路径（ATB_SERVER_REGISTRY，
+// 规格「检测方式」的测试覆盖项）。本文件是文件级 mock 世界、多次真启动看板实例，登记若共用缺省
+// 路径会彼此误判成「已有实例」被闸门拒绝；各启动互不串写登记后，闸门各自看到「没有实例」，既有
+// 场景与断言保持原意图。
+let f_serverRegistrySeq = 0;
+function f_nextServerRegistry() {
+  f_serverRegistrySeq += 1;
+  return `/mock/req-20261206-002/server-instance/server-${f_serverRegistrySeq}.json`;
+}
+
 // 私有：源码启动——宿主终端直接以 node 运行真实源码入口（不经安装包装器），返回 serve 进程结果。
 // 守卫钩子经钩子夹具根的真实副本放行非写入命令，无需复位钩子世界（复位会重建内存卷，抹掉 /tmp
 // 与本文件的排除清单）。
@@ -119,7 +132,7 @@ async function f_betaServe(projectRoot, registryFile, port) {
     }
   }
   try {
-    const env = { ATB_REGISTRY: registryFile };
+    const env = { ATB_REGISTRY: registryFile, ATB_SERVER_REGISTRY: f_nextServerRegistry() };
     if (port !== null) env.ATB_PORT = String(port);
     const agent = i_createMockAgent({ projectRoot, env });
     const outcome = await agent.bash(`node '${f_REPO}scripts/atb.mjs' serve`);
@@ -140,7 +153,7 @@ async function f_defaultServe(projectRoot, registryFile, port) {
     const installed = liteChildProcess.spawnSync('npm', ['install', '-g', f_CMDSTART_PKG, '--prefix', f_CMD_PREFIX], { cwd: f_CMDSTART_PKG, encoding: 'utf8' });
     if (installed.status !== 0) throw new Error(`安装形态源码根安装失败：${installed.stderr || installed.stdout}`);
   }
-  const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + process.env.PATH };
+  const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, ATB_SERVER_REGISTRY: f_nextServerRegistry(), PATH: bin + path.delimiter + process.env.PATH };
   const env = port === null
     ? Object.fromEntries(Object.entries(baseEnv).filter(([name]) => name !== 'ATB_PORT' && name !== 'ATB_MODE'))
     : { ...baseEnv, ATB_PORT: String(port) };
