@@ -32,8 +32,14 @@ ok 2 - 夹具世界 apply_patch 改写状态文件被拦截且不冒补丁解析
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T23:25:21.584Z · /Users/adichou/Documents/src/agent-team-board · c6f000ce84a85c0c0cab420413a292e63127d8e4 · `node --test --test-name-pattern ^(?:夹具副本库模块真实加载且装配的世界按守卫裁决拦截直写|夹具世界 apply_patch 改写状态文件被拦截且不冒补丁解析错误)$ scripts/tests/bin/agent/guard-fixture-load-bug-20261222-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 夹具副本库模块真实加载且装配的世界按守卫裁决拦截直写
+ok 2 - 夹具世界 apply_patch 改写状态文件被拦截且不冒补丁解析错误
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-001/1797981060800-b67a51c5`。
