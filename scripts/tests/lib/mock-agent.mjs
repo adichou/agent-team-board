@@ -66,6 +66,9 @@ function f_ensureHookFixture() {
     'scripts/lib/stack-support/js/lintest-info.mjs',
     'scripts/lib/stack-support/swift/lintest-info.mjs',
     'scripts/lib/stack-support/js/package-info.mjs',
+    // swift/lintest-info 再相对导入 ../../code-scan.mjs（BUG-20261221-011 引入）；该模块
+    // 自身无任何导入是叶子，补一项即闭合闭包（BUG-20261222-001）。
+    'scripts/lib/code-scan.mjs',
   ];
   for (const rel of MODULE_COPIES) {
     const dest = path.join(pluginRoot, rel);
