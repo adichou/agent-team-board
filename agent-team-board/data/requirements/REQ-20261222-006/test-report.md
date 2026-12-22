@@ -38,8 +38,20 @@ ok 8 - SC-08 直接启动 server.mjs 同受单实例约束
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-22T06:11:26.579Z · /Users/adichou/Documents/src/agent-team-board · 099dd5e408d9b4236c31a08e8eddba3dbbb67333 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-22T06:11:27.477Z · /Users/adichou/Documents/src/agent-team-board · 099dd5e408d9b4236c31a08e8eddba3dbbb67333 · `node --test --test-name-pattern ^(?:SC-01 异端口已有实例时 serve 报错退出不另起|SC-02 同端口已有实例时 serve 复用行为不变|SC-03 无实例启动后登记写入本次实例信息|SC-04 并发启动最终只有一个实例运行|SC-05 残留登记按无实例处理并覆盖|SC-06 僵死进程登记报错退出并点名进程号|SC-07 正常退出后登记被清除|SC-08 直接启动 server\.mjs 同受单实例约束)$ scripts/tests/bin/tasks/serve-single-instance-req-20261222-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 异端口已有实例时 serve 报错退出不另起
+ok 2 - SC-02 同端口已有实例时 serve 复用行为不变
+ok 3 - SC-03 无实例启动后登记写入本次实例信息
+ok 4 - SC-04 并发启动最终只有一个实例运行
+ok 5 - SC-05 残留登记按无实例处理并覆盖
+ok 6 - SC-06 僵死进程登记报错退出并点名进程号
+ok 7 - SC-07 正常退出后登记被清除
+ok 8 - SC-08 直接启动 server.mjs 同受单实例约束
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261222-006/1797919589128-af0387f2`。
