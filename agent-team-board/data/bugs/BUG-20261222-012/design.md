@@ -4,13 +4,23 @@
 
 ## 引入来源（源单）
 
-本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
-
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
-
+- 引入来源：BUG-20261222-005（收口零匹配确认不认 Swift Testing 显示名，已合入，提交 0697e64）。该修复在 `worktree-verification.mjs` 的零匹配判定里加了 `i_swiftDisplayNameOf(root, file, method)`，但传入的 `file` 取的是目标分组的 `group.file`——`i_closeoutCases` 按「测试目标」给登记用例分组，`file` 只记该目标下**第一条**登记的路径，后面其他文件的方法仍拿这条路径去查。单号经 `atb show` 核验真实存在。
+- 关联前案：BUG-20261221-011（suite 内用例漏选）修的是过滤实参，本单的过滤实参是对的、用例确实执行了，只是执行确认环节认错文件，两单不重叠。
 ## 根因分析
+
+
+`i_closeoutCases` 收集登记用例时按测试目标分组：`swift` 是 `Map<目标名, { file, target, chains }>`，`chains` 是「方法名 → 类型链」逐方法记录，而 `file` 只在首次建组时赋值一次（`if (!swift.has(key)) swift.set(key, { file: ref.path, … })）。类型链是逐方法算的所以是对的；展示名是在 `f_swiftZeroMatch` 里现查的，入参却用了这个整组共用的 `group.file`：
+
+```js
+const missing = methods.filter((method) => !i_swiftRangeExecuted(…, method, mode, i_swiftDisplayNameOf(root, file, method)));
+// 调用处：f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.file)
+```
+
+只要一个目标下登记了两个以上文件、且某方法所在文件不是第一条，展示名就查错文件。BUG-20261222-005 验证时用的包恰好是单文件登记，没有暴露。
+
+## 方案方向（登记时初步判断，分析阶段定稿）
+
+分组里把「方法 → 登记路径」逐方法记下来（与 `chains` 同形），零匹配判定按方法取自己的路径查展示名；同步、异步两体一起改。不新增依赖，只动 `worktree-verification.mjs` 与它的测试。
 
 ## 方案
 
