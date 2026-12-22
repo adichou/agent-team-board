@@ -32,8 +32,14 @@ ok 2 - SC-02 合回验证以参数化汇总行为执行确认依据
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T23:08:12.563Z · /Users/adichou/Documents/src/agent-team-board · 633f40c5ebd7501137164e0b742838e669449b44 · `node --test --test-name-pattern ^(?:SC-01 合回验证确认参数化用例的通过输出|SC-02 合回验证以参数化汇总行为执行确认依据)$ scripts/tests/bin/tasks/swift-parameterized-output-bug-20261222-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 合回验证确认参数化用例的通过输出
+ok 2 - SC-02 合回验证以参数化汇总行为执行确认依据
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-013/1797980402062-0a730806`。
