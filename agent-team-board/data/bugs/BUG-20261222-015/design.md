@@ -6,11 +6,30 @@
 
 本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+- 引入来源：BUG-20261221-008（翻转根文档收口默认值时新增 `atb:root-docs-hold` 反向声明与 `f_heldRootDocsOf` 解析，设计文档「方案」第 1、2 条）。它复用的带回机制来自更早的 REQ-20261213-003（未登记根文档带回主仓）；修复阶段用 `git log -S` 复核后再定最终归属
 
 ## 根因分析
+
+这不是实现错误，是特性本身与当前产品方向不符：
+
+- 声明把根文档改动送回「带回主仓保持未提交」的路径，而这条路径在主仓文件后续被改时没有出路（BUG-20261222-014 的卡死就发生在这里）。
+- 默认值翻转后它已无实际使用者，却让代码里多一条需要维护和测试的分支。
+
+## 登记时统计的引用位置（修复阶段以实际检索为准）
+
+源码与文档：
+
+- `scripts/lib/worktree.mjs`：`f_heldRootDocsOf`、路径分组的 `heldRootDocs` 参数、回执去向 `held`
+- `AGENTS.md`、`AGENTS_en.md`：「根第一层文档收口去向」一段
+- `skills/atb-req/SKILL.md`、`skills/atb-req/closeout.md`、`skills/atb-req/batch.md`
+
+测试（5 个文件）：
+
+- `scripts/tests/bin/tasks/root-doc-default-closeout-bug-20261221-008.test.mjs`
+- `scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs`
+- `scripts/tests/bin/agent/worktree-cleanup-release-bug-20261204-004.test.mjs`
+- `scripts/tests/bin/commands/root-doc-default-docs-bug-20261221-008.test.mjs`
+- `scripts/tests/bin/commands/root-doc-closeout-guide-bug-20261218-025.test.mjs`
 
 ## 方案
 
