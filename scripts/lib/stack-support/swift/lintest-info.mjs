@@ -491,17 +491,32 @@ export function i_swiftRangeTargetOf(projectRoot) {
   return targets.length === 1 ? targets[0].name : null;
 }
 
+// 私有（BUG-20261222-013）：把展示名转成正则字面（转义元字符）——展示名与登记方法源码
+// @Test("…") 字面比对，不做模糊匹配；含正则元字符的名字（括号、点等）按字面参与前缀比对。
+function f_escapeRe(text) {
+  return String(text ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 // 内部：范围执行输出是否确认方法已执行（退出码 0 的放行前提，零匹配不假通过）：优先认该
 // 方法的 ✔/✘ 执行记录；V2 插件范围执行在输出没有方法级记录时，认「✔ Test run with N tests
 // passed（N ≥ 1）」的轮次汇总为已执行证据，N = 0（真零匹配）仍判失败。
+// 展示名分支（BUG-20261222-013）确认形态四种——参数化用例（@Test(arguments:)）汇总行在
+// 展示名之后多「with N test cases」段，✔/✘ 与通过/失败组合全认：
+//   ✔ Test "展示名" passed / ✔ Test "展示名" with N test cases passed
+//   ✘ Test "展示名" failed / ✘ Test "展示名" with N test cases failed
+// 「已执行」与「通过与否」解耦，失败由命令退出码表达；整行前缀精确比对，N 为正整数，
+// `✘ Test case … recorded an issue` 单条行不满足任何前缀、不误当整例执行确认。
 export function i_swiftRangeExecuted(output, method, mode, displayName = null) {
   const text = String(output ?? '');
   if (i_swiftCaseExecuted(text, method)) return true;
-  if (displayName && text.split('\n').some((line) => {
-    const record = line.trimStart();
-    return record.startsWith(`✔ Test "${displayName}" passed`)
-      || record.startsWith(`✘ Test "${displayName}" failed`);
-  })) return true;
+  if (displayName) {
+    const name = f_escapeRe(displayName);
+    const summary = new RegExp(
+      `^✔ Test "${name}" (?:with [1-9]\\d* test cases )?passed`
+        + `|^✘ Test "${name}" (?:with [1-9]\\d* test cases )?failed`,
+    );
+    if (text.split('\n').some((line) => summary.test(line.trimStart()))) return true;
+  }
   if (mode === 'v2') return /✔\s+Test run with [1-9]\d* tests? passed/.test(text);
   return false;
 }
