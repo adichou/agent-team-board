@@ -7,6 +7,9 @@
 import { i_recordLegacyRecovery } from './lib/legacy-recovery.mjs';
 // REQ-20261206-002 beta/默认双模式：serve 进程内判定启动模式，缺省端口与守护进程模式结论共用同一口径
 import { i_isValidMode, i_launchModeOf, i_modeDefaultPort, i_MODE_ENV, i_stripWrapperLaunchFlag } from './lib/launch-mode.mjs';
+// REQ-20261222-006 看板服务单实例互斥：serve 启动前查实例登记（异端口已有实例 / 僵死进程报错退出，
+// 同端口与残留登记放行走既有探活流程），判定与报错文案与 server.mjs 共用同一份实现
+import { i_assertSingleInstance, i_instanceGateMessage } from './lib/server-instance.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
 // 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 liteProcess.mock
@@ -161,7 +164,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb move <BUG-ID> [--req <REQ-ID>|--standalone]
                                                移动 Bug 归属
   atb prune-locks [--dry-run]                  清理失效认领锁（条目不在办/不存在/已过期的锁）
-  atb serve [--port N] [--open] [--log FILE]   后台启动看板服务；--open 同时打开系统浏览器
+  atb serve [--port N] [--open] [--log FILE]   后台启动看板服务（本机只允许一个实例）；--open 同时打开系统浏览器
 
   atb refine next [--by 会话]                子 Agent 领取一项（并行 ≤3：不同子代理同时领取不同条目；在途满 3 提示等待回执；领取即开新一轮）
   atb refine done <RUN-ID> --summary <要点>  完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；
@@ -2202,6 +2205,11 @@ async function f_runCmd(rest) {
 }
 
 // ---------- serve：一键启动看板服务（REQ-20260902-003） ----------
+// REQ-20261222-006 单实例互斥：本机同一时刻只允许一个看板服务实例——启动前先查实例登记
+// （~/.agent-team-board/server.json，ATB_SERVER_REGISTRY 可覆盖；判定与报错文案与 server.mjs
+// 共用 lib/server-instance.mjs）：异端口已有实例或僵死进程（登记进程号存在但不响应健康检查）
+// 报错退出、不起第二个；端口相同（已运行则复用 / 版本过旧自动重启，行为不变）与残留登记
+// （进程号已不存在，由新实例覆盖登记）放行。并发启动的原子性由守护进程的登记认领闸兜底。
 // 探活经 lite-http 门面（默认原样转发 node:http，生产行为不变）；测试可 mock() 换入内存实现
 // 注入错误响应（如 500 模拟心跳接口不可达）——同进程同实例，无需改 f_serveCmd 逻辑。
 const http = await import('litenvi-node/lite-http.mjs');
@@ -2302,7 +2310,7 @@ const f_waitPortFree = async (port, timeoutMs = 10_000) => {
 async function f_serveCmd(rest) {
   const { pos, opts } = f_parseOpts(rest, new Set(['port', 'log']));
   if (opts.help || opts.h) {
-    console.log('用法：atb serve [--port N] [--open] [--log FILE]\n后台启动看板服务（已运行则复用；版本过旧时自动重启）；--open 同时用系统浏览器打开当前项目看板。');
+    console.log('用法：atb serve [--port N] [--open] [--log FILE]\n后台启动看板服务（已运行则复用；版本过旧时自动重启；本机同一时刻只允许一个实例，发现另一端口的实例直接报错）；--open 同时用系统浏览器打开当前项目看板。');
     return;
   }
   // REQ-20261206-002：模式在 serve 进程内判定（源码启动=beta、命令启动=default，口径见
@@ -2315,6 +2323,16 @@ async function f_serveCmd(rest) {
   // 复制时机：serve 先刷新 runtime/skills（看板生成的提示词引用项目内运行时技能路径），再探活启动。
   if (dataDir) i_refreshRuntimeSkills(projectRoot);
   const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
+
+  // REQ-20261222-006：单实例闸门——本机同一时刻只允许一个看板服务实例。登记指向的已有实例
+  // 与本次端口不同（或登记进程存活但不响应健康检查的僵死进程）时直接报错退出，不另起第二个；
+  // 端口相同与残留登记（进程已死）放行，走下方既有探活流程（已运行则复用 / 版本过旧自动重启）。
+  // 并发窗口的最终裁决由守护进程在登记认领闸内重做（lib/server-instance.mjs）。
+  const instanceGate = await i_assertSingleInstance({ port });
+  if (!instanceGate.ok) {
+    console.error(i_instanceGateMessage(instanceGate));
+    liteProcess.exit(1);
+  }
 
   // 探活：已运行 → 校验版本（过旧自动重启，否则复用）
   let health = await f_probeHealth(port);

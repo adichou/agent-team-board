@@ -5,8 +5,13 @@ import { i_withBrowserVendorResource } from './lib/browser-timer-resource.mjs';
 // Status Board 本地服务 —— 零依赖 Node http，默认端口 8888。
 // 单服务多项目：所有数据 API 支持 ?project=<项目根绝对路径>，
 // 未传时用默认项目（注册表第一项，首启以启动目录播种）。
-// 人工专属状态（accepted / planned / done / 驳回）通过本服务的 API 由人在网页上操作；
+// 人工专属状态（accepted / planned / done）通过本服务的 API 由人在网页上操作；
 // Agent 侧的 Bash 调用会被 hooks/state-guard.mjs 拦截。
+// REQ-20261222-006 单实例互斥：本机同一时刻只允许一个看板服务实例（atb serve 与直接启动本文件
+// 同受约束）——启动前查实例登记（~/.agent-team-board/server.json，ATB_SERVER_REGISTRY 可覆盖；
+// 判定与报错文案在 lib/server-instance.mjs）：异端口已有实例或僵死进程（登记进程号存在但不响应
+// 健康检查）报错退出；端口相同与残留登记（进程号已不存在）放行。listen 成功后写入本实例登记，
+// 优雅关停（SIGINT/SIGTERM）时清除；并发启动经登记认领闸（O_EXCL 锁）原子化，最终只有一个实例。
 
 // http 经 lite-http 门面（默认原样转发 node:http，生产行为不变）；测试 mock() 时服务落
 // 内存路由——spawn 内存执行本入口后，loopback 探活/请求直接拿到真实路由代码的回包。
@@ -104,6 +109,9 @@ import {
 import { i_beginPerfRequest, i_endPerfRequest, i_installSyncCommandLogging, i_runInRequest, i_startPerfBlockWatch } from './lib/perf-log.mjs';
 // REQ-20261206-002 beta/默认双模式：serve 把判定结论经环境传入，未拿到有效结论时按同口径兜底自判
 import { i_isValidMode, i_launchModeOf, i_MODE_ENV } from './lib/launch-mode.mjs';
+// REQ-20261222-006 看板服务单实例互斥：启动闸门（异端口已有实例 / 僵死进程报错退出）、启动成功
+// 写实例登记、正常退出清除登记——判定与报错文案与 atb serve 共用同一份实现（lib/server-instance.mjs）
+import { i_assertSingleInstance, i_clearServerRegistration, i_instanceGateMessage, i_registerServerInstance, i_serverRegistryPath } from './lib/server-instance.mjs';
 
 const HOST = process.env.ATB_HOST || '127.0.0.1';
 const cwd = liteProcess.cwd();
@@ -4487,11 +4495,36 @@ const server = liteServer.createServer(i_withBrowserVendorResource((req, res) =>
 i_installSyncCommandLogging();
 i_startPerfBlockWatch();
 
-function f_onListening() {
+async function f_onListening() {
   console.log(`agent-team-board Status Board → http://${HOST}:${PORT}`);
   console.log(`  默认项目：${f_defaultProjectRoot()}`);
   console.log(`  数据：${i_dataDirFrom(f_defaultProjectRoot()) || '（未初始化，可在网页上点「初始化」）'}`);
   console.log(`  已知项目：${f_loadRegistry().projects.join(' ; ') || '（无）'}`);
+  // REQ-20261222-006：启动成功即登记本实例（进程号 / 端口 / 构建根 / 模式 / 启动时间 / 健康地址），
+  // 其他启动凭这份登记执行单实例闸门；并发认领在登记闸内原子完成——被并发占先且对方是存活异端口
+  // 实例时让位退出（最终只有一个实例完成登记）。让位退出经定时器边界触发（listen 回调是异步函数，
+  // 退出意图不能以 rejecting promise 形式逸出回调）；登记写入失败（磁盘不可写等）只留日志、不拒绝
+  // 启动：服务本身可用，缺登记的代价是其他启动感知不到本实例（与改动前行为一致）。
+  let registered;
+  try {
+    registered = await i_registerServerInstance({
+      pid: SERVER_PID,
+      port: PORT,
+      buildRoot: i_executingBuildIdentity().root,
+      mode: SERVER_MODE,
+      startedAt: SERVER_STARTED_AT,
+      healthUrl: `http://127.0.0.1:${PORT}/api/health`, // 探测地址恒写回环：监听地址可能是 0.0.0.0
+    });
+  } catch (e) {
+    console.error(`  实例登记写入失败（服务继续运行，其他启动感知不到本实例）：${e && e.message ? e.message : e}`);
+    registered = { ok: true };
+  }
+  if (!registered.ok) {
+    console.error(i_instanceGateMessage(registered));
+    setTimeout(() => process.exit(1), 0).unref?.(); // 假世界经定时器错误边界按退出码收场；下一行先停掉本实例的恢复步骤
+    return;
+  }
+  console.log(`  实例登记：${i_serverRegistryPath()}`);
   // BUG-20261219-001：登记「合回落账置为已合入后刷新版本稳定性」钩子（幂等）——服务进程内的
   // 确认补交与 cron 空闲补做合回走异步落账通路，不登记则旧判定无人刷新；CLI 侧由 atb.mjs
   // 入口各自登记，两条入口覆盖全部合回通路。
@@ -4568,6 +4601,22 @@ server.on('error', (e) => {
   process.exit(1);
 });
 
+// REQ-20261222-006：listen 前先过单实例闸门——登记指向的已有实例与本次端口不同（或僵死进程）
+// 时报错退出，不绑定端口、不另起新实例；端口相同与残留登记放行（同端口已有实例由 EADDRINUSE
+// 报错兜底，行为与现在完全一致）。并发窗口的最终裁决在 listen 回调的登记认领闸内重做。
+// 闸门等待经模块顶层 await（求值链上的拒绝由运行时按退出码收场）；探测自身失败与闸门拒绝同一
+// 出口：报错退出，不启动服务。
+let f_instanceGate;
+try {
+  f_instanceGate = await i_assertSingleInstance({ port: PORT });
+} catch (e) {
+  console.error(`单实例检测失败，未启动看板服务：${e && e.message ? e.message : e}`);
+  process.exit(1); // 真实世界立即退出；lite 假世界以 ProcessExitError 随模块求值失败上抛，按退出码收场
+}
+if (!f_instanceGate.ok) {
+  console.error(i_instanceGateMessage(f_instanceGate));
+  process.exit(1); // 同上：假世界经 ProcessExitError 沿模块求值链上抛，不经由脱离求值链的回调
+}
 server.listen(PORT, HOST, f_onListening);
 
 // 优雅关停：停止取单 → 取消受管执行并等收尾（有界）→ 落盘退出。
@@ -4578,6 +4627,10 @@ server.listen(PORT, HOST, f_onListening);
 const shutdownForceMs = Number(process.env.ATB_SHUTDOWN_FORCE_MS) > 0 ? Number(process.env.ATB_SHUTDOWN_FORCE_MS) : 20_000;
 async function f_shutdownServer() {
   setTimeout(() => process.exit(0), shutdownForceMs).unref();
+  // REQ-20261222-006：正常退出先清本实例登记（只清 pid 与自己一致的，防误删后起实例的登记）
+  // ——放在关停等待之前：紧随其后的重启（serve 过旧自动重启）不致把本进程误判成僵死实例。
+  // 清除入口内部不抛（读取失败按无登记、删除失败留待下次启动自愈），关停路径不为它加错误分支。
+  i_clearServerRegistration(SERVER_PID);
   // BUG-20260915-008：终止运行中的核验/确认测试子进程（整组终止防孤儿测试执行器；
   // 账本遗留 running 由下次启动的恢复核对标记 interrupted，不出现「测试跑完但确认没落账」的中间态）
   for (const child of confirmTaskChildren) {
