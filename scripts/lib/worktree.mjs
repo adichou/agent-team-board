@@ -47,7 +47,7 @@ import { i_markItemMerged, i_runPostMergeHooks } from './merged-status.mjs';
 import { i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
 // BUG-20261218-005 合回后依赖安装自动恢复本地调试链接：安装前取调试库清单、安装成功后经
 // 统一应用通道恢复（dep-debug.mjs 只引 core-base 与 task-settings，不回引本模块，无依赖循环）。
-import { i_applyDepDebug, i_depDebugView } from './dep-debug.mjs';
+import { i_alignWorktreeDepDebug, i_applyDepDebug, i_depDebugView } from './dep-debug.mjs';
 // BUG-20261218-013 调度执行构建一致性校验：合回体在「合回前验证通过、即将写 dev」的点位
 // 校验执行构建与项目（或承载服务）同源。叶子模块（core-base + litenvi 门面），不构成依赖循环。
 import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
@@ -336,6 +336,13 @@ export function i_ensureWorktreeForClaim({ dataDir, projectRoot, itemId }) {
         prev.syncConflicts = syncConflicts;
       }
       f_saveWorktree(dataDir, prev);
+      // BUG-20261222-016：复工复用已有工作区时，工作区自己的 node_modules 实体目录会遮蔽存放根
+      // 的共享链接，项目根的调试链接在工作区内不再可见（解析命中已发布版本）——自动把「项目根
+      // 处于调试中 ∩ 工作区清单声明」的库经统一应用通道装进工作区。无需对齐（没有自己的
+      // node_modules / 根上无调试库 / 交集为空）时零命令静默跳过，不出提示行；对齐失败不阻断
+      // 认领，⚠ 行点名库与原因（Agent 可用 atb deps sync <条目ID> 补救）。
+      try { i_alignWorktreeDepDebug({ projectRoot: root, worktreePath: wtPath, dataDir }); }
+      catch (alignError) { console.warn(`⚠ 工作区依赖库调试对齐失败（不阻断认领）：${alignError.message}`); }
       return { path: wtPath, branch, state: 'active', bookmark: prev.bookmark || null, syncConflicts, baselineSync };
     }
   }

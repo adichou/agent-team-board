@@ -102,11 +102,13 @@ function f_isLinkedPackage(projectRoot, name) {
 // 看板之外的方式装入或换回——无参数 npm install、git 切分支改写 node_modules——时，下一次拉
 // 清单立即如实反映，不出现「显示打开、实际跑的是 npm 版本」的脱节）；SwiftPM 栈只认任务设置
 //（swift package edit 不产生 node_modules 链接，链接判定不适用）。
-export function i_depDebugView(projectRoot, dataDir) {
+export function i_depDebugView(projectRoot, dataDir, { relativeBase } = {}) {
   const depDebug = i_loadTaskSettings(dataDir).depDebug;
-  // Node 栈的 debug 只认磁盘（每次拉清单现算，检测不缓存）；保存的记录不再参与显示
+  // Node 栈的 debug 只认磁盘（每次拉清单现算，检测不缓存）
   const isDebugOf = (name) => f_isLinkedPackage(projectRoot, name);
-  const parentDir = f_resolveParentDir(projectRoot, depDebug.parentDir);
+  // 父目录的相对路径按「项目根」解析（relativeBase，缺省即入参根）：安装目标可以是条目工作区
+  // 这类工作目录，但开发目录在哪里始终相对项目根（BUG-20261222-016 工作区对齐复用本识别）。
+  const parentDir = f_resolveParentDir(relativeBase || projectRoot, depDebug.parentDir);
   const hasPkg = fs.existsSync(path.join(projectRoot, 'package.json'));
   const hasSwift = fs.existsSync(path.join(projectRoot, 'Package.swift'));
   let xcodeOnly = false;
@@ -164,8 +166,12 @@ function f_runToolCommand(projectRoot, tool, argv, label, on) {
 // swift package edit / end-edit 逐库执行，不涉及 node_modules，不受上述影响。
 // 返回 { on: [库名], off: [库名] }（本次落实为打开 / 关闭的库）。校验失败抛 i_AtbError（含库名与
 // 原因），开关保持原状；机制命令成功且回读通过后才落盘，不产生半截状态。
-export function i_applyDepDebug(projectRoot, dataDir, desired = {}) {
-  const view = i_depDebugView(projectRoot, dataDir);
+// options（均可省，BUG-20261222-016 工作区对齐复用本通道时传入）：
+// - relativeBase：父目录相对路径的解析基准，缺省为入参根（工作区对齐传项目根，开发目录识别
+//   与项目根同口径）；
+// - targetLabel：手动恢复 / 手动执行指引里点名的安装目标（缺省「项目根」；工作区对齐点名工作区）。
+export function i_applyDepDebug(projectRoot, dataDir, desired = {}, { relativeBase, targetLabel = '项目根' } = {}) {
+  const view = i_depDebugView(projectRoot, dataDir, { relativeBase });
   const saved = i_loadTaskSettings(dataDir).depDebug.deps;
   const byName = new Map(view.deps.map((d) => [d.name, d]));
   for (const [name, on] of Object.entries(desired)) {
@@ -206,14 +212,14 @@ export function i_applyDepDebug(projectRoot, dataDir, desired = {}) {
   for (const dep of offNode) {
     if (f_isLinkedPackage(projectRoot, dep.name)) f_runToolCommand(projectRoot, 'npm', ['update', dep.name], dep.name, false);
     if (f_isLinkedPackage(projectRoot, dep.name)) {
-      throw new i_AtbError(`${dep.name} 关闭调试模式失败：npm install 与 npm update ${dep.name} 执行后 node_modules/${dep.name} 仍是本地链接。请在项目根手动恢复：npm install ${dep.name}@<package.json 里声明的版本>`);
+      throw new i_AtbError(`${dep.name} 关闭调试模式失败：npm install 与 npm update ${dep.name} 执行后 node_modules/${dep.name} 仍是本地链接。请在${targetLabel}手动恢复：npm install ${dep.name}@<package.json 里声明的版本>`);
     }
   }
   // 回读校验二：要打开的 Node 库必须都是本地链接，否则整批不落盘
   const notLinked = onNode.filter((d) => !f_isLinkedPackage(projectRoot, d.name));
   if (notLinked.length) {
     const names = notLinked.map((d) => d.name).join('、');
-    throw new i_AtbError(`${names} 打开调试模式失败：npm 执行成功后 node_modules 下仍不是本地链接。请在项目根手动执行：npm install --no-save ${notLinked.map((d) => d.devDir).join(' ')}`);
+    throw new i_AtbError(`${names} 打开调试模式失败：npm 执行成功后 node_modules 下仍不是本地链接。请在${targetLabel}手动执行：npm install --no-save ${notLinked.map((d) => d.devDir).join(' ')}`);
   }
 
   const patch = {};
@@ -231,4 +237,61 @@ export function i_setDepDebug(projectRoot, dataDir, name, on) {
   const result = i_applyDepDebug(projectRoot, dataDir, { [name]: on });
   const dep = i_depDebugView(projectRoot, dataDir).deps.find((d) => d.name === name);
   return { ...dep, debug: on, applied: result.on.includes(name) || result.off.includes(name) };
+}
+
+// 私有：node_modules/<库名> 是否为「可解析的本地链接」——是符号链接、且能穿过链接读到其内
+// 清单文件才算；残链（链接在、目标没了）statSync 抛 ENOENT 按不可解析。比 f_isLinkedPackage
+// 的链接形态检查严一步，供工作区对齐完成后的逐库回读（BUG-20261222-016）。
+function f_isResolvableLinkedPackage(targetRoot, name) {
+  try {
+    return fs.lstatSync(path.join(targetRoot, 'node_modules', name)).isSymbolicLink()
+      && fs.statSync(path.join(targetRoot, 'node_modules', name, 'package.json')).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// 内部：把「项目根处于本地调试中 ∩ 工作区清单声明」的库对齐进条目工作区（BUG-20261222-016）。
+// 背景：工作区自己的 node_modules 实体目录会遮蔽认领时建在存放根的共享链接，项目根的调试链接
+// 在工作区内不再可见。两个触发点共用本入口：认领 / 续认 / 复工复用已有工作区时的自动对齐
+// （scripts/lib/worktree.mjs），与手动命令 atb deps sync <条目ID>（装完依赖后的补救入口）。
+// - 对齐对象取信源与设置页同源：项目根 node_modules 磁盘链接形态为准（BUG-20261217-027），
+//   且须能识别到开发目录（任务设置 depDebug.parentDir，相对路径按项目根解析）；工作区清单
+//   未声明的库不装（不引入清单之外的链接）。
+// - 安装走 i_applyDepDebug 统一应用通道（与项目根同一机制）：单条 npm install --no-save 带全部
+//   开发目录（逐库多条会互相冲掉，BUG-20261217-022）、清单与锁文件逐字节不变、机制命令失败或
+//   回读不过即失败，不产生半截状态（EXPECT-02 / EXPECT-03）。
+// - 工作区没有自己的 node_modules 实体目录（不存在或仍是链接）时零命令跳过：解析沿存放根共享
+//   链接已命中项目根，能直接看到调试链接；在工作区跑安装反而会造出遮蔽共享链接的实体目录
+//  （EXPECT-04）。
+// 返回 { action:'align', on:[库名] } 或 { action:'skip', reason:'no-node-modules'|'empty', detail? }
+//（skip 供调用方决定说明文案：手动命令附一句无需对齐，认领时刻一律静默）；失败抛 i_AtbError
+//（点名库 + 手动指引）。只对 Node 栈生效：SwiftPM 的 swift package edit 不产生工作区遮蔽问题
+//（UC-02，不在本单）。
+export function i_alignWorktreeDepDebug({ projectRoot, worktreePath, dataDir }) {
+  const rootPath = path.resolve(projectRoot);
+  const wtPath = path.resolve(worktreePath);
+  let ownModules = false;
+  try {
+    ownModules = fs.lstatSync(path.join(wtPath, 'node_modules')).isDirectory();
+  } catch {
+    ownModules = false; // 不存在或不可读：按没有自己的 node_modules 处理（零命令跳过）
+  }
+  if (!ownModules) return { action: 'skip', reason: 'no-node-modules' };
+  const debugged = new Map(i_depDebugView(rootPath, dataDir).deps
+    .filter((d) => d.stack === 'node' && d.debug && d.devDir)
+    .map((d) => [d.name, d.devDir]));
+  if (!debugged.size) return { action: 'skip', reason: 'empty', detail: '项目根没有处于本地调试中的库（或三方库父目录未配置）' };
+  const declared = new Set(i_depDebugView(wtPath, dataDir, { relativeBase: rootPath }).deps
+    .filter((d) => d.stack === 'node').map((d) => d.name));
+  const names = [...debugged.keys()].filter((n) => declared.has(n));
+  if (!names.length) return { action: 'skip', reason: 'empty', detail: '工作区依赖清单与项目根调试中的库没有交集' };
+  i_applyDepDebug(wtPath, dataDir, Object.fromEntries(names.map((n) => [n, true])), { relativeBase: rootPath, targetLabel: `工作区 ${wtPath}` });
+  // 机制回读（链接形态）之上再按工作区口径回读一次：链接必须能解析到开发目录（残链按失败点名）
+  const broken = names.filter((n) => !f_isResolvableLinkedPackage(wtPath, n));
+  if (broken.length) {
+    throw new i_AtbError(`${broken.join('、')} 对齐工作区失败：npm 执行成功后工作区 node_modules 下不是可解析的本地链接。`
+      + `请在工作区 ${wtPath} 手动执行：npm install --no-save ${broken.map((n) => debugged.get(n)).join(' ')}`);
+  }
+  return { action: 'align', on: names };
 }

@@ -40,7 +40,7 @@ import { i_refreshRuntimeSkills } from './lib/skills-runtime.mjs';
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
 // REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与设置页共用同一核心与落盘通道）
-import { i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
+import { i_alignWorktreeDepDebug, i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
 import { i_checkCaseRegistration } from './lib/case-registration.mjs';
 // REQ-20261201-003 规格映射核对：report（含 --dry-run）在登记检查之后核对 README 规格与用例文档的逐项对应
@@ -161,6 +161,7 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb show <ID>                                查看条目详情（--json 输出 JSON）
   atb deps list [--json]                       列出项目依赖清单与各库调试状态（--json 输出 JSON）
   atb deps debug <库名> --on|--off             打开/关闭依赖库本地调试模式（与设置页同一通道）
+  atb deps sync <条目ID>                       把项目根调试中的库对齐进该条目工作区（装完依赖后补救入口）
   atb move <BUG-ID> [--req <REQ-ID>|--standalone]
                                                移动 Bug 归属
   atb prune-locks [--dry-run]                  清理失效认领锁（条目不在办/不存在/已过期的锁）
@@ -1689,13 +1690,18 @@ async function f_commitCmd(rest) {
 // ---------- 依赖库本地调试（REQ-20261216-004）：deps 子命令 ----------
 // Agent 与人工共用的查询与开关通道：list 输出当前项目依赖清单与各库调试状态；debug 打开 /
 // 关闭某库的本地调试模式，与设置页「依赖库调试」开关同一落盘、同一机制命令（npm install
-// --no-save / npm install / swift package edit / end-edit）。识别与机制细节在 lib/dep-debug.mjs。
+// --no-save / npm install / swift package edit / end-edit）；sync 把项目根调试中的库对齐进
+// 条目工作区（BUG-20261222-016：工作区自己的 node_modules 会遮蔽存放根共享链接，认领时刻
+// 已自动补一次，装完依赖后的补救靠本命令）。识别与机制细节在 lib/dep-debug.mjs。
 
 const DEPS_USAGE = `用法：
   atb deps list [--json]            列出当前项目依赖清单与各库调试状态（--json 输出与
                                     GET /api/dep-debug/list 同构的 JSON）
   atb deps debug <库名> --on|--off  打开 / 关闭该库的本地调试模式（与设置页同一通道；
-                                    成功回显执行结果，失败输出人话原因并以非 0 退出码结束）`;
+                                    成功回显执行结果，失败输出人话原因并以非 0 退出码结束）
+  atb deps sync <条目ID>            把「项目根处于调试中 ∩ 工作区清单声明」的库经统一应用通道
+                                    对齐进该条目工作区（主仓根执行；在条目工作区内安装或重装
+                                    依赖后调用；失败点名库并附手动指引，非 0 退出）`;
 
 const f_depStackLabel = (stack) => (stack === 'node' ? 'Node' : 'SwiftPM');
 
@@ -1735,6 +1741,22 @@ function f_depsCmd(rest) {
     const mechanism = dep.stack === 'node' ? (on ? 'npm install --no-save' : 'npm install') : (on ? 'swift package edit' : 'swift package end-edit');
     const detail = dep.applied === false ? `${f_depStackLabel(dep.stack)} · 磁盘已是要的状态，无需执行命令` : `${f_depStackLabel(dep.stack)} · ${mechanism}`;
     console.log(`✓ 已${on ? '开启' : '关闭'} ${dep.name} 的调试模式（${detail}）`);
+    return;
+  }
+
+  // 工作区对齐（BUG-20261222-016）：在主仓根执行，把项目根调试中的库装进条目工作区——
+  // Agent 在工作区内安装或重装依赖（npm install / npm ci）后的补救入口。对齐动作、回读
+  // 校验与失败点名都在 i_alignWorktreeDepDebug（与项目根同一机制通道）；失败经 f_die 非 0 退出。
+  if (sub === 'sync') {
+    const id = pos[0];
+    if (!id) f_die(DEPS_USAGE);
+    const wt = i_readWorktree(dataDir, id);
+    if (!wt?.path) f_die(`${id} 没有独立的条目工作区（未认领过或非 git 项目），无需对齐`);
+    if (!fs.existsSync(wt.path)) f_die(`条目工作区目录不存在：${wt.path}（已停放或已清理时无需对齐；复工认领后目录会重建）`);
+    const r = i_alignWorktreeDepDebug({ projectRoot, worktreePath: wt.path, dataDir });
+    if (r.action === 'align') console.log(`✓ 已把 ${r.on.join('、')} 的本地调试链接对齐进工作区 ${wt.path}`);
+    else if (r.reason === 'no-node-modules') console.log('无需对齐：工作区还没有自己的 node_modules（依赖解析沿存放根共享链接已能看到调试链接）');
+    else console.log(`无需对齐：${r.detail}`);
     return;
   }
 
