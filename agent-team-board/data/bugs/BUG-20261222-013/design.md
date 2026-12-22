@@ -4,13 +4,24 @@
 
 ## 引入来源（源单）
 
-本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
-
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+- 引入来源：BUG-20261222-005（收口零匹配确认不认 Swift Testing 显示名，已合入，提交 0697e64）。该修复在 `lintest-info.mjs` 的 `i_swiftRangeExecuted` 里按展示名确认执行，判定条件是行首为 `✔ Test "展示名" passed` 或 `✘ Test "展示名" failed`。参数化用例通过时的输出在展示名之后多了 `with N test cases`，前缀对不上。单号经 `atb show` 核验真实存在。
+- 关联：BUG-20261222-012 是同一次修复的另一处缺口（查展示名用错文件），两单根因不同、可独立修复。
 
 ## 根因分析
+
+
+`i_swiftRangeExecuted`（`scripts/lib/stack-support/swift/lintest-info.mjs`）的展示名分支：
+
+```js
+return record.startsWith(`✔ Test "${displayName}" passed`)
+  || record.startsWith(`✘ Test "${displayName}" failed`);
+```
+
+Swift Testing 对参数化用例的汇总行格式是 `✔ Test "展示名" with N test cases passed` / `✘ Test "展示名" with N test cases failed`，`passed` / `failed` 前面多了 `with N test cases`，`startsWith` 不成立。BUG-20261222-005 验证时只覆盖了不带参数的用例。
+
+## 方案方向（登记时初步判断，分析阶段定稿）
+
+展示名分支兼容两种形态：`✔/✘ Test "展示名" passed|failed` 与 `✔/✘ Test "展示名" with N test cases passed|failed`，N 为正整数；仍按整行精确比对，不做子串匹配。不新增依赖，只动 `lintest-info.mjs` 与它的测试。
 
 ## 方案
 
