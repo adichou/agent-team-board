@@ -1,9 +1,11 @@
 // 项目级 litenvi 提示词策略：模式与技术栈判定只有一处，提示词只给判定结果、技术栈与技能文件路径
 //（REQ-20261211-010 SPEC-04/16——策略文字移入技能的 v1/v2 与 tech/ 文件，提示词与技能不重复）。
 // 生效模式 = 人工指定值（任务设置 litenvi 分区，REQ-20261214-004）优先，未人工指定回落项目清单
-// 实际声明推导（REQ-20261031-001 起清单是缺省事实源）：Node 看 package.json、Swift 看 Package.swift；
+// 实际声明推导（REQ-20261031-001 起清单是缺省事实源）：Node 看 package.json、Swift 看 Package.swift，
+// Xcode 工程看 project.pbxproj 的 litenvi-swift 包引用（BUG-20261222-010，三路并列互不屏蔽）；
 // 依赖解析、安装与测试由后续 AI 任务在目标项目中执行。
 import path from 'node:path';
+import fs from 'litenvi-node/lite-fs.mjs';
 import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_lintRuleInstructions } from './eslint-policy.mjs';
@@ -28,6 +30,130 @@ function f_packageInfoOf(language) {
   return i_stackOf(language)['package-info'];
 }
 
+// 私有：pbxproj 单趟扫描（BUG-20261222-010，口径与 swift 栈清单扫描同量级——不 import 其他
+// 文件的文件私有函数）——注释（/* */ 支持嵌套、// 行注释）置换为空格，字符串字面量原样保留
+//（relativePath / repositoryURL 的值就在引号里；先识别字符串再判注释，repositoryURL 的
+// https:// 不会被行注释规则吃掉）。换行一律保留。
+function f_stripPbxprojComments(text) {
+  const out = text.split('');
+  const n = text.length;
+  let i = 0;
+  let blockDepth = 0;
+  while (i < n) {
+    if (blockDepth > 0) {
+      if (text[i] === '/' && text[i + 1] === '*') { blockDepth++; i += 2; continue; }
+      if (text[i] === '*' && text[i + 1] === '/') { i += 2; blockDepth--; continue; }
+      if (text[i] !== '\n') out[i] = ' ';
+      i++;
+      continue;
+    }
+    if (text[i] === '/' && text[i + 1] === '/') {
+      while (i < n && text[i] !== '\n') { out[i] = ' '; i++; }
+      continue;
+    }
+    if (text[i] === '/' && text[i + 1] === '*') { blockDepth = 1; i += 2; continue; }
+    if (text[i] === '"') {
+      i++;
+      while (i < n) {
+        if (text[i] === '\\') { i += 2; continue; }
+        i++;
+        if (text[i - 1] === '"') break;
+      }
+      continue;
+    }
+    i++;
+  }
+  return out.join('');
+}
+
+// 私有：在剥注释文本里定位 isa 为指定类型的对象块（XCLocalSwiftPackageReference /
+// XCRemoteSwiftPackageReference），返回各块文本（整块含 relativePath / repositoryURL 与
+// requirement 等嵌套块）。块开口取 isa 之前最近的未配对「{」（向回配对，兼容 isa 不是块首键的
+// 写法），块终点自开口向后花括号配对（引号字符串里的花括号不参与配对）；截断损坏（配不上）
+// 的块跳过。
+function f_swiftPackageRefBlocks(stripped, isaName) {
+  const blocks = [];
+  const isaRe = new RegExp(`\\bisa\\s*=\\s*${isaName}\\b`, 'g');
+  let match;
+  while ((match = isaRe.exec(stripped)) !== null) {
+    let open = -1;
+    let pending = 0;
+    for (let i = match.index; i >= 0; i--) {
+      if (stripped[i] === '}') pending++;
+      else if (stripped[i] === '{') {
+        if (pending === 0) { open = i; break; }
+        pending--;
+      }
+    }
+    if (open < 0) continue;
+    let depth = 0;
+    let end = -1;
+    for (let i = open; i < stripped.length; i++) {
+      if (stripped[i] === '"') {
+        i++;
+        while (i < stripped.length && stripped[i] !== '"') { if (stripped[i] === '\\') i++; i++; }
+        continue;
+      }
+      if (stripped[i] === '{') depth++;
+      else if (stripped[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+    }
+    if (end < 0) continue;
+    blocks.push(stripped.slice(open, end + 1));
+  }
+  return blocks;
+}
+
+// 私有：读块内 `label = 值;` 声明的值——带引号（按 \ 转义解出）与不带引号（分号前原文去首尾
+// 空白）两种真实写法都识别，没有返回 null。
+function f_pbxprojValue(block, label) {
+  const m = block.match(new RegExp(`\\b${label}\\s*=\\s*(?:"((?:[^"\\\\]|\\\\.)*)"|([^\\n;]*));`));
+  if (!m) return null;
+  return m[1] !== undefined ? m[1] : m[2].trim();
+}
+
+// 私有：包引用值（本地 relativePath 或远程 repositoryURL）的末段名——忽略结尾斜杠、去 .git
+// 后缀，与 swift 栈依赖名提取口径一致（stack-support/swift/package-info.mjs 的
+// f_nameFromUrl / f_nameFromPath）；../litenvi-swift-kit 等相近名不算。
+function f_referenceLastName(value) {
+  const trimmed = String(value).replace(/\/+$/, '');
+  return trimmed.slice(trimmed.lastIndexOf('/') + 1).replace(/\.git$/, '');
+}
+
+// 私有：项目根目录下各 .xcodeproj 的 project.pbxproj 实际声明 litenvi-swift 包引用时返回 true
+//（BUG-20261222-010：Xcode 工程的包依赖声明此前不在任何读取路径上）。枚举项目根目录下的
+// .xcodeproj（readdirSync 失败按无工程处理，不抛错），逐个读 project.pbxproj（缺失或不可读按
+// 未声明处理，宽松读与清单口径一致）；剥注释后扫 XCLocalSwiftPackageReference 块的
+// relativePath 与 XCRemoteSwiftPackageReference 块的 repositoryURL（值带引号与不带引号都
+// 识别），末段名精确等于 litenvi-swift 才算声明——注释文本不参与判定，XCSwiftPackageProduct
+// Dependency 的产品名不参与（声明以包引用本体为准）。判定只读 pbxproj，不写任何文件。
+function f_xcodeprojDeclaresLitenvi(projectRoot) {
+  let entries;
+  try {
+    entries = fs.readdirSync(projectRoot, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.endsWith('.xcodeproj')) continue;
+    let text;
+    try {
+      text = fs.readFileSync(path.join(projectRoot, entry.name, 'project.pbxproj'), 'utf8');
+    } catch {
+      continue;
+    }
+    const stripped = f_stripPbxprojComments(text);
+    for (const block of f_swiftPackageRefBlocks(stripped, 'XCLocalSwiftPackageReference')) {
+      const value = f_pbxprojValue(block, 'relativePath');
+      if (value !== null && f_referenceLastName(value) === 'litenvi-swift') return true;
+    }
+    for (const block of f_swiftPackageRefBlocks(stripped, 'XCRemoteSwiftPackageReference')) {
+      const value = f_pbxprojValue(block, 'repositoryURL');
+      if (value !== null && f_referenceLastName(value) === 'litenvi-swift') return true;
+    }
+  }
+  return false;
+}
+
 // 私有：项目声明 litenvi 依赖，或清单名称表明项目就是对应的 litenvi 库时，启用 v2。
 // 根清单读取经 stack-support 的 package-info（REQ-20261218-003 起统一入口，经 lang-router
 // 静态路由取得栈对象）：Node 看根 package.json 的包名与 dependencies / devDependencies 两组
@@ -36,7 +162,7 @@ function f_packageInfoOf(language) {
 // 沿策略层的宽松读口径）。
 // REQ-20261214-004 起本判定只服务「生效模式」解析（i_effectiveLitenviEnabled）与代办方向判定，
 // 不再单独导出（此前各调用点统一改走生效模式判定）。
-function f_litenviEnabledFromManifest(projectRoot) {
+function f_declaredInPackageManifests(projectRoot) {
   const jsInfo = f_packageInfoOf('js');
   const jsName = jsInfo.getName(projectRoot);
   const jsDeps = jsInfo.getDependencies(projectRoot);
@@ -54,6 +180,16 @@ function f_litenviEnabledFromManifest(projectRoot) {
   const swiftInfo = f_packageInfoOf('swift');
   if (swiftInfo.getName(projectRoot) === 'litenvi-swift') return true;
   return swiftInfo.getDependencies(projectRoot).some((dep) => dep.name === 'litenvi-swift');
+}
+
+// 私有：清单推导总入口（BUG-20261222-010 起三路并列，任一处命中即 v2、互不屏蔽）——
+// package.json / Package.swift 的清单声明之外，并列读取项目根目录下各 .xcodeproj 的
+// project.pbxproj 实际声明的 litenvi-swift 包引用（本地 relativePath / 远程 repositoryURL）。
+// 真实案例 cam-media-man：根 Package.swift 是工具清单（未声明 litenvi-swift），Xcode 工程经
+// XCLocalSwiftPackageReference 声明 ../litenvi-swift，iOS 测试真实消费其产品——只读前两路
+// 时该形态被误判 v1。
+function f_litenviEnabledFromManifest(projectRoot) {
+  return f_declaredInPackageManifests(projectRoot) || f_xcodeprojDeclaresLitenvi(projectRoot);
 }
 
 // ---------- 生效模式与代办判定（REQ-20261214-004 设置模块提供 ATB V1/V2 模式开关） ----------
