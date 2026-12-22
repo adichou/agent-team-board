@@ -43,9 +43,10 @@ function f_caseRefs(itemDir) {
 // JS 引用解析为「文件 + 用例名」（files，同一文件内按实际用例名筛选）；.ts 引用同样解析为
 // 「文件 + 用例名」（tsFiles，运行器按 TS 栈目录 lintest-info 唯一装配推导——任务设置 tsTestCommand 显式
 // 声明优先于清单 tsx 推断，推导不可用时直接失败并点名 tsx 与文件，不让登记用例静默跑不了）；
-// Swift 引用解析为「测试目标 + 方法 + 包裹类型链」（swift，key → { file, target, chains }，
-// 推导不出目标的按文件分组；链在收集时按登记文件源码一次推导，BUG-20261221-011）。size 为
-// 三组总数，供调用方判断有没有用例可跑。
+// Swift 引用解析为「测试目标 + 方法 + 包裹类型链」（swift，key → { file, target, chains, paths }，
+// 推导不出目标的按文件分组；链在收集时按登记文件源码一次推导，BUG-20261221-011；paths 为
+// 方法 → 登记路径逐方法记录——零匹配确认查展示名按该方法自己的登记文件取，不用分组首条
+// 路径，BUG-20261222-012）。size 为三组总数，供调用方判断有没有用例可跑。
 // testDirs / swiftTargets（BUG-20261215-015）：任务设置 testing 分区声明，供 Swift 测试目标
 // 推导——root 的 Package.swift 声明优先，推导不出再取 swiftTargets 声明，仍不行沿既有缺省约定；
 // tsTestCommand（REQ-20261216-009）：任务设置 testing 分区声明的 TypeScript 测试命令（可空，
@@ -86,9 +87,12 @@ export function i_closeoutCases(root, itemDir, { testDirs = [], swiftTargets = [
       const key = target || ref.path;
       // BUG-20261221-011：链跟方法走（chains：方法名 → 包裹类型链，null = 推导不出按既有形态
       // 退化）——同目标不同链的同名方法实参互不污染。
-      if (!swift.has(key)) swift.set(key, { file: ref.path, target, chains: new Map() });
+      // BUG-20261222-012：登记路径同样跟方法走（paths：方法名 → 登记路径）——零匹配确认查
+      // 展示名时按该方法自己的登记文件取，同目标多文件登记不再错拿分组首条路径。
+      if (!swift.has(key)) swift.set(key, { file: ref.path, target, chains: new Map(), paths: new Map() });
       const group = swift.get(key);
       group.chains.set(ref.method, i_swiftChainOf(root, ref.path, ref.method));
+      group.paths.set(ref.method, ref.path);
     }
   }
   return { files, tsFiles, tsRunner, jsRunner, swift, size: files.size + tsFiles.size + swift.size };
@@ -115,7 +119,9 @@ function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran, args
 // 退出码 0 但输出里没有登记方法的执行记录时返回失败结论条目（不按退出码放行），否则返回 null。
 // methods 为本条命令承载的登记方法（BUG-20261215-015 起每条命令对应一个方法）；args 为本次
 // 实际执行的实参（REQ-20261216-012 起按模式路由，结论与账本记录所用命令形态）；mode 供 V2
-// 插件范围执行的已执行证据口径（i_swiftRangeExecuted：无方法级记录时认正数轮次汇总）。
+// 插件范围执行的已执行证据口径（i_swiftRangeExecuted：无方法级记录时认正数轮次汇总）；
+// file 为承载方法自己的登记文件（BUG-20261222-012 起调用方按方法取登记路径传入，展示名查
+// 不到时回退按方法名确认）。
 function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry, args, mode, file) {
   const missing = methods.filter((method) => !i_swiftRangeExecuted(`${entry.stdout}\n${entry.stderr}`, method, mode, i_swiftDisplayNameOf(root, file, method)));
   return entry.exitCode === 0 && missing.length ? f_zeroMatchEntry(logDir, step, root, revision, expr, missing, entry, args) : null;
@@ -271,7 +277,8 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
       const args = i_swiftRangeArgsOf(swiftMode, filter);
       const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args);
       results.push(entry);
-      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.file);
+      // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.paths.get(method));
       if (zeroMatch) results.push(zeroMatch);
     }
   }
@@ -348,7 +355,8 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
       const args = i_swiftRangeArgsOf(swiftMode, filter);
       const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args);
       results.push(entry);
-      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.file);
+      // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.paths.get(method));
       if (zeroMatch) results.push(zeroMatch);
     }
   }
