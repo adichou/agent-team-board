@@ -31,8 +31,13 @@ ok 1 - SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T23:10:57.715Z · /Users/adichou/Documents/src/agent-team-board · 75c989f089312e7075b52bf8b0a4f7ffc2cc2893 · `node --test --test-name-pattern ^(?:SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-003/1797980900417-130cc15b`。
