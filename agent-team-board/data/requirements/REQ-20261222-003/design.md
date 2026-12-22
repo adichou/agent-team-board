@@ -17,3 +17,9 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 未使用开源库的条目不创建该文件。
 
 ## 风险与边界
+
+## 分析预案（2026-12-22，跨仓联调轮预研，供人工接受时参考）
+
+- 现状：case-coverage.mjs（REQ-20261216-012 已合入）经主机 `swift test` 执行 Swift 范围用例；BUG-20261222-005 已修复 Swift Testing 显示名的零匹配误判。iOS 专属用例在 macOS 主机执行必然零匹配——litenvi-swift BUG-20261221-001 的收口提交正因此被拦截等待人工确认。
+- 本单增量：ATB 侧把 Swift 范围用例执行统一切到 `atb-lintest --filter`（上游 atb-swift-lint REQ-20261222-001 提供契约），消费其结构化结果，逐条区分断言失败、编译失败、零匹配、部分未执行与插件能力缺失；插件调用失败要显式诊断，禁止静默回退主机 swift test。
+- 验证建议：用 litenvi-swift 的 iOS 专属两用例（testLaunchFolderSelectionPathsRestoresOriginalPicker / testLaunchForwardsAppDelegateCallbacksOnlyWhileHosted）作真实回归——它们能同时证明平台路由、中文显示名关联与零匹配保护。实施后重启源码看板服务进程（当前 PID 95500 加载自 commit 69f26d407 dirty）再从看板入口复验。
