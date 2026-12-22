@@ -25,7 +25,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 // BUG-20261221-011：包裹类型链推导复用注释与字符串感知的结构掩码扫描公共层（声明定位与
 // code-parser 同源，不引入第二套扫描）。
-import { i_maskStructure, i_scanDeclarations } from '../../code-scan.mjs';
+import { i_maskStructure, i_matchPair, i_scanDeclarations } from '../../code-scan.mjs';
 
 // 内部导出：栈文件版本。
 export const i_version = 1;
@@ -401,6 +401,28 @@ function f_enclosingTypes(masked, offset) {
 }
 
 // 内部：swift test 输出里有没有该方法的执行记录（✔ / ✘ 用例行且行内含方法名）。
+// 从唯一声明附近读取 @Test 的首个字符串参数，避免把相邻用例的标题当作证据。
+export function i_swiftDisplayNameOf(root, file, method) {
+  let source;
+  try { source = fs.readFileSync(path.join(root, file), 'utf8'); } catch { return null; }
+  const masked = i_maskStructure(source, [], 'swift');
+  const declarations = i_scanDeclarations(masked, method, true);
+  if (declarations.length !== 1) return null;
+  const start = declarations[0].start;
+  const func = masked.indexOf('func', start);
+  const prefix = masked.slice(0, func);
+  const attribute = [...prefix.matchAll(/@(?:Testing\.)?Test\s*\(/g)].at(-1);
+  if (!attribute) return null;
+  const open = attribute.index + attribute[0].length - 1;
+  const close = i_matchPair(masked, open, '(', ')');
+  if (close < 0 || !/^(?:\s|@[\w.]+|\b(?:private|fileprivate|internal|package|public|static|final|class|nonisolated)\b)*$/.test(prefix.slice(close + 1))) {
+    return null;
+  }
+  const match = source.slice(open + 1, close).match(/^\s*("(?:[^"\\]|\\.)*")\s*(?:,|$)/);
+  if (!match) return null;
+  try { return JSON.parse(match[1]); } catch { return null; }
+}
+
 export function i_swiftCaseExecuted(output, method) {
   return String(output ?? '').split('\n').some((line) => /^\s*[✔✘]\s+/.test(line) && line.includes(method));
 }
@@ -472,9 +494,14 @@ export function i_swiftRangeTargetOf(projectRoot) {
 // 内部：范围执行输出是否确认方法已执行（退出码 0 的放行前提，零匹配不假通过）：优先认该
 // 方法的 ✔/✘ 执行记录；V2 插件范围执行在输出没有方法级记录时，认「✔ Test run with N tests
 // passed（N ≥ 1）」的轮次汇总为已执行证据，N = 0（真零匹配）仍判失败。
-export function i_swiftRangeExecuted(output, method, mode) {
+export function i_swiftRangeExecuted(output, method, mode, displayName = null) {
   const text = String(output ?? '');
   if (i_swiftCaseExecuted(text, method)) return true;
+  if (displayName && text.split('\n').some((line) => {
+    const record = line.trimStart();
+    return record.startsWith(`✔ Test "${displayName}" passed`)
+      || record.startsWith(`✘ Test "${displayName}" failed`);
+  })) return true;
   if (mode === 'v2') return /✔\s+Test run with [1-9]\d* tests? passed/.test(text);
   return false;
 }

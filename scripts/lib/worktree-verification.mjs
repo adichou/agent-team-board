@@ -4,7 +4,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
-import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf, i_swiftDisplayNameOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-05：合回前验证与合回后复验按实际受检工作区（root）的清单判定 Swift
 // 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
@@ -116,8 +116,8 @@ function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran, args
 // methods 为本条命令承载的登记方法（BUG-20261215-015 起每条命令对应一个方法）；args 为本次
 // 实际执行的实参（REQ-20261216-012 起按模式路由，结论与账本记录所用命令形态）；mode 供 V2
 // 插件范围执行的已执行证据口径（i_swiftRangeExecuted：无方法级记录时认正数轮次汇总）。
-function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry, args, mode) {
-  const missing = methods.filter((method) => !i_swiftRangeExecuted(`${entry.stdout}\n${entry.stderr}`, method, mode));
+function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry, args, mode, file) {
+  const missing = methods.filter((method) => !i_swiftRangeExecuted(`${entry.stdout}\n${entry.stderr}`, method, mode, i_swiftDisplayNameOf(root, file, method)));
   return entry.exitCode === 0 && missing.length ? f_zeroMatchEntry(logDir, step, root, revision, expr, missing, entry, args) : null;
 }
 
@@ -271,7 +271,7 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
       const args = i_swiftRangeArgsOf(swiftMode, filter);
       const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args);
       results.push(entry);
-      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode);
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.file);
       if (zeroMatch) results.push(zeroMatch);
     }
   }
@@ -348,7 +348,7 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
       const args = i_swiftRangeArgsOf(swiftMode, filter);
       const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args);
       results.push(entry);
-      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode);
+      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.file);
       if (zeroMatch) results.push(zeroMatch);
     }
   }
