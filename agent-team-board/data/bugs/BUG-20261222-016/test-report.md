@@ -40,8 +40,22 @@ ok 1 - 开发技能要求工作区装完依赖后对齐依赖库调试
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T23:49:41.403Z · /Users/adichou/Documents/src/agent-team-board · 7bf5b9fbdc1aceeb6b1f14b8b5c58a4863186752 · `node --test --test-name-pattern ^(?:SC-01 复工认领自动把项目根调试链接装进已装依赖的工作区|SC-02 atb deps sync 把项目根调试库对齐进工作区（单条命令、清单不变）|SC-03 npm 报成功但链接未落时对齐失败并点名库|SC-04 无自有 node_modules 的新工作区对齐零命令跳过)$ scripts/tests/bin/tasks/worktree-depdebug-align-bug-20261222-016.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 复工认领自动把项目根调试链接装进已装依赖的工作区
+ok 2 - SC-02 atb deps sync 把项目根调试库对齐进工作区（单条命令、清单不变）
+ok 3 - SC-03 npm 报成功但链接未落时对齐失败并点名库
+ok 4 - SC-04 无自有 node_modules 的新工作区对齐零命令跳过
+````
+
+- 2026-12-22T23:49:42.783Z · /Users/adichou/Documents/src/agent-team-board · 7bf5b9fbdc1aceeb6b1f14b8b5c58a4863186752 · `node --test --test-name-pattern ^(?:开发技能要求工作区装完依赖后对齐依赖库调试)$ scripts/tests/config/atb-dev.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 开发技能要求工作区装完依赖后对齐依赖库调试
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-016/1797983241704-e3385527`。
