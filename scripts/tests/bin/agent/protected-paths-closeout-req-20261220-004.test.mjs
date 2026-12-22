@@ -19,6 +19,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_ID = 'REQ-20261220-901'; // 夹具本地条目号（隔离假世界，不与真实条目相关）
@@ -40,8 +41,9 @@ function f_world(t, { list = { version: 1, paths: ['hooks/**'] }, listRaw = null
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-protected-paths-')));
   const f_ROOT = path.join(f_TEMP, 'project');
   // 项目与潜在条目工作区是同级目录：依赖链接放在共同物理父目录上，真实依赖解析同时服务内存项目
-  // 与其条目工作区。链接必须在 t_mock 前经 lite-fs 的真实直通创建。
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  // 与其条目工作区。链接必须在 t_mock 前经 lite-fs 的真实直通创建。链接目标取依赖实际所在的那份
+  // node_modules（i_dependencyRoot——写死仓库根在工作区布局悬空，BUG-20261222-007）。
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => {
     mgr.command('node').t_onRun(null);
@@ -51,7 +53,9 @@ function f_world(t, { list = { version: 1, paths: ['hooks/**'] }, listRaw = null
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  // 排除清单补存放根依赖链接（i_dependencyExcludeRoots，BUG-20261222-007）：模拟安装的依赖检查沿
+  // 源码根逐级向上找依赖，工作区布局的依赖链接不在清单内会被内存卷遮住，已装依赖被误判缺失。
+  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -137,8 +141,13 @@ async function f_confirmList(agent) {
  */
 test('SC-01 触及受保护文件的上报不自动合回，整体挂起待人工确认', async function test_SC01_ProtectedChangePausesCloseout(t) {
   const { agent, git } = f_world(t);
-  // 输入：认领后在条目工作区写受保护文件改动与普通新文件，再上报
-  const wt = await f_claimWorktree(agent);
+  // 输入：认领后在条目工作区写受保护文件改动与普通新文件，再上报。
+  // 装配有效性断言（BUG-20261222-007）：自建夹具的依赖链接与排除清单失效时，经模拟 Agent 的
+  // 首个交互以断言失败呈现，不静默抛装配错误。
+  let wt;
+  await assert.doesNotReject(async () => {
+    wt = await f_claimWorktree(agent);
+  }, '装配有效性：模拟安装与认领应能解析依赖（自建夹具的依赖链接与排除清单）');
   fs.writeFileSync(path.join(wt, f_HOOKS_FILE), f_HOOKS_LOOSE);
   fs.writeFileSync(path.join(wt, 'src/feature.js'), 'export const feature = 1;\n');
   const logBefore = f_devLog(git).length;
