@@ -40,8 +40,22 @@ ok 1 - SC-04 受管项目由异构服务承载时 mergeback 被拒绝
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T03:51:22.627Z · /Users/adichou/Documents/src/agent-team-board · b79b7cfadd5861ea77718e9b40010bf762bec3ce · `node --test --test-name-pattern ^(?:SC-01 端口去硬编码且 CLI 照常可用|SC-02 双模式服务并存时先比对 beta 端口上的服务|SC-03 合法 ATB_PORT 最优先探测|SC-04 不合法 ATB_PORT 被忽略且探测顺序不变)$ scripts/tests/bin/tasks/build-consistency-port-probe-req-20261222-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 端口去硬编码且 CLI 照常可用
+ok 2 - SC-02 双模式服务并存时先比对 beta 端口上的服务
+ok 3 - SC-03 合法 ATB_PORT 最优先探测
+ok 4 - SC-04 不合法 ATB_PORT 被忽略且探测顺序不变
+````
+
+- 2026-12-22T03:51:24.444Z · /Users/adichou/Documents/src/agent-team-board · b79b7cfadd5861ea77718e9b40010bf762bec3ce · `node --test --test-name-pattern ^(?:SC-04 受管项目由异构服务承载时 mergeback 被拒绝)$ scripts/tests/bin/tasks/build-consistency-bug-20261218-013.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 受管项目由异构服务承载时 mergeback 被拒绝
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261222-005/1797911366298-ce36d0ba`。
