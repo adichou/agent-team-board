@@ -15,6 +15,7 @@
       "ATB_PERF_THRESHOLD_MS",
       "ATB_PORT",
       "ATB_REGISTRY",
+      "ATB_SERVER_REGISTRY",
       "ATB_SERVICE_LOG",
       "ATB_SETTLE_MS",
       "ATB_SHUTDOWN_FORCE_MS",
