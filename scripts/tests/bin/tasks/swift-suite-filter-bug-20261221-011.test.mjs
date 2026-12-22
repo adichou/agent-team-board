@@ -488,3 +488,42 @@ test('SC-05 全量失败重跑实参带 suite 链', async function testBatchReru
   const rerunArgs = f_filterArgsOf(swiftCalls.slice(callsBeforeRerun));
   assert.deepEqual(rerunArgs, ['DemoTests.DemoSuite/testSave', 'DemoTests.DemoSuite/testDelete'], `重跑过滤实参应为带 suite 链形态，实际 ${JSON.stringify(rerunArgs)}`);
 });
+
+/**
+ * 场景：收口复验识别 Swift Testing 的自定义显示名。
+ * 输入：suite 内具名用例，Swift 输出仅有中文标题。
+ * 预期：匹配标题通过，其他标题仍判零匹配。
+ * 单号：BUG-20261222-005。
+ */
+test('显示名可作为 Swift 收口复验的执行证据', async function testMergebackRecognizesSwiftDisplayName(t) {
+  const merge = await f_runDisplayNameMerge(t, '无后台任务时可以省略任务断言');
+  // 预期 1：匹配的显示名允许合回。
+  assert.equal(merge.merged, 1, JSON.stringify(merge.results));
+});
+
+/**
+ * 场景：Swift 输出其他用例的显示名。
+ * 输入：退出码 0，输出标题与登记方法不符。
+ * 预期：收口仍判零匹配。
+ * 单号：BUG-20261222-005。
+ */
+test('其他显示名不能放行 Swift 收口', async function testMergebackRejectsOtherSwiftDisplayName(t) {
+  const merge = await f_runDisplayNameMerge(t, '另一个测试');
+  // 预期 1：不匹配的显示名仍按零匹配拦截。
+  assert.equal(merge.merged, 0, JSON.stringify(merge.results));
+  assert.match(JSON.stringify(merge.results), /零匹配/, "不同显示名应保留零匹配诊断");
+});
+
+async function f_runDisplayNameMerge(t, reportedTitle) {
+  // 输入：登记方法名与 Swift Testing 显示名不同。
+  const title = '无后台任务时可以省略任务断言';
+  const source = f_suiteSample(f_SUITE, [f_METHOD]).replace('@Test', `@Test("${title}")`);
+  const { agent } = f_loopWorld(t, {
+    packageSwift: f_MANIFEST_V1,
+    seedFiles: [[f_SUITE_FILE, source]],
+    slots: { filter: { status: 0, stdout: `✔ Test "${reportedTitle}" passed after 0.001 seconds.\n`, stderr: '' } },
+  });
+  const docs = f_itemDocs([f_ref(f_SUITE_FILE, f_METHOD)]);
+  await f_reportCycle(agent, 'w1', [['README.md', docs.readme], ['test-cases.md', docs.cases]]);
+  return f_mergeback(agent);
+}
