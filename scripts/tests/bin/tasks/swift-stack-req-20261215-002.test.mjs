@@ -28,6 +28,8 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+// 工作区布局适配（BUG-20261221-012 同款）：fs 模拟透传存放根共享 node_modules，避免依赖检查误判缺失。
+import { i_dependencyExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_ID = 'REQ-20261215-002';
@@ -184,7 +186,7 @@ async function f_refineWorld(t, refs) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -247,7 +249,7 @@ function f_loopWorld(t, { packageSwift, seedTests = [] } = {}) {
     fs.t_unmock();
     fs.rmSync(f_ROOT, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
   t_installGit();

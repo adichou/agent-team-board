@@ -23,6 +23,9 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+// 工作区布局适配（BUG-20261221-012 同款）：npm 依赖检查沿源码根逐级向上命中存放根共享
+// node_modules，fs 模拟须把该路径透传，已装依赖才不被内存卷误判缺失。
+import { i_dependencyExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 // 假世界条目编号（内存世界夹具，非看板真实条目）。
@@ -207,7 +210,7 @@ async function f_refineWorld(t, { packageSwift, seedFiles, refs, filter }) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -264,7 +267,7 @@ function f_loopWorld(t, { packageSwift, seedFiles, slots = {} }) {
     fs.t_unmock();
     fs.rmSync(f_ROOT, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
   t_installGit();
