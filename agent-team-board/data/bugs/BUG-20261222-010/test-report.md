@@ -34,8 +34,16 @@ ok 4 - SC-04 注释无关名称或未声明依赖沿用原判定且真实声明�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-22T22:57:09.878Z · /Users/adichou/Documents/src/agent-team-board · 9a06f2690ffa0e1d20a4fb1d17257881ac0a7743 · `node --test --test-name-pattern ^(?:SC-01 仅Xcode工程声明本地litenvi-swift包引用进入v2且提示一致|SC-02 仅Xcode工程声明远程litenvi-swift包引用进入v2|SC-03 工具Package\.swift与Xcode工程并存时pbxproj声明不屏蔽判v2|SC-04 注释无关名称或未声明依赖沿用原判定且真实声明才翻转)$ scripts/tests/bin/loop/xcodeproj-litenvi-bug-20261222-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 仅Xcode工程声明本地litenvi-swift包引用进入v2且提示一致
+ok 2 - SC-02 仅Xcode工程声明远程litenvi-swift包引用进入v2
+ok 3 - SC-03 工具Package.swift与Xcode工程并存时pbxproj声明不屏蔽判v2
+ok 4 - SC-04 注释无关名称或未声明依赖沿用原判定且真实声明才翻转
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-010/1797980106295-5f06e228`。
