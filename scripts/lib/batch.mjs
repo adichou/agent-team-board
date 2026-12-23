@@ -734,14 +734,14 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
     if (deferMerge) {
       // REQ-20261212-001 SPEC-04：并发度 > 1 时上报不内联合回——运行只标「已上报待合回」，
       // 工作区现场原样保留，等在途清零且无活跃分析后由 atb loop mergeback 串行合回。
-      // BUG-20261221-008（EXPECT-03）：延迟合回的回执在报告时预判根文档去向（本单改动差集
-      //——此刻未提交改动已被 report 收编为现场保存提交，porcelain 恒近空，集合改取自认领
-      // 基点以来的分支最终差异 + 条目 README 反向声明解析；提交尚不存在不带 hash，准确去向
-      // 随合回结果与 atb commit log <单号> 可查）。
+      // BUG-20261221-008（EXPECT-03）→ BUG-20261222-015：延迟合回的回执在报告时预判根文档
+      // 去向（本单改动差集——此刻未提交改动已被 report 收编为现场保存提交，porcelain 恒近空，
+      // 集合改取自认领基点以来的分支最终差异；去向恒 dev-doc-group；提交尚不存在不带 hash，
+      // 准确去向随合回结果与 atb commit log <单号> 可查）。
       autoCommit = { status: 'deferred', commits: [], reason: '并发模式下延迟合回：在途清零后由 atb loop mergeback 串行合回' };
       if (wtRecord) {
         run.worktree = { path: wtRecord.path, state: wtRecord.state };
-        const deferredRootDocs = i_rootDocDestinationsOf({ dataDir, projectRoot: flowProjectRoot, itemId: run.itemId, wtPath: wtRecord.path, base: wtRecord.baseCommit });
+        const deferredRootDocs = i_rootDocDestinationsOf({ wtPath: wtRecord.path, base: wtRecord.baseCommit });
         if (deferredRootDocs.length) autoCommit.rootDocs = deferredRootDocs;
       }
     } else if (wtRecord) {
@@ -781,8 +781,9 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
       ...(Array.isArray(autoCommit.ignoredDocs) && autoCommit.ignoredDocs.length
         ? { ignoredDocs: autoCommit.ignoredDocs.slice(0, 10) }
         : {}),
-      // BUG-20261221-008（EXPECT-03）：根文档去向清单随回执上抛——held（声明暂不进 dev，
-      // 带回主仓）或 dev-doc-group（随本单文档组进 dev），调度员可逐文件核对去向
+      // BUG-20261221-008（EXPECT-03）→ BUG-20261222-015：根文档去向清单随回执上抛——去向恒
+      // dev-doc-group（随本单文档组进 dev；「暂不进 dev」取值 held 已随反向声明下线），
+      // 调度员可逐文件核对承载提交
       ...(Array.isArray(autoCommit.rootDocs) && autoCommit.rootDocs.length
         ? { rootDocs: autoCommit.rootDocs.slice(0, 10) }
         : {}),

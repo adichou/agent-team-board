@@ -659,79 +659,25 @@ function f_isPositionDocConfigPath(p) {
   return f_CONFIG_EXT_RE.test(base);
 }
 
-// REQ-20261213-003：条目 README 的根目录文档登记标记——独占一行、行首允许空白的
-// <!-- atb:root-docs 路径… -->（路径为相对仓库根的根目录 Markdown 文件名，空格分隔）；
-// 正文里嵌在句子中写的同形片段不是整行，不算登记。读工作区里的条目 README（合回时
-// 工作区已同步 dev，以最新内容为准）。README 缺失、无法读取或标记行残缺按未登记处理
-// （返回空集），收口不因此失败。集合只做「整名匹配」，登记项里带目录分隔等非根第一层
-// 形态的名字永远不会命中 f_isRootLevelDoc 的路径，天然按未登记处理（SPEC-02）。
-function f_registeredRootDocsOf(worktreePath, itemRel) {
-  let readme;
-  try {
-    readme = fs.readFileSync(path.join(worktreePath, itemRel, 'README.md'), 'utf8');
-  } catch {
-    return new Set();
-  }
-  const registered = new Set();
-  for (const line of String(readme || '').split('\n')) {
-    const m = /^\s*<!--\s*atb:root-docs\s+(.*\S)\s*-->\s*$/.exec(line);
-    if (!m) continue;
-    for (const name of m[1].split(/\s+/)) {
-      if (name) registered.add(name);
-    }
-  }
-  return registered;
-}
-
-// BUG-20261221-008：条目 README 的根目录文档反向声明标记——独占一行、行首允许空白的
-// <!-- atb:root-docs-hold 路径… -->（语法与登记标记相同，路径为相对仓库根的根目录文件名、
-// 空格分隔）。声明的根第一层文档「暂不进 dev」：本单对它们的未提交改动合回后带回主仓保持
-// 未提交（人工把关出口，EXPECT-02）；已在工作分支普通提交里的内容不受声明影响（无法用声明
-// 撤回已提交内容，由分组判定 committedRootDocs 优先保证）。解析口径与 f_registeredRootDocsOf
-// 同构：README 缺失、无法读取或标记行残缺按未声明处理（返回空集），收口不因此失败；带目录
-// 分隔等非根第一层形态的名字永远不会命中 f_isRootLevelDoc，声明天然不生效。同一文档同时
-// 出现在登记标记（atb:root-docs）与反向声明里时按「暂不进 dev」处理（分组判定 hold 优先）。
-function f_heldRootDocsOf(worktreePath, itemRel) {
-  let readme;
-  try {
-    readme = fs.readFileSync(path.join(worktreePath, itemRel, 'README.md'), 'utf8');
-  } catch {
-    return new Set();
-  }
-  const held = new Set();
-  for (const line of String(readme || '').split('\n')) {
-    const m = /^\s*<!--\s*atb:root-docs-hold\s+(.*\S)\s*-->\s*$/.exec(line);
-    if (!m) continue;
-    for (const name of m[1].split(/\s+/)) {
-      if (name) held.add(name);
-    }
-  }
-  return held;
-}
-
 // 内部：包内协作（BUG-20261221-008 EXPECT-03）——延迟合回模式的上报回执在报告时预判根文档
-// 去向，给本单改动的每个根第一层文档一条 { rel, destination }——'held'（声明暂不进 dev，
-// 合回后带回主仓）或 'dev-doc-group'（默认随本单文档组进 dev）。根文档集合不能只读工作区
+// 去向，给本单改动的每个根第一层文档一条 { rel, destination }，destination 恒为
+// 'dev-doc-group'（BUG-20261222-015：「暂不进 dev」反向声明与带回主仓路径已下线，根第一层
+// 文档改动一律随本单文档组进 dev，清单保留只为逐个点名承载提交）。根文档集合不能只读工作区
 // porcelain：report 在写报告前已把未提交改动收编为现场保存提交并同步 dev（core.mjs），
 // 回执装配时 porcelain 只剩条目目录内报告，读 porcelain 恒为空（重新分析轮定位的机制顺序
 // 缺陷）。改取「本单改动差集」的同一来源——当前未提交改动 + 工作分支自认领基点（base，
 // 认领时的 baseCommit）以来的最终差异（现场保存提交与普通提交都在分支上，与合回分组
-// f_reportedChangeSet 同口径）——叠加条目 README 反向声明解析得去向；声明的根文档若已在
-// 普通提交里（f_committedRootDocsOf，声明撤不回已提交内容）与分组判定同口径仍进 dev。
-// 此刻合回提交尚不存在，不带 hash；准确去向（含承载提交 hash 与主题）随串行合回结果与
-// `atb commit log <单号>` 可查。工作区读取失败按空清单处理，回执不因此失败；无认领基点时
-// 退化到只看未提交改动（旧记录兼容，宁可少列不误列）。
-export function i_rootDocDestinationsOf({ dataDir, projectRoot, itemId, wtPath, base }) {
+// f_reportedChangeSet 同口径）。此刻合回提交尚不存在，不带 hash；准确去向（含承载提交
+// hash 与主题）随串行合回结果与 `atb commit log <单号>` 可查。工作区读取失败按空清单处理，
+// 回执不因此失败；无认领基点时退化到只看未提交改动（旧记录兼容，宁可少列不误列）。
+export function i_rootDocDestinationsOf({ wtPath, base }) {
   if (!wtPath) return [];
   try {
-    const itemRel = path.relative(path.resolve(projectRoot), i_resolveItemDir(dataDir, itemId).dir);
-    const held = f_heldRootDocsOf(wtPath, itemRel);
     const dirty = [...f_porcelainPathsOf(wtPath)];
     const changed = new Set(dirty);
     if (base) for (const p of f_branchDiffPathsOf(wtPath, base)) changed.add(p);
-    const committed = f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty: dirty, changed });
     return [...changed].filter((p) => f_isRootLevelDoc(p)).sort()
-      .map((rel) => ({ rel, destination: held.has(rel) && !committed.has(rel) ? 'held' : 'dev-doc-group' }));
+      .map((rel) => ({ rel, destination: 'dev-doc-group' }));
   } catch {
     return [];
   }
@@ -845,17 +791,17 @@ function f_keptItemDocCommits(wtPath, target, itemRel, subject) {
   return kept;
 }
 
-// REQ-20261216-001（SPEC-04 / SPEC-05）：区分「Agent 已提交」与「上报时仍未提交」的根第一层
-// 文档路径。上报时（i_report）系统先把工作区未提交改动收编为「chore: 上报前保存现场」提交，
-// 到合回时这些路径已在工作分支上——不能据此认定是 Agent 的合规提交。判定口径：改动范围
-//（regroupBase..HEAD 最终差异）里、上报时快照（reportedDirty）外的根文档，只有出现在非现场
-// 保存提交（Agent 按 SPEC-03 合规提交的过程提交等）里的才算「已提交」，其中产品文档随 doc
-// 组进 dev（提交即视同已登记）；只出现在现场保存提交里的照旧按登记标记决定去留
-//（REQ-20261213-003 既有行为，SPEC-05）。
-// BUG-20261217-023（SPEC-07）：「已提交随收口进 doc 组」的范围从根第一层产品文档名单扩大为
-// 按位置判定的文档与配置（f_isPositionDocConfigPath：任意位置 .md 与常见配置文件，排除
-// agent-team-board/ 目录与疑似密钥文件）；根第一层已提交 .md 不再限于产品文档名单——非标准
-// 命名（如 FEATURE.md）已提交的同样进 doc 组。未提交（仅现场保存）的仍按登记标记决定。
+// REQ-20261216-001（SPEC-04 / SPEC-05）：区分「Agent 已提交」与「上报时仍未提交」的文档路径。
+// 上报时（i_report）系统先把工作区未提交改动收编为「chore: 上报前保存现场」提交，到合回时
+// 这些路径已在工作分支上——不能据此认定是 Agent 的合规提交。判定口径：改动范围
+//（regroupBase..HEAD 最终差异）里、上报时快照（reportedDirty）外的文档，只有出现在非现场
+// 保存提交（Agent 合规提交的过程提交等）里的才算「已提交」。
+// BUG-20261217-023（SPEC-07）：「已提交随收口进 doc 组」的范围为按位置判定的文档与配置
+//（f_isPositionDocConfigPath：任意位置 .md 与常见配置文件，排除 agent-team-board/ 目录与
+// 疑似密钥文件）——根第一层 .md（含非标准命名如 FEATURE.md）与子目录的文档、配置，凡已在
+// 工作分支普通提交里的都进 doc 组。BUG-20261222-015 起根第一层文档的未提交改动同样一律随
+// doc 组进 dev（「暂不进 dev」反向声明已下线），本集合对根第一层文档不再有分流作用，仅供
+// 子目录文档与配置区分「已提交进 doc 组」与「未提交按业务组随本单提交」。
 function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed }) {
   const sceneSubject = `chore: 上报前保存现场 ${itemId}`;
   const commits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
@@ -882,7 +828,7 @@ function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed })
   for (const p of changed) {
     if (dirty.has(p)) continue;
     if (!f_isRootLevelDoc(p) && !f_isPositionDocConfigPath(p)) continue; // 只看文档与配置（按位置判定）
-    if (sceneOnly.has(p) && !workPaths.has(p)) continue; // 仅现场保存提交：上报时仍未提交，照旧按登记标记
+    if (sceneOnly.has(p) && !workPaths.has(p)) continue; // 仅现场保存提交：上报时仍未提交，不算 Agent 已提交（BUG-20261222-015：根第一层文档去向不再依赖本集合，子目录文档与配置以此区分）
     committed.add(p);
   }
   return committed;
@@ -892,24 +838,21 @@ function f_committedRootDocsOf({ wtPath, base, itemId, reportedDirty, changed })
 //（REQ-20261203-001，与确认复验同口径；BUG-20261217-019 起项目配置声明与任务设置经
 // i_resolveTestDirs 取并集，都解析不到回落 scripts/tests）→ test；其余 → 业务组。别的条目
 // 目录里的改动不卷入本单提交，原样带回看板目录保持未提交（不丢失）。
-// BUG-20261221-008（EXPECT-01/02，默认值翻转）：根第一层文档改动默认随本单 doc 组进 dev，
-// 不再带回主仓保持未提交；groups.rootDocs 只收「反向声明（atb:root-docs-hold，人工把关
-// 出口）且未提交」的改动——登记标记（REQ-20261213-003 保留，语义为显式「进 dev」）、已提交
-//（REQ-20261216-001 / BUG-20261217-023）与未声明默认三种来源同归 doc 组。已在工作分支普通
-// 提交里的根文档不受反向声明影响（committedRootDocs 优先，声明撤不回已提交内容）；同一文档
-// 登记与反向声明同写时按「暂不进 dev」处理（hold 优先）。groups.rootDocs 的既有三类消费方
-// 不动：主仓同文件人工改动仍冲突失败（不覆盖人工改动）、声明的文档合回后带回主仓、兜底闸
-// spare 集合继续放行归还路径。
+// BUG-20261221-008（EXPECT-01/02，默认值翻转）→ BUG-20261222-015（声明下线）：根第一层文档
+// 改动一律随本单 doc 组进 dev——「暂不进 dev」反向声明与旧「显式进 dev」登记标记均已删除，
+// 条目 README 里的同形行只是普通 HTML 注释，不再有解析分支；未提交默认、已提交
+//（REQ-20261216-001 / BUG-20261217-023）同归 doc 组，「带回主仓保持未提交」的 rootDocs
+// 分组随声明一并下线。
 // BUG-20261217-023（SPEC-07）：已提交集合（committedRootDocs）已按位置判定预过滤——工作分支
 // 上已合规提交的文档与配置（任意位置 .md 与常见配置文件，排除 agent-team-board/ 目录与疑似
-// 密钥文件，含非标准命名的根第一层文档如 FEATURE.md）随收口 doc 组进 dev。
-function f_groupChangedPaths(projectRoot, itemId, paths, registeredRootDocs = new Set(), committedRootDocs = new Set(), heldRootDocs = new Set()) {
+// 密钥文件，含非标准命名的根第一层文档如 FEATURE.md）随收口 doc 组进 dev；根第一层文档去向
+// 已不依赖该集合，它只对子目录文档与配置生效。
+function f_groupChangedPaths(projectRoot, itemId, paths, committedRootDocs = new Set()) {
   const testDirs = i_resolveTestDirs(projectRoot);
-  const groups = { doc: [], test: [], biz: [], rootDocs: [], returned: [] };
+  const groups = { doc: [], test: [], biz: [], returned: [] };
   for (const p of paths) {
     if (f_isRootLevelDoc(p)) {
-      // BUG-20261221-008：反向声明且未提交 → 带回主仓（人工出口）；其余（登记、已提交、未声明默认）一律随本单 doc 组进 dev
-      if (heldRootDocs.has(p) && !committedRootDocs.has(p)) { groups.rootDocs.push(p); continue; }
+      // BUG-20261222-015：未提交默认与已提交一律随本单 doc 组进 dev（暂不进 dev 出口已下线）
       groups.doc.push(p);
       continue;
     }
@@ -1812,7 +1755,8 @@ function f_targetCheckout(root, target) {
 // dev 与看板目录里的文件不变。重试只补做没完成的步骤（dev 没进过的提交不重复）。
 // 返回 { status:'committed'|'failed', commits, reason, errorFull, conflictFiles, worktreeState,
 // rootDocs? }——rootDocs 为 BUG-20261221-008 增加的根文档去向清单（{ rel, destination, hash?,
-// subject? }，destination: 'held' | 'dev-doc-group'），随 rec.cleanup 持久化、清理重试同一口径透出。
+// subject? }，BUG-20261222-015 起 destination 恒为 'dev-doc-group'），随 rec.cleanup 持久化、
+// 清理重试同一口径透出。
 // 看板服务的后台路径（确认并继续、cron 空闲补做）走下方异步孪生 i_mergeBackAsync（BUG-20261210-001）：
 // 同步版留给 atb CLI 进程，阻塞自身进程不影响看板服务。
 export async function i_mergeBack(options) {
@@ -1981,18 +1925,14 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
       failed.protectedBlock = { ...rec.protectedBlock };
       return failed;
     }
-    // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
-    //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
-    // REQ-20261216-001：工作分支上已提交的产品文档（最终差异里有、上报时未提交快照里没有）
-    // 一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
-    // BUG-20261221-008：反向声明（f_heldRootDocsOf）的根文档落 groups.rootDocs 带回主仓，
-    // 其余根文档改动默认随本单 doc 组进 dev（默认值翻转，EXPECT-01/02）。
-    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel),
-      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }),
-      f_heldRootDocsOf(rec.path, itemRel));
+    // BUG-20261221-008（默认值翻转）→ BUG-20261222-015（声明下线）：根第一层文档改动（未提交
+    // 默认与已提交）一律随本单 doc 组进 dev；REQ-20261216-001：工作分支上已提交的文档（最终
+    // 差异里有、上报时未提交快照里没有）一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
+    const groups = f_groupChangedPaths(root, itemId, changed,
+      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
-    checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
+    checks.set(root, [...(checks.get(root) || []), ...groups.returned]);
     for (const [dir, paths] of checks) {
       if (!paths.length) continue;
       const status = f_gitOk(dir, ['status', '--porcelain', '-uall'], '读取目录状态');
@@ -2051,12 +1991,13 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
     }
     // BUG-20261203-006 兜底闸：整理提交完成后，工作区里不允许再有提交计划之外的未提交改动——
     // 有即说明本单改动没被分组提交清单覆盖（如清单遗漏的业务实现文件）。此时若继续快进，
-    // 实现会留在工作区而 dev 复验必败且无指向原因。按人工决策 q1 的排除口径，两类按归还规则
-    // 带回看板目录、本就不进任何提交的路径不算遗留：根第一层发布文档（groups.rootDocs）与
-    // 别的条目目录文件（groups.returned）——排除集合与整理提交同源（同一次 f_groupChangedPaths
-    // 分组结果），无双重归属窗口。排除后仍有剩余时列出遗留路径、按合回失败停下并保留工作区，
-    // 交人工核对后再重试；已完成的分组提交保留，重试不重复。
-    const sparePaths = new Set([...groups.rootDocs, ...groups.returned]);
+    // 实现会留在工作区而 dev 复验必败且无指向原因。按人工决策 q1 的排除口径，按归还规则带回
+    // 看板目录、本就不进任何提交的路径不算遗留：别的条目目录文件（groups.returned；根第一层
+    // 文档已随 doc 组进 dev，不再有 rootDocs 归还形态——BUG-20261222-015）——排除集合与整理
+    // 提交同源（同一次 f_groupChangedPaths 分组结果），无双重归属窗口。排除后仍有剩余时列出
+    // 遗留路径、按合回失败停下并保留工作区，交人工核对后再重试；已完成的分组提交保留，重试
+    // 不重复。
+    const sparePaths = new Set(groups.returned);
     const leftoverPaths = [...f_porcelainPathsOf(rec.path)].filter((p) => !sparePaths.has(p));
     if (leftoverPaths.length) {
       return f_fail(
@@ -2066,7 +2007,7 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
       );
     }
     const workTip = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '读取整理后的提交').trim();
-    const files = [...groups.rootDocs, ...groups.returned].map(rel => ({
+    const files = [...groups.returned].map(rel => ({
       rel, source: f_cleanupFileHash(path.join(rec.path, rel)), destination: f_cleanupFileHash(path.join(root, rel)),
     }));
     // 先确认目标仍可快进，再登记已合回后的清理计划。快进对象除了本单新提交，还包括被原样
@@ -2095,11 +2036,11 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
     const landedCommits = advanceTip
       ? [...keptDocCommits.map((c) => ({ hash: c.hash, subject: c.subject })), ...commits]
       : [];
-    // BUG-20261221-008（EXPECT-03）：根文档去向清单随收口结果上抛——本单改动的每个根第一层
-    // 文档一条：'held'（反向声明暂不进 dev，合回后带回主仓）或 'dev-doc-group'（随本单 doc 组
-    // 进 dev，附承载提交 hash 与主题——在 regroupBase..HEAD 范围提交（整理提交计划与被保留的
-    // 系统条目文档提交）内按「最新一笔触及该路径的提交」定位，与 dev 上可查的提交一致）。
-    const heldDocs = new Set(groups.rootDocs);
+    // BUG-20261221-008（EXPECT-03）→ BUG-20261222-015：根文档去向清单随收口结果上抛——本单
+    // 改动的每个根第一层文档一条，去向恒为 'dev-doc-group'（随本单 doc 组进 dev；「暂不进
+    // dev」取值 held 随反向声明一并下线），附承载提交 hash 与主题——在 regroupBase..HEAD 范围
+    // 提交（整理提交计划与被保留的系统条目文档提交）内按「最新一笔触及该路径的提交」定位，
+    // 与 dev 上可查的提交一致。
     const rangeCommits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
     const rangeLog = f_gitRaw(rec.path, ['log', '--format=%H%x00%s', '--name-only', '--no-renames', `${regroupBase}..HEAD`]);
     if (rangeLog.status === 0) {
@@ -2115,7 +2056,6 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
     }
     const rootDocs = [...changed].filter((p) => f_isRootLevelDoc(p)).sort()
       .map((rel) => {
-        if (heldDocs.has(rel)) return { rel, destination: 'held' };
         const carrying = rangeCommits.filter((c) => c.paths.includes(rel)).at(-1);
         return { rel, destination: 'dev-doc-group', ...(carrying ? { hash: carrying.hash, subject: carrying.subject } : {}) };
       });
@@ -2291,18 +2231,14 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       failed.protectedBlock = { ...rec.protectedBlock };
       return failed;
     }
-    // REQ-20261213-003：条目 README 登记标记列出的根第一层 Markdown 改动随本单 doc 组提交
-    //（同步自 dev、本单未改的登记文档不在改动差集里，不会产生额外提交——SPEC-03 归属边界）。
-    // REQ-20261216-001：工作分支上已提交的产品文档（最终差异里有、上报时未提交快照里没有）
-    // 一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
-    // BUG-20261221-008：反向声明（f_heldRootDocsOf）的根文档落 groups.rootDocs 带回主仓，
-    // 其余根文档改动默认随本单 doc 组进 dev（默认值翻转，EXPECT-01/02）。
-    const groups = f_groupChangedPaths(root, itemId, changed, f_registeredRootDocsOf(rec.path, itemRel),
-      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }),
-      f_heldRootDocsOf(rec.path, itemRel));
+    // BUG-20261221-008（默认值翻转）→ BUG-20261222-015（声明下线）：根第一层文档改动（未提交
+    // 默认与已提交）一律随本单 doc 组进 dev；REQ-20261216-001：工作分支上已提交的文档（最终
+    // 差异里有、上报时未提交快照里没有）一并随 doc 组进 dev（提交即视同已登记，SPEC-04）。
+    const groups = f_groupChangedPaths(root, itemId, changed,
+      f_committedRootDocsOf({ wtPath: rec.path, base: regroupBase, itemId, reportedDirty, changed }));
     const checks = new Map();
     if (checkout) checks.set(checkout, [...groups.doc, ...groups.test, ...groups.biz]);
-    checks.set(root, [...(checks.get(root) || []), ...groups.rootDocs, ...groups.returned]);
+    checks.set(root, [...(checks.get(root) || []), ...groups.returned]);
     for (const [dir, paths] of checks) {
       if (!paths.length) continue;
       const status = f_gitOk(dir, ['status', '--porcelain', '-uall'], '读取目录状态');
@@ -2361,12 +2297,13 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     }
     // BUG-20261203-006 兜底闸：整理提交完成后，工作区里不允许再有提交计划之外的未提交改动——
     // 有即说明本单改动没被分组提交清单覆盖（如清单遗漏的业务实现文件）。此时若继续快进，
-    // 实现会留在工作区而 dev 复验必败且无指向原因。按人工决策 q1 的排除口径，两类按归还规则
-    // 带回看板目录、本就不进任何提交的路径不算遗留：根第一层发布文档（groups.rootDocs）与
-    // 别的条目目录文件（groups.returned）——排除集合与整理提交同源（同一次 f_groupChangedPaths
-    // 分组结果），无双重归属窗口。排除后仍有剩余时列出遗留路径、按合回失败停下并保留工作区，
-    // 交人工核对后再重试；已完成的分组提交保留，重试不重复。
-    const sparePaths = new Set([...groups.rootDocs, ...groups.returned]);
+    // 实现会留在工作区而 dev 复验必败且无指向原因。按人工决策 q1 的排除口径，按归还规则带回
+    // 看板目录、本就不进任何提交的路径不算遗留：别的条目目录文件（groups.returned；根第一层
+    // 文档已随 doc 组进 dev，不再有 rootDocs 归还形态——BUG-20261222-015）——排除集合与整理
+    // 提交同源（同一次 f_groupChangedPaths 分组结果），无双重归属窗口。排除后仍有剩余时列出
+    // 遗留路径、按合回失败停下并保留工作区，交人工核对后再重试；已完成的分组提交保留，重试
+    // 不重复。
+    const sparePaths = new Set(groups.returned);
     const leftoverPaths = [...f_porcelainPathsOf(rec.path)].filter((p) => !sparePaths.has(p));
     if (leftoverPaths.length) {
       return f_fail(
@@ -2376,7 +2313,7 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       );
     }
     const workTip = f_gitOk(rec.path, ['rev-parse', 'HEAD'], '读取整理后的提交').trim();
-    const files = [...groups.rootDocs, ...groups.returned].map(rel => ({
+    const files = [...groups.returned].map(rel => ({
       rel, source: f_cleanupFileHash(path.join(rec.path, rel)), destination: f_cleanupFileHash(path.join(root, rel)),
     }));
     // 先确认目标仍可快进，再登记已合回后的清理计划。快进对象除了本单新提交，还包括被原样
@@ -2405,11 +2342,11 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     const landedCommits = advanceTip
       ? [...keptDocCommits.map((c) => ({ hash: c.hash, subject: c.subject })), ...commits]
       : [];
-    // BUG-20261221-008（EXPECT-03）：根文档去向清单随收口结果上抛——本单改动的每个根第一层
-    // 文档一条：'held'（反向声明暂不进 dev，合回后带回主仓）或 'dev-doc-group'（随本单 doc 组
-    // 进 dev，附承载提交 hash 与主题——在 regroupBase..HEAD 范围提交（整理提交计划与被保留的
-    // 系统条目文档提交）内按「最新一笔触及该路径的提交」定位，与 dev 上可查的提交一致）。
-    const heldDocs = new Set(groups.rootDocs);
+    // BUG-20261221-008（EXPECT-03）→ BUG-20261222-015：根文档去向清单随收口结果上抛——本单
+    // 改动的每个根第一层文档一条，去向恒为 'dev-doc-group'（随本单 doc 组进 dev；「暂不进
+    // dev」取值 held 随反向声明一并下线），附承载提交 hash 与主题——在 regroupBase..HEAD 范围
+    // 提交（整理提交计划与被保留的系统条目文档提交）内按「最新一笔触及该路径的提交」定位，
+    // 与 dev 上可查的提交一致。
     const rangeCommits = []; // 解析期间 [0] 是当前（最新）提交；解析完按时间升序
     const rangeLog = f_gitRaw(rec.path, ['log', '--format=%H%x00%s', '--name-only', '--no-renames', `${regroupBase}..HEAD`]);
     if (rangeLog.status === 0) {
@@ -2425,7 +2362,6 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     }
     const rootDocs = [...changed].filter((p) => f_isRootLevelDoc(p)).sort()
       .map((rel) => {
-        if (heldDocs.has(rel)) return { rel, destination: 'held' };
         const carrying = rangeCommits.filter((c) => c.paths.includes(rel)).at(-1);
         return { rel, destination: 'dev-doc-group', ...(carrying ? { hash: carrying.hash, subject: carrying.subject } : {}) };
       });
