@@ -31,8 +31,13 @@ ok 1 - SC-ATB-01 分支切换重写脚本后全局 atb 仍可执行
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-23T08:53:49.647Z · /Users/adichou/Documents/src/agent-team-board · d430b35ab9e0e39e0e2998566235d968d10d7240 · `node --test --test-name-pattern ^(?:SC-ATB-01 分支切换重写脚本后全局 atb 仍可执行)$ scripts/tests/bin/commands/cli-bin-bug-20261127-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-ATB-01 分支切换重写脚本后全局 atb 仍可执行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-019/1798015863990-6af85b17`。
