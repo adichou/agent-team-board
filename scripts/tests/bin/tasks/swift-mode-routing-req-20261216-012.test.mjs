@@ -1,7 +1,9 @@
 // REQ-20261216-012 统一接入 ATB 各测试场景的 Swift V1/V2 执行与覆盖率：本文件 4 个红灯用例，
 // 全部经模拟 Agent 驱动真实 atb.mjs（refine next/done、loop next/claim/report/receipt/mergeback/fulltest）。
-// 覆盖面：批次全量验证的模式判定——两种依赖齐备才走 V2（swift package --disable-sandbox atb-lintest），
-// 只具备其一、仅注释出现、清单不可解析与普通 JS 项目各有对照（SC-01）；完善红灯核验按模式路由——
+// 覆盖面：批次全量验证的模式判定——`.package` 声明 atb-swift-lint 或 `.plugin` 声明 atb-lintest
+// 任一命中即按已接入（V2）走 swift package --disable-sandbox atb-lintest（判定来源经
+// REQ-20261222-003 SPEC-01 修订，litenvi-swift 要素移除），仅 litenvi-swift、仅注释出现、清单
+// 不可解析与普通 JS 项目各有对照（SC-01）；完善红灯核验按模式路由——
 // V2 走插件范围入口、V1 保持 swift test --filter，插件拒绝范围参数时诊断可定位（SC-02）；合回前验证
 // 与合回后复验按受检工作区模式路由（SC-03）；批次全量失败后显式重跑经所用模式的范围入口逐方法执行（SC-04）。
 // 业务真实执行：看板数据与项目文件落 lite 内存卷，Git 用真 Git（lite-cmd-git）；swift / npm 在外部
@@ -43,7 +45,8 @@ const f_SWIFT_SAMPLE = [
   '',
 ].join('\n');
 
-// Package.swift 变体：同时声明 litenvi-swift 依赖与 atb-lintest 命令插件（Swift V2 判定的两要素齐备）。
+// Package.swift 变体：同时声明 litenvi-swift 依赖与 atb-lintest 命令插件（经 `.plugin` 命中已接入
+// 判定；litenvi-swift 随 REQ-20261222-003 SPEC-01 不再参与判定）。
 const f_SWIFT_BOTH = [
   '// swift-tools-version: 6.0',
   'import PackageDescription',
@@ -59,10 +62,12 @@ const f_SWIFT_BOTH = [
   ')',
 ].join('\n');
 
-// 只声明 atb-lintest 插件、没有 litenvi-swift 依赖（按两要素判定应保持 V1）。
+// 只声明 atb-lintest 插件、没有 litenvi-swift 依赖（REQ-20261222-003 SPEC-01 起为「已接入」命中
+// 形态；两要素时代的 V1 对照口径已随该单修订——见 SC-01 变体②说明）。
 const f_SWIFT_LINTEST_ONLY = f_SWIFT_BOTH.replace(/ {4}dependencies: \[\n.*\n {4}\],\n/, '');
 
-// 只声明 litenvi-swift 依赖、没有 atb-lintest 插件（V1）。
+// 只声明 litenvi-swift 依赖、没有 atb-lintest 插件（V1；litenvi-swift 不参与已接入判定，本形态
+// 不命中任一来源）。
 const f_SWIFT_LITENVI_ONLY = [
   '// swift-tools-version: 6.0',
   'import PackageDescription',
@@ -185,7 +190,11 @@ async function f_loopWorld(t, { root, packageSwift, swiftSlots = {}, seedTests =
   const swiftCalls = [];
   f_installSwift(swiftCalls, {
     filter: { status: 0, stdout: '✔ Test testExample passed after 0.001 seconds\n✔ Test run with 1 test passed after 0.001 seconds\n', stderr: '' },
-    lintest: { status: 0, stdout: '✔ Test run with 2 tests passed after 0.001 seconds\n', stderr: '' },
+    // REQ-20261222-003 SPEC-07 起范围执行只认方法级 ✔/✘ 记录（轮次汇总不再是执行证据）：
+    // 插件范围槽（带 --filter）的默认响应补登记方法的方法级记录，全量槽形态不变。
+    lintest: (argv) => argv.includes('--filter')
+      ? { status: 0, stdout: '✔ Test DemoTests.DemoTests/testExample passed after 0.001 seconds\n✔ Test run with 1 test passed after 0.001 seconds\n', stderr: '' }
+      : { status: 0, stdout: '✔ Test run with 2 tests passed after 0.001 seconds\n', stderr: '' },
     fulltest: { status: 0, stdout: '✔ Test run with 2 tests passed after 0.001 seconds\n', stderr: '' },
     ...swiftSlots,
   });
@@ -310,16 +319,18 @@ async function f_refineWorld(t, { rootParent, packageSwift, lintestSlot = null }
 // ---------- SC-01：批次全量验证的模式判定 ----------
 
 /**
- * 场景：SC-01 批次全量验证按受检清单统一判定 Swift V1/V2——两种依赖齐备才走 V2 命令，只具备其一、
- * 仅注释出现、清单不可解析与 JS 项目各有对照（从 loop mergeback 全量验证入口验证；六个项目变体
- * 各自装配独立世界，世界间手动解除门面）。
+ * 场景：SC-01 批次全量验证按受检清单统一判定 Swift V1/V2——V2 判定来源经 REQ-20261222-003
+ * SPEC-01 修订：`.package` 声明 atb-swift-lint 依赖或 `.plugin` 声明 atb-lintest 任一命中即按
+ * 已接入（V2）执行，litenvi-swift 要素移除；仅注释出现、清单不可解析与 JS 项目各有对照（从
+ * loop mergeback 全量验证入口验证；六个项目变体各自装配独立世界，世界间手动解除门面）。
  * 输入：【文件】六种项目变体——①清单同时声明 litenvi-swift 与 atb-lintest 插件；②只有插件；
  * ③只有 litenvi-swift；④两个名字只出现在注释；⑤清单内容无法解析；⑥无清单的 JS 项目（含 test
  * 脚本）；各项目完成一次条目上报与合回；【命令】swift / npm 装配为通过。
- * 预期 1：变体①全量验证恰好一次 swift package --disable-sandbox atb-lintest（项目根）且无 npm test；
- * 预期 2：变体②③④全量验证均为 swift test（变体②修复前被 atb-lintest 字面误判为 V2 → 断言红灯）；
+ * 预期 1：变体①②全量验证恰好一次 swift package --disable-sandbox atb-lintest（项目根）且无
+ * npm test（变体②原断言「不得判 V2」已按 REQ-20261222-003 SPEC-01 修订为已接入形态）；
+ * 预期 2：变体③④全量验证均为 swift test（V1 对照由「仅 litenvi-swift」与「仅注释」承担）；
  * 预期 3：变体⑤按 swift test 执行且验证记录注明清单无法解析；预期 4：变体⑥执行 npm test、无 swift 调用。
- * 单号：REQ-20261216-012（SPEC-01）。
+ * 单号：REQ-20261216-012（SPEC-01）；变体②断言随 REQ-20261222-003 SPEC-01 修订（登记在案的用例影响）。
  */
 test('SC-01 全量验证按两依赖齐备判定模式', async function testFulltestModeRequiresBothDependencies(t) {
   const roots = f_prepareRoots(t, 6, 'atb-swift-mode-');
@@ -336,16 +347,18 @@ test('SC-01 全量验证按两依赖齐备判定模式', async function testFull
     assert.ok(merge.fulltest && merge.fulltest.status === 'passed', `V2 全量通过应留痕 passed：${JSON.stringify(merge.fulltest)}`);
     f_disposeWorld();
   }
-  // 变体②：只有 atb-lintest 插件、没有 litenvi-swift → 应保持 V1（swift test）
+  // 变体②：只有 atb-lintest 插件（.plugin 声明、无 litenvi-swift）→ 已接入，按 V2 执行
+  //（REQ-20261222-003 SPEC-01：.plugin 声明 atb-lintest 单独作为已接入命中来源；原「两要素
+  // 才判 V2」时代本变体是误判对照，该单修订后形态改为「已接入」，V1 对照由变体③④承担）。
   {
-    const { agent, swiftCalls } = await f_loopWorld(t, { root: roots[1], packageSwift: f_SWIFT_LINTEST_ONLY });
+    const { agent, npmCalls, swiftCalls, f_ROOT } = await f_loopWorld(t, { root: roots[1], packageSwift: f_SWIFT_LINTEST_ONLY });
     const merge = await f_mergeback(agent);
     assert.equal(merge.merged, 1, `变体②合回应成功：${JSON.stringify(merge.results)}`);
-    // 预期 2：无 litenvi-swift 依赖时不得执行 atb-lintest 全量（修复前按字面误判 → 断言红灯）
     const lintest = swiftCalls.filter((c) => c.argv[0] === 'package' && c.argv.includes('atb-lintest'));
-    assert.equal(lintest.length, 0, `只有插件没有 litenvi-swift 不得判 V2：${JSON.stringify(swiftCalls)}`);
-    const plainTest = swiftCalls.filter((c) => c.argv[0] === 'test' && !c.argv.includes('--filter'));
-    assert.equal(plainTest.length, 1, `变体②应按 V1 执行一次 swift test：${JSON.stringify(swiftCalls)}`);
+    assert.equal(lintest.length, 1, `.plugin 声明 atb-lintest 即已接入，应按 V2 全量执行：${JSON.stringify(swiftCalls)}`);
+    assert.deepEqual(lintest[0].argv, ['package', '--disable-sandbox', 'atb-lintest'], `变体② V2 全量命令形态应为约定形态：${JSON.stringify(lintest[0].argv)}`);
+    assert.equal(lintest[0].cwd, f_ROOT, `变体② V2 全量应在项目根执行：${lintest[0].cwd}`);
+    assert.equal(npmCalls.length, 0, `Swift 项目不得执行 npm test：${JSON.stringify(npmCalls)}`);
     f_disposeWorld();
   }
   // 变体③：只有 litenvi-swift → V1（swift test）
