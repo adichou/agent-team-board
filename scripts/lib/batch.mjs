@@ -54,7 +54,7 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 import { i_DEPS_CONSISTENCY_PREFIX, i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
 // REQ-20261216-012 Swift V1/V2 执行模式判定与命令构造、✘ 用例行解析：批次全量验证与失败显式
 // 重跑按受检目录模式路由。叶子模块（只引 lite-fs / node:path / 栈目录 lintest-info），不构成依赖循环。
-import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted, i_swiftFilterArg, i_swiftMethodChainsOf } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted, i_swiftRangeVerdict, i_swiftFilterArg, i_swiftMethodChainsOf } from './stack-support/swift/lintest-info.mjs';
 // BUG-20261218-013 调度执行构建一致性校验：四个调度执行入口（loop mergeback / run autocommit /
 // 串行上报即合回的回执 / loop fulltest --rerun）在执行任何验证或 git 写操作前校验「执行构建与
 // 项目（或承载它的看板服务）同源」。叶子模块（core-base + litenvi 门面），接入不构成依赖循环。
@@ -1877,9 +1877,12 @@ async function f_rerunSwiftMethods(dataDir, { projectRoot, running, mode, method
         passedOnRerun.push({ name: filter, round: rounds });
       } else {
         stillFailed.push(method);
+        // REQ-20261222-003 SPEC-08：注记按五类结论分类（断言失败 / 编译失败 / 零匹配 / 部分
+        // 未执行 / 插件能力缺失），不再只有退出码与零匹配两种形态；「退出码 N」前缀保留。
+        const verdict = i_swiftRangeVerdict(`${r.stdout}\n${r.stderr}`, { methods: [method], commandText: label });
         notes.push(r.startFailed
           ? `${label} 进程无法启动：${String(r.reason || '').slice(0, 120)}`
-          : `${label} 退出码 ${r.status}${executed ? '' : '（输出无该方法的执行记录，零匹配）'}`);
+          : `${label} 退出码 ${r.status}（${verdict.label}：${verdict.detail}）`);
       }
     }
     pending = stillFailed;

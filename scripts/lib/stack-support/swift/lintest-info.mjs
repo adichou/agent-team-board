@@ -166,9 +166,11 @@ function f_declArgBodies(masked, readable, head) {
   return bodies;
 }
 
-// 私有：受检目录的 Swift 执行模式（README SPEC-07 / 原 swift-mode SPEC-01）：非 SwiftPM 目录
-// 按 V1 形态执行（既有行为）；清单声明 litenvi-swift 依赖与 atb-lintest 插件才判 V2；清单
-// 无法读取或解析时按 V1 继续执行。
+// 私有：受检目录的 Swift 执行模式（README SPEC-07 / 原 swift-mode SPEC-01；REQ-20261222-003
+// SPEC-01 起判定来源修订）：非 SwiftPM 目录按 V1 形态执行（既有行为）；清单 `.package` 参数体
+// 含 atb-swift-lint 依赖声明（本地 path 与远端 url 形态等价）或 `.plugin` 参数体含 atb-lintest
+// 即判 V2（已接入 atb-lintest）——litenvi-swift 依赖不再是判定要素（测试库依赖与是否接入测试
+// 命令插件无关）；清单无法读取或解析时按 V1 继续执行（既有口径）。
 function f_swiftMode(projectRoot) {
   const manifest = path.join(projectRoot, 'Package.swift');
   if (!fs.existsSync(manifest)) return 'v1';
@@ -180,9 +182,16 @@ function f_swiftMode(projectRoot) {
   }
   const { noComments, masked } = f_scanSwift(text);
   if (!f_bracketsBalanced(masked)) return 'v1';
-  const hasLitenvi = f_declArgBodies(masked, noComments, '.package').some((body) => body.includes('litenvi-swift'));
-  const hasLintest = f_declArgBodies(masked, noComments, '.plugin').some((body) => body.includes('atb-lintest'));
-  return hasLitenvi && hasLintest ? 'v2' : 'v1';
+  return f_swiftModeFromBody(masked, noComments);
+}
+
+// 私有（REQ-20261222-003 SPEC-01）：在已扫描的清单掩码/可读文本上判「已接入 atb-lintest」——
+// `.package` 参数体含 atb-swift-lint 依赖或 `.plugin` 参数体含 atb-lintest，任一命中即 V2。
+// f_swiftMode 与 i_swiftModeOf 共用同一来源，判定口径只此一处。
+function f_swiftModeFromBody(masked, noComments) {
+  const hasLintestDep = f_declArgBodies(masked, noComments, '.package').some((body) => body.includes('atb-swift-lint'));
+  const hasLintestPlugin = f_declArgBodies(masked, noComments, '.plugin').some((body) => body.includes('atb-lintest'));
+  return hasLintestDep || hasLintestPlugin ? 'v2' : 'v1';
 }
 
 // 私有：测试文件路径安全检查（README SPEC-12）：文件必须位于项目根内，根外路径拒绝执行。
@@ -427,7 +436,9 @@ export function i_swiftCaseExecuted(output, method) {
   return String(output ?? '').split('\n').some((line) => /^\s*[✔✘]\s+/.test(line) && line.includes(method));
 }
 
-// 内部：受检目录的 Swift 执行模式判定（恒返回 { swiftpm, mode, note }，原 swift-mode 口径）。
+// 内部：受检目录的 Swift 执行模式判定（恒返回 { swiftpm, mode, note }，原 swift-mode 口径；
+// REQ-20261222-003 SPEC-01 起判定来源与 f_swiftMode 同步修订——atb-swift-lint 依赖或
+// .plugin atb-lintest 任一命中即 V2，litenvi-swift 要素移除）。
 export function i_swiftModeOf(projectRoot) {
   const manifest = path.join(projectRoot, 'Package.swift');
   if (!fs.existsSync(manifest)) return { swiftpm: false, mode: null, note: null };
@@ -441,9 +452,8 @@ export function i_swiftModeOf(projectRoot) {
   if (!f_bracketsBalanced(masked)) {
     return { swiftpm: true, mode: 'v1', note: 'Package.swift 无法解析：括号不配对，按 V1 执行' };
   }
-  const hasLitenvi = f_declArgBodies(masked, noComments, '.package').some((body) => body.includes('litenvi-swift'));
-  const hasLintest = f_declArgBodies(masked, noComments, '.plugin').some((body) => body.includes('atb-lintest'));
-  return { swiftpm: true, mode: hasLitenvi && hasLintest ? 'v2' : 'v1', note: null };
+  const mode = f_swiftModeFromBody(masked, noComments);
+  return { swiftpm: true, mode, note: null };
 }
 
 // 内部：全量验证命令实参（返回 { args, label }，command 恒 'swift'）。
@@ -497,9 +507,11 @@ function f_escapeRe(text) {
   return String(text ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// 内部：范围执行输出是否确认方法已执行（退出码 0 的放行前提，零匹配不假通过）：优先认该
-// 方法的 ✔/✘ 执行记录；V2 插件范围执行在输出没有方法级记录时，认「✔ Test run with N tests
-// passed（N ≥ 1）」的轮次汇总为已执行证据，N = 0（真零匹配）仍判失败。
+// 内部：范围执行输出是否确认方法已执行（退出码 0 的放行前提，零匹配不假通过）：认该方法的
+// ✔/✘ 执行记录（方法名行内匹配，或中文显示名关联——BUG-20261222-005 口径不变）。REQ-20261222-003
+// SPEC-07 起移除 V2「正数轮次汇总放行」过渡分支：插件结果中没有该登记用例的执行记录时，不得以
+// 「✔ Test run with N tests passed」汇总冒充执行证据——汇总只能作辅助信息，请求的用例未执行
+// （零匹配 / 部分未执行）整体判失败。mode 参数沿既有调用面保留（不再参与判定）。
 // 展示名分支（BUG-20261222-013）确认形态四种——参数化用例（@Test(arguments:)）汇总行在
 // 展示名之后多「with N test cases」段，✔/✘ 与通过/失败组合全认：
 //   ✔ Test "展示名" passed / ✔ Test "展示名" with N test cases passed
@@ -517,6 +529,79 @@ export function i_swiftRangeExecuted(output, method, mode, displayName = null) {
     );
     if (text.split('\n').some((line) => summary.test(line.trimStart()))) return true;
   }
-  if (mode === 'v2') return /✔\s+Test run with [1-9]\d* tests? passed/.test(text);
   return false;
+}
+
+// ---------- REQ-20261222-003 SPEC-08：五类结论分类（断言失败 / 编译失败 / 零匹配 / 部分未执行 / 插件能力缺失）----------
+
+// 私有：输出里有没有「用例执行记录」行（✔/✘ 行级记录；`✔ Test run with N tests …` 的轮次汇总
+// 不是用例记录，SPEC-07 口径——汇总只能作辅助信息，不冒充执行证据）。
+function f_hasSwiftCaseRecords(text) {
+  return String(text ?? '').split('\n').some((line) => /^\s*[✔✘]\s+/.test(line) && !/Test run with/.test(line));
+}
+
+// 私有：五类分类的中文结论名。
+function f_categoryLabel(category) {
+  return {
+    assertion: '断言失败',
+    build: '编译失败',
+    'zero-match': '零匹配',
+    partial: '部分未执行',
+    capability: '插件能力缺失',
+  }[category] ?? '零匹配';
+}
+
+// 内部（SPEC-08）：插件范围执行失败结论的五类分类——按输出形态归类（结构化结果字段随上游
+// atb-swift-lint REQ-20261222-001 契约定案后优先接入，当前按可观测输出判定）：
+//   · assertion 断言失败——输出有请求方法的 ✘ 执行记录（用例已执行且断言/测试失败）；
+//   · capability 插件能力缺失——无用例记录且输出点名拒绝范围契约（Unknown option /
+//     unexpected argument / unrecognized / 点名 --filter 的参数拒绝），诊断注明所用命令；
+//   · build 编译失败——无用例记录且输出呈索引/构建阶段失败（error: + build/compil/clang/
+//     swiftc/link 词形），诊断注明失败阶段；
+//   · partial 部分未执行——请求多个用例、部分有记录部分没有（一个请求内请求的用例未全部执行）；
+//   · zero-match 零匹配——其余形态（请求的用例标识没有匹配或没有执行记录）。
+// 返回 { category, label, detail }：label 为中文分类名，detail 附可定位诊断（原始输出尾部由
+// 调用方按各自落痕口径附加）。分类只在失败结论处调用；成功结论不经本函数。
+export function i_swiftRangeVerdict(output, { methods = [], displayNameOf = null, commandText = '' } = {}) {
+  const text = String(output ?? '');
+  const names = (Array.isArray(methods) ? methods : []).map((item) => String(item ?? '').trim()).filter(Boolean);
+  const executed = (name) => i_swiftRangeExecuted(text, name, 'v2', displayNameOf ? displayNameOf(name) : null);
+  const hit = names.filter(executed);
+  const missing = names.filter((name) => !executed(name));
+  // 断言失败：请求方法里有 ✘ 执行记录（方法名或中文显示名关联）——用例已执行且断言/测试失败。
+  const failedRecorded = hit.filter((name) => {
+    const display = displayNameOf ? displayNameOf(name) : null;
+    return text.split('\n').some((line) => {
+      if (/^\s*✘/.test(line) && line.includes(name)) return true;
+      return Boolean(display) && line.trimStart().startsWith(`✘ Test "${display}" failed`);
+    });
+  });
+  if (failedRecorded.length) {
+    return { category: 'assertion', label: f_categoryLabel('assertion'), detail: `用例 ${failedRecorded.join('、')} 已执行且断言/测试失败` };
+  }
+  if (!hit.length) {
+    // 无任何请求方法的执行记录：先判插件能力缺失（拒绝范围契约），再判编译失败，其余零匹配。
+    const rejected = /unknown option|unexpected argument|unrecognized|unsupported|does not support/i.test(text)
+      || (/--filter/.test(text) && /\berror\b|不支持|无法|invalid|reject/i.test(text));
+    if (rejected) {
+      return { category: 'capability', label: f_categoryLabel('capability'), detail: `插件拒绝范围契约或结构化结果不可解析${commandText ? `（所用命令：${commandText}）` : ''}` };
+    }
+    if (/(?:^|\n)\s*(?:error|fatal error|warning):/i.test(text) && /build|compil|clang|swiftc|linking|linker|xcodebuild/i.test(text)) {
+      return { category: 'build', label: f_categoryLabel('build'), detail: '索引/构建阶段失败（未进入用例执行）' };
+    }
+    return { category: 'zero-match', label: f_categoryLabel('zero-match'), detail: `请求的用例标识没有匹配或没有执行记录${names.length ? `（${names.join('、')}）` : ''}` };
+  }
+  // 部分有记录且无 ✘ 记录：请求的用例未全部执行（一个请求内部分用例未执行，整体不得报通过）。
+  if (missing.length) {
+    return { category: 'partial', label: f_categoryLabel('partial'), detail: `一个请求内请求的用例未全部执行：${missing.join('、')} 无执行记录` };
+  }
+  // 全部有记录且全为 ✔ 而执行仍按失败处理（退出码非 0 的罕见形态）：给可定位的兜底结论，
+  // 不虚构失败类别。
+  return { category: 'assertion', label: f_categoryLabel('assertion'), detail: '执行记录与退出码不一致，请核对输出原文' };
+}
+
+// 内部（SPEC-04）：输出有没有任何用例执行记录（✔/✘ 行级、轮次汇总不算）——重新核验入口的
+// 零匹配拦截与 i_swiftRangeVerdict 同一识别口径。
+export function i_swiftHasCaseRecords(output) {
+  return f_hasSwiftCaseRecords(output);
 }

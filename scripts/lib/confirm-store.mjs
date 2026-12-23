@@ -38,7 +38,7 @@ import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 // REQ-20261216-012 SPEC-04：待人工确认的重新核验按受检目录的 Swift 执行模式路由运行器——
 // V1 `swift test --filter 目标`，V2 `swift package --disable-sandbox atb-lintest --filter 目标`。
-import { i_swiftModeOf, i_swiftRangeArgsOf } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftHasCaseRecords } from './stack-support/swift/lintest-info.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
   i_renderConfirmDoc, i_unansweredRequired, i_answeredCount, i_questionsVersionOf,
@@ -515,11 +515,18 @@ function f_spawnTestRun(projectRoot, run, { timeoutMs, onSpawn, cases }) {
     // exit（非 close）：进程退出即结算，不被孤儿孙进程持有的 stdio 管道拖住
     child.on('exit', (code) => {
       if (timer) clearTimeout(timer);
+      // REQ-20261222-003 SPEC-04：swift 组零匹配拦截——退出码 0 但输出没有任何用例执行记录
+      //（✔/✘ 行级记录；「Test run with N tests」轮次汇总不是用例记录）时不得按通过写回
+      // 复核记录，该组判失败并在 error 注明零匹配与所用命令（与合回验证 f_swiftZeroMatch
+      // 的零匹配口径一致）。此前只看退出码，swift 零匹配的轮次被误判通过。
+      const zeroMatch = code === 0 && !timedOut && run.runner === 'swift'
+        && !i_swiftHasCaseRecords(`${out}\n${errOut}`);
       resolve({
         runner: run.runner,
         cmd: run.cmd,
         exitCode: code,
-        ok: code === 0 && !timedOut,
+        ok: code === 0 && !timedOut && !zeroMatch,
+        ...(zeroMatch ? { zeroMatch: true, error: `零匹配：本次执行结果中没有任何用例执行记录，不得按通过写回复核记录（所用命令：${run.cmd}）` } : {}),
         timedOut: timedOut ? true : undefined,
         tail: tail() || null,
       });
@@ -605,11 +612,12 @@ function f_involvedTestFiles(root, rec, scope, included) {
     .sort();
 }
 
-// 私有：复验测试失败文案（REQ-20261203-001：写明是哪一组、哪条命令）。
+// 私有：复验测试失败文案（REQ-20261203-001：写明是哪一组、哪条命令；REQ-20261222-003
+// SPEC-04：组级 error 注记随文案带出——swift 零匹配拦截的结论注明零匹配与所用命令）。
 function f_testFailReason(test) {
   const groups = Array.isArray(test.groups) ? test.groups.filter((g) => g && g.ok === false) : [];
   const detail = groups.length
-    ? `；失败组：${groups.map((g) => `${g.runner}（${g.cmd} 退出码 ${g.exitCode ?? '—'}）`).join('、')}`
+    ? `；失败组：${groups.map((g) => `${g.runner}（${g.cmd} 退出码 ${g.exitCode ?? '—'}）${g.error ? `：${g.error}` : ''}`).join('、')}`
     : '';
   return `测试未通过（${test.cmd} 退出码 ${test.exitCode}）${detail}：提交后内容验证失败`;
 }

@@ -10,6 +10,9 @@ import { i_BOARD_REL_DIR } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_lintRuleInstructions } from './eslint-policy.mjs';
 import { i_getLanguage, i_getLanguages, i_stackOf } from './stack-support/lang-router.mjs';
+// REQ-20261222-003 SPEC-01：生效判定的 Swift 清单来源经 Swift 栈目录唯一事实源取用（与其余
+// 六类场景调用方同一直接导入形态，不经栈对象中转）。
+import { i_swiftModeOf } from './stack-support/swift/lintest-info.mjs';
 
 // 私有：语言路由语言名到现行技术栈标注名的映射（REQ-20261218-002 SPEC-03）：识别统一收敛到
 // lang-router 后，本模块只做语言名（js / ts / swift）回标注名（node / typescript / swift）的
@@ -160,6 +163,9 @@ function f_xcodeprojDeclaresLitenvi(projectRoot) {
 // 声明，Swift 看 Package.swift 的包名与 .package 声明（依赖名取声明实参范围内的名字，注释里
 // 的同名文本不参与）。清单缺失或损坏一律按未引入处理（package-info 按未声明返回空，不抛错，
 // 沿策略层的宽松读口径）。
+// REQ-20261222-003 SPEC-01：Swift 项目声明 atb-swift-lint 依赖或 .plugin 声明 atb-lintest
+// （已接入 atb-lintest，经 Swift 栈 swiftModeOf 判定）同样按「litenvi 生效」处理——测试命令
+// 插件的接入状态即可承载 litenvi 的 v2 核验合同，litenvi-swift 测试库依赖不再是唯一门槛。
 // REQ-20261214-004 起本判定只服务「生效模式」解析（i_effectiveLitenviEnabled）与代办方向判定，
 // 不再单独导出（此前各调用点统一改走生效模式判定）。
 function f_declaredInPackageManifests(projectRoot) {
@@ -179,7 +185,11 @@ function f_declaredInPackageManifests(projectRoot) {
   if (nodeDeps.includes('litenvi-node') || nodeDeps.includes('litenvi-swift')) return true;
   const swiftInfo = f_packageInfoOf('swift');
   if (swiftInfo.getName(projectRoot) === 'litenvi-swift') return true;
-  return swiftInfo.getDependencies(projectRoot).some((dep) => dep.name === 'litenvi-swift');
+  if (swiftInfo.getDependencies(projectRoot).some((dep) => dep.name === 'litenvi-swift')) return true;
+  // REQ-20261222-003 SPEC-01：声明 atb-swift-lint 依赖或 .plugin 声明 atb-lintest 的 Swift 项目
+  // 同样按「litenvi 生效」处理（经 Swift 栈的执行模式判定取用，判定来源单一事实源）——红灯核验
+  // 合同照常执行，不再因缺 litenvi-swift 声明整体跳过；非 SwiftPM 清单（mode null）不命中。
+  return i_swiftModeOf(projectRoot).mode === 'v2';
 }
 
 // 私有：清单推导总入口（BUG-20261222-010 起三路并列，任一处命中即 v2、互不屏蔽）——

@@ -12,7 +12,7 @@ import { i_resolveCaseRef } from './case-source.mjs';
 import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-02：完善红灯核验按受检目录的 Swift 执行模式路由——V1 `swift test
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
-import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeVerdict } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
 import { i_stackLanguagePattern, i_languageOfFilePath, i_getLanguages, i_readManifestLanguage } from './stack-support/lang-router.mjs';
 // BUG-20261218-011：JS 用例的红灯核验运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器
@@ -216,7 +216,9 @@ function f_checkRed(result, file, names) {
 // 私有：Swift 用例的有效断言红灯判定（REQ-20261215-002 SPEC-01-2）——输出里要有登记方法的
 // ✘ 执行记录（✔ 记录、零匹配与编译失败都不算红灯），退出码与断言失败一致。commandText 为本次
 // 实际执行的范围入口命令文本（REQ-20261216-012 SPEC-02：诊断注明所用命令与参数，插件拒绝范围
-// 参数等能力缺失可定位到入口；受检目录随 label 带出）。
+// 参数等能力缺失可定位到入口；受检目录随 label 带出）。REQ-20261222-003 SPEC-08：输出中没有
+// 登记方法的执行记录时不再给「可能零匹配或编译失败」猜测式文案——按五类结论分类（插件能力
+// 缺失 / 编译失败 / 零匹配）给可定位诊断，附原始错误尾部。
 function f_checkSwiftRed(result, label, methods, commandText) {
   if (![0, 1].includes(result.code)) {
     throw new Error(`无法核验 ${label}：${commandText} 执行异常（退出码 ${result.code}）${result.stderr} ${result.stdout.slice(-2000)}`);
@@ -224,7 +226,10 @@ function f_checkSwiftRed(result, label, methods, commandText) {
   const output = `${result.stdout}\n${result.stderr}`;
   for (const name of methods) {
     const line = output.split('\n').find((row) => /^\s*[✔✘]\s+/.test(row) && row.includes(name));
-    if (!line) throw new Error(`无法核验 ${label}：${commandText} 输出中没有用例「${name}」的执行记录（可能零匹配或编译失败）${result.stderr.slice(-2000)}`);
+    if (!line) {
+      const verdict = i_swiftRangeVerdict(output, { methods: [name], commandText });
+      throw new Error(`无法核验 ${label}：${commandText} 输出中没有用例「${name}」的执行记录（${verdict.label}：${verdict.detail}）${result.stderr.slice(-2000)}`);
+    }
     if (!/^\s*✘/.test(line)) throw new Error(`${label}：用例「${name}」为绿灯；分析只登记新行为红灯，护栏用例不登记`);
   }
   if (result.code !== 1) throw new Error(`无法核验 ${label}：断言失败与执行退出码不一致（${commandText}）`);

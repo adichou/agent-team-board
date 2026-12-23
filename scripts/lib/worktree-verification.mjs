@@ -8,7 +8,7 @@ import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf, i_swiftDisplayNa
 // REQ-20261216-012 SPEC-05：合回前验证与合回后复验按实际受检工作区（root）的清单判定 Swift
 // 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
-import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted, i_swiftRangeVerdict } from './stack-support/swift/lintest-info.mjs';
 import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
 // BUG-20261218-011：JS 关联用例运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器时前置
 // 同一加载器，否则裸 node --test），合回前验证 / 合回后复验与 npm test 口径一致。
@@ -418,7 +418,27 @@ function f_timeoutVerdict(entry) {
     + `执行目录：${entry.root}；现场已保留，可经 atb run autocommit / atb loop mergeback / 看板确认并继续重试`;
 }
 
+// 私有（REQ-20261222-003 SPEC-08）：swift 范围执行条目的五类分类结论——不再只回显退出码与
+// 原始输出尾部，按输出形态归类（断言失败 / 编译失败 / 零匹配 / 部分未执行 / 插件能力缺失），
+// 诊断点名请求的用例标识与所用命令，原始输出尾部保留可定位。方法标识从 --filter 实参取末段
+// （「目标.类型链/方法」的最后一节）；零匹配补记条目（f_zeroMatchEntry）同样按此归类，口径一致。
+function f_swiftFailureVerdict(entry) {
+  const args = Array.isArray(entry.args) ? entry.args : [];
+  const at = args.indexOf('--filter');
+  const filterArg = at >= 0 ? String(args[at + 1] ?? '') : '';
+  const method = filterArg ? filterArg.split('/').pop().split('.').pop() : '';
+  const verdict = i_swiftRangeVerdict(`${entry.stdout}\n${entry.stderr}`, {
+    methods: method ? [method] : [],
+    commandText: i_swiftLabel(args),
+  });
+  const original = [entry.error, entry.stderr.trim(), entry.stdout.trim()].find(Boolean);
+  return `${verdict.label}（${verdict.detail}；命令 ${i_swiftLabel(args)} 退出码 ${entry.exitCode ?? '无'}）`
+    + `${original ? `：${String(original).slice(-400)}` : ''}`;
+}
+
 // 内部：短原因优先保留用例，完整原因另附标准错误输出。任何用例红灯都算合回前验证失败。
+// REQ-20261222-003 SPEC-08：swift 条目的失败结论按五类分类（f_swiftFailureVerdict），node
+// 条目行为不变。
 export function i_closeoutFailure(entries, limit = Infinity) {
   const failed = entries.filter(entry => entry.exitCode !== 0);
   if (!failed.length) return null;
@@ -431,6 +451,7 @@ export function i_closeoutFailure(entries, limit = Infinity) {
   const [first] = failed;
   const verdict = f_timeoutVerdict(first);
   if (verdict) return verdict;
+  if (first.command === 'swift') return f_swiftFailureVerdict(first);
   return [first.error, first.stderr.trim(), first.stdout.trim(), `退出码 ${first.exitCode ?? '无'}`].find(Boolean);
 }
 
