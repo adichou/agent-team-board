@@ -210,10 +210,16 @@ function f_isBinGuardOffBlock(block) {
 // REQ-20261218-002 修订：本地栈识别边界规则（atb-local/no-stack-detection-outside-stack-support）
 // 接线块同属根配置自有追加，比较前一并移除；块形态（恰好一个、error、files/ignores、allowedFiles）
 // 由本文件 REQ-20261218-002 SC-07-02 用例单独守护，不在此重复。
+// BUG-20261222-002 修订：公共接口清单一致性规则（atb-local/stack-api-manifest-consistency，
+// REQ-20261221-005 SPEC-02/03 接线）接线块同属根配置自有追加，比较前一并移除——比照
+// REQ-20261214-014 / REQ-20261218-002 先例：接线块入豁免集合、块形态由专项用例守护
+// （REQ-20261221-005 SC-04：恰好一个块、error 级、files 覆盖 scripts/lib/stack-support/）；
+// 豁免按规则名精确匹配，未点名的自有块仍会被下方深度比较拦下，守护强度不弱化。
 function f_ownAdditionsRemoved() {
   return config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']
     && !f_isFileGlobalsBlock(block) && !f_isBinGuardOffBlock(block)
-    && !block.rules?.['atb-local/no-stack-detection-outside-stack-support']);
+    && !block.rules?.['atb-local/no-stack-detection-outside-stack-support']
+    && !block.rules?.['atb-local/stack-api-manifest-consistency']);
 }
 
 /** 场景：SC-4.1 未定义名字检查由插件工厂统一提供，ATB 不自带 no-undef 分片——根配置产出的
@@ -221,18 +227,20 @@ function f_ownAdditionsRemoved() {
  * 与 bin 覆盖守护关规则块（REQ-20261214-014）后，与「同选项直接调工厂」的产出一致（no-undef
  * 分片与页面内部名字声明仍不得自带），工厂产出对四类受管目录全部给出 no-undef error。
  * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组；同选项的插件工厂产出。
- * 预期：移除内部库边界块、bin 守护关规则块与本地栈识别边界接线块后两者深度相等（ATB 除这些
- * 块外零自有追加）；scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests 的生效配置均为
- * no-undef error。
+ * 预期：移除内部库边界块、bin 守护关规则块、本地栈识别边界与清单一致性接线块后两者深度相等
+ * （ATB 除这些块外零自有追加）；scripts 根目录脚本、scripts/lib、scripts/web、scripts/tests 的
+ * 生效配置均为 no-undef error。
  * 单号：REQ-20261208-005（deepEqual 口径经 REQ-20261210-001 修订：唯一允许的自有追加是
  * 内部库边界块，no-undef 保障不放宽——修订依据见该条目 test-cases.md 用例影响表；
  * 再经 REQ-20261214-014 修订：另允许 bin 覆盖守护的关规则块，其形态单独守护；
  * 再经 REQ-20261218-002 修订：另允许本地栈识别边界规则接线块，其形态由本文件
- * REQ-20261218-002 SC-07-02 用例单独守护） */
+ * REQ-20261218-002 SC-07-02 用例单独守护；
+ * 再经 BUG-20261222-002 修订：另允许公共接口清单一致性规则接线块（REQ-20261221-005
+ * SPEC-02/03），其形态由 REQ-20261221-005 SC-04 用例单独守护） */
 test('SC-4.1 no-undef 接线来自插件工厂且 ATB 无自有分片', async function test_SC_4_1_no_undef接线来自插件工厂且ATB无自有分片() {
   const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
   const rest = f_ownAdditionsRemoved();
-  assert.deepEqual(rest, factoryOutput, '移除内部库边界、bin 守护关规则块、文件级 globals 与本地栈识别边界接线块后应与工厂产出完全一致');
+  assert.deepEqual(rest, factoryOutput, '移除内部库边界、bin 守护关规则块、文件级 globals、本地栈识别边界与清单一致性接线块后应与工厂产出完全一致');
   const eslint = new ESLint({ cwd: f_REPO });
   for (const file of ['scripts/atb.mjs', 'scripts/lib/core.mjs', 'scripts/web/app.js', 'scripts/tests/config/eslint.config.test.mjs']) {
     const effective = await eslint.calculateConfigForFile(file);
@@ -930,7 +938,9 @@ test('REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留', 
  * 单号：REQ-20261210-001（预期 2 的比较口径经 REQ-20261214-014 修订：bin 覆盖守护的关规则块
  * 同属自有追加，比较前一并移除，该块形态由本文件 REQ-20261214-014 一节守护；
  * 再经 REQ-20261218-002 修订：本地栈识别边界规则接线块同属自有追加，比较前一并移除，
- * 该块形态由本文件 REQ-20261218-002 SC-07-02 用例单独守护） */
+ * 该块形态由本文件 REQ-20261218-002 SC-07-02 用例单独守护；
+ * 再经 BUG-20261222-002 修订：公共接口清单一致性规则接线块（REQ-20261221-005 SPEC-02/03）
+ * 同属自有追加，比较前一并移除，该块形态由 REQ-20261221-005 SC-04 用例单独守护） */
 test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担', async function test_SC_05_接线是唯一自有追加且公共配置不承担() {
   const eslint = new ESLint({ cwd: f_REPO });
   // 输入：根配置产出、同选项工厂产出、库外文件探针
@@ -941,7 +951,7 @@ test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担
   assert.equal(boundaryBlocks.length, 1, '根配置应恰好追加一个内部库边界块');
   assert.deepEqual(boundaryBlocks[0]?.rules, { 'atb/no-business-imports-in-lib': 'error' }, '边界块不得夹带其他规则改动');
   // 预期 2：其余配置与工厂产出完全一致；公共工厂单独产出不含该规则
-  assert.deepEqual(f_ownAdditionsRemoved(), factoryOutput, '移除内部库边界、bin 守护关规则块、文件级 globals 与本地栈识别边界接线块后应与工厂产出完全一致');
+  assert.deepEqual(f_ownAdditionsRemoved(), factoryOutput, '移除内部库边界、bin 守护关规则块、文件级 globals、本地栈识别边界与清单一致性接线块后应与工厂产出完全一致');
   assert.ok(factoryOutput.every(block => !block.rules?.['atb/no-business-imports-in-lib']), '公共工厂单独产出不应启用内部库导入边界（边界由项目自行接线）');
   // 预期 3：库外文件不受该规则管辖
   const outsideHits = outsideRow.messages.filter(message => message.ruleId === 'atb/no-business-imports-in-lib');
@@ -1239,4 +1249,39 @@ test('REQ-20261217-001 SC-05 未登记调试全局被拒绝且登记入口放行
   const allowed = await eslint.lintText('window.ATBDiffView = {};\n', { filePath: path.join(f_REPO, 'scripts/web/diff-view.js') });
   const allowedMessages = allowed[0].messages.filter(message => message.ruleId === 'atb/no-unregistered-browser-global-export');
   assert.deepEqual(allowedMessages, [], '登记入口 scripts/web/diff-view.js:ATBDiffView 在登记文件内应放行');
+});
+
+// ---------- BUG-20261222-002：REQ-20261221-005 接线块未同步自有追加比较口径（本轮新行为，当前红灯） ----------
+// REQ-20261221-005 在根配置新增 atb-local/stack-api-manifest-consistency 接线块（SPEC-02/03 既定
+// 设计），但既有两条工厂比较守护（上方 SC-4.1 与 REQ-20261210-001 SC-05）共用的
+// f_ownAdditionsRemoved 豁免集合未同步纳入该块，全量测试红 2 条（见条目 README）。
+// 本组用例以「函数剥离投影」守护同一比较口径：直接对配置块做深度比较时，失败断言的
+// actual/expected 携带插件工厂的规则 create 函数引用，经 node --test 子进程序列化后失败码会退化成
+// ERR_TEST_FAILURE（本仓 Node v22.12.0 实测，dev 全量日志同形），不满足红灯核验的 ERR_ASSERTION
+// 口径；投影把函数替换为占位串，断言失败回到真实 AssertionError。
+
+// 私有：递归把值里的函数引用替换为占位串，得到可结构化克隆的投影（红灯期断言可序列化）。
+function f_jsonSafeProjection(value) {
+  if (typeof value === 'function') return '[function]';
+  if (Array.isArray(value)) return value.map(f_jsonSafeProjection);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, f_jsonSafeProjection(item)]));
+  }
+  return value;
+}
+
+/** 场景：BUG-20261222-002 SC-01 现状红灯——自有追加豁免集合未涵盖清单一致性接线块（EXPECT-01）。
+ * 输入：f_ownAdditionsRemoved() 的产出（仅移除既有四类自有追加）与同选项插件工厂产出，双方经
+ *       f_jsonSafeProjection 投影（函数 → 占位串）后比较。
+ * 预期：移除既有四类自有追加（内部库边界、bin 关规则、逐文件 globals、本地栈识别边界）后，其余
+ *       配置与工厂产出一致。当前 f_ownAdditionsRemoved 未豁免 REQ-20261221-005 落地的
+ *       atb-local/stack-api-manifest-consistency 接线块，投影比较有差异块，断言红（ERR_ASSERTION）；
+ *       开发把该块纳入豁免集合后，本用例与 SC-4.1、REQ-20261210-001 SC-05 一同转绿。
+ * 单号：BUG-20261222-002 */
+test('BUG-20261222-002 SC-01 清单一致性接线块未纳入自有追加豁免（现状红灯）', function testBug20261222002SC01清单一致性接线块未纳入自有追加豁免() {
+  // 输入：既有比较口径产出与同选项工厂产出的投影
+  const rest = f_jsonSafeProjection(f_ownAdditionsRemoved());
+  const factoryOutput = f_jsonSafeProjection(createFactoryConfig({ ...f_FACTORY_OPTIONS }));
+  // 预期 1：投影后深度一致（当前多出清单一致性接线块，红灯）
+  assert.deepEqual(rest, factoryOutput, '移除既有四类自有追加后（函数剥离投影）应与工厂产出完全一致；当前 REQ-20261221-005 的清单一致性接线块未纳入豁免集合');
 });
