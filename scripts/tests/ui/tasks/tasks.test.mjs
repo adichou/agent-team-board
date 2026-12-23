@@ -41,7 +41,12 @@ async function f_claimAndWaitRuntime(f, mode) {
   await expect(f.page.locator('#batchDrawer .task-subtabs .task-pane-tab').first(), "检查当前操作结果：领取后运行态二级页签应出现").toBeVisible({ timeout: 15_000 });
 }
 
-/** 场景：无候选/无任务时各模式空态提示，不能启动开发、不隐式创建任务。单号 REQ-20261025-001（来源 batch-flow.mjs#docsConverge、tasks-completion.mjs）。 单号 REQ-20260906-018（来源 impl-entry-ui.test.mjs）。 */
+/** 场景：无候选/无任务时各模式空态提示，不能启动开发、不隐式创建任务。
+ * 输入：【界面】空看板依次进入 AI 开发与分析 / 总结 / 翻译模式。
+ * 预期：开发启动禁用并提示无已计划候选；其余模式均有各自空态内容；浏览全程零创建请求（不
+ * 隐式建任务）。
+ * 单号：REQ-20261025-001（来源 batch-flow.mjs#docsConverge、tasks-completion.mjs）；
+ * REQ-20260906-018（来源 impl-entry-ui.test.mjs）。 */
 test('SC-TASK-01 空任务与文档任务空态', async function test_SC_TASK_01_空任务与文档任务空态(t) {
   // 输入：空看板，依次进入 AI 开发与分析/总结/翻译模式
   const f = await f_openTasks(t, 'develop');
@@ -61,7 +66,12 @@ test('SC-TASK-01 空任务与文档任务空态', async function test_SC_TASK_01
 /** 场景：分析任务从页面创建并复制主调度提示词；重新复制不重复创建、候选状态不动。提示词为
  * 单一通用口径（无执行端分叉）、含实时取单指令与模型跟随主调度会话行。REQ-20261201-012：
  * 启动 = 开出实时 loop，提示词经创建响应复制；运行态提示词页签由领取后点亮。
- * 单号 REQ-20261025-001。 单号 REQ-20260907-003。 单号 REQ-20260909-011。 单号 REQ-20260909-005。 单号 REQ-20260913-003。 单号 REQ-20260908-020。 */
+ * 输入：【数据】两个已接受需求；【界面】分析模式点启动，Agent 领取进入运行态后在提示词页签
+ * 点重新复制。
+ * 预期：提示词随创建复制（通用口径：含实时取单与跟随主调度会话行、不点名执行端、指向真实
+ * 项目根）；重新复制不重复创建、条目保持 accepted；运行面板保留运行记录区。
+ * 单号：REQ-20261025-001；REQ-20260907-003；REQ-20260909-011；REQ-20260909-005；
+ * REQ-20260913-003；REQ-20260908-020。 */
 test('SC-TASK-02 创建分析任务与提示词复用', async function test_SC_TASK_02_创建分析任务与提示词复用(t) {
   // 输入：两个已接受需求，分析模式点击启动
   const items = [i_item(1, { status: 'accepted' }), i_item(2, { status: 'accepted' })];
@@ -91,7 +101,10 @@ test('SC-TASK-02 创建分析任务与提示词复用', async function test_SC_T
 
 /** 场景：分析任务终止必须显式确认——取消零请求，确认恰一次并落终止标记；「暂停后续领取」控件
  * 已随 REQ-20261201-012 取消（loop 世界无整队暂停，逐条挂起走 refine hold，见 refine-hold-continue）。
- * 单号 REQ-20261025-001（tasks-completion.mjs#abortRequiresExplicitConfirmation）。 单号 REQ-20260924-002（暂停断言随 REQ-20261201-012 淘汰，见 BUG-20261204-001 test-cases.md）。 */
+ * 输入：【界面】开出分析 loop 并由 Agent 领取进入运行态后点终止，先取消再确认终止。
+ * 预期：取消零终止请求；确认后任务记录保留终止态、恰一次终止请求、终止标记落盘。
+ * 单号：REQ-20261025-001（tasks-completion.mjs#abortRequiresExplicitConfirmation）；
+ * REQ-20260924-002（暂停断言随 REQ-20261201-012 淘汰，见 BUG-20261204-001 test-cases.md）。 */
 test('SC-TASK-03 分析终止显式确认与终止标记', async function test_SC_TASK_03_分析终止显式确认与终止标记(t) {
   // 输入：一个已接受需求，开出分析 loop 并由 Agent 领取进入运行态
   const f = await f_openTasks(t, 'refine', i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
@@ -115,7 +128,12 @@ test('SC-TASK-03 分析终止显式确认与终止标记', async function test_S
 /** 场景：开发任务启动开实时 loop、提示词复制复用；创建不改条目状态；启动按钮文案统一
  * 「开始」（REQ-20261201-012 面板口径），模块搜索不过滤运行面板记录（提示词与计数保持）。
  * 暂停恢复控件已随 REQ-20261201-012 取消（淘汰，见 BUG-20261204-001 test-cases.md）。
- * 单号 REQ-20261025-001（batch-flow.mjs#devBatchLifecycle）。 单号 REQ-20260906-018（impl-entry-ui.test.mjs）。 单号 REQ-20260908-026（tasks-panel-26.test.mjs）。 单号 BUG-20260910-009（batch-search-filter-20260910-009.test.mjs）。 */
+ * 输入：【数据】一个已计划需求 + main/dev 分支的仓库；【界面】点「开始」启动开发 loop，Agent
+ * 领取进入运行态后重新复制提示词，再以模块搜索填入无关词。
+ * 预期：启动按钮文案统一「开始」；提示词复制复用（含实时取单、指向真实项目根）；运行面板不
+ * 受模块搜索过滤（提示词与计数保持）；重复制不建新轮、创建请求恰一次、条目保持 planned。
+ * 单号：REQ-20261025-001（batch-flow.mjs#devBatchLifecycle）；REQ-20260906-018（impl-entry-ui.test.mjs）；
+ * REQ-20260908-026（tasks-panel-26.test.mjs）；BUG-20260910-009（batch-search-filter-20260910-009.test.mjs）。 */
 test('SC-TASK-04 开发任务生命周期与提示词', async function test_SC_TASK_04_开发任务生命周期与提示词(t) {
   // 输入：一个已计划需求；Git 初始提交并建立 dev 分支
   const a = i_item(1, { status: 'planned' });
@@ -146,7 +164,10 @@ test('SC-TASK-04 开发任务生命周期与提示词', async function test_SC_T
   assert.equal(JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/status/${a.id}.json`)).status, 'planned', '启动不自动认领条目，认领由 Agent CLI 完成');
 });
 
-/** 场景：分析任务启动失败明确报错并恢复按钮，重试从真实后端开出 loop。单号 REQ-20261025-001（tasks-completion.mjs）。 单号 REQ-20260907-003（refine-ui.test.mjs）。 */
+/** 场景：分析任务启动失败明确报错并恢复按钮，重试从真实后端开出 loop。
+ * 输入：【接口】分析 create 首次注入 503 故障；【界面】第一次启动（失败）后重试启动。
+ * 预期：错误可见、按钮恢复；重试真实开出 loop（复制提示词），失败与重试各一次请求。
+ * 单号：REQ-20261025-001（tasks-completion.mjs）；REQ-20260907-003（refine-ui.test.mjs）。 */
 test('SC-TASK-05 分析任务启动失败重试', async function test_SC_TASK_05_分析任务启动失败重试(t) {
   // 输入：一个已接受需求；分析 create 一次 503「启动失败」
   const f = await f_openTasks(t, 'refine', i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
@@ -167,7 +188,15 @@ test('SC-TASK-05 分析任务启动失败重试', async function test_SC_TASK_05
 });
 
 /** 场景：全局面板搜索只过滤已读数据（不发搜索 API）且状态汇总保留；读取失败保留旧数据并自动
- * 恢复；面板头部副标题与搜索框同排紧凑，跨项目聚合对未知类型兜底可见。单号 REQ-20261025-001（来源 tasks-completion.mjs#globalFailureKeepsPreviousDataAndRetryClearsError）。 单号 REQ-20260906-015（来源 global-search-ui.test.mjs）。 单号 REQ-20260910-003（来源 global-board-20260910-003.test.mjs）。 单号 BUG-20260911-007（来源 global-kind-fallback-20260911-007.test.mjs）。 单号 BUG-20260910-015（来源 global-panel-head-compact-20260910-015.test.mjs）。 */
+ * 恢复；面板头部副标题与搜索框同排紧凑，跨项目聚合对未知类型兜底可见。
+ * 输入：【界面】创建分析任务并由 Agent 领取进入运行态后打开全局面板，搜索不存在的关键词、Esc
+ * 清除，全局轮询注入一次 503。
+ * 预期：任务行可见且头部副标题与搜索框同排；搜索只过滤已读数据（任务行隐藏、状态汇总保持、
+ * 零搜索请求），Esc 恢复；失败轮保留已读任务并在下一轮自动恢复。
+ * 单号：REQ-20261025-001（来源 tasks-completion.mjs#globalFailureKeepsPreviousDataAndRetryClearsError）；
+ * REQ-20260906-015（来源 global-search-ui.test.mjs）；REQ-20260910-003（来源 global-board-20260910-003.test.mjs）；
+ * BUG-20260911-007（来源 global-kind-fallback-20260911-007.test.mjs）；BUG-20260910-015（来源
+ * global-panel-head-compact-20260910-015.test.mjs）。 */
 test('SC-TASK-06 全局搜索筛选与读取失败恢复', async function test_SC_TASK_06_全局搜索筛选与读取失败恢复(t) {
   // 输入：一个已接受需求，创建分析任务并由 Agent 领取进入运行态后打开全局面板
   const f = await f_openTasks(t, 'refine', i_boardData({ items: [i_item(1, { status: 'accepted' })] }));
@@ -203,7 +232,11 @@ test('SC-TASK-06 全局搜索筛选与读取失败恢复', async function test_S
   await expect(f.page.locator('.global-task'), "失败轮保留已读任务（下一轮自动恢复）：f.page.locator('.global-task')").toHaveCount(1);
 });
 
-/** 场景：开发终止必须显式确认——取消零请求，确认恰一次并保留终止记录。单号 REQ-20261025-001（来源 tasks-completion.mjs#abortRequiresExplicitConfirmation）。 单号 REQ-20260924-002（来源 req-20260924-002.test.mjs）。 单号 REQ-20260906-022（来源 next-batch-entry.test.mjs）。 */
+/** 场景：开发终止必须显式确认——取消零请求，确认恰一次并保留终止记录。
+ * 输入：【界面】启动开发 loop 并由 Agent 领取进入运行态后点终止，先取消再确认终止。
+ * 预期：取消零终止请求；确认后任务保留终止态、恰一次终止请求、终止标记落盘。
+ * 单号：REQ-20261025-001（来源 tasks-completion.mjs#abortRequiresExplicitConfirmation）；
+ * REQ-20260924-002（来源 req-20260924-002.test.mjs）；REQ-20260906-022（来源 next-batch-entry.test.mjs）。 */
 test('SC-TASK-07 开发终止取消与确认', async function test_SC_TASK_07_开发终止取消与确认(t) {
   // 输入：一个已计划需求；Git 初始提交与 dev 分支
   const f = await f_openTasks(t, 'develop', i_boardData({ items: [i_item(1, { status: 'planned' })], async setup(env) {
@@ -232,7 +265,13 @@ test('SC-TASK-07 开发终止取消与确认', async function test_SC_TASK_07_�
  * 两链接禁用并带「（未检测到）」可见说明与宿主缺位 title；探测失败显示检测失败说明与「重新
  * 检测」入口（不写未检测到/未安装），重试后刷出链接态；探测到宿主（卷内种子 /Applications）
  * 时链接可用，深链 href 指向当前项目且 title 含项目路径；入口在一级页签旁、非页签样式。
- * 单号 BUG-20260910-005（来源 session-entry-20260910-005.test.mjs）。 单号 REQ-20260910-002（来源 workspace-entry-20260910-002.test.mjs）。 */
+ * 输入：【界面】工作区探测响应挂起中打开任务模块（检测中态），放行（无宿主 → 禁用态）、注入
+ * 探测故障刷新（失败态）、点重新检测、种子宿主 app 后重载（可用态）。
+ * 预期：检测中显示正在检测；无宿主两链接禁用并带「（未检测到）」说明与宿主缺位 title、无 href；
+ * 失败态显示检测失败说明与「重新检测」入口（不写未检测到），重试后刷出链接态；检测到宿主后
+ * 链接可用、深链指向当前项目、title 含项目路径。
+ * 单号：BUG-20260910-005（来源 session-entry-20260910-005.test.mjs）；REQ-20260910-002（来源
+ * workspace-entry-20260910-002.test.mjs）。 */
 test('SC-TASK-10 会话入口状态机与深链形态', async function test_SC_TASK_10_会话入口状态机与深链形态(t) {
   // 输入：空看板；工作区探测响应被闸门挂起后打开任务模块
   const f = await f_openTasks(t, 'develop'), gate = Promise.withResolvers();
@@ -294,7 +333,14 @@ test('SC-TASK-10 会话入口状态机与深链形态', async function test_SC_T
 /** 场景：会话入口点击先复制当前面板最新主调度提示词再跳深链——面板无任务时提示先创建任务且
  * 不复制；分析任务取材自面板（零提示词接口请求、不重复建轮）；开发面板经 /api/batch/prompt
  * 恰一次取材；取材失败不静默（toast 给失败原因与「重新复制」指引、不谎称已复制、页面不被深链
- * 掳走）。 单号 REQ-20260911-008（来源 session-entry-copy-20260911-008.test.mjs）。 单号 REQ-20260910-002（来源 workspace-entry-20260910-002.test.mjs）。 */
+ * 掳走）。
+ * 输入：【数据】宿主检测到 + 已接受（分析）与已计划（开发）需求；【界面】无任务时点会话入口、
+ * 分析运行态与开发运行态分别点击入口、注入提示词接口 503 后再点。
+ * 预期：无任务提示先创建任务且不复制、零取材请求；分析取材自面板（零提示词接口请求、不重复
+ * 建轮）、开发面板经 /api/batch/prompt 恰一次取材；取材失败 toast 给失败原因与「重新复制」
+ * 指引、不谎称已复制、页面不被深链掳走。
+ * 单号：REQ-20260911-008（来源 session-entry-copy-20260911-008.test.mjs）；REQ-20260910-002
+ * （来源 workspace-entry-20260910-002.test.mjs）。 */
 test('SC-TASK-11 会话入口点击取材复制与失败反馈', async function test_SC_TASK_11_会话入口点击取材复制与失败反馈(t) {
   // 输入：宿主检测到（种子 /Applications）+ 已接受需求（分析取材）与已计划需求（开发取材），
   // 停在 AI 分析启动态（尚未创建任务）
@@ -349,7 +395,11 @@ test('SC-TASK-11 会话入口点击取材复制与失败反馈', async function 
 /** 场景：任务二级页签——运行态四分区页签（概况/队列/提示词/记录）默认概况显示，点击切换
  * 纯前端零请求且开发/完善两面板独立记忆；启动态不渲染二级页签行；一级页签独立保留且不混入
  * 二级页签；提示词分区只承载提示词与复制入口（无会话入口残留）。
- * 单号 REQ-20260909-008（来源 tasks-tabs-20260909-008.test.mjs）。 单号 REQ-20260910-002（来源 workspace-entry-20260910-002.test.mjs）。 单号 BUG-20260910-005（来源 session-entry-20260910-005.test.mjs）。 */
+ * 输入：【界面】分析任务与开发任务分别进入运行态，切二级页签、跨面板切换、空看板重开任务模块。
+ * 预期：运行态四分区页签（概况 / 队列 / 提示词 / 记录）默认概况、点击切换纯前端零请求；开发 /
+ * 完善两面板独立记忆；启动态不渲染二级页签行；一级页签独立保留；提示词分区无会话入口残留。
+ * 单号：REQ-20260909-008（来源 tasks-tabs-20260909-008.test.mjs）；REQ-20260910-002（来源
+ * workspace-entry-20260910-002.test.mjs）；BUG-20260910-005（来源 session-entry-20260910-005.test.mjs）。 */
 test('SC-TASK-12 任务二级页签分组与独立记忆', async function test_SC_TASK_12_任务二级页签分组与独立记忆(t) {
   // 输入：已接受需求创建分析任务并由 Agent 领取（完善面板运行态）+ 已计划需求（开发面板运行态）
   const f = await f_openTasks(t, 'refine', i_boardData({ items: [i_item(1, { status: 'accepted' }), i_item(2, { status: 'planned' })] }));
@@ -413,7 +463,8 @@ test('SC-TASK-12 任务二级页签分组与独立记忆', async function test_S
  * 看启动预览行，随后切回需求模块并等一轮轮询周期。
  * 预期：预览行含 A 不含 B；离开任务模块后确认清单读取计数不增。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#selectionPreviewAndAttributionRules 预览段、navigationAndVisibilityRules 面板关闭段）。
- */
+ * 单号：REQ-20261031-004。
+ * 单号：REQ-20261031-004。 */
 test('SC-TASK-13 启动预览排除已认领与离开面板零确认读', async function test_SC_TASK_13_启动预览排除已认领与离开面板零确认读(t) {
   const a = i_item(1, { status: 'planned' });
   const claimed = i_item(2, { status: 'planned', owner: 'codex' });
@@ -450,7 +501,8 @@ test('SC-TASK-13 启动预览排除已认领与离开面板零确认读', async 
  * 【界面】打开 AI 分析面板。
  * 预期：面板显示本轮已结束；无等待中的当前条目提示。
  * 单号 REQ-20261031-004（terminalRefineNeverShowsWaiting 终态段）。
- */
+ * 单号：REQ-20261201-012；REQ-20261031-004。
+ * 单号：REQ-20261201-012；REQ-20261031-004。 */
 test('SC-TASK-14 已结束分析轮显示本轮已结束', async function test_SC_TASK_14_已结束分析轮显示本轮已结束(t) {
   // 输入：【文件】一条已完成的 loop 运行记录。【界面】打开 AI 分析面板。
   const f = await f_openTasks(t, 'refine', i_boardData({ seed(fs) {
@@ -695,7 +747,11 @@ test('SC-TASK-20 已处理与随完成取消记录词表', async function test_S
 
 /** 场景：调度提示词不含已回退的暂扣立即报告指令（回退实现残留零透出），提示词主体
  * （实时取单 / 跟随主调度会话 / 短回执 / needs_attention）保持完整。
- * 单号 REQ-20261031-004；单号 BUG-20260914-014（来源 bug-revert-held-notice-20260914-014.test.mjs#B1）。 */
+ * 输入：【数据】一个已计划需求 + main/dev 分支仓库；【界面】创建开发任务、Agent 领取进入运行
+ * 态后打开提示词页签读全文。
+ * 预期：提示词主体完整（实时取单、短回执纪律、needs_attention、跟随主调度会话行）；无暂扣
+ * 指令与字段名残留；无旧模型配置行残留。
+ * 单号：REQ-20261031-004；BUG-20260914-014（来源 bug-revert-held-notice-20260914-014.test.mjs#B1）。 */
 test('SC-TASK-21 调度提示词无暂扣指令残留', async function test_SC_TASK_21_调度提示词无暂扣指令残留(t) {
   // 输入：一个已计划需求，创建开发任务后打开提示词页签
   const a = i_item(1, { status: 'planned' });
@@ -723,7 +779,10 @@ test('SC-TASK-21 调度提示词无暂扣指令残留', async function test_SC_T
 });
 
 /** 场景：完善提示词随「完善完成后自动转入计划」开关关闭态（默认）——提示词无自动转计划
- * 字样（零回归）。 单号 BUG-20260910-008（来源 refine-prompt-autoplan-20260910-008.test.mjs#A1、A3）。 */
+ * 字样（零回归）。
+ * 输入：【数据】开关显式关闭 + 一个已接受需求；【界面】创建分析任务、Agent 领取后读提示词。
+ * 预期：提示词可见且指向真实项目根；关闭态全文无自动转计划字样。
+ * 单号：BUG-20260910-008（来源 refine-prompt-autoplan-20260910-008.test.mjs#A1、A3）。 */
 test('SC-TASK-22 完善提示词自动转计划关闭态', async function test_SC_TASK_22_完善提示词自动转计划关闭态(t) {
   // 输入：开关显式关闭 + 一个已接受需求，创建分析任务读提示词
   const items = [i_item(1, { status: 'accepted' })];
@@ -742,7 +801,9 @@ test('SC-TASK-22 完善提示词自动转计划关闭态', async function test_S
 });
 
 /** 场景：完善提示词随开关开启态——提示词含完善完成后系统自动流转计划的说明。
- * 单号 BUG-20260910-008（来源 refine-prompt-autoplan-20260910-008.test.mjs#A2、A3）。 */
+ * 输入：【数据】开关显式开启 + 一个已接受需求；【界面】创建分析任务、Agent 领取后读提示词。
+ * 预期：开启态提示词含完善完成后系统自动流转计划的说明。
+ * 单号：BUG-20260910-008（来源 refine-prompt-autoplan-20260910-008.test.mjs#A2、A3）。 */
 test('SC-TASK-23 完善提示词自动转计划开启态', async function test_SC_TASK_23_完善提示词自动转计划开启态(t) {
   // 输入：开关显式开启 + 一个已接受需求，创建分析任务读提示词
   const items = [i_item(1, { status: 'accepted' })];
@@ -771,7 +832,12 @@ test('SC-TASK-23 完善提示词自动转计划开启态', async function test_S
  * 不含串行旧句「最旧优先」，串行口径保留「最旧优先」原句（REQ-20261216-011 修订）。
  * （req-20260921-006 T1/T2/T8：跨项目逐字一致性由同项目两轮
  * 前缀恒等与动态值尾区绑定共同承接，动态值集合即运行参数区全部内容）
- * 单号 REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
+ * 输入：【数据】两个已计划需求 + main/dev 分支仓库；【界面】第一轮启动开发任务读提示词，终止
+ * 后启动新一轮再读。
+ * 预期：两轮「运行参数（」标记之前静态前缀逐字一致（项目根 / 执行规范路径 / 批次号只在运行
+ * 参数区、跟随行在尾区）；首行角色句与关键命令锚点保留；取单指令按并发度分态（并发口径含
+ * 「启动时一次派出」补派句且无串行旧句「最旧优先」，串行口径保留「最旧优先」）。
+ * 单号：REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
 test('SC-TASK-25 开发主调度提示词静态前缀契约', async function test_SC_TASK_25_开发主调度提示词静态前缀契约(t) {
   const a = i_item(1, { status: 'planned' });
   const b = i_item(2, { status: 'planned' });
@@ -832,7 +898,11 @@ test('SC-TASK-25 开发主调度提示词静态前缀契约', async function tes
  * 不含 OFF 行；展示层实时归一：开关经设置页切换后同一轮提示词即时按当前开关分态展示
  *（REQ-20261201-012：提示词实时生成不落账本，「不回写」由「无批次账本」承接）。
  * （req-20260921-006 T3a/T3b/T7；跨项目逐字一致性口径同 SC-TASK-25）
- * 单号 REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
+ * 输入：【数据】一个已接受需求；【界面】开关默认关闭时创建分析任务读提示词，经设置页打开开关
+ * 保存后回任务面板读同一轮提示词展示。
+ * 预期：OFF 态硬性约束行整行保留、全文无自动转计划说明、项目根只在尾区；展示层实时归一为 ON
+ * 段（含自动转计划说明、不含 OFF 行）且静态前缀与 OFF 逐字一致；提示词不落批次账本。
+ * 单号：REQ-20260921-006（来源 req-20260921-006.test.mjs）。 */
 test('SC-TASK-26 分析主调度前缀与 autoPlan 分态展示归一', async function test_SC_TASK_26_分析主调度前缀与_autoPlan_分态展示归一(t) {
   const items = [i_item(1, { status: 'accepted' })];
   const f = await f_openTasks(t, 'refine', i_boardData({ items }));

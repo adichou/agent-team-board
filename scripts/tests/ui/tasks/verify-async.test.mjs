@@ -63,7 +63,8 @@ const f_lastTask = (f) => {
  * 预期：accepted 句柄 + 运行态任务；运行中任务状态查询照常推进且 200；阶段到 test；放行后
  * done 且记录 verify.ok=true、状态保持挂起。
  * 单号 REQ-20261031-004；单号 BUG-20260915-008（来源 bug-async-verify-20260915-008.test.mjs#S1、A1 异步面）；
- * 单号 BUG-20261213-006（活跃信号随 REQ-20261211-009 刷新规则修订：/api/board → 确认任务状态查询）。 */
+ * 单号 BUG-20261213-006（活跃信号随 REQ-20261211-009 刷新规则修订：/api/board → 确认任务状态查询）。
+ * 单号：REQ-20261031-004；BUG-20260915-008；BUG-20261213-006；REQ-20261211-009。 */
 test('SC-TASK-VERIFY-01 核验异步任务闭环', async function test_SC_TASK_VERIFY_01_核验异步任务闭环(t) {
   const gate = Promise.withResolvers();
   const f = await i_openConfirmation(t, 'develop', {
@@ -114,7 +115,8 @@ test('SC-TASK-VERIFY-01 核验异步任务闭环', async function test_SC_TASK_V
  * （互斥解除的用户可见形态；运行中重复触发的 409 API 面见文件头挂起说明）。
  * 输入：【命令】npm 两段闸门；【界面】点「重新核验」→ 运行态观察 → 放行 → 再点。
  * 预期：运行中按钮禁用且任务句柄单一；完成后按钮恢复；再次核验返回新句柄并完成。
- * 单号 REQ-20261031-004；单号 BUG-20260915-008（来源 bug-async-verify-20260915-008.test.mjs#S2 页面互斥面）。 */
+ * 单号 REQ-20261031-004；单号 BUG-20260915-008（来源 bug-async-verify-20260915-008.test.mjs#S2 页面互斥面）。
+ * 单号：REQ-20261031-004；BUG-20260915-008。 */
 test('SC-TASK-VERIFY-02 运行中互斥与完成解除', async function test_SC_TASK_VERIFY_02_运行中互斥与完成解除(t) {
   const gate1 = Promise.withResolvers(), gate2 = Promise.withResolvers();
   const queue = [gate1.promise, gate2.promise]; // npm 每次运行取队首闸门（两段核验各一段）
