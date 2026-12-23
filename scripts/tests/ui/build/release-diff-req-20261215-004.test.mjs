@@ -52,7 +52,7 @@ const f_extraOf = (data) => (data.extra || []).map((x) => `${x.status || ''} ${x
  * 路径，现不再默认归类）、改 README.md（产品文档）、删 CHANGELOG.md（产品文档）、改
  * scripts/lib/inner.mjs（内部实现）、改 scripts/tests/inner.test.mjs（开发用测试，基线已有）；
  * 【操作】创建版本计划后请求清单对比接口。
- * 预期 1：配置变更 = package.json（M）；公开接口变更为空（commands/ 随写死路径表删除不再
+ * 预期：配置变更 = package.json（M）；公开接口变更为空（commands/ 随写死路径表删除不再
  * 默认归类）；产品文档变更 = README.md（M）与 CHANGELOG.md（D）。
  * 预期 2：内部实现与开发用测试不出现在三组里；它们与 commands/release.md 作为未归类文件
  * 如实留在 extra 候选（「添加文件」面板数据源）。
@@ -97,7 +97,7 @@ test('SC-01 清单对比按三类分组列出发布文件', async function testR
 
 /** 场景：只有内部实现改动时三组均为空（SPEC-18 内部改动不列；extra 口径按 REQ-20261216-018 SPEC-05 修订）。
  * 输入：【数据】dev 相对 main 只改 scripts/lib/inner.mjs；【操作】创建版本计划后请求清单对比接口。
- * 预期 1：config / api / docs 三组均为空数组（界面据此显示「无变更」）。
+ * 预期：config / api / docs 三组均为空数组（界面据此显示「无变更」）。
  * 预期 2：该内部实现作为未归类文件如实出现在 extra 候选（「添加文件」面板数据源），不因未归类而在响应中不可见。
  * 单号：REQ-20261215-004
  */

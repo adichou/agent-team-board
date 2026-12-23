@@ -118,7 +118,7 @@ function f_installNpm(calls) {
 /** 场景：设置页出现「依赖库调试」分区与默认形态（SC-01）——左栏按钮、父目录输入默认空、
  * 保存与状态文字就位、机制说明在位。实现前红灯：左栏按钮不存在。
  * 输入：已初始化看板（无种子条目），从真实页面打开设置页（默认任务流程面板）。
- * 预期 1：左栏出现「依赖库调试」按钮，点击切入面板 #settings-deps。
+ * 预期：左栏出现「依赖库调试」按钮，点击切入面板 #settings-deps。
  * 预期 2：面板含父目录输入 #depParentDir（默认空）、保存按钮 #depSave、状态文字 #depStatus、
  * 清单区 #depList。
  * 预期 3：机制说明含 npm install --no-save、swift package edit 与「xcode 项目暂不支持」口径。
@@ -149,7 +149,7 @@ test('SC-01 设置页出现依赖库调试分区与默认形态', async function
 /** 场景：保存三方库父目录（SC-02）——落盘 depDebug.parentDir、就近反馈「已保存」、切走再切回
  * 回显。实现前红灯：面板与输入不存在。
  * 输入：打开设置页切入「依赖库调试」面板；父目录填 /mock/libs 后点该分区保存。
- * 预期 1：保存后就近状态文字出现「已保存」。
+ * 预期：保存后就近状态文字出现「已保存」。
  * 预期 2：settings.json 落盘 depDebug.parentDir=/mock/libs 且不产生开关记录（独立观测设置文件）。
  * 预期 3：切到「定时发布」再切回后父目录输入回显 /mock/libs。
  * 单号：REQ-20261216-004（SPEC-02）
@@ -181,7 +181,7 @@ test('SC-02 保存父目录落盘 depDebug 分区并回显', async function test
  * package.json 未识别；识别结果展示路径、未识别库开关禁用。实现前红灯：面板不存在。
  * 输入：种子 package.json（demo-lib、diff）+ 父目录 /mock/libs（demo-lib 有含 package.json 的
  * 同名目录；diff 只有空目录）；打开面板。
- * 预期 1：清单列出两库。
+ * 预期：清单列出两库。
  * 预期 2：demo-lib 行展示开发目录完整路径，「调试模式：demo-lib」开关存在且可用。
  * 预期 3：diff 行显示未识别，「调试模式：diff」开关存在但禁用。
  * 单号：REQ-20261216-004（SPEC-03 / SPEC-09）
@@ -215,7 +215,7 @@ test('SC-03 依赖清单识别展示与开关可用性', async function testDepD
  * 且不落盘，既有分区不受影响。实现前红灯：服务端忽略未知分区返回 200。
  * 输入：种子已存 scheduledRelease 分区的任务设置；服务契约直发 POST /api/tasks/settings 两种非法
  * depDebug 形态。
- * 预期 1：parentDir 非字符串返回 400，错误说明指明 depDebug。
+ * 预期：parentDir 非字符串返回 400，错误说明指明 depDebug。
  * 预期 2：deps 值非布尔同样返回 400。
  * 预期 3：设置文件不出现 depDebug 键，scheduledRelease 分区原样保留。
  * 单号：REQ-20261216-004（SPEC-02）
@@ -248,7 +248,7 @@ test('SC-04 服务契约拒绝非法 depDebug 分区且不落盘', async functio
  * 脏形态回退缺省、不透出、不报错。实现前红灯：读取不透出 depDebug 分区。
  * 输入：①从未保存任务设置的看板；②种子写入损坏形态 depDebug（parentDir 非字符串、deps 值非布尔）。
  * 操作：分别经 GET /api/tasks/settings 读取归一结果。
- * 预期 1：从未保存时 depDebug 为 { parentDir: '', deps: {} }。
+ * 预期：从未保存时 depDebug 为 { parentDir: '', deps: {} }。
  * 预期 2：损坏形态时同样为 { parentDir: '', deps: {} }。
  * 单号：REQ-20261216-004（SPEC-02 / SPEC-09）
  */
@@ -277,7 +277,7 @@ test('SC-05 读取缺省与损坏形态回退默认', async function testDepDebu
  *（服务端保存后回读校验链接态）。
  * 操作：进入面板勾选开关（不执行命令）、点保存、等完成反馈，独立观测设置文件与 npm 账本；
  * 取消勾选再点保存复测。
- * 预期 1：勾选后 npm 账本为空；保存后状态文字含「已保存」，设置落盘 deps['demo-lib']=true，
+ * 预期：勾选后 npm 账本为空；保存后状态文字含「已保存」，设置落盘 deps['demo-lib']=true，
  * 恰好一次 npm 且 argv 为 install --no-save /mock/libs/demo-lib。
  * 预期 2：取消勾选再保存后状态文字含「已保存」，设置落盘 deps['demo-lib']=false，第二次 npm
  * argv 为无参数 install。

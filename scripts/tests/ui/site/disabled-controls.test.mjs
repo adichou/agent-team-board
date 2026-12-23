@@ -21,7 +21,7 @@ const f_visualOf = (loc) => loc.evaluate((el) => {
  * 预期：#devStart 禁用、title 说明保留；computed opacity ∈ (0,1)、cursor 为 not-allowed、
  * class 恒含通用 btn 与 primary 变体。
  * 单号 REQ-20261031-004；单号 BUG-20260911-009（来源 bug-btn-disabled-visual-20260911-009.test.mjs#C1、V1 devStart 段）。
- */
+ * 单号：REQ-20261031-004；BUG-20260911-009。 */
 test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async function test_SC_SITE_07_空开发面板启动按钮禁用态视觉(t) {
   // 输入：空看板进入 AI 开发面板
   const f = await i_openDevelop(t, i_boardData({ items: [] }));
@@ -45,7 +45,7 @@ test('SC-SITE-07 空开发面板启动按钮禁用态视觉', async function tes
  * 【界面】分别打开 AI 开发 / AI 分析面板。
  * 预期：两按钮禁用、title 保留、半透明 + not-allowed、class 含 btn primary。
  * 单号 REQ-20261031-004；单号 BUG-20260911-009（来源 bug-btn-disabled-visual-20260911-009.test.mjs#V1 batchNext 段、V2）。
- */
+ * 单号：REQ-20261201-012；REQ-20261031-004；BUG-20260911-009。 */
 test('SC-SITE-08 终态启动新一轮按钮禁用态视觉', async function test_SC_SITE_08_终态启动新一轮按钮禁用态视觉(t) {
   // 输入：开发——一条 reported 的 loop 运行记录、无已计划条目（队列已取空即本轮结束）
   const dev = await i_openDevelop(t, i_boardData({ items: [], seed(fs) {

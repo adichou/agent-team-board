@@ -224,10 +224,11 @@ test('SC-03 合回重跑转通过自动登记待接受Bug', async function testD
 });
 
 /**
- * 场景（护栏，不登记进条目用例）：合回后全量测试首轮全部通过——没有任何转通过用例，不得空建单
- *（REQ-20261215-001 SPEC-02 反向）。
+ * 场景：合回后全量测试首轮全部通过——没有任何转通过用例，不得空建单
+ *（REQ-20261215-001 SPEC-02 反向；护栏用例，不登记进条目用例）。
  * 输入：【Git 世界】1 条待合回运行；npm test 替身返回全部通过 TAP；【命令】loop mergeback。
- * 预期：fulltest 按通过留痕；不产生任何 Bug。 */
+ * 预期：fulltest 按通过留痕；不产生任何 Bug。
+ * 单号：REQ-20261215-001。 */
 test('SC-04 合回首轮全过不产生任何Bug', async function testDevFirstPassFilesNoBug(t) {
   const { agent, f_BOARD } = f_world(t, { npm: { testStatus: 0, testStdout: f_TAP_ALL_PASS } });
   assert.ok(await f_reportCycle(agent, 'w1'), '装配：上报周期应成功');

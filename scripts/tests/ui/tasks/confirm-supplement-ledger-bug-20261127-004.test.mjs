@@ -72,7 +72,8 @@ const f_supplementCommits = (f) => f.environment.git.i_log().filter((c) => Strin
  * 【界面】点一次「确认并继续」。
  * 预期：记录 resolved；git 历史恰一条补交提交，主题含「人工确认补交」与单号、paths 含候选文件；
  * porcelain 中候选文件不再脏。
- * 单号 BUG-20261127-004（EXPECT-01）。 */
+ * 单号 BUG-20261127-004（EXPECT-01）。
+ * 单号：BUG-20261127-004。 */
 test('SC-B4-01 一次确认闭环且补交真实入库', async function test_SC_B4_01_一次确认闭环且补交真实入库(t) {
   const f = await f_openSupplementScene(t);
   // 基线：触发前 git 历史没有补交提交（只有收口 test 组提交）
@@ -99,7 +100,8 @@ test('SC-B4-01 一次确认闭环且补交真实入库', async function test_SC_
  * 输入：同 SC-B4-01 的现场；【界面】点一次「确认并继续」。
  * 预期：面板「最近核验…通过」；记录 verify.ok=true 且 reasons 空数组；记录无 error 字段；
  * 页面正文与记录 JSON 均无内部报错哨兵文字；confirmed 事件文案含「1 组补交」与「核验通过」。
- * 单号 BUG-20261127-004（EXPECT-02）。 */
+ * 单号 BUG-20261127-004（EXPECT-02）。
+ * 单号：BUG-20261127-004。 */
 test('SC-B4-02 核验通过且不泄漏内部报错', async function test_SC_B4_02_核验通过且不泄漏内部报错(t) {
   const f = await f_openSupplementScene(t);
   // 输入：点一次「确认并继续」
@@ -132,7 +134,8 @@ test('SC-B4-02 核验通过且不泄漏内部报错', async function test_SC_B4_
  * 输入：同 SC-B4-01 的现场；【界面】点一次「确认并继续」。
  * 预期：确认记录补交提交号在 git 历史真实存在；auto-commit.json status=committed、commits 与
  * 记录一致、摘要含「人工确认补交」、autoForRun 指向确认运行号；主记录 run.json 存在且同单。
- * 单号 BUG-20261127-004（EXPECT-03）。 */
+ * 单号 BUG-20261127-004（EXPECT-03）。
+ * 单号：BUG-20261127-004。 */
 test('SC-B4-03 补交记账三方一致', async function test_SC_B4_03_补交记账三方一致(t) {
   const f = await f_openSupplementScene(t);
   // 输入：点一次「确认并继续」

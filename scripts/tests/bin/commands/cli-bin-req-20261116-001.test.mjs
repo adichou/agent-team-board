@@ -31,7 +31,7 @@ function f_setupWorld(t) {
  * 预期：用法正常输出；不再出现自研安装器三条命令；npm 安装指引不再由 help 承担
  *       （自 REQ-20261207-005 起终端命令整段删除，安装指引改由 README / GUIDE 说明）。
  * 单号 REQ-20261116-001。
- */
+ * 单号：REQ-20261207-005；REQ-20261116-001。 */
 test('SC-CLIBIN-02 用法不再宣传自研安装器', async function test_SC_CLIBIN_02_用法不再宣传自研安装器(t) {
   // 输入：内存世界装配后，Agent 从终端执行 atb help
   const agent = f_setupWorld(t);
@@ -107,7 +107,7 @@ function f_npmInstallAtb() {
  * 预期：安装前命令不可寻址；安装退出 0 且以符号链接挂接源码（不复制源码）；跨目录 help 与
  * 临时项目 show 均为真实源码执行结果，show 返回播种条目的原始内容。
  * 单号 REQ-20261116-001（SPEC-01）。
- */
+ * 单号：REQ-20261116-001。 */
 test('SC-CLIBIN-01 目录安装生成 atb 命令并跨目录执行真实源码', async function test_SC_CLIBIN_01_目录安装生成atb命令并跨目录执行真实源码(t) {
   f_setupInstallWorld(t);
   // 输入：另一目录与临时项目播种；安装前基线——命令不可寻址
@@ -151,7 +151,7 @@ test('SC-CLIBIN-01 目录安装生成 atb 命令并跨目录执行真实源码',
  * 预期：卸载退出 0 并只清理本包产物；卸载后命令失效（ENOENT）；无关命令、真实源码与
  * 临时项目数据保持不变。
  * 单号 REQ-20261116-001（SPEC-01）。
- */
+ * 单号：REQ-20261116-001。 */
 test('SC-CLIBIN-05 卸载后命令失效且源码与项目数据保持不变', function test_SC_CLIBIN_05_卸载后命令失效且源码与项目数据保持不变(t) {
   f_setupInstallWorld(t);
   // 输入：安装 + 预置无关命令文件（卸载只清理本包产物的对照物）
@@ -183,7 +183,7 @@ test('SC-CLIBIN-05 卸载后命令失效且源码与项目数据保持不变', f
  * 输入：【文件】声明缺失依赖的本地包（bin 入口齐备但 node_modules 无 missing-dep）。
  * 预期：两种失败均非零退出并保留 npm 原始错误，不伪报成功；不生成任何命令链接或包目录。
  * 单号 REQ-20261116-001（SPEC-01 异常流程）。
- */
+ * 单号：REQ-20261116-001。 */
 test('SC-CLIBIN-06 依赖未准备或目标不可写的安装明确失败且零副作用', function test_SC_CLIBIN_06_依赖未准备或目标不可写的安装明确失败且零副作用(t) {
   f_setupInstallWorld(t);
   // 输入：播种缺依赖的本地包（依赖未准备）

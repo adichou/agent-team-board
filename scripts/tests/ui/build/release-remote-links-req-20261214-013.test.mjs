@@ -126,7 +126,7 @@ async function f_startPublish(f) {
  * 输入：【文件】package.json 配置发布仓库 https://registry.npmjs.org/；【边界】origin 远端地址为
  * https://github.com/acme/demo.git（get-url 应答），精确查询回「已存在」（人工已上传）。【操作】
  * 创建发布运行直接启动，等运行停在等待人工上传后请求查询出口，读运行记录。
- * 预期 1：启动后运行停在等待人工上传（零上传调用）；查询收口后运行成功，push 步骤已完成且
+ * 预期：启动后运行停在等待人工上传（零上传调用）；查询收口后运行成功，push 步骤已完成且
  * links 恰三条：dev、main、v2.0.2 的网页地址（origin 去 .git 得网页基址，再拼 /tree/<名称>）。
  * 预期 2：publish 步骤已完成且 links 恰一条：release-demo@2.0.2 → https://www.npmjs.com/package/release-demo。
  * 预期 3：push 步骤原说明文字保留（仍含「已推送到 origin」），链接是新增信息不是替换。
@@ -167,7 +167,7 @@ test('SC-01 推送与发布步骤带远端地址链接', async function testPubl
  * 输入：【文件】package.json 配置发布仓库 https://registry.example.test/；【边界】origin 为
  * git@git.example.test:acme/demo.git（get-url 应答），精确查询回「已存在」（人工已上传）。【操作】
  * 创建发布运行直接启动，等运行停在等待人工上传后请求查询出口，读运行记录。
- * 预期 1：查询收口后运行成功，push 步骤 links 三条地址按 https 推导（https://git.example.test/acme/demo/tree/<名称>）。
+ * 预期：查询收口后运行成功，push 步骤 links 三条地址按 https 推导（https://git.example.test/acme/demo/tree/<名称>）。
  * 预期 2：publish 步骤 links 恰一条：<仓库地址>/<包名>。
  * 单号：REQ-20261214-013（随 BUG-20261221-003 修订）
  */
@@ -202,7 +202,7 @@ test('SC-02 SSH远端与自建仓库的地址推导', async function testSshRemo
  * 原始地址文本（SPEC-04 降级，不阻断发布）。
  * 输入：【边界】origin 为 /tmp/mock-origin/demo（get-url 应答本地路径）。【操作】创建发布运行并
  * 直接启动，等运行停下后读运行记录。
- * 预期 1：运行停在等待人工上传（Git 侧十二步不受影响），push 步骤已完成且没有 links 字段。
+ * 预期：运行停在等待人工上传（Git 侧十二步不受影响），push 步骤已完成且没有 links 字段。
  * 预期 2：push 步骤说明文字包含 origin 原始地址 /tmp/mock-origin/demo（用户仍能看到推到了哪里）。
  * 单号：REQ-20261214-013（随 BUG-20261221-003 修订）
  */
@@ -224,7 +224,7 @@ test('SC-03 本地路径远端降级不阻断发布', async function testLocalPa
  * 场景：发布页签把带远端地址的步骤渲染成可点击链接，新标签页打开，原说明文字保留（SPEC-03）。
  * 输入：【数据】版本计划 2.0.2 与一条 succeeded 发布运行（push 步骤带三条 links、publish 步骤带
  * 一条 links，均落盘）；【操作】打开发布模块，进入该版本的发布页签读动作清单。
- * 预期 1：push 步骤行内恰三条链接，href 分别为 dev / main / v2.0.2 的远端地址，且新标签页打开
+ * 预期：push 步骤行内恰三条链接，href 分别为 dev / main / v2.0.2 的远端地址，且新标签页打开
  *（target=_blank）。
  * 预期 2：publish 步骤行内恰一条链接指向 npm 官方包页面，链接文字为包名@版本。
  * 预期 3：push 步骤行仍显示原说明文字「已推送到 origin」。

@@ -45,7 +45,7 @@ function f_repo(rel) {
 /**
  * 场景：SC-13 指南新增步骤改为 arch 清单登记、检查描述改为 lint 开发期承担（SPEC-04）。
  * 输入：【文件】真实发布清单；【命令】模拟 npm pack；包内指南交付原文。
- * 预期 1：f_STACK_ROUTE_LANGUAGES、f_REQUIRED_STACK_METHODS、f_ensureStackSupport 三个符号零出现
+ * 预期：f_STACK_ROUTE_LANGUAGES、f_REQUIRED_STACK_METHODS、f_ensureStackSupport 三个符号零出现
  *         （当前指南第一节引用前两个符号，红灯）。
  * 预期 2：「由 lint 在开发期检查」与「在 arch/ 清单里登记」两句话可检索（当前缺失，红灯）。
  * 单号：REQ-20261221-005

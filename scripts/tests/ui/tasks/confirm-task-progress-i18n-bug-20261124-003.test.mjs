@@ -171,7 +171,8 @@ function f_advanceStage(f, stage) {
  * 预期：英文时两处显示 verify✓ supplement✓ test● resume queue○ 与 tests running；切回中文后两处恢复
  * 「核验✓ 补交✓ 测试● 恢复队列○」与「测试运行中」；服务端仍是同一个运行中的任务，没有再次提交。
  * 单号 BUG-20261124-003（预期行为 EXPECT-01）。
- */
+ * 单号：BUG-20261124-003。
+ * 单号：BUG-20261124-003。 */
 test('SC-01 运行中切换英文：卡片与侧拉面板的阶段名、状态行显示英文并可切回中文', async function testSwitchLanguageWhileTaskRunning(t) {
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve()); // 断言失败（红灯）也必须放行虚拟测试子进程，防服务端任务悬挂
@@ -247,7 +248,8 @@ test('SC-01 运行中切换英文：卡片与侧拉面板的阶段名、状态�
  * 预期：英文时卡片与侧拉面板显示 verify✓ test● 与 tests running；卡片重绘后仍是英文、计时继续更新、
  * 没有重复提交；切回中文后两处恢复「核验✓ 测试●」与「测试运行中」，计时没有重新开始。
  * 单号 BUG-20261124-003（预期行为 EXPECT-01）。
- */
+ * 单号：BUG-20261124-003。
+ * 单号：BUG-20261124-003。 */
 test('SC-02 界面已是英文时发起核验：进度直接以英文显示，切回中文恢复中文', async function testStartVerifyInEnglish(t) {
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve()); // 断言失败（红灯）也必须放行虚拟测试子进程，防任务观察循环悬挂
@@ -330,7 +332,8 @@ test('SC-02 界面已是英文时发起核验：进度直接以英文显示，�
  * 预期：三个阶段的状态行分别为 Verifying、Committing supplement、resuming queue，阶段名与标记位置正确，
  * 侧拉面板与卡片一致。
  * 单号 BUG-20261124-003（预期行为 EXPECT-01）。
- */
+ * 单号：BUG-20261124-003。
+ * 单号：BUG-20261124-003。 */
 test('SC-03 核验 / 补交 / 恢复队列阶段的状态行在英文界面显示英文', async function testTransientStageStatusInEnglish(t) {
   const f = await i_openBoard(t, {
     gitChanges: [],

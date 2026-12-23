@@ -80,7 +80,7 @@ async function f_openReportedDrawer(t, { seed = null } = {}) {
  * 输入：【界面】确认档打开待测试条目详情；点击「↩ 退回已接受（交回分析）」。
  * 预期：按钮存在且文案含「退回已接受」；点击后 toast 含「已退回已接受」；条目状态回已接受
  * （独立观测：runtime 状态文件）；开发中未上报条目的详情只有「确认完成 / 退回已计划」两按钮。
- * 单号 REQ-20261204-005（SPEC-04；护栏对应 SPEC-08）。 */
+ * 单号：REQ-20261204-005（SPEC-04；护栏对应 SPEC-08）。 */
 test('SC-08 待测试详情显示退回已接受按钮且点击流转成功', async function testReportedDrawerShowsReturnToAcceptedAndWorks(t) {
   const a = i_item(1, { title: '待测试直退', status: 'in-progress', agentCompletedAt: f_T0, owner: 'worker-a' });
   const b = i_item(2, { title: '开发中未上报', status: 'in-progress', agentCompletedAt: null, owner: 'worker-b' });
@@ -129,7 +129,7 @@ test('SC-08 待测试详情显示退回已接受按钮且点击流转成功', as
  * 输入：【界面】待测试条目带活跃 hold（未答决策），打开详情。
  * 预期：「↩ 退回已接受（交回分析）」与「↩ 退回已计划」都禁用，tooltip 说明先到「待人工确认」
  * 补齐决策；条目保持待测试原状（状态与上报标记不变）。
- * 单号 REQ-20261204-005（SPEC-05）。 */
+ * 单号：REQ-20261204-005（SPEC-05）。 */
 test('SC-09 待人工决策中退回按钮禁用', async function testHoldDisablesReturnButtons(t) {
   const { a, f } = await f_openReportedDrawer(t, { seed: f_writeHold });
 
@@ -156,7 +156,7 @@ test('SC-09 待人工决策中退回按钮禁用', async function testHoldDisabl
  * 场景：SC-10 未作答分析确认时点击提示服务端错误（README SPEC-06 界面侧）。
  * 输入：【界面】待测试条目带 waiting 的分析确认记录；点击「↩ 退回已接受（交回分析）」。
  * 预期：toast 原样提示「未作答的分析确认记录」错误并指引作答或作废；条目保持待测试原状。
- * 单号 REQ-20261204-005（SPEC-06）。 */
+ * 单号：REQ-20261204-005（SPEC-06）。 */
 test('SC-10 未作答分析确认时点击提示错误', async function testAnalysisConfirmShowsErrorToast(t) {
   const { a, f } = await f_openReportedDrawer(t, { seed: f_writeAnalyzeConfirm });
 
@@ -192,7 +192,7 @@ async function f_postStatus(f, id, to) {
  * 场景：SC-18 网页端状态接口拒绝未上报的开发中条目（README SPEC-08 接口侧）。
  * 输入：【接口】开发中未上报条目；POST /api/item/<ID>/status {to:"accepted"}（绕过页面按钮直接调接口）。
  * 预期：接口不成功（非 200）并原样说明条目仍在开发中未上报；条目保持开发中、认领者原样。
- * 单号 REQ-20261204-005（SPEC-08；SC-08 只覆盖了界面侧不显示按钮）。 */
+ * 单号：REQ-20261204-005（SPEC-08；SC-08 只覆盖了界面侧不显示按钮）。 */
 test('SC-18 网页端状态接口拒绝未上报的开发中条目', async function testStatusApiRejectsUnreportedInProgress(t) {
   const b = i_item(2, { title: '开发中未上报', status: 'in-progress', agentCompletedAt: null, owner: 'worker-b' });
   const f = await i_openReqBoard(t, i_boardData({ items: [b] }));
@@ -210,7 +210,7 @@ test('SC-18 网页端状态接口拒绝未上报的开发中条目', async funct
  * 场景：SC-21 退回成功后详情刷新为已接受布局（README SPEC-04「刷新详情（操作区换为已接受布局）」）。
  * 输入：【界面】确认档打开待测试条目详情；点击「↩ 退回已接受（交回分析）」。
  * 预期：流转后详情操作区出现「➤ 移入计划」与「↩ 驳回接受」，不再有确认完成 / 退回已计划 / 退回已接受。
- * 单号 REQ-20261204-005（SPEC-04）。 */
+ * 单号：REQ-20261204-005（SPEC-04）。 */
 test('SC-21 退回成功后详情换为已接受布局', async function testDrawerSwitchesToAcceptedLayoutAfterReturn(t) {
   const { a, f } = await f_openReportedDrawer(t);
   const btn = f_returnBtn(f);
@@ -237,7 +237,7 @@ test('SC-21 退回成功后详情换为已接受布局', async function testDraw
  * 输入：【界面】切到英文后在确认档打开待测试条目详情；点击退回已接受按钮。
  * 预期：按钮文案为英文词条 Back to accepted (return for analysis)；点击后 toast 为英文
  * 「<编号> returned to accepted (sent back for analysis)」；条目状态回已接受。
- * 单号 REQ-20261204-005（SPEC-04 中英文同步）。 */
+ * 单号：REQ-20261204-005（SPEC-04 中英文同步）。 */
 test('SC-22 英文界面下退回已接受文案同步', async function testEnglishLocaleTranslatesReturnToAccepted(t) {
   const { a, f } = await f_openReportedDrawer(t);
   await f.page.locator('#btnLang').click();
@@ -268,7 +268,7 @@ test('SC-22 英文界面下退回已接受文案同步', async function testEngl
  * 输入：【界面】待测试条目带未作答分析确认；连续两次点击「↩ 退回已接受（交回分析）」。
  * 预期：两次点击都发出状态请求并都被拒绝（toast 均提示未作答的分析确认记录）；第一次失败后按钮不禁用；
  * 条目始终保持待测试原状。
- * 单号 REQ-20261204-005（SPEC-04 失败反馈；SPEC-06 界面侧）。 */
+ * 单号：REQ-20261204-005（SPEC-04 失败反馈；SPEC-06 界面侧）。 */
 test('SC-23 退回被拒后按钮恢复可用可重试', async function testFailedReturnKeepsButtonUsableForRetry(t) {
   const { a, f } = await f_openReportedDrawer(t, { seed: f_writeAnalyzeConfirm });
   const btn = f_returnBtn(f);

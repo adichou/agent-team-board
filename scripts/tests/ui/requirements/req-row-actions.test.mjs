@@ -11,7 +11,10 @@ import { i_row, i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
 
 /** 场景：submitted 行操作区按钮固定顺序与信息区无复制——复制(图标) → 接受 → 修改 → 删除
  * 依次渲染于同一 .row-acts，单号信息区不再内嵌复制按钮。
- * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
+ * 输入：【数据】一个 submitted 条目；【界面】看板列表看该行操作区与信息区。
+ * 预期：操作区恰四个按钮且顺序 复制 → 接受 → 修改 → 删除；信息区无复制按钮，操作区复制入口为
+ * 图标模式（aria-label 复制单号）。
+ * 单号：REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
 test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async function test_SC_REQ_ROW_01_行内按钮顺序与信息区无复制(t) {
   // 输入：一个 submitted 条目
   const items = [i_item(1)];
@@ -29,7 +32,9 @@ test('SC-REQ-ROW-01 行内按钮顺序与信息区无复制', async function tes
 });
 
 /** 场景：接受/修改/删除仅 submitted 档渲染——非 submitted 行操作区只剩复制按钮。
- * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
+ * 输入：【数据】submitted 与 accepted 条目各一；【界面】分别在待接受档与已接受档看行操作区。
+ * 预期：submitted 行有接受/修改/删除；accepted 行操作区仅剩复制按钮（无接受/修改/删除）。
+ * 单号：REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
 test('SC-REQ-ROW-02 动作按钮仅 submitted 渲染', async function test_SC_REQ_ROW_02_动作按钮仅_submitted_渲染(t) {
   // 输入：submitted 与 accepted 条目各一
   const items = [i_item(1), i_item(2, { status: 'accepted' })];
@@ -47,7 +52,10 @@ test('SC-REQ-ROW-02 动作按钮仅 submitted 渲染', async function test_SC_RE
 
 /** 场景：极窄容器操作区为不可拆分单行——nowrap 不内换行、max-width 100% 不撑破卡片、
  * 溢出由局部横向滚动承接（scrollWidth > clientWidth），四按钮保持同一行。
- * 单号 REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
+ * 输入：【数据】submitted 条目；【界面】320×600 窄视口看行操作区。
+ * 预期：操作区 nowrap 不换行、整体不压缩、上限 100%、溢出局部横向滚动；四按钮同一行；页面不
+ * 产生整体横向溢出。
+ * 单号：REQ-20260910-006（来源 req-row-actions-inline.test.mjs）。 */
 test('SC-REQ-ROW-03 极窄容器操作区单行局部滚动', async function test_SC_REQ_ROW_03_极窄容器操作区单行局部滚动(t) {
   // 输入：submitted 条目 + 窄视口（320px 手机宽度）
   const items = [i_item(1)];

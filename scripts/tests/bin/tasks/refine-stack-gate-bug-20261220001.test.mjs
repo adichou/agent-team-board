@@ -38,7 +38,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
-/** 场景：BUG-20261217-017 给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 */
+/** 场景：给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。 预期：退出码 1，样本期望与实际不符（红灯输入）。 单号：BUG-20261217-017 */
 test('${f_SAMPLE_CASE.title}', async function ${f_SAMPLE_CASE.name}(t) {
   child.t_mock();
   t_install();
@@ -173,6 +173,7 @@ async function f_refineWorld(t, refs) {
  * 通配的 Node 项目、具名红灯样例用例 scripts/tests/bin/tasks/sample.test.mjs、条目 test-cases.md 用
  * code-ref-js 引用该 .mjs 文件；【命令】node --test 装配为断言失败 TAP（红灯输入）、ESLint 用仓库
  * 真实配置放行样例；refine next 写文档后 refine done。
+ * 预期：SC-01 未声明的混合栈项目登记 mjs 用例被拒且提示写明 atb.language 出路（下列各项逐条成立）。
  * 预期 1（基线）：未声明时按自动识别为 TS，refine done 退出码非 0（014 SPEC-03 规定的既有行为）。
  * 预期 2（基线）：拒绝提示点名样例文件并提示改用 .test.ts（BUG-20261217-017 的既有提示）。
  * 预期 3（红灯断言）：拒绝提示写明可在 package.json 声明 atb.language 为 js（当前实现只提示 .test.ts）。

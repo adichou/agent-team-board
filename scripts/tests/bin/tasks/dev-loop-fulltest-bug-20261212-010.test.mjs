@@ -121,7 +121,7 @@ function f_testCalls(calls) {
 /**
  * 场景：SC-01 合回完成即由 ATB 在项目根自动发起恰好一次 npm test，并留痕被测提交与运行状态。
  * 输入：【Git 世界】1 条已计划条目经完整上报成为待合回；npm test 装配为退出码 0；【命令】loop mergeback。
- * 预期 1：合回后 npm test 恰好被发起一次且工作目录是项目根；预期 2：loop check 的 fulltest 字段为
+ * 预期：合回后 npm test 恰好被发起一次且工作目录是项目根；预期 2：loop check 的 fulltest 字段为
  * 通过状态且被测提交等于合回后的 dev 提交；预期 3：mergeback 命令本身正常结束。
  * 单号：BUG-20261212-010（EXPECT-01）。
  */
@@ -150,7 +150,7 @@ test('SC-01 合回完成后 ATB 自动在项目根发起一次全量测试', asy
  * 输入：【Git 世界】1 条待合回运行；上报周期完成后卸载内置 npm（mock-agent 装载即注册 litenvi 内置
  * npm，仅不注册用户级挡不住解析；卷内 npm 文件删除后 spawn 按真实 ENOENT 失败）；【命令】loop
  * mergeback → loop check → loop fulltest --result pass → 注册 npm（退出码 0）后再 loop mergeback。
- * 预期 1：启动失败与原因留痕（fulltest 字段 start-failed 状态带原因），notice 说明启动失败；
+ * 预期：启动失败与原因留痕（fulltest 字段 start-failed 状态带原因），notice 说明启动失败；
  * 预期 2：mergeback 正常结束、合回清单不归档（mergeQueue 保留）；预期 3：无真实结果时 fulltest
  * --result pass 被拒且 loop 仍待全量测试；预期 4：重新 mergeback 重试启动成功并按真实结果留痕。
  * 单号：BUG-20261212-010（EXPECT-02 / EXPECT-04）。
@@ -199,7 +199,7 @@ test('SC-02 启动失败留痕待处理保留且重试可启动', async function
 /**
  * 场景：SC-03 测试进程结束后真实退出结果、被测提交与日志原文留痕可查。
  * 输入：【Git 世界】1 条待合回运行；npm test 装配为退出码 0 带样例 TAP 输出；【命令】loop mergeback。
- * 预期 1：fulltest 留痕状态为通过且被测提交等于合回后的 dev 提交（Git 独立观测）；
+ * 预期：fulltest 留痕状态为通过且被测提交等于合回后的 dev 提交（Git 独立观测）；
  * 预期 2：日志路径留痕且指向 runtime/dispatch/ 下，日志原文含样例输出。
  * 单号：BUG-20261212-010（EXPECT-03）。
  */
@@ -230,7 +230,7 @@ test('SC-03 真实退出结果被测提交与日志留痕可查', async function
  * 场景：SC-04 申报结果与真实结果不一致时手填留痕被拒、不放行下一轮。
  * 输入：【Git 世界】1 条待合回运行；npm test 装配为退出码 1（真实失败）；【命令】loop mergeback →
  * loop fulltest --result pass。
- * 预期 1：真实失败留痕为失败状态；预期 2：--result pass 与真实结果不一致被拒；
+ * 预期：真实失败留痕为失败状态；预期 2：--result pass 与真实结果不一致被拒；
  * 预期 3：拒绝后 loop 仍待全量测试、fulltest 留痕保持真实失败。
  * 单号：BUG-20261212-010（EXPECT-04）。
  */
@@ -260,7 +260,7 @@ test('SC-04 申报与真实结果不一致时手填留痕被拒', async function
  * 场景：SC-05 同一轮全量测试不因重复核对或恢复调度而重复启动。
  * 输入：【Git 世界】1 条待合回运行；npm test 装配为退出码 0；【命令】loop mergeback →
  * 两次 loop check → 再次 loop mergeback（恢复调度）。
- * 预期 1：首次合回后 npm test 恰好发起一次；预期 2：重复核对与再次合回后发起次数保持一次，
+ * 预期：首次合回后 npm test 恰好发起一次；预期 2：重复核对与再次合回后发起次数保持一次，
  * fulltest 留痕原样呈现（已完成的轮次不重跑）。
  * 单号：BUG-20261212-010（EXPECT-05）。
  */
@@ -289,7 +289,7 @@ test('SC-05 重复核对与恢复调度不重复启动同一轮测试', async fu
  * 输入：【Git 世界】1 条待合回运行；npm test 先装配为退出码 1、复测前改为退出码 0；【命令】
  * loop mergeback → loop fulltest --result pass（被拒）→ 修复后 loop fulltest --rerun →
  * loop fulltest --result pass --summary。
- * 预期 1：真实失败留痕且不一致申报被拒；预期 2：--rerun 由 ATB 重新发起一次测试并按新真实结果留痕；
+ * 预期：真实失败留痕且不一致申报被拒；预期 2：--rerun 由 ATB 重新发起一次测试并按新真实结果留痕；
  * 预期 3：与真实结果一致的通过留痕归档放行——合回清单计数清零、loop 回空闲可开新一轮。
  * 单号：BUG-20261212-010（EXPECT-06 / EXPECT-04）。
  */
@@ -329,7 +329,7 @@ test('SC-06 失败经复测后按真实结果归档放行', async function testF
 /**
  * 场景：SC-07（护栏）并发度 = 1 保持现行收口流程：上报即合回，不自动启动全量测试。
  * 输入：【Git 世界】派发设置 codex.devConcurrency = 1；1 条已计划条目经完整上报交回执。
- * 预期 1：回执即自动合回（dev 有新提交）；预期 2：npm test 发起次数为零，loop 不进入待全量测试相位。
+ * 预期：回执即自动合回（dev 有新提交）；预期 2：npm test 发起次数为零，loop 不进入待全量测试相位。
  * 单号：BUG-20261212-010（边界不变式护栏，不随本单登记）。
  */
 test('SC-07 并发度为一不自动启动全量测试', async function testConcurrencyOneDoesNotAutoStart(t) {

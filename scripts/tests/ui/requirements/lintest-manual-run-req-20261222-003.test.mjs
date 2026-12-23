@@ -103,6 +103,7 @@ async function f_openLintestBoard(t, { swiftCalls, responses }) {
  * 裸 swift test --filter → 断言红灯）。
  * 输入：【文件】f_PACKAGE 清单、Tests/ExampleTests.swift 含 testSave；【接口】POST /api/testing/case-run
  * 单跑 testSave（页面「运行」同一接口）；【命令】swift 装配为该实参通过（✔ 记录 + 退出码 0）。
+ * 预期：单跑经插件范围入口执行且通过（下列各项逐条成立）。
  * 预期 1（基线）：运行完成且通过；预期 2：swift 账本恰一次调用，argv 为已接入形态
  * swift package --disable-sandbox atb-lintest --filter「目标.suite/方法」字面量、cwd 为项目根。
  * 单号：REQ-20261222-003（SPEC-03）。

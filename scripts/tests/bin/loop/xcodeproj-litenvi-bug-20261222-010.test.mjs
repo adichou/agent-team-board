@@ -306,6 +306,7 @@ function f_seedWorld(t, projectFiles) {
  * 输入：【文件】根目录只有 cam-media-man.xcodeproj/project.pbxproj（XCLocalSwiftPackageReference
  * "../litenvi-swift"，与无关本地/远程包引用及产品依赖并存），无 package.json、无 Package.swift；
  * 【Agent】atb refine next 与 atb loop prompt。
+ * 预期：SC-01 仅Xcode工程声明本地litenvi-swift包引用进入v2且提示一致（下列各项逐条成立）。
  * 预期 1（红灯断言）：refine next 的「litenvi 引入判定」行为 v2 模式。
  * 预期 2：同一行技术栈标注含 Swift（仅 Xcode 工程按 Swift 栈提示）。
  * 预期 3（红灯断言）：开发调度提示词（loop prompt）的判定行同样为 v2 模式。
@@ -334,6 +335,7 @@ test('SC-01 仅Xcode工程声明本地litenvi-swift包引用进入v2且提示一
  * 实现前红灯：判定不读 pbxproj，当前判 v1。
  * 输入：【文件】根目录只有 cam-media-man.xcodeproj/project.pbxproj，包引用只有远程
  * litenvi-swift；【Agent】atb refine next。
+ * 预期：SC-02 仅Xcode工程声明远程litenvi-swift包引用进入v2（下列各项逐条成立）。
  * 预期 1（红灯断言）：判定行为 v2 模式。
  * 预期 2：技术栈标注含 Swift。
  * 单号：BUG-20261222-010（EXPECT-01）
@@ -357,6 +359,7 @@ test('SC-02 仅Xcode工程声明远程litenvi-swift包引用进入v2', async fun
  * 实现前红灯：判定只看 Package.swift 的声明（不含 litenvi-swift），当前判 v1。
  * 输入：【文件】根 Package.swift 为工具清单（CamMediaManTooling，仅依赖 ../atb-swift-lint）+
  * cam-media-man.xcodeproj/project.pbxproj 声明 "../litenvi-swift"；【Agent】atb refine next。
+ * 预期：SC-03 工具Package.swift与Xcode工程并存时pbxproj声明不屏蔽判v2（下列各项逐条成立）。
  * 预期 1（红灯断言）：判定行为 v2 模式。
  * 预期 2：技术栈标注含 Swift。
  * 单号：BUG-20261222-010（EXPECT-02）
@@ -383,6 +386,7 @@ test('SC-03 工具Package.swift与Xcode工程并存时pbxproj声明不屏蔽判v
  * 输入：【文件】三个项目世界依次为——① pbxproj 的 litenvi-swift 字样只在块注释里、实际
  * 只声明 ../CamMediaKit；② 只声明 ../CamMediaKit、../litenvi-swift-kit 与无关远程包；
  * ③（翻转对照）实际声明 "../litenvi-swift"；【Agent】各自 atb refine next。
+ * 预期：SC-04 注释无关名称或未声明依赖沿用原判定且真实声明才翻转（下列各项逐条成立）。
  * 预期 1（护栏）：只有注释的世界判定行仍为 v1 模式且不出现 v2。
  * 预期 2（护栏）：无关名称的世界判定行仍为 v1 模式且不出现 v2。
  * 预期 3（红灯断言）：翻转对照世界判定行为 v2 模式。

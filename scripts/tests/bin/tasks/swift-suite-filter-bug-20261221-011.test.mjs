@@ -338,6 +338,7 @@ async function f_mergeback(agent) {
  * BUG-20261221-001 卡死现场：目标 LiteUITests、suite LiteAppTests、方法 testLaunch…）。
  * 输入：【文件】f_MANIFEST_V1 的 Package.swift、f_SUITE_FILE 内 @Suite struct LiteAppTests 带登记
  * 方法；【命令】swift 装配为红灯；refine next 写文档后 refine done。
+ * 预期：SC-01 分析核验对 suite 内用例生成带链过滤实参（下列各项逐条成立）。
  * 预期 1（基线）：refine done 核验流程成功且 Swift 用例真实经 swift --filter 执行；预期 2：过滤实参
  * 恰为「目标.suite/方法」（LiteUITests.LiteAppTests/testLaunch…，点号接目标、斜杠接类型链与方法、
  * 不带括号），不再是现行「目标.方法」零匹配形态。
@@ -367,6 +368,7 @@ test('SC-01 分析核验对 suite 内用例生成带链过滤实参', async func
  * 登记用例的过滤实参均带 suite 链。
  * 输入：【文件】f_MANIFEST_V1 的 Package.swift、f_SUITE_FILE 内 @Suite struct LiteAppTests 带登记
  * 方法；【命令】swift 装配为通过（✔ + 退出码 0）；loop next → claim → report → receipt → mergeback。
+ * 预期：SC-02 合回验证对 suite 内用例生成带链过滤实参（下列各项逐条成立）。
  * 预期 1（基线）：合回前验证与合回后复验通过、条目正常合回；预期 2：两阶段的过滤实参均为
  * 「目标.suite/方法」形态（每阶段各一条、逐方法一条命令）。
  * 单号：BUG-20261221-011（EXPECT-01）。
@@ -395,6 +397,7 @@ test('SC-02 合回验证对 suite 内用例生成带链过滤实参', async func
  * 连接）。
  * 输入：【文件】f_MANIFEST_V1 的 Package.swift、f_SUITE_FILE 内 struct LiteAppTests 嵌套
  * EndpointSuite 带登记方法 testHubKeepsOrder；【命令】swift 装配为通过；合回流程同 SC-02。
+ * 预期：SC-03 嵌套 suite 用例实参带完整类型链（下列各项逐条成立）。
  * 预期 1（基线）：合回成功；预期 2：过滤实参恰为「目标.外层/内层/方法」。
  * 单号：BUG-20261221-011（EXPECT-02）。
  */
@@ -423,6 +426,7 @@ test('SC-03 嵌套 suite 用例实参带完整类型链', async function testMer
  * 括号；全点号形态实测不命中，统一规则必须点号接目标、斜杠接类型链与方法）。
  * 输入：【文件】f_MANIFEST_V1 的 Package.swift、f_SUITE_FILE 内 final class LiteAppXCTests
  * (XCTestCase) 带登记方法 testLaunchRecordsEmpty；【命令】swift 装配为通过；合回流程同 SC-02。
+ * 预期：SC-04 XCTestCase 类方法实参同规则覆盖（下列各项逐条成立）。
  * 预期 1（基线）：合回成功；预期 2：过滤实参恰为「目标.类名/方法」。
  * 单号：BUG-20261221-011（EXPECT-04）。
  */
@@ -455,6 +459,7 @@ test('SC-04 XCTestCase 类方法实参同规则覆盖', async function testMerge
  * struct DemoSuite 带登记方法 testSave / testDelete；【命令】swift 的 atb-lintest 槽装配为——全量
  * 调用前两轮返回 ✘ testSave / ✘ testDelete（合回首轮与显式重跑的全量各失败一次），带 --filter 的
  * 范围调用按实参内方法名回显 ✔ 通过；完成上报与合回（首轮全量失败）后执行 loop fulltest --rerun。
+ * 预期：SC-05 全量失败重跑实参带 suite 链（下列各项逐条成立）。
  * 预期 1（基线）：首轮全量按真实失败留痕、重跑转通过留痕 passed；预期 2：重跑对两个失败方法发起的
  * 过滤实参恰为「目标.suite/方法」形态。
  * 单号：BUG-20261221-011（EXPECT-06）。

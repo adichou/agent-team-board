@@ -143,7 +143,7 @@ function f_devHead(git) {
  * 项目外 local-libs/link-lib，目标自带装好 x-pkg 的 node_modules）；锁文件声明 x-pkg@1.0.0 是
  * link-lib 的传递依赖，项目根 node_modules 里没有 x-pkg；npm test 装配为退出码 0；1 条待合回运行；
  * 【命令】loop mergeback。
- * 预期 1：合回成功（现状被依赖核对拦下——红灯）；预期 2：合回后照常自动发起一次 npm test，
+ * 预期：合回成功（现状被依赖核对拦下——红灯）；预期 2：合回后照常自动发起一次 npm test，
  * 核对静默放行零打扰；预期 3：输出不点名 x-pkg、不出现依赖核对拒绝前缀。
  * 单号：BUG-20261217-025（EXPECT-01 / EXPECT-05）。
  */
@@ -178,7 +178,7 @@ test('SC-01 链接库的传递依赖未装在项目根时合回放行', async fu
  * 输入：【Git 世界】根直接依赖只有 link-lib（符号链接）；锁文件声明 link-lib 依赖 mid-pkg、
  * mid-pkg 依赖 deep-pkg，两个包在项目根 node_modules 里都不存在（由链接目标侧提供）；npm test
  * 装配为退出码 0；1 条待合回运行；【命令】loop mergeback。
- * 预期 1：合回成功（现状报 mid-pkg、deep-pkg 未安装拦下合回——红灯）；预期 2：输出不点名
+ * 预期：合回成功（现状报 mid-pkg、deep-pkg 未安装拦下合回——红灯）；预期 2：输出不点名
  * mid-pkg 与 deep-pkg。
  * 单号：BUG-20261217-025（EXPECT-01 / EXPECT-05）。
  */
@@ -212,7 +212,7 @@ test('SC-02 链接库的多级传递依赖未装在项目根时合回放行', as
  * 输入：【Git 世界】根直接依赖只有 link-lib（符号链接）；锁文件声明 link-lib 的
  * peerDependencies 里有 peer-pkg@1.0.0（npm 提升安装条目），项目根 node_modules 里没有
  * peer-pkg；npm test 装配为退出码 0；1 条待合回运行；【命令】loop mergeback。
- * 预期 1：合回成功（现状报 peer-pkg 未安装拦下合回——红灯）；预期 2：输出不点名 peer-pkg。
+ * 预期：合回成功（现状报 peer-pkg 未安装拦下合回——红灯）；预期 2：输出不点名 peer-pkg。
  * 单号：BUG-20261217-025（EXPECT-01 / EXPECT-05）。
  */
 test('SC-03 只经链接库 peerDependencies 引入的包未装时合回放行', async function testPeerDepDeclaredOnlyByLinkSkipped(t) {
@@ -244,7 +244,7 @@ test('SC-03 只经链接库 peerDependencies 引入的包未装时合回放行',
  * optionalDependencies 里有 opt-pkg@1.0.0（条目 optional: true）、opt-pkg 普通依赖
  * opt-child-pkg@1.0.0，两个包在项目根 node_modules 里都不存在；npm test 装配为退出码 0；
  * 1 条待合回运行；【命令】loop mergeback。
- * 预期 1：合回成功（现状 opt-pkg 因 optional 跳过、但其普通依赖 opt-child-pkg 被报未安装
+ * 预期：合回成功（现状 opt-pkg 因 optional 跳过、但其普通依赖 opt-child-pkg 被报未安装
  * 拦下合回——红灯）；预期 2：输出不点名 opt-pkg 与 opt-child-pkg。
  * 单号：BUG-20261217-025（EXPECT-01 / EXPECT-05）。
  */
@@ -279,7 +279,7 @@ test('SC-04 链接库可选依赖及其依赖未装在项目根时合回放行',
  * demo-pkg 依赖 miss-pkg@1.5.0、link-lib 依赖 x-pkg@1.0.0；miss-pkg 在项目根确实未安装（真实
  * 不一致），x-pkg 只经链接引入未安装（应跳过）；npm test 装配为退出码 0；1 条待合回运行；
  * 【命令】loop mergeback。
- * 预期 1：合回仍被拦（miss-pkg 真实缺失必须拦，不放宽）；预期 2：npm test 零发起；预期 3：
+ * 预期：合回仍被拦（miss-pkg 真实缺失必须拦，不放宽）；预期 2：npm test 零发起；预期 3：
  * 提示点名 miss-pkg 与修复命令；预期 4：提示不出现被跳过的 x-pkg（现状提示同时点名——红灯）。
  * 单号：BUG-20261217-025（EXPECT-02 / EXPECT-05）。
  */
@@ -317,7 +317,7 @@ test('SC-05 拒绝提示只点名真实不一致的包不出现被跳过的包',
  * 非链接的直接依赖引用，未安装时仍要拦下合回。
  * 输入：【Git 世界】x-pkg 同时被 link-lib（符号链接）与 demo-pkg（普通实装）声明依赖，项目根
  * node_modules 里没有 x-pkg；npm test 装配为退出码 0；1 条待合回运行；【命令】loop mergeback。
- * 预期 1：合回被拦；预期 2：npm test 零发起；预期 3：提示点名 x-pkg 与修复命令。
+ * 预期：合回被拦；预期 2：npm test 零发起；预期 3：提示点名 x-pkg 与修复命令。
  * 单号：BUG-20261217-025（EXPECT-02）。
  */
 test('护栏：共享传递依赖未安装时仍拦下合回', async function testSharedTransitiveStillChecked(t) {
@@ -352,7 +352,7 @@ test('护栏：共享传递依赖未安装时仍拦下合回', async function te
  * 输入：【Git 世界】x-pkg 同时被 link-lib（符号链接）与 demo-pkg（普通实装）依赖，项目根实装
  * x-pkg@0.9.0 与锁文件声明 1.0.0 不符；npm test 装配为退出码 0；1 条待合回运行；
  * 【命令】loop mergeback。
- * 预期 1：合回被拦；预期 2：提示点名 x-pkg 的实际版本 0.9.0 与声明版本 1.0.0。
+ * 预期：合回被拦；预期 2：提示点名 x-pkg 的实际版本 0.9.0 与声明版本 1.0.0。
  * 单号：BUG-20261217-025（EXPECT-02）。
  */
 test('护栏：共享传递依赖版本不符时仍报版本不一致', async function testSharedTransitiveVersionMismatchStillChecked(t) {
@@ -386,7 +386,7 @@ test('护栏：共享传递依赖版本不符时仍报版本不一致', async fu
  * 声明不同也不核对、不拦合回。
  * 输入：【Git 世界】根直接依赖只有 link-lib（符号链接），链接目标 package.json 版本 9.9.9 与
  * 锁文件声明 2.0.0 不同；npm test 装配为退出码 0；1 条待合回运行；【命令】loop mergeback。
- * 预期 1：合回成功；预期 2：合回后照常发起一次 npm test，输出无依赖核对拒绝前缀。
+ * 预期：合回成功；预期 2：合回后照常发起一次 npm test，输出无依赖核对拒绝前缀。
  * 单号：BUG-20261217-025（EXPECT-04）。
  */
 test('护栏：链接库本身与锁文件声明不同也不核对', async function testLinkedLibItselfNotChecked(t) {
@@ -416,7 +416,7 @@ test('护栏：链接库本身与锁文件声明不同也不核对', async funct
  * 放行且发起全量测试，核对零打扰。
  * 输入：【Git 世界】根直接依赖 demo-pkg、link-lib、x-pkg 全部普通实装且与锁文件声明一致（无
  * 任何符号链接）；npm test 装配为退出码 0；1 条待合回运行；【命令】loop mergeback。
- * 预期 1：合回成功；预期 2：合回后照常发起一次 npm test。
+ * 预期：合回成功；预期 2：合回后照常发起一次 npm test。
  * 单号：BUG-20261217-025（EXPECT-03）。
  */
 test('护栏：无链接且依赖一致时合回放行发起全量测试', async function testNoLinkAllConsistentPasses(t) {

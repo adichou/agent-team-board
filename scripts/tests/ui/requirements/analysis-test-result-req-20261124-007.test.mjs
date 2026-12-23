@@ -44,7 +44,7 @@ const f_SOURCE = [
   "import { fileURLToPath } from 'node:url';",
   "import child from 'litenvi-node/lite-child_process.mjs';",
   "import { t_install } from 'litenvi-node/lite-cmd-node.mjs';",
-  ...f_CASES.map(({ name, method }) => `/** 场景：样本 CLI 帮助尚不包含账本功能。单号：REQ-20261124-007。 */
+  ...f_CASES.map(({ name, method }) => `/** 场景：样本 CLI 帮助尚不包含账本功能（样例红灯输入）。 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。 预期：退出码 1，样本期望与实际不符。 单号：REQ-20261124-007 */
 test('${name}', async function ${method}(t) {
   child.t_mock();
   t_install();

@@ -71,7 +71,7 @@ const f_extraPaths = (json) => (json?.extra || []).map((x) => x.path)
  * 仍列在配置变更分组且归类一致（BUG-20261216-018 漏项按现行口径）。
  * 输入：【数据】dev 相对 main 同时修改 .codex-plugin/plugin.json 与 .zcode-plugin/plugin.json；
  * 【操作】创建版本计划后先读一次清单对比，再经补充接口把两份清单归入 config，然后重读一次。
- * 预期 1：补充前插件清单已自动进配置变更分组（配置 = .codex-plugin/plugin.json（M）与
+ * 预期：补充前插件清单已自动进配置变更分组（配置 = .codex-plugin/plugin.json（M）与
  * .zcode-plugin/plugin.json（M）两行），不进产品文档 / 公开接口分组，也不留在 extra 候选里。
  * 预期 2：补充后配置变更仍为这两行（手动声明优先生效、归类一致），补充清单（manual）记录两份
  * 清单（category=config、仓库中存在），且这两份清单不出现在产品文档或公开接口分组。
@@ -131,7 +131,7 @@ test('SC-01 插件清单改动经手动补充列入配置变更', async function
  * 输入：【数据】dev 相对 main 修改 plugin/skills/atb-req/SKILL.md 与 skills/atb-req/SKILL.md，
  * 并新增 plugin/skills/atb-dev/SKILL.md；【操作】创建版本计划后先读一次清单对比，再经补充接口
  * 把三份技能文档归入 docs，然后重读一次。
- * 预期 1：补充前技能文档不进任何分组，三份都留在 extra 候选里。
+ * 预期：补充前技能文档不进任何分组，三份都留在 extra 候选里。
  * 预期 2：补充后产品文档变更 = 新增 plugin/skills/atb-dev/SKILL.md（A）、修改
  * plugin/skills/atb-req/SKILL.md（M）与修改 skills/atb-req/SKILL.md（M）三行，且这三份技能文档
  * 不出现在配置或公开接口分组。
@@ -190,7 +190,7 @@ test('SC-02 技能文档改动经手动补充列入产品文档变更', async fu
  * 「公开接口变更」后列入公开接口变更分组（BUG-20261216-018 漏项按新口径）。
  * 输入：【数据】dev 相对 main 修改 API-bin.md 与 API-bin_en.md；【操作】创建版本计划后先读一次
  * 清单对比，再经补充接口把两份接口文档归入 api，然后重读一次。
- * 预期 1：补充前接口文档不进任何分组，两份都留在 extra 候选里。
+ * 预期：补充前接口文档不进任何分组，两份都留在 extra 候选里。
  * 预期 2：补充后公开接口变更 = API-bin.md（M）与 API-bin_en.md（M）两行，且接口文档不出现在
  * 产品文档或配置分组。
  * 单号：BUG-20261216-018（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言口径）

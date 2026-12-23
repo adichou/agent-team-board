@@ -25,7 +25,7 @@ const f_NO_TS_DEPS = { name: 'stack-app', dependencies: {} };
 /**
  * 场景：SC-09 清单显式声明 js 且保留 typescript 依赖时，设置读取接口的技术栈识别不再带 typescript。
  * 输入：【文件】/mock/project/package.json 声明 typescript 依赖、atb.language 为 "js"；【请求】GET /api/tasks/settings。
- * 预期 1：读取成功（状态 200）。
+ * 预期：读取成功（状态 200）。
  * 预期 2（红灯断言）：响应 stacks 为 ['node']（现状仍按 typescript 依赖识别出 typescript）。
  * 单号：REQ-20261218-014（SPEC-07）。
  */
@@ -50,7 +50,7 @@ test('SC-09 显式 js 时设置读取不再识别 typescript', async function te
 /**
  * 场景：SC-10 清单显式声明 ts 且没有 typescript 依赖时，设置读取接口仍识别出 typescript。
  * 输入：【文件】/mock/project/package.json 无 typescript 依赖、atb.language 为 "ts"；【请求】GET /api/tasks/settings。
- * 预期 1：读取成功（状态 200）。
+ * 预期：读取成功（状态 200）。
  * 预期 2（红灯断言）：响应 stacks 为 ['node', 'typescript']（现状因无 typescript 依赖只返回 node）。
  * 单号：REQ-20261218-014（SPEC-07）。
  */
@@ -72,7 +72,7 @@ test('SC-10 显式 ts 时设置读取识别 typescript', async function testExpl
  * 场景：SC-11 显式声明 js 的项目打开设置页「任务流程」，「测试运行器」分区不再显示 TypeScript 测试命令，
  * 技术栈提示只写 Node。
  * 输入：【文件】/mock/project/package.json 声明 typescript 依赖、atb.language 为 "js"；【操作】打开设置页任务流程面板。
- * 预期 1：分区可见。
+ * 预期：分区可见。
  * 预期 2（红灯断言）：TypeScript 测试命令输入框不渲染。
  * 预期 3（红灯断言）：#trtStackHint 含「已识别技术栈」与 Node，且不含 TypeScript。
  * 单号：REQ-20261218-014（SPEC-07）。
@@ -104,7 +104,7 @@ test('SC-11 显式 js 时设置页不显示 TypeScript 测试命令', async func
  * 场景：SC-12 显式声明 ts 且没有 typescript 依赖的项目打开设置页「任务流程」，「测试运行器」分区显示
  * TypeScript 测试命令，技术栈提示写 TypeScript。
  * 输入：【文件】/mock/project/package.json 无 typescript 依赖、atb.language 为 "ts"；【操作】打开设置页任务流程面板。
- * 预期 1：分区可见。
+ * 预期：分区可见。
  * 预期 2（红灯断言）：TypeScript 测试命令输入框可见（现状因未识别 typescript 而不渲染）。
  * 预期 3（红灯断言）：#trtStackHint 含「已识别技术栈」与 TypeScript。
  * 单号：REQ-20261218-014（SPEC-07）。
@@ -131,7 +131,7 @@ test('SC-12 显式 ts 时设置页显示 TypeScript 测试命令', async functio
  * 场景：SC-17 清单显式声明 js 且保留 typescript 依赖的项目打开设置页「任务流程」，「已识别技术栈」提示行
  * 写明识别结果来自 package.json 显式声明。
  * 输入：【文件】/mock/project/package.json 声明 typescript 依赖、atb.language 为 "js"；【操作】打开设置页任务流程面板。
- * 预期 1：分区可见。
+ * 预期：分区可见。
  * 预期 2（红灯断言）：#trtStackHint 含「已识别技术栈」与「来自 package.json 显式声明」。
  * 预期 3：提示不含 TypeScript（来源提示写对对象——是 js 声明的结果）。
  * 单号：REQ-20261218-014（SPEC-07，人工 u3）。
@@ -162,7 +162,7 @@ test('SC-17 显式 js 时设置页提示行写明来自显式声明', async func
  * 场景：SC-18 清单显式声明 ts 且没有 typescript 依赖的项目打开设置页「任务流程」，「已识别技术栈」提示行
  * 同样写明识别结果来自 package.json 显式声明。
  * 输入：【文件】/mock/project/package.json 无 typescript 依赖、atb.language 为 "ts"；【操作】打开设置页任务流程面板。
- * 预期 1：分区可见。
+ * 预期：分区可见。
  * 预期 2（红灯断言）：#trtStackHint 含 TypeScript 与「来自 package.json 显式声明」。
  * 单号：REQ-20261218-014（SPEC-07，人工 u3）。
  */
@@ -185,6 +185,7 @@ test('SC-18 显式 ts 时设置页提示行写明来自显式声明', async func
 /**
  * 场景：SC-19 界面词典为来源提示提供中英文案（英文界面下来源提示不能残留中文）。
  * 输入：【界面】打开真实看板设置页（页面加载 scripts/web/i18n.js 词典）；【文件】导入同一运行时词典。
+ * 预期：SC-19 来源提示的中英文案在界面词典同步（下列各项逐条成立）。
  * 预期 1（红灯断言）：静态英文词典含来源提示片段的词条。
  * 预期 2：译文非空、与中文不同，且写明 package.json。
  * 单号：REQ-20261218-014（SPEC-07，人工 u3；BUG-20260912-001 中英文同步）。

@@ -142,7 +142,7 @@ function f_tarballs(runId) {
  * 场景：有锁文件时 main 打包前在隔离工作树里 npm ci，随后打包成功、产物保留、隔离目录清理。
  * 输入：【文件】dev / main 的 package.json 与 package-lock.json 都是 2.0.2；npm install/ci 全部成功。
  * 【操作】创建发布运行并直接启动，等运行收尾。
- * 预期 1：发布成功，main-pack 步已完成，发布运行目录保留 release-demo-2.0.2.tgz。
+ * 预期：发布成功，main-pack 步已完成，发布运行目录保留 release-demo-2.0.2.tgz。
  * 预期 2：命令账本里打包工作树（pack-<运行号> 目录）先有 npm ci 调用、后有 npm pack 调用。
  * 预期 3：运行结束后打包工作树目录已清理，不存在。
  * 单号：BUG-20261219-014
@@ -177,7 +177,7 @@ test('SC-01 main 打包前在隔离工作树安装依赖并成功打包', async 
  * 场景：无锁文件时 main 打包工作树里改用 npm install，随后打包成功。
  * 输入：【文件】dev / main 只有 package.json（2.0.2），无 package-lock.json；npm install/ci 全部成功。
  * 【操作】创建发布运行并直接启动，等运行收尾。
- * 预期 1：发布成功，main-pack 步已完成。
+ * 预期：发布成功，main-pack 步已完成。
  * 预期 2：打包工作树（pack-<运行号> 目录）里的安装调用是 npm install 而不是 npm ci。
  * 单号：BUG-20261219-014
  */
@@ -199,7 +199,7 @@ test('SC-02 无锁文件的打包工作树用 npm install', async function testM
  * 场景：打包工作树里依赖安装失败时第⑨步失败并写明安装原因，不产生产物。
  * 输入：【文件】同 SC-01；npm install/ci 在打包工作树（pack- 目录）里回非零退出与 npm 错误输出。
  * 【操作】创建发布运行并直接启动，等运行收尾。
- * 预期 1：运行失败，main-pack 步失败且错误写明「安装依赖失败」。
+ * 预期：运行失败，main-pack 步失败且错误写明「安装依赖失败」。
  * 预期 2：发布运行目录没有 .tgz 产物；打标签、推送等后续步骤未执行。
  * 单号：BUG-20261219-014
  */

@@ -108,6 +108,7 @@ async function f_openCasesTab(f, itemId) {
  * 输入：【文件】Package.swift 声明测试目标 ATBSwiftLintTests（path Tests）、Tests/ExampleTests.swift
  * 内 @Suite struct ExampleTests 带 @Test func testSave；【界面】条目「测试用例」页签 Swift 卡点
  * 「运行」；【命令】swift 按带链实参装配为通过（✔ 记录 + 退出码 0）。
+ * 预期：suite 用例按带链实参真实执行并通过（下列各项逐条成立）。
  * 预期 1：单跑完成且判通过（修复前实参为「目标.方法」查不到响应表、零匹配判不通过 → 断言红灯）；
  * 预期 2：卡片显示绿勾、按钮恢复可再次运行；预期 3：swift 账本恰一次调用，argv 为
  * test --filter ATBSwiftLintTests.ExampleTests/testSave 带链实参、cwd 为项目根。

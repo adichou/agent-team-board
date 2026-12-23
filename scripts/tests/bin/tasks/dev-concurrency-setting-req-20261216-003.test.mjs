@@ -97,7 +97,7 @@ async function f_reportClaimed(agent, owner, runId, itemId) {
  * 实现前红灯：开发并发度仍只读派发设置（本例未种旧值，取缺省 3），提示按 3。
  * 输入：4 条已计划条目；种子任务设置 concurrency: { refine: 3, develop: 10 }。
  * 操作：w1、w2 依次 loop next --json 预留并认领（保持在途运行态）→ loop check --json 核对 → loop prompt 读提示词。
- * 预期 1：w1 / w2 均领取成功且条目不同。
+ * 预期：w1 / w2 均领取成功且条目不同。
  * 预期 2：check 提示含「在途 2/并发度 10」。
  * 预期 3：提示词含「同一项目至多 10 个开发子代理同时在途」。
  * 单号：REQ-20261216-003（SPEC-05）
@@ -132,7 +132,7 @@ test('SC-09 开发并发度为十时核对与提示词按十', async function te
  * 实现前红灯：任务设置不生效，缺省并发 3 下第二个领取照常成功、上报延迟合回。
  * 输入：2 条已计划条目；种子任务设置 concurrency: { refine: 3, develop: 1 }。
  * 操作：w1 loop next 领取 → w2 loop next 再领取 → w1 完整上报周期 → 比对 dev HEAD 与待合回计数。
- * 预期 1：w1 领取成功。
+ * 预期：w1 领取成功。
  * 预期 2：w2 领取被拒（并发已满 / 实施互斥占用），无条目可领。
  * 预期 3：w1 上报回执后 dev HEAD 前进（上报即自动合回），待合回计数为 0。
  * 单号：REQ-20261216-003（SPEC-05 / SPEC-06）

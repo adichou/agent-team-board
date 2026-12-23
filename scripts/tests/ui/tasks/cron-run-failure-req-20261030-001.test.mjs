@@ -138,7 +138,8 @@ const f_LINT_FAIL = [
  * 预期：账本 failed、failures 两条（排除标记与归属字段正确、excludedCount=1）；恰创建 1 条 Bug、
  * 内容含保留用例信息不含被排除用例；git 有 Bug 留痕提交；账本 bugIds 关联。
  * 单号 REQ-20261030-001（SPEC-06 / SPEC-09）。
- * 当前红灯原因：POST /api/cron-tasks 尚不存在（失败处理链路依赖定时任务能力），创建状态码断言失败。 */
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（失败处理链路依赖定时任务能力），创建状态码断言失败。
+ * 单号：REQ-20261101-003；REQ-20261030-001。 */
 test('SC-CR-04 失败归属排除并自动提Bug', async function test_SC_CR_04_失败归属排除并自动提Bug(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -199,7 +200,8 @@ test('SC-CR-04 失败归属排除并自动提Bug', async function test_SC_CR_04_
  * 输入：【命令】npm 替身退出码 1、ESLint 风格输出（无 TAP 汇总）；【时钟】推进到触发分钟。
  * 预期：账本 lint.ok=false、test.ran=false、summary 含「测试未运行」；恰创建 1 条 Bug 记录 lint 原因。
  * 单号 REQ-20261030-001（SPEC-09）。
- * 当前红灯原因：POST /api/cron-tasks 尚不存在（lint 失败处理依赖定时任务能力），创建状态码断言失败。 */
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（lint 失败处理依赖定时任务能力），创建状态码断言失败。
+ * 单号：REQ-20261030-001。 */
 test('SC-CR-05 lint失败测试未运行并提Bug', async function test_SC_CR_05_lint失败测试未运行并提Bug(t) {
   await f_mockClock(t);
   const calls = [];
@@ -237,7 +239,8 @@ test('SC-CR-05 lint失败测试未运行并提Bug', async function test_SC_CR_05
  * 输入：【命令】npm 替身两轮分别返回不同错误信息的失败 TAP；【时钟】两次推进各跨一个触发分钟。
  * 预期：两轮后 Bug 目录仍只有 1 条；两轮账本 bugIds 同单号；Bug 文档同时含两轮错误记录。
  * 单号 REQ-20261030-001（SPEC-09 去重）。
- * 当前红灯原因：POST /api/cron-tasks 尚不存在（去重链路依赖定时任务能力），创建状态码断言失败。 */
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（去重链路依赖定时任务能力），创建状态码断言失败。
+ * 单号：REQ-20261030-001。 */
 test('SC-CR-06 同一用例再次失败追加不重复提单', async function test_SC_CR_06_同一用例再次失败追加不重复提单(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -280,7 +283,11 @@ test('SC-CR-06 同一用例再次失败追加不重复提单', async function te
   assert.match(readme, new RegExp(f_MSG_2.slice(0, 12)), '第二轮失败记录应追加到同一 Bug');
 });
 
-/** 场景：SC-CR-08 首轮失败第一次重跑通过；输入失败 TAP 后成功 TAP；预期同次运行通过、自动登记 1 条转通过 Bug（REQ-20261215-001 修订，原「无 Bug」口径随该单规格废止）、不再重跑。 单号：REQ-20261030-001 */
+/** 场景：SC-CR-08 首轮失败第一次重跑通过、不再重跑（REQ-20261215-001 修订：自动登记 1 条转通过 Bug，原「无 Bug」口径随该单规格废止）。
+ * 输入：【命令】全量含 lint 首轮失败 TAP（1 条未知失败用例），重跑替身返回同用例通过的 TAP。
+ * 预期：同次运行按通过处理（保留首轮真实退出码、恰一轮重跑、转通过用例留痕且不在最终失败中）；
+ * 自动登记 1 条转通过 Bug（README 记录用例名）；重跑限定用例名与实际失败文件；两段编排只执行一轮。
+ * 单号：REQ-20261030-001 */
 test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_08_首轮失败重跑后通过算通过(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -313,7 +320,11 @@ test('SC-CR-08 首轮失败重跑后通过算通过', async function test_SC_CR_
   await expect(f.page.locator('[aria-label="定时测试结果"]').getByText(/1 通过 \/ 0 失败/), '展示按重跑折算的计数').toBeVisible();
 });
 
-/** 场景：SC-CR-09 首轮与两轮重跑均失败；输入同用例连续失败；预期两轮后停止、只提一单并保留最后错误。 单号：REQ-20261030-001 */
+/** 场景：SC-CR-09 首轮与两轮重跑均失败——两轮后停止、只提一单并保留最后错误。
+ * 输入：【命令】全量首轮失败 TAP，重跑替身恒返回同用例失败的 TAP。
+ * 预期：最多重跑两次后落失败终态；同一次触发记录两轮重跑；最终失败保留参与轮次与最后一次错误
+ * 信息；持续失败不计通过、重跑不另算触发、仅创建一条 Bug。
+ * 单号：REQ-20261030-001 */
 test('SC-CR-09 重跑两次仍失败才算失败', async function test_SC_CR_09_重跑两次仍失败才算失败(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -335,7 +346,12 @@ test('SC-CR-09 重跑两次仍失败才算失败', async function test_SC_CR_09_
   assert.equal(f_bugDirs(f).length, 1, '最终失败仅创建一条 Bug');
 });
 
-/** 场景：SC-CR-10 首轮含预期红灯和未知失败；预期只重跑未知失败、预期红灯零轮次且不提单。 单号：REQ-20261030-001 */
+/** 场景：SC-CR-10 首轮含预期红灯和未知失败——只重跑未知失败、预期红灯零轮次且不提单。
+ * 输入：【数据】一个已计划条目（预期红灯归属）；【命令】全量首轮混合 TAP（预期红灯 + 未知失败），
+ * 重跑替身恒失败。
+ * 预期：未知失败持续失败重跑两轮且重跑实参只含未知失败文件；预期红灯零重跑轮次、保留排除
+ * 计数；只为未知失败提 Bug。
+ * 单号：REQ-20261030-001 */
 test('SC-CR-10 预期红灯不重跑', async function test_SC_CR_10_预期红灯不重跑(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -361,7 +377,12 @@ test('SC-CR-10 预期红灯不重跑', async function test_SC_CR_10_预期红灯
   assert.equal(f_bugDirs(f).length, 1, '只为未知失败提 Bug');
 });
 
-/** 场景：SC-CR-12 所有失败都属于未开发条目；输入只有一条计划内红灯；预期通过、零重跑、零 Bug、显示排除汇总。 单号：REQ-20261030-001 */
+/** 场景：SC-CR-12 所有失败都属于未开发条目——通过、零重跑、零 Bug、显示排除汇总。
+ * 输入：【数据】一个已计划条目（唯一失败用例的预期红灯归属）；【命令】全量首轮只有预期红灯
+ * 失败的 TAP，重跑替身恒失败（不应被调用）。
+ * 预期：运行判通过（原始退出码不改写、全部失败排除、零重跑）；不提 Bug；结果徽标为通过且
+ * 展示排除汇总。
+ * 单号：REQ-20261030-001 */
 test('SC-CR-12 失败用例全是预期红灯时算通过', async function test_SC_CR_12_失败用例全是预期红灯时算通过(t) {
   await f_mockClock(t);
   const reruns = [];

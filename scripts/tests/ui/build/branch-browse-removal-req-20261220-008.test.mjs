@@ -15,7 +15,10 @@ const f_P = `?project=${encodeURIComponent(i_PROJECT_ROOT)}`;
 
 /** 场景：构建模块导航整链移除——「分支浏览」退役（REQ-20261220-008）后遗留的单页签左缘导航
  * 随 BUG-20261221-010 整链路移除，进入构建模块直接落在版本计划内容，且不发分支浏览请求。
- * 单号 REQ-20261220-008（SPEC-01，断言口径随 BUG-20261221-010 修订）。 */
+ * 单号：REQ-20261220-008（SPEC-01，断言口径随 BUG-20261221-010 修订）。
+ * 输入：【界面】打开看板进入构建模块。
+ * 预期：进入构建模块直接落在版本计划内容；左缘导航容器与「分支浏览」及 versions 页签按钮都不
+ * 再渲染；停留版本计划期间不发分支浏览专属请求。 */
 test('SC-REMOVAL-01 构建模块导航只剩版本计划', async function test_SC_REMOVAL_01_构建模块导航只剩版本计划(t) {
   // 输入：打开看板并进入构建模块
   const f = await i_openBoard(t);
@@ -35,7 +38,9 @@ test('SC-REMOVAL-01 构建模块导航只剩版本计划', async function test_S
 
 /** 场景：分支浏览专属服务端点退役——branches / branch-log / sync / push 四个端点
  * 一律 404（branch-log 普通分页与 q 搜索模式同口径）。
- * 单号 REQ-20261220-008（SPEC-02）。 */
+ * 输入：【接口】直调 branches / branch-log（普通分页与搜索）/ sync / push 四个已退役端点。
+ * 预期：四个端点全部 404。
+ * 单号：REQ-20261220-008（SPEC-02）。 */
 test('SC-REMOVAL-02 分支浏览专属端点全部 404', async function test_SC_REMOVAL_02_分支浏览专属端点全部_404(t) {
   // 输入：打开看板服务后依次直调四个已退役端点
   const f = await i_openBoard(t);
@@ -56,7 +61,9 @@ test('SC-REMOVAL-02 分支浏览专属端点全部 404', async function test_SC_
 });
 
 /** 场景：gitgraph 静态资源退役——vendored 渲染库不再从服务端下发。
- * 单号 REQ-20261220-008（SPEC-03）。 */
+ * 输入：【接口】GET 已删除的 gitgraph 静态资源路径。
+ * 预期：404 且响应体不再含 gitgraph 脚本内容。
+ * 单号：REQ-20261220-008（SPEC-03）。 */
 test('SC-REMOVAL-03 gitgraph 静态资源不再下发', async function test_SC_REMOVAL_03_gitgraph_静态资源不再下发(t) {
   // 输入：打开看板服务后 GET 已删除的 gitgraph 静态资源
   const f = await i_openBoard(t);

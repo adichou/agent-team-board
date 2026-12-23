@@ -51,7 +51,9 @@ import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
 /**
- * 场景：分析阶段登记的新行为，功能未实现时为红灯
+ * 场景：分析阶段登记的新行为，功能未实现时为红灯。
+ * 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。
+ * 预期：退出码 1，样本期望与实际不符（红灯输入）。
  * 单号：BUG-20261008-001。
  */
 test('分析登记用例', async function testAnalysisCase(t) {
@@ -203,6 +205,7 @@ function f_gitHeadAt(cwd) {
 /**
  * 场景：SC-02 登记稿已入库时领取不重复提交。
  * 输入：【Git】登记稿已随基线提交，条目目录无差异；【命令】atb refine create、atb refine next。
+ * 预期：SC-02 登记稿已入库时领取不重复提交（下列各项逐条成立）。
  * 预期（护栏）：dev 没有新提交，领取照常创建工作区。
  * 单号：BUG-20261129-004。
  */
@@ -316,6 +319,7 @@ test('SC-05 登记稿未提交时完善后开发收口合回不再冲突', async
 /**
  * 场景：SC-06 领取后人工在 dev 上改了与分析稿相同的段落且无法自动合并时，合回挂起交人工核对。
  * 输入：【Git】登记稿已随基线入库；【命令】atb refine next；分析在工作区改写「预期行为」段；人工在主工作区把同一段改成另一种写法并自行提交到 dev；atb refine done、atb claim、atb report。
+ * 预期：SC-06 领取后人工在 dev 上改了与分析稿相同的段落时合回挂起交人工核对（下列各项逐条成立）。
  * 预期（护栏）：完善与自动转入计划照常完成（条目目录无差异，不产生新提交）；合回因同一段无法自动合并而失败并提示冲突，交人工核对；工作区与分析稿保留，dev 上人工的版本不被静默覆盖。
  * 单号：BUG-20261129-004。
  */

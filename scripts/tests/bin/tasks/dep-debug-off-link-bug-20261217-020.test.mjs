@@ -124,7 +124,7 @@ function f_debugSetting(w) {
  * 开发目录的符号链接；任务设置 deps['demo-lib']=true；npm 替身无参数 install 保留链接、
  * update demo-lib 换回普通目录（真实 npm 实测行为）。
  * 操作：agent 终端执行 atb deps debug demo-lib --off，独立观测 npm 账本、链接态、设置与清单字节。
- * 预期 1：命令成功（退出码 0）。
+ * 预期：命令成功（退出码 0）。
  * 预期 2：node_modules/demo-lib 不再是符号链接。
  * 预期 3：先执行无参数 install；链接仍在时再执行 update demo-lib（恰好这两次 npm 调用）。
  * 预期 4：任务设置 deps['demo-lib'] 落盘 false；package.json 逐字节不变。
@@ -155,7 +155,7 @@ test('SC-01 file 写法装入的链接在关闭后恢复为 npm 版本', async f
  * 实现前红灯：关闭照样成功退出并落盘 false。
  * 输入：同 SC-01 的调试态世界；npm 替身 install 与 update demo-lib 都成功退出但都保留链接。
  * 操作：atb deps debug demo-lib --off，独立观测退出码、输出、链接态与设置。
- * 预期 1：非 0 退出，说明含库名、含「失败」、含手动恢复办法。
+ * 预期：非 0 退出，说明含库名、含「失败」、含手动恢复办法。
  * 预期 2：输出不含「已关闭」。
  * 预期 3：任务设置 deps['demo-lib'] 仍为 true（开关保持原状）。
  * 单号：BUG-20261217-020（EXPECT-03）
@@ -184,7 +184,7 @@ test('SC-02 关闭后链接仍在时以失败说明拒绝', async function testD
  * 打开，用户有可点的入口再关一次。实现前红灯：清单报 debug false。
  * 输入：node_modules/demo-lib 是本地链接；任务设置 deps['demo-lib']=false。
  * 操作：agent 终端执行 atb deps list --json。
- * 预期 1：命令成功（退出码 0）且输出可解析 JSON。
+ * 预期：命令成功（退出码 0）且输出可解析 JSON。
  * 预期 2：deps 恰为 demo-lib 一项，debug 为 true。
  * 单号：BUG-20261217-020（EXPECT-02）
  */

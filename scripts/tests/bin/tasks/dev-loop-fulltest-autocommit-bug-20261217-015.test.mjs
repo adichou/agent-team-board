@@ -121,7 +121,7 @@ function f_testCalls(calls) {
  * 输入：【Git 世界】并发度 1；清单带 lint 脚本，首次收口时 lint 失败（合回前验证被拒 → 上报即合回失败），
  * lint 改为通过后 run autocommit 重试合入成功；npm test 装配为退出码 0；【命令】run autocommit →
  * loop check → loop fulltest --rerun。
- * 预期 1：重试合入成功（autoCommit.status 为 committed）且补测前账本无任何全量测试留痕（check 无
+ * 预期：重试合入成功（autoCommit.status 为 committed）且补测前账本无任何全量测试留痕（check 无
  * fulltest 字段）——本 Bug 的空档真实存在；预期 2：--rerun 退出码 0，npm test 恰好发起一次且工作目录
  * 是项目根；预期 3：check 的 fulltest 字段为通过状态且被测提交等于合入后的 dev 提交（Git 独立观测）。
  * 单号：BUG-20261217-015（EXPECT-01）
@@ -158,7 +158,7 @@ test('SC-01 autocommit 合入后空闲补测放行并留痕真实结果', async 
  * 输入：【Git 世界】同 SC-01 装配（autocommit 重试合入成功）；npm test 先装配为退出码 1（真实失败），
  * 复测前改为退出码 0；【命令】loop fulltest --rerun → loop fulltest --result pass（被拒）→
  * loop fulltest --rerun → loop fulltest --result pass --summary。
- * 预期 1：补测真实失败留痕为失败状态；预期 2：申报 pass 与真实结果不一致被拒且留痕保持真实失败；
+ * 预期：补测真实失败留痕为失败状态；预期 2：申报 pass 与真实结果不一致被拒且留痕保持真实失败；
  * 预期 3：修复后 --rerun 复测再发起一次并按新真实结果留痕通过；预期 4：与真实结果一致的通过归档
  * 放行，loop 回空闲可开新一轮。
  * 单号：BUG-20261217-015（EXPECT-02）
@@ -209,7 +209,7 @@ test('SC-02 补测失败后申报门槛生效复测转通过归档放行', async
  * 场景：SC-03 从未有任何全量测试留痕的项目（并发度 1 上报即合回）允许首次补测。
  * 输入：【Git 世界】并发度 1、清单不带 lint 脚本（上报即合回一次成功）；npm test 装配为退出码 0；
  * 【命令】loop check → loop fulltest --rerun。
- * 预期 1：合入成功且补测前账本无任何全量测试留痕；预期 2：--rerun 放行首次补测，npm test 恰好发起
+ * 预期：合入成功且补测前账本无任何全量测试留痕；预期 2：--rerun 放行首次补测，npm test 恰好发起
  * 一次且在项目根；预期 3：check 的 fulltest 字段为通过状态且被测提交等于当前 dev 提交（Git 独立观测）。
  * 单号：BUG-20261217-015（EXPECT-01）
  */
@@ -243,7 +243,7 @@ test('SC-03 从未留痕的项目允许首次补测', async function testFirstBa
  * --rerun 维持拒绝且不发起测试进程；合回路径自身的全量测试与归档行为不变。
  * 输入：【Git 世界】并发度 3（上报只标待合回）；npm test 装配为退出码 0；【命令】上报后先在有待合回
  * 清单时 --rerun（被拒）→ loop mergeback（合回 + 自动全量测试）→ 归档 → 再 --rerun（被拒）。
- * 预期 1：待合回清单未清时 --rerun 被拒、npm test 零次发起；预期 2：mergeback 合回并自动发起一次
+ * 预期：待合回清单未清时 --rerun 被拒、npm test 零次发起；预期 2：mergeback 合回并自动发起一次
  * npm test，归档放行回空闲；预期 3：归档后无新合入再 --rerun 仍被拒、npm test 不再发起。
  * 单号：BUG-20261217-015（EXPECT-03 护栏，不登记）
  */

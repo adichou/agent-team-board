@@ -115,7 +115,7 @@ async function f_check(agent) {
  * 场景：SC-01 并发度缺省 3 时三个开发子代理可同时在途领取不同条目，第 4 个领取被拒并说明并发已满。
  * 输入：【Git 世界】4 条已计划条目，无并发度设置（取缺省 3）；【命令】三个 worker 依次 loop next
  * （前一个保持在途不收尾）、第 4 个领取、w1 上报后第 4 条目再领取。
- * 预期 1：w1/w2/w3 三条 loop next 全部成功且认领到 3 个不同条目；预期 2：第 4 个领取被拒且
+ * 预期：w1/w2/w3 三条 loop next 全部成功且认领到 3 个不同条目；预期 2：第 4 个领取被拒且
  * 错误说明并发已满；预期 3：w1 上报（释放并发位）后第 4 条目可被领取。
  * 单号：REQ-20261212-001（SPEC-01/SPEC-02）。
  */
@@ -150,7 +150,7 @@ test('SC-01 并发度缺省三时三个子代理同时在途且第四个被拒',
 /**
  * 场景：SC-02 并发 > 1 时上报延迟合回：receipt 只标待合回，dev 无新提交，条目待测试。
  * 输入：【Git 世界】1 条已计划条目；w1 认领后在工作区写实现文件并上报（report + receipt，报告由 CLI 生成）。
- * 预期 1：receipt 无自动合回提交（dev 无新提交）；预期 2：check 待合回计数 1 且合回清单含该运行
+ * 预期：receipt 无自动合回提交（dev 无新提交）；预期 2：check 待合回计数 1 且合回清单含该运行
  * （state=pending）；预期 3：条目处于待测试（in-progress + agentCompletedAt）。
  * 单号：REQ-20261212-001（SPEC-04）。
  */
@@ -178,7 +178,7 @@ test('SC-02 并发大于一时上报只标待合回不合回', async function te
 /**
  * 场景：SC-03 串行合回编排触发：在途清零且有待合回时 check 给出 mergeback 与清单。
  * 输入：【Git 世界】1 条已计划条目经完整上报成为待合回；无在途、无活跃分析；【命令】loop check。
- * 预期 1：nextAction=mergeback；预期 2：待合回计数=1 且清单 1 条 state=pending；
+ * 预期：nextAction=mergeback；预期 2：待合回计数=1 且清单 1 条 state=pending；
  * 预期 3：无活跃分析时 notice 不报分析等待。
  * 单号：REQ-20261212-001（SPEC-05）。
  */
@@ -199,7 +199,7 @@ test('SC-03 在途清零有待合回时编排给出 mergeback', async function t
 /**
  * 场景：SC-04 分析互斥等待：有活跃分析运行时合回暂不触发，check 说明等待原因且保留待合回清单。
  * 输入：【Git 世界】1 条待合回运行；【账本】phase=running 的活跃分析运行；【命令】loop check。
- * 预期 1：nextAction 不进入 mergeback；预期 2：notice 说明合回等待分析完成；
+ * 预期：nextAction 不进入 mergeback；预期 2：notice 说明合回等待分析完成；
  * 预期 3：待合回计数保持 1（条件不满足不丢弃清单）。
  * 单号：REQ-20261212-001（SPEC-05）。
  */
@@ -221,7 +221,7 @@ test('SC-04 活跃分析时合回等待并说明原因', async function testMerg
  * 场景：SC-05 逐条串行合回且失败不阻塞：A 合回失败留痕，B 合回成功，处理完进入待全量相位。
  * 输入：【Git 世界】2 条待合回运行（两个真实上报周期）；【Git 注入】dev 合回的第一次 commit 失败
  * （只影响队首 A）；【命令】loop mergeback。
- * 预期 1：mergeback 退出码 0（整体不因单条失败而失败）；预期 2：B 合回成功、A 留痕失败含原因、
+ * 预期：mergeback 退出码 0（整体不因单条失败而失败）；预期 2：B 合回成功、A 留痕失败含原因、
  * 合回失败计数 1；预期 3：check 进入 fulltest 相位与动作。
  * 单号：REQ-20261212-001（SPEC-06/SPEC-07）。
  */
@@ -263,7 +263,7 @@ test('SC-05 串行合回失败不阻塞并进入待全量相位', async function
 /**
  * 场景：SC-06 全量测试留痕与相位回收：fulltest 留痕落账本，处置后 loop 回 idle 可开新一轮。
  * 输入：【Git 世界】1 条待合回运行；【命令】loop mergeback（合回进入待全量）→ loop fulltest --result pass。
- * 预期 1：fulltest 留痕成功且 check 可见全量结果；预期 2：留痕后回到可开新一轮状态（提示含「新一轮」）；
+ * 预期：fulltest 留痕成功且 check 可见全量结果；预期 2：留痕后回到可开新一轮状态（提示含「新一轮」）；
  * 预期 3：待合回与合回失败计数清零。
  * 单号：REQ-20261212-001（SPEC-07）。
  */

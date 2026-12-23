@@ -12,8 +12,10 @@ import { i_row, i_openItem, i_search, i_SEL, i_drawerTab, i_rowOf, i_rowAcceptOf
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
-/** 场景：首次看板读取失败与重载恢复。单号 REQ-20261021-001。
- * 单号 REQ-20261022-001（来源 native-process-scenarios.mjs）。 */
+/** 场景：首次看板读取失败与重载恢复。
+ * 输入：【接口】页面首次 GET /api/board 注入一次性 503 故障；【界面】打开首页后整页 reload。
+ * 预期：首读失败标记离线；重载后真实列表可见、标记恢复在线；磁盘数据无自动写入。
+ * 单号：REQ-20261021-001；REQ-20261022-001（来源 native-process-scenarios.mjs）。 */
 test('SC-REQ-ROBUST-01 首次看板读取失败与重载恢复', async function test_SC_REQ_ROBUST_01_首次看板读取失败与重载恢复(t) {
   // 输入：一个待接受条目 REQ-20261001-001；页面首次 GET /api/board 注入一次性 503（看板暂不可读）
   const a = i_item(1);
@@ -29,7 +31,11 @@ test('SC-REQ-ROBUST-01 首次看板读取失败与重载恢复', async function 
   assert.equal(i_readItems(f).length, 1, '磁盘数据无自动写入');
 });
 
-/** 场景：关闭编辑面板后迟到读取不回填。单号 REQ-20261021-001。 */
+/** 场景：关闭编辑面板后迟到读取不回填。
+ * 输入：【接口】README 文档 GET 被闸门挂起；【界面】点「重命名」进加载态后立即关闭面板，放行
+ * 闸门。
+ * 预期：该请求恰一次且有响应；面板保持关闭，迟到旧响应不重开面板、不改变任何状态。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-ROBUST-02 关闭编辑面板后迟到读取不回填', async function test_SC_REQ_ROBUST_02_关闭编辑面板后迟到读取不回填(t) {
   // 输入：一个待接受条目 REQ-20261001-001；注入挂起故障——README 文档 GET 被闸门挂起
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -48,7 +54,12 @@ test('SC-REQ-ROBUST-02 关闭编辑面板后迟到读取不回填', async functi
   await expect(f.page.locator(i_SEL.editModal), "面板保持关闭，迟到的旧响应不重开面板、不改变任何状态：f.page.locator(t_SEL.editModal)").toBeHidden();
 });
 
-/** 场景：文档迟到响应不覆盖新页签。单号 REQ-20261021-001。 */
+/** 场景：文档迟到响应不覆盖新页签。
+ * 输入：【数据】另有 design.md 的条目，README GET 被闸门挂起；【界面】点 README 页签（挂起中）
+ * 切到 design 页签，放行闸门。
+ * 预期：design 正文立即显示；迟到 README 响应被丢弃（有响应恰一次但不渲染）；design 正文与
+ * 选中页签保持。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签', async function test_SC_REQ_ROBUST_03_文档迟到响应不覆盖新页签(t) {
   // 输入：一个条目 REQ-20261001-001，除 README 外另有 design.md（正文「当前设计正文」）；
   // README 的 GET 被闸门挂起
@@ -73,7 +84,11 @@ test('SC-REQ-ROBUST-03 文档迟到响应不覆盖新页签', async function tes
 });
 
 /** 场景：搜索旧响应不覆盖新关键词——结果面板始终展示当前关键词命中，列表不随搜索收窄。
- * 单号 REQ-20261021-001。 REQ-20261207-002（命中移入结果面板，列表保持全量）。 */
+ * 输入：【数据】「旧词」「新词」两个条目，旧词搜索 GET 被闸门挂起；【界面】搜旧词（挂起中）
+ * 改搜新词，放行旧请求。
+ * 预期：面板只展示新词命中、输入框保持新词、列表保持全量两行；旧响应到达后被丢弃，面板仍只
+ * 展示新词命中。
+ * 单号：REQ-20261021-001；REQ-20261207-002（命中移入结果面板，列表保持全量）。 */
 test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async function test_SC_REQ_ROBUST_04_搜索旧响应不覆盖新关键词(t) {
   // 输入：两个待接受条目「旧词需求」「新词需求」；「旧词」的搜索 GET 被闸门挂起
   const a = i_item(1, { title: '旧词需求' }), b = i_item(2, { title: '新词需求' }), f = await i_openReqBoard(t, i_boardData({ items: [a, b] }));
@@ -101,7 +116,10 @@ test('SC-REQ-ROBUST-04 搜索旧响应不覆盖新关键词', async function tes
   await expect(f.page.locator(i_SEL.reqRows), "列表保持全量两行：f.page.locator(t_SEL.reqRows)").toHaveCount(2);
 });
 
-/** 场景：新建条目不抢占当前详情。单号 REQ-20261021-001。 单号 REQ-20260908-017（来源 new-item-nav.test.mjs）。 */
+/** 场景：新建条目不抢占当前详情。
+ * 输入：【界面】详情抽屉已打开时点「新建」填标题提交。
+ * 预期：新条目出现在列表、弹窗关闭；原条目详情保持打开不被抢占；磁盘条目变 2 条。
+ * 单号：REQ-20261021-001；REQ-20260908-017（来源 new-item-nav.test.mjs）。 */
 test('SC-REQ-ROBUST-05 新建条目不抢占当前详情', async function test_SC_REQ_ROBUST_05_新建条目不抢占当前详情(t) {
   // 输入：一个待接受条目 REQ-20261001-001，详情抽屉已打开；点「新建」填标题「新条目不抢详情」并提交
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -118,7 +136,11 @@ test('SC-REQ-ROBUST-05 新建条目不抢占当前详情', async function test_S
   assert.equal(i_readItems(f).length, 2, '磁盘条目变 2 条');
 });
 
-/** 场景：轮询吸收另一个浏览器页面的变更。单号 REQ-20261021-001。 */
+/** 场景：轮询吸收另一个浏览器页面的变更。
+ * 输入：【界面】页面 A 打开条目详情，新开页面 B（同一会话）对该条目执行「接受」，回看页面 A
+ * 的列表与详情。
+ * 预期：A 经轮询吸收外部变更——列表移除该条目；详情状态更新为已接受（多窗口一致性）。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更', async function test_SC_REQ_ROBUST_06_轮询吸收另一个浏览器页面的变更(t) {
   // 输入：一个待接受条目 REQ-20261001-001，页面 A 已打开其详情抽屉；新开页面 B（同一会话）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -135,7 +157,11 @@ test('SC-REQ-ROBUST-06 轮询吸收另一个浏览器页面的变更', async fun
   await second.close();
 });
 
-/** 场景：无项目空态与管理入口。单号 REQ-20261021-001。 */
+/** 场景：无项目空态与管理入口。
+ * 输入：【界面】打开项目管理面板，移出当前唯一项目并确认，关闭面板后再从入口重新打开。
+ * 预期：显示「暂无项目」卡、初始化卡隐藏；移出只改注册表（项目数据目录仍在磁盘）；管理面板
+ * 可再次打开。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-ROBUST-07 无项目空态与管理入口', async function test_SC_REQ_ROBUST_07_无项目空态与管理入口(t) {
   // 输入：已初始化的看板项目（标准铺设），打开项目管理面板
   const f = await i_openReqBoard(t, i_boardData());
@@ -155,7 +181,12 @@ test('SC-REQ-ROBUST-07 无项目空态与管理入口', async function test_SC_R
   await expect(f.page.locator(i_SEL.projectModal), "管理面板可再次打开：f.page.locator(t_SEL.projectModal)").toBeVisible();
 });
 
-/** 场景：切换项目隔离列表与新建目标。单号 REQ-20261021-001。 */
+/** 场景：切换项目隔离列表与新建目标。
+ * 输入：【数据】两个独立内存项目（各含自有条目）同时注册；【界面】项目下拉切到第二项目，点
+ * 「新建」填标题提交。
+ * 预期：切换后只显示第二项目条目（列表隔离）；新建横幅提示目标为第二项目；创建 POST 的
+ * project 参数指向第二项目、状态目录落 2 个条目文件；主项目条目不受影响。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-ROBUST-08 切换项目隔离列表与新建目标', async function test_SC_REQ_ROBUST_08_切换项目隔离列表与新建目标(t) {
   // 输入：两个独立内存项目——主项目（条目 001）与第二项目（卷内 scratch 根承接，含自有条目
   //「另一个项目需求」与标准目录骨架），registry 同时注册两个项目；原 Git worktree 承接口径

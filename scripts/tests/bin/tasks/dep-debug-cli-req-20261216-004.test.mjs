@@ -169,7 +169,7 @@ function f_tail(value) {
  * 修订（BUG-20261217-027）：debug 显示改为只认磁盘（保存的设置不再参与显示），预置本地链接使
  * demo-lib 的 debug=true 继续取自磁盘事实，断言与预期不变。
  * 操作：agent 终端执行 atb deps list --json。
- * 预期 1：命令成功（退出码 0）且输出可解析 JSON。
+ * 预期：命令成功（退出码 0）且输出可解析 JSON。
  * 预期 2：stacks 为 ['node']、xcodeOnly 为 false。
  * 预期 3：deps 按清单声明顺序输出两库：demo-lib 识别到开发目录且 debug true（目录是链接）；
  * diff devDir null、debug false。
@@ -205,7 +205,7 @@ test('SC-06 atb deps list 输出清单与调试状态', async function testDepsL
  * 输入：package.json 声明 demo-lib；父目录有同名开发目录；任务设置父目录已配置、开关未记录；
  * npm 替身 install --no-save 成功（落符号链接，模拟真实 npm 效果）。
  * 操作：deps debug demo-lib --on 两次，独立观测 node_modules、设置文件与清单字节。
- * 预期 1：首次执行退出码 0。
+ * 预期：首次执行退出码 0。
  * 预期 2：恰好一次 npm 调用，argv 为 install --no-save <开发目录>。
  * 预期 3：node_modules/demo-lib 为符号链接（替身按真实 npm 行为落链接）。
  * 预期 4：任务设置 deps['demo-lib'] 落盘 true；package.json 与 package-lock.json 逐字节不变。
@@ -253,7 +253,7 @@ test('SC-07 atb deps debug --on 打开调试并落盘', async function testDepsD
  * 输入：调试态世界（任务设置 deps['demo-lib']=true 且 node_modules/demo-lib 已是符号链接）；
  * npm 替身无参数 install 成功（把链接换回普通目录，模拟真实 npm 恢复行为）。
  * 操作：deps debug demo-lib --off，独立观测 npm 账本、链接态、设置与清单字节。
- * 预期 1：退出码 0。
+ * 预期：退出码 0。
  * 预期 2：恰好一次 npm 调用且 argv 为无参数 install。
  * 预期 3：node_modules/demo-lib 不再是符号链接（恢复 npm 安装目录）。
  * 预期 4：任务设置 deps['demo-lib'] 落盘 false；package.json 逐字节不变。
@@ -292,7 +292,7 @@ test('SC-08 atb deps debug --off 关闭恢复 npm 版本', async function testDe
  * 库不在清单时拒绝并点名库名。实现前红灯：deps 命令不存在（报错文本不含库名与「失败」口径）。
  * 输入：npm 替身 install --no-save 配置为失败（退出码 1）；同一世界追加未声明库 ghost-lib 的开关请求。
  * 操作：deps debug demo-lib --on（失败）→ deps debug ghost-lib --on（未声明）→ 读设置与链接态。
- * 预期 1：demo-lib 打开非 0 退出，说明含库名与「失败」。
+ * 预期：demo-lib 打开非 0 退出，说明含库名与「失败」。
  * 预期 2：开关未置位（无 true 记录）、无本地链接产生。
  * 预期 3：ghost-lib 非声明库被拒（非 0 退出），说明点名 ghost-lib。
  * 单号：REQ-20261216-004（SPEC-05 / SPEC-08）
@@ -334,7 +334,7 @@ test('SC-09 打开失败不置位且未声明库被拒', async function testDeps
  * 输入：三个世界——① Package.swift（url 声明 demo-kit + path 声明 LocalKit），父目录有 demo-kit
  * 开发目录（含 Package.swift）；② 仅 demo.xcodeproj 工程；③ 无任何清单。
  * 操作：分别 atb deps list --json。
- * 预期 1：① stacks ['swiftpm']，deps 仅 demo-kit（path 声明排除）且识别到开发目录。
+ * 预期：① stacks ['swiftpm']，deps 仅 demo-kit（path 声明排除）且识别到开发目录。
  * 预期 2：② stacks 空、xcodeOnly true、deps 空。
  * 预期 3：③ stacks 空、xcodeOnly false、deps 空。
  * 单号：REQ-20261216-004（SPEC-04 / SPEC-08 / SPEC-09）
@@ -382,7 +382,7 @@ test('SC-10 deps list 识别 SwiftPM 与 xcode 边界', async function testDepsL
  * 输入：Package.swift 项目（url 声明 demo-kit）；父目录有 demo-kit 开发目录（含 Package.swift）；
  * swift 替身 edit / end-edit 成功。
  * 操作：deps debug demo-kit --on → 读设置与清单字节 → deps debug demo-kit --off → 复读。
- * 预期 1：打开成功，swift 账本首次调用为 package edit demo-kit --path <开发目录>。
+ * 预期：打开成功，swift 账本首次调用为 package edit demo-kit --path <开发目录>。
  * 预期 2：开关落盘 true，Package.swift 逐字节不变。
  * 预期 3：关闭成功，swift 账本第二次调用为 package end-edit demo-kit，开关落盘 false。
  * 单号：REQ-20261216-004（SPEC-07 / SPEC-08）

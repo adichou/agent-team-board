@@ -374,7 +374,7 @@ test('REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plu
 /**
  * 场景：本仓清单显式声明 ATB 项目语言为 js（全仓 .mjs 源码与用例，typescript 仅作类型工具依赖）。
  * 输入：【文件】仓库 package.json 的 atb 字段。
- * 预期 1：atb 是对象且 atb.language 为 "js"。
+ * 预期：atb 是对象且 atb.language 为 "js"。
  * 预期 2：typescript 依赖仍在清单里（声明语言不等于删依赖，类型检查照常可用）。
  * 预期 3：声明值不是大小写变体（只接受小写 js / ts，SPEC-04）。
  * 单号：REQ-20261218-014（SPEC-11）

@@ -12,7 +12,11 @@ import { i_row, i_lane, i_openItem, i_search, i_SEL, i_drawerTab } from '../../l
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
-/** 场景：详情抽屉打开/关闭生命周期（DETAIL 系列地基用例）——行点击打开回显标题状态并高亮选中行，关闭按钮与 Escape 两路关闭清空并取消高亮。单号 REQ-20261021-001。 单号 BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 */
+/** 场景：详情抽屉打开/关闭生命周期（DETAIL 系列地基用例）——行点击打开回显标题状态并高亮选中行，关闭按钮与 Escape 两路关闭清空并取消高亮。
+ * 输入：【数据】一个待接受条目；【界面】点列表行打开详情，点关闭按钮关闭，再打开后按 Escape。
+ * 预期：打开后详情标题正确、选中行加 picked 高亮、状态面板显示待接受；两路关闭后抽屉清空、
+ * 高亮取消。
+ * 单号：REQ-20261021-001；BUG-20260908-020（来源 accepted-batch-entry.test.mjs）。 */
 test('SC-REQ-DETAIL-01 详情打开高亮与关闭', async function test_SC_REQ_DETAIL_01_详情打开高亮与关闭(t) {
   // 输入：一个待接受条目 REQ-20261001-001
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -35,7 +39,13 @@ test('SC-REQ-DETAIL-01 详情打开高亮与关闭', async function test_SC_REQ_
 });
 
 /** 场景：说明、设计、许可三类文档页签选中态正确并渲染对应真实正文，许可页签以「开源许可」为页签名；
- * 自测报告页签展示已有报告原文。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 单号 REQ-20260909-015（来源 oss-reuse-20260909-015.test.mjs）。 */
+ * 自测报告页签展示已有报告原文。
+ * 输入：【数据】条目含全部四种文档（README、design.md、licenses.md、test-report.md，各带独特
+ * 正文词）；【界面】打开详情逐一点击四个文档页签。
+ * 预期：每个页签选中态正确、正文为对应文档实际内容、均经真实 GET 读取；licenses 页签以「开源
+ * 许可」呈现；自测报告页签使用新名称并展示历史报告原文。
+ * 单号：REQ-20261021-001；REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）；
+ * REQ-20260909-015（来源 oss-reuse-20260909-015.test.mjs）。 */
 test('SC-REQ-DETAIL-02 说明设计许可页签', async function test_SC_REQ_DETAIL_02_说明设计许可页签(t) {
   // 输入：一个条目 REQ-20261001-001，种子含全部四种文档：README（默认描述）、design.md、
   // licenses.md、test-report.md（收口报告，回归锚点），各带独特正文词
@@ -62,7 +72,13 @@ test('SC-REQ-DETAIL-02 说明设计许可页签', async function test_SC_REQ_DET
  * 测试用例页签缺 test-cases.md 时按 REQ-20261107-001 显示专用空态。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。
  * REQ-20261031-001：覆盖率页签升级为「测试报告」两块——缺失时不显示「尚未创建」，
  * 而是两块各自的空态指引（关键代码变更在上 / 覆盖率在下），开发代码变更不依赖 test-cases.md。
- * BUG-20261202-005：「代码检视」页签去掉，报告只在基本信息摘要区显示；没有报告时摘要区不显示。 */
+ * BUG-20261202-005：「代码检视」页签去掉，报告只在基本信息摘要区显示；没有报告时摘要区不显示。
+ * 输入：【数据】仅有 README 的条目（design/cases/licenses/test-report 均未构造）；【界面】打开
+ * 详情逐个看页签与基本信息摘要区。
+ * 预期：许可页签隐藏、自测报告页签可打开并显示无报告提示；缺失文档显示「尚未创建」空态、
+ * 固定测试页签始终可见；无「代码检视」页签、没有报告时摘要区不显示；测试用例页签显示专用
+ * 空态。
+ * 单号：REQ-20261021-001；REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 */
 test('SC-REQ-DETAIL-03 缺失文档与固定测试页签空态', async function test_SC_REQ_DETAIL_03_缺失文档与固定测试页签空态(t) {
   // 输入：一个条目 REQ-20261001-001，仅有 README（design/cases/coverage/licenses/test-report 均未构造）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -92,7 +108,11 @@ test('SC-REQ-DETAIL-03 缺失文档与固定测试页签空态', async function 
   await expect(f.page.locator(i_SEL.docView), "测试用例页签显示「暂无测试用例文档」专用空态（REQ-20261107-001），页签保持可见：f.page.locator(t_SEL.docView)").toContainText('暂无测试用例文档');
 });
 
-/** 场景：README 读取失败 toast 明确报错，重读恢复真实正文。单号 REQ-20261021-001。 */
+/** 场景：README 读取失败 toast 明确报错，重读恢复真实正文。
+ * 输入：【接口】README GET 注入一次性 503 故障；【界面】打开详情点 README 页签（失败），切回
+ * 信息页签再点 README 重读。
+ * 预期：失败 toast 明确（含故障原因）；重读后显示真实正文。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-DETAIL-04 文档读取失败后再次读取', async function test_SC_REQ_DETAIL_04_文档读取失败后再次读取(t) {
   // 输入：一个待接受条目 REQ-20261001-001；README GET 注入一次性 503「文档读取故障」
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -109,7 +129,12 @@ test('SC-REQ-DETAIL-04 文档读取失败后再次读取', async function test_S
   await expect(f.page.locator(i_SEL.docView), "重读后显示真实正文：f.page.locator(t_SEL.docView)").toContainText(a.description);
 });
 
-/** 场景：详情「上/下一条」按钮与左右方向键按列表顺序导航并显示位置，边界条目不循环越界。单号 REQ-20261021-001。 单号 REQ-20260901-001（来源 drawer-nav.test.mjs）。 单号 REQ-20260910-007（来源 shortcuts-20260910-007.test.mjs）。 */
+/** 场景：详情「上/下一条」按钮与左右方向键按列表顺序导航并显示位置，边界条目不循环越界。
+ * 输入：【数据】同档三条需求；【界面】打开首条，点「下一条」、按 ArrowRight、按 ArrowLeft。
+ * 预期：首条的上条按钮禁用（不循环越界）；按钮与键盘按列表顺序切换并显示位置（2 / 3）；末条
+ * 的下条按钮禁用；左键回退到第二条。
+ * 单号：REQ-20261021-001；REQ-20260901-001（来源 drawer-nav.test.mjs）；REQ-20260910-007
+ * （来源 shortcuts-20260910-007.test.mjs）。 */
 test('SC-REQ-DETAIL-05 详情上下条按钮和键盘导航', async function test_SC_REQ_DETAIL_05_详情上下条按钮和键盘导航(t) {
   // 输入：同档三条需求 REQ-20261001-001/002/003
   const items = [i_item(1), i_item(2), i_item(3)], f = await i_openReqBoard(t, i_boardData({ items }));
@@ -133,8 +158,11 @@ test('SC-REQ-DETAIL-05 详情上下条按钮和键盘导航', async function tes
   await expect(f.page.locator(i_SEL.drawerTitle), "左键回退到第二条：f.page.locator(t_SEL.drawerTitle)").toHaveText(items[1].title);
 });
 
-/** 场景：卡片与详情两处复制单号按钮均复制完整编号，卡片复制不误开详情抽屉。单号 REQ-20261021-001。
- * 单号 REQ-20260906-006（来源 copy-id.test.mjs）。单号 REQ-20261022-001（来源 native-process-scenarios.mjs）。 */
+/** 场景：卡片与详情两处复制单号按钮均复制完整编号，卡片复制不误开详情抽屉。
+ * 输入：【界面】点卡片上的复制单号按钮；打开详情后点详情内复制单号按钮。
+ * 预期：两处复制的剪贴板均为完整编号；卡片复制不打开详情抽屉。
+ * 单号：REQ-20261021-001；REQ-20260906-006（来源 copy-id.test.mjs）；REQ-20261022-001
+ * （来源 native-process-scenarios.mjs）。 */
 test('SC-REQ-DETAIL-06 复制单号不误打开详情', async function test_SC_REQ_DETAIL_06_复制单号不误打开详情(t) {
   // 输入：一个待接受条目 REQ-20261001-001
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -150,7 +178,14 @@ test('SC-REQ-DETAIL-06 复制单号不误打开详情', async function test_SC_R
   await expect.poll(() => i_clipboard(f), { message: "详情复制同样拿到完整编号：() => t_clipboard(f)" }).toBe(a.id);
 });
 
-/** 场景：整页刷新完整恢复视图快照——档位选中态、搜索关键词、条目详情与文档页签全部还原；切走模块再切回、无快照冷启动默认视图均直接可见数据。单号 REQ-20261021-001。 单号 REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）。 单号 REQ-20260910-001（来源 refresh-restore-20260910-001.test.mjs）。 单号 BUG-20260907-002（来源 refresh-default-view.test.mjs）。 */
+/** 场景：整页刷新完整恢复视图快照——档位选中态、搜索关键词、条目详情与文档页签全部还原；切走模块再切回、无快照冷启动默认视图均直接可见数据。
+ * 输入：【数据】一个已接受条目；【界面】切档、搜索、打开详情切 README 页签后 reload；切走
+ * 模块再切回；清空存储后冷加载。
+ * 预期：刷新后档位选中态与搜索关键词恢复、详情标题与 README 页签选中态及正文还原；模块切换
+ * 后浏览状态按快照恢复；无快照冷启动默认视图直接可见数据。
+ * 单号：REQ-20261021-001；REQ-20260909-006（来源 drawer-tabs-20260909-006.test.mjs）；
+ * REQ-20260910-001（来源 refresh-restore-20260910-001.test.mjs）；BUG-20260907-002（来源
+ * refresh-default-view.test.mjs）。 */
 test('SC-REQ-DETAIL-07 刷新恢复筛选搜索详情与文档', async function test_SC_REQ_DETAIL_07_刷新恢复筛选搜索详情与文档(t) {
   // 输入：一个已接受条目 REQ-20261001-001「恢复快照需求」
   const a = i_item(1, { status: 'accepted', title: '恢复快照需求' }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -186,7 +221,11 @@ test('SC-REQ-DETAIL-07 刷新恢复筛选搜索详情与文档', async function 
   await expect(f.page.locator(i_SEL.reqRows), "默认视图直接可见数据（无需切换栏目才有数据）：f.page.locator(t_SEL.reqRows)").toHaveCount(0);
 });
 
-/** 场景：窄屏视口详情以遮罩浮层呈现，顶边低于状态筛选行且遮罩不拦截筛选行，点遮罩关闭详情回到需求列表。单号 REQ-20261021-001。 单号 REQ-20260908-005（来源 drawer-height.test.mjs）。 */
+/** 场景：窄屏视口详情以遮罩浮层呈现，顶边低于状态筛选行且遮罩不拦截筛选行，点遮罩关闭详情回到需求列表。
+ * 输入：【数据】一个待接受条目；【界面】760×900 窄视口打开详情，点左侧遮罩（避开详情区域）。
+ * 预期：详情打开时遮罩可见、抽屉为右侧覆盖浮层（右滑动画结束后停靠右缘）；点遮罩关闭详情、
+ * 回到需求列表。
+ * 单号：REQ-20261021-001；REQ-20260908-005（来源 drawer-height.test.mjs）。 */
 test('SC-REQ-DETAIL-08 窄屏详情遮罩与返回', async function test_SC_REQ_DETAIL_08_窄屏详情遮罩与返回(t) {
   // 输入：一个待接受条目 REQ-20261001-001；视口 760×900（窄屏，详情以遮罩浮层呈现）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a], viewport: { width: 760, height: 900 } }));
@@ -210,7 +249,12 @@ test('SC-REQ-DETAIL-08 窄屏详情遮罩与返回', async function test_SC_REQ_
 /** SC-REQ-DETAIL-09（文档右键复制讨论引用）已随 REQ-20261201-005 删除讨论模块取消（同据该单
  * 删除 SC-REQ-DOC-01/02/03），用例由 BUG-20261204-005 裁定移除，编号留档避免断档。 */
 
-/** 场景：文档相对演示链接改写为当前条目 demo 接口地址，新标签打开真实演示页且无 opener 反向依赖，演示页由条目目录只读端点供给。单号 REQ-20261021-001。 单号 BUG-20260908-021（来源 item-demo-link.test.mjs）。 */
+/** 场景：文档相对演示链接改写为当前条目 demo 接口地址，新标签打开真实演示页且无 opener 反向依赖，演示页由条目目录只读端点供给。
+ * 输入：【数据】README 含相对演示链接（存在与缺失各一）与演示文件的条目；【界面】打开详情切
+ * README，点存在的演示链接，再点缺失演示的链接。
+ * 预期：链接改写为当前条目 demo 接口地址；新标签渲染演示页且 window.opener 为空；缺失演示
+ * 404 回退不伪装成功（错误体呈现、演示内容不出）。
+ * 单号：REQ-20261021-001；BUG-20260908-021（来源 item-demo-link.test.mjs）。 */
 test('SC-REQ-DETAIL-10 文档相对演示链接打开真实页面', async function test_SC_REQ_DETAIL_10_文档相对演示链接打开真实页面(t) {
   // 输入：一个条目 REQ-20261001-001，README 含相对链接 [交互演示](./ui-demo.html)，条目目录内
   // 构造 ui-demo.html 演示文件
@@ -247,7 +291,11 @@ test('SC-REQ-DETAIL-10 文档相对演示链接打开真实页面', async functi
   await dead.close();
 });
 
-/** 场景：全局快捷键「/」聚焦搜索、「?」开帮助且焦点圈闭、Esc 关闭，输入框内打符号不误触发。单号 REQ-20261021-001。 单号 REQ-20260910-007（来源 shortcuts-20260910-007.test.mjs）。 */
+/** 场景：全局快捷键「/」聚焦搜索、「?」开帮助且焦点圈闭、Esc 关闭，输入框内打符号不误触发。
+ * 输入：【界面】空白处按「/」；按「?」开帮助并按 Tab；按 Esc；在新建标题输入框里输入「/?」。
+ * 预期：「/」聚焦搜索；帮助弹层打开且焦点圈闭在弹层内；Esc 关闭帮助；输入框内打符号不误触发
+ * 全局快捷键、字符原样进入标题。
+ * 单号：REQ-20261021-001；REQ-20260910-007（来源 shortcuts-20260910-007.test.mjs）。 */
 test('SC-REQ-DETAIL-11 全局快捷键与输入保护', async function test_SC_REQ_DETAIL_11_全局快捷键与输入保护(t) {
   // 输入：已初始化看板（空列表即可）
   const f = await i_openReqBoard(t, i_boardData());
@@ -275,7 +323,10 @@ test('SC-REQ-DETAIL-11 全局快捷键与输入保护', async function test_SC_R
   await expect(f.page.locator(i_SEL.newTitleInput), "输入框内打符号不误触发任何全局快捷键（帮助不开、字符原样进入标题）：f.page.locator(t_SEL.newTitleInput)").toHaveValue('/?');
 });
 
-/** 场景：详情请求失败 toast 明确且不显示伪详情，重新打开恢复正常。单号 REQ-20261021-001。 */
+/** 场景：详情请求失败 toast 明确且不显示伪详情，重新打开恢复正常。
+ * 输入：【接口】详情 GET 注入一次性 503 故障；【界面】点列表行（失败）后再点一次重开。
+ * 预期：失败 toast 明确且不显示伪详情；重开后详情正常。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-DETAIL-12 详情请求失败反馈并可重新打开', async function test_SC_REQ_DETAIL_12_详情请求失败反馈并可重新打开(t) {
   // 输入：一个待接受条目 REQ-20261001-001；详情 GET 注入一次性 503「详情暂不可读」
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -291,7 +342,12 @@ test('SC-REQ-DETAIL-12 详情请求失败反馈并可重新打开', async functi
   await expect(f.page.locator(i_SEL.drawerTitle), "重开后详情正常：f.page.locator(t_SEL.drawerTitle)").toHaveText(a.title);
 });
 
-/** 场景：抽屉导航瞬间同步左侧选中行高亮与「详情打开中」中性标记。单号 BUG-20260915-011（来源 bug-drawer-picked-sync-20260915-011.test.mjs）。 单号 BUG-20260910-010（来源 picked-row-hint-20260910-010.test.mjs）。 */
+/** 场景：抽屉导航瞬间同步左侧选中行高亮与「详情打开中」中性标记。
+ * 输入：【数据】同档三条需求；【界面】打开首条详情，点「下一条」再按 ArrowLeft 回退。
+ * 预期：选中行 title 提示补充「详情打开中（右侧抽屉正展示此条目）」且为中性文本色；按钮与
+ * 键盘导航切换时高亮瞬间同步移动（不依赖轮询）。
+ * 单号：BUG-20260915-011（来源 bug-drawer-picked-sync-20260915-011.test.mjs）；BUG-20260910-010
+ * （来源 picked-row-hint-20260910-010.test.mjs）。 */
 test('SC-REQ-DETAIL-13 选中行即时同步与中性提示', async function test_SC_REQ_DETAIL_13_选中行即时同步与中性提示(t) {
   // 输入：同档三条需求 REQ-20261001-001/002/003
   const items = [i_item(1), i_item(2), i_item(3)], f = await i_openReqBoard(t, i_boardData({ items }));
@@ -314,7 +370,11 @@ test('SC-REQ-DETAIL-13 选中行即时同步与中性提示', async function tes
   await expect(i_row(f, items[1].id), "键盘导航同样即时同步高亮：t_row(f, items[1].id)").not.toHaveClass(/picked/);
 });
 
-/** 场景：抽屉头部关闭按钮位于单号右侧同排，抽屉操作按钮横向单行排列。单号 REQ-20260906-005（来源 detail-close-btn.test.mjs）。 单号 REQ-20260908-006（来源 drawer-actions-row.test.mjs）。 */
+/** 场景：抽屉头部关闭按钮位于单号右侧同排，抽屉操作按钮横向单行排列。
+ * 输入：【数据】一个待接受条目；【界面】打开详情看头部与操作区布局。
+ * 预期：关闭按钮固定在单号右侧同一行；抽屉操作区横向排列，上/下一条按钮分列两端且同行。
+ * 单号：REQ-20260906-005（来源 detail-close-btn.test.mjs）；REQ-20260908-006（来源
+ * drawer-actions-row.test.mjs）。 */
 test('SC-REQ-VISUAL-04 抽屉头部与操作行布局', async function test_SC_REQ_VISUAL_04_抽屉头部与操作行布局(t) {
   // 输入：一个待接受条目 REQ-20261001-001
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -332,7 +392,13 @@ test('SC-REQ-VISUAL-04 抽屉头部与操作行布局', async function test_SC_R
   assert.ok(prevBox.x < nextBox.x && Math.abs(prevBox.y - nextBox.y) < 8, '上/下一条按钮应横向分列两端同行');
 });
 
-/** 场景：长文档抽屉正文可滚动，文档页签截图按放宽口径展示（高 58vh、宽 640px 上限）。单号 BUG-20260910-003（来源 drawer-doc-scroll-20260910-003.test.mjs）。 单号 BUG-20260909-018（来源 doc-shot-size-20260909-018.test.mjs）。 */
+/** 场景：长文档抽屉正文可滚动，文档页签截图按放宽口径展示（高 58vh、宽 640px 上限）。
+ * 输入：【数据】README 含 40 段长文并附 400×1200 竖版截图；【界面】打开详情切说明页签，滚动
+ * 文档区。
+ * 预期：抽屉内存在真实滚动容器且可滚到底（末段内容可达）；截图按放宽口径展示（max-height 为
+ * min(58vh, 640px)、渲染宽不超 640px）。
+ * 单号：BUG-20260910-003（来源 drawer-doc-scroll-20260910-003.test.mjs）；BUG-20260909-018
+ * （来源 doc-shot-size-20260909-018.test.mjs）。 */
 test('SC-REQ-VISUAL-05 长文档滚动与截图展示尺寸', async function test_SC_REQ_VISUAL_05_长文档滚动与截图展示尺寸(t) {
   // 输入：一个条目 README 含 40 段长文，另附 400×1200 竖版截图（attachments/ 相对引用）
   const longBody = Array.from({ length: 40 }, (_, n) => `\n第 ${n + 1} 段：${'长文档内容'.repeat(20)}`).join('');
@@ -370,7 +436,12 @@ test('SC-REQ-VISUAL-05 长文档滚动与截图展示尺寸', async function tes
   assert.ok(limits.width <= 640.5, `截图渲染宽不应超 640px，实得 ${limits.width}`);
 });
 
-/** 场景：认领者统一显示会话名——列表卡片短名展示（超 18 字符截断加省略号、短名原样），详情抽屉信息区显示完整会话名，未认领条目显示「—」占位。 单号 REQ-20260901-005（来源 actor-name.test.mjs）。 */
+/** 场景：认领者统一显示会话名——列表卡片短名展示（超 18 字符截断加省略号、短名原样），详情抽屉信息区显示完整会话名，未认领条目显示「—」占位。
+ * 输入：【数据】短会话名、超长会话名、未认领三条需求；【界面】看列表卡片认领者展示，逐条打开
+ * 详情看认领者信息区。
+ * 预期：卡片「👤 + 短名」（短名原样、超长名截断加省略号、title 保留完整语义）；详情显示完整
+ * 会话名不截断；未认领显示「—」占位。
+ * 单号：REQ-20260901-005（来源 actor-name.test.mjs）。 */
 test('SC-REQ-DETAIL-14 认领者会话名展示', async function test_SC_REQ_DETAIL_14_认领者会话名展示(t) {
   // 输入：三条需求——短会话名（≤18 字符原样展示）、超长会话名（>18 字符列表截断）、未认领
   const longOwner = 'codex-very-long-session-name-x';
@@ -408,7 +479,10 @@ test('SC-REQ-DETAIL-14 认领者会话名展示', async function test_SC_REQ_DET
 /** 场景：accepted 未入计划 notice 双宿主通用化——主文案「在您使用的 Agent 会话运行」+
  * /dev 单号代码 + 「让 Agent 直接认领。」，中英两语言均不出现「ZCode 会话」排他指引；
  * 检测失败分支的手动打开指引已由任务模块（SC-TASK 用例）覆盖。
- * 单号 REQ-20261031-004；单号 BUG-20260922-001（来源 bug-drawer-notice-generic-20260922-001.test.mjs#B1、B2、B3、B4 页面形态）。 */
+ * 输入：【数据】一个已接受条目；【界面】已接受档打开详情看 notice，切英文再看。
+ * 预期：中文 notice 为通用宿主表述（含 /dev 单号与「让 Agent 直接认领」）；EN notice 通用化
+ * （your agent session / claim it directly）；中英文页面均无「ZCode 会话」排他文案。
+ * 单号：REQ-20261031-004；BUG-20260922-001（来源 bug-drawer-notice-generic-20260922-001.test.mjs#B1、B2、B3、B4 页面形态）。 */
 test('SC-REQ-DETAIL-16 未入计划 notice 双宿主通用化', async function test_SC_REQ_DETAIL_16_未入计划_notice_双宿主通用化(t) {
   // 输入：一个已接受条目（accepted 布局出现未入计划 notice）
   const a = i_item(1, { status: 'accepted' }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));

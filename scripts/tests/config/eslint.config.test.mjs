@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { ESLint } from 'eslint';
+import { ESLint, Linter } from 'eslint';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import config from '../../../eslint.config.mjs';
 import { createConfig as createFactoryConfig } from 'atb-eslint-plugin/config.mjs';
@@ -32,7 +32,12 @@ test('根配置同时守护命令、页面和 hook 配置', function test_根配
 test('根配置启用测试注释编号', function test_根配置启用测试注释编号() {
   const rule = 'atb/no-missing-test-comment';
   const effective = config.filter(block => block.rules?.[rule]).at(-1);
-  assert.deepEqual(effective?.rules[rule], ['error', { requireItemNumber: true }], 'ATB 根配置应以 error 要求测试注释包含条目编号');
+  // REQ-20261215-007 用例影响表修订：依赖升级（开启四要素逐项检查，插件 REQ-20261215-005）后
+  // 工厂接线选项新增 referencesDir（报错文案引用参考文档出处，目录可配置），原全量 deepEqual
+  // 改为按字段断言——error 级与 requireItemNumber: true 仍逐字核对，意图不变、兼容增量选项。
+  const wiring = effective?.rules[rule];
+  assert.equal(Array.isArray(wiring) ? wiring[0] : wiring, 'error', 'ATB 根配置应以 error 要求测试注释包含条目编号');
+  assert.equal(wiring?.[1]?.requireItemNumber, true, 'ATB 根配置应要求测试注释包含条目编号（requireItemNumber: true）');
 });
 
 // ---------- REQ-20261208-005：no-undef 由插件工厂默认提供，ATB 不再自带分片 ----------
@@ -834,7 +839,7 @@ async function f_lintProbe(code, probeRel = 'scripts/lib/biz-import-boundary-pro
 /** 场景：SC-01 ATB 根配置对 scripts/lib 以 error 级显式接线内部库导入边界——经真实引擎计算
  * scripts/lib 生效配置，并核对根配置产出的真实接线块。
  * 输入：scripts/lib/core.mjs 的生效配置；仓库 eslint.config.mjs 产出中含该规则的配置块。
- * 预期 1：scripts/lib 生效配置含 atb/no-business-imports-in-lib 且严重级为 error（数值 2）。
+ * 预期：scripts/lib 生效配置含 atb/no-business-imports-in-lib 且严重级为 error（数值 2）。
  * 预期 2：根配置产出中接线该规则的块恰好一个，接线值为 'error'。
  * 单号：REQ-20261210-001 */
 test('REQ-20261210-001 SC-01 ATB 配置以 error 显式接线内部库导入边界', async function test_SC_01_ATB配置以error显式接线内部库导入边界() {
@@ -905,7 +910,7 @@ test('REQ-20261210-001 SC-03 动态导入再导出与require形态被拦截', as
  * 零内部库边界诊断，scripts/lib 的 no-undef 环境声明不变；接线在位是本条预期的一部分。
  * 输入：探针含库内互导 `./core.mjs`、内置 `node:path`、运行依赖 `litenvi-node/lite-fs.mjs`，
  * 挂 scripts/lib 路径检查；另取 scripts/lib/core.mjs 的生效配置。
- * 预期 1：探针零 atb/no-business-imports-in-lib 诊断（合法导入不误报）。
+ * 预期：探针零 atb/no-business-imports-in-lib 诊断（合法导入不误报）。
  * 预期 2：scripts/lib 生效配置含 atb/no-business-imports-in-lib 为 error（接线在位，当前红灯），
  * 且 no-undef 仍为 error（Node 全局环境保留）；根配置真实接线该规则（配置读取证据）。
  * 单号：REQ-20261210-001 */
@@ -934,7 +939,7 @@ test('REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留', 
  * 完全一致；公共工厂单独产出不含该规则；库外文件不在规则管辖面。
  * 输入：仓库 eslint.config.mjs 产出；同选项直接调用公共工厂的产出；挂 scripts/lint-probe-root.mjs
  * 路径的库外导入探针 `import { i_packageNameOf } from './lib/core.mjs'`。
- * 预期 1：根配置产出含该规则的块恰好一个，且该块规则表只有该规则（其余规则配置零改动）。
+ * 预期：根配置产出含该规则的块恰好一个，且该块规则表只有该规则（其余规则配置零改动）。
  * 预期 2：移除该块后其余配置与工厂产出深度相等；工厂产出不含该规则（公共配置不承担）。
  * 预期 3：库外文件探针零 atb/no-business-imports-in-lib 诊断（规则只管 scripts/lib）。
  * 单号：REQ-20261210-001（预期 2 的比较口径经 REQ-20261214-014 修订：bin 覆盖守护的关规则块
@@ -1022,7 +1027,7 @@ test('BUG-20261214-002 SC-01 涉事测试文件 lint 零诊断且检查不变弱
 
 /** 场景：SC-01 根配置显式关闭 bin 覆盖守护，且只关这一条。
  * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组；同选项直接调用公共工厂的产出。
- * 预期 1：关该规则的块恰好一个，规则表只有该规则、值为 off，块不带 files 范围（全仓一致）。
+ * 预期：关该规则的块恰好一个，规则表只有该规则、值为 off，块不带 files 范围（全仓一致）。
  * 预期 2：移除该块后根配置里其他提到该规则的块与工厂产出逐个相同（未夹带改动）。
  * 现状红灯原因（删除关规则块时）：零块，断言 1 失败。
  * 单号：REQ-20261214-014 */
@@ -1070,7 +1075,7 @@ const f_STACK_PROBE = [
 /** 场景：SC-07-01 scripts/lib 内（stack-support 之外）按清单文件名 / 测试文件扩展名分流的
  * 探针代码被本地规则以 error 拦截。
  * 输入：栈识别探针代码，挂 scripts/lib/stack-boundary-probe.mjs 路径做真实引擎检查。
- * 预期 1：第 2 行（Package.swift 清单名分流）得一条 error 级
+ * 预期：第 2 行（Package.swift 清单名分流）得一条 error 级
  *         atb-local/no-stack-detection-outside-stack-support 诊断。
  * 预期 2：第 4 行（.ts 扩展名分流）同样得一条 error 级诊断；根配置真实接线该规则。
  * 断言修订（裁决轮，run-20261218-1192 证据 + 人工裁决）：接线块形态按数组
@@ -1252,6 +1257,375 @@ test('REQ-20261217-001 SC-05 未登记调试全局被拒绝且登记入口放行
   const allowed = await eslint.lintText('window.ATBDiffView = {};\n', { filePath: path.join(f_REPO, 'scripts/web/diff-view.js') });
   const allowedMessages = allowed[0].messages.filter(message => message.ruleId === 'atb/no-unregistered-browser-global-export');
   assert.deepEqual(allowedMessages, [], '登记入口 scripts/web/diff-view.js:ATBDiffView 在登记文件内应放行');
+});
+// ---------- REQ-20261215-007：测试注释四要素逐项检查开启与存量整改（本轮新行为，当前红灯） ----------
+// atb-eslint-plugin 已在插件仓库合入四要素逐项检查（插件 REQ-20261215-005，2026-12-21 合入 dev）：
+// no-missing-test-comment 对每个测试用例的紧邻注释逐项核对「场景：」「输入：」「预期：」，接线
+// 选项随升级新增 referencesDir。本仓依赖仍锁不含该检查的 1.3.0——升级依赖即开启检查（SPEC-03），
+// 开启后按规则输出整改存量（SPEC-01 / SPEC-04）。SC-01 / SC-02 用探针夹具断言规则行为，升级前
+// 零诊断 → 红灯；SC-03 按同语义镜像扫描受影响文件清单，存量整改完成前缺项 → 红灯。基线数据
+// （2026-12-22：522 个测试文件 2498 例，四要素缺项并集 860 例 / 194 文件）见条目 test-cases.md。
+
+// 私有：SC-01 / SC-02 探针的 lint 薄封装——经 ESLint 官方入口按仓库真实配置检查（与 npm run lint
+// 同一引擎、同一配置）。探针是字符串夹具（lint 输入数据），不落盘、不在本文件真实执行。
+async function f_lintFourElementFixture(source) {
+  const eslint = new ESLint({ cwd: f_REPO });
+  return (await eslint.lintText(source, { filePath: path.join(f_REPO, 'scripts/tests/config/four-element-comment-fixture.test.mjs') }))[0];
+}
+
+// 私有：四要素扫描镜像规则——语义对齐插件 no-missing-test-comment 的逐项检查（语句级紧邻注释、
+// 注释文本去 * 后包含标记即视为具备），另按 SPEC-01 核对「单号：」标签；只统计 node:test 的
+// test / it 注册（经导入绑定确认，不认未导入的同名调用，与本仓用例形态一致）。诊断消息为
+// 「行号: 缺「…」」，供 SC-03 汇总成可定位的缺项清单。
+const f_ELEMENT_MARKS = ['场景：', '输入：', '预期：'];
+const f_fourElementScanRule = {
+  meta: { schema: [] },
+  create(context) {
+    const cases = [], imported = new Set(), misses = [];
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== 'node:test') return;
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier') imported.add(specifier.imported.name);
+          if (specifier.type === 'ImportDefaultSpecifier') imported.add('test');
+        }
+      },
+      CallExpression(node) {
+        const callee = node.callee;
+        const name = callee.type === 'Identifier' ? callee.name : callee.type === 'MemberExpression' && callee.property.type === 'Identifier' ? callee.property.name : null;
+        if (!['test', 'it'].includes(name)) return;
+        const callback = [...node.arguments].reverse().find(argument => argument.type === 'ArrowFunctionExpression' || argument.type === 'FunctionExpression');
+        if (!callback) return;
+        if (callee.type === 'Identifier' && !imported.has(callee.name)) return;
+        cases.push(node);
+      },
+      'Program:exit'() {
+        for (const node of cases) {
+          let statement = node;
+          while (statement.parent && !['Program', 'BlockStatement'].includes(statement.parent.type)) statement = statement.parent;
+          const comment = context.sourceCode.getCommentsBefore(statement).at(-1);
+          const present = comment && comment.loc.end.line >= statement.loc.start.line - 1 && comment.value.replace(/\*/g, '').trim();
+          const text = present ? comment.value.replace(/\*/g, '') : '';
+          const missing = f_ELEMENT_MARKS.filter(mark => !text.includes(mark));
+          if (!text.includes('单号：')) missing.push('单号：');
+          if (missing.length) misses.push({ line: node.loc.start.line, missing });
+        }
+        for (const miss of misses) context.report({ node: context.sourceCode.ast, message: `${miss.line}: 缺「${miss.missing.join('」「')}」` });
+      },
+    };
+  },
+};
+
+// 私有：SC-03 的受影响文件清单——2026-12-22 镜像扫描基线中四要素缺项（含「单号：」标签缺失）
+// 所在的测试文件，目录序排列。实施时以升级后规则的真实输出为准（SPEC-04）：规则多报的文件随
+// 整改并入本清单，清单内全部整改完成后本组断言转绿。
+const f_AFFECTED_FILES = [
+  'scripts/tests/bin/agent/hooks.test.mjs',
+  'scripts/tests/bin/agent/protected-paths-closeout-req-20261220-004.test.mjs',
+  'scripts/tests/bin/agent/report-closeout.test.mjs',
+  'scripts/tests/bin/agent/worktree-lifecycle-req-20261125-005.test.mjs',
+  'scripts/tests/bin/commands/arch-api-manifest-req-20261221-005.test.mjs',
+  'scripts/tests/bin/commands/cli-bin-bug-20261127-001.test.mjs',
+  'scripts/tests/bin/commands/cli-bin-req-20261116-001.test.mjs',
+  'scripts/tests/bin/commands/plugin-publish-req-20261126-001.test.mjs',
+  'scripts/tests/bin/commands/stack-gate-retire-req-20261221-005.test.mjs',
+  'scripts/tests/bin/commands/stack-support-guide-arch-req-20261221-005.test.mjs',
+  'scripts/tests/bin/loop/dev-loop-prompt-parallel-fill-req-20261216-011.test.mjs',
+  'scripts/tests/bin/loop/lint-hint-stack-req-20261218-008.test.mjs',
+  'scripts/tests/bin/loop/refine-concurrency-req-20261216-003.test.mjs',
+  'scripts/tests/bin/loop/stack-aware-prompts-req-20261216-008.test.mjs',
+  'scripts/tests/bin/tasks/autoplan-doc-commit-bug-20261129-004.test.mjs',
+  'scripts/tests/bin/tasks/build-consistency-bug-20261218-013.test.mjs',
+  'scripts/tests/bin/tasks/build-consistency-port-probe-req-20261222-005.test.mjs',
+  'scripts/tests/bin/tasks/confirm-cancel-return-planned-bug-20261128-006.test.mjs',
+  'scripts/tests/bin/tasks/dep-debug-batch-apply-bug-20261217-022.test.mjs',
+  'scripts/tests/bin/tasks/dep-debug-cli-req-20261216-004.test.mjs',
+  'scripts/tests/bin/tasks/dep-debug-disk-truth-bug-20261217-027.test.mjs',
+  'scripts/tests/bin/tasks/dep-debug-off-link-bug-20261217-020.test.mjs',
+  'scripts/tests/bin/tasks/deps-consistency-bug-20261215-004.test.mjs',
+  'scripts/tests/bin/tasks/deps-consistency-link-bug-20261217-025.test.mjs',
+  'scripts/tests/bin/tasks/dev-concurrency-setting-req-20261216-003.test.mjs',
+  'scripts/tests/bin/tasks/dev-loop-concurrency-req-20261212-001.test.mjs',
+  'scripts/tests/bin/tasks/dev-loop-failed-run-exit-bug-20261216-004.test.mjs',
+  'scripts/tests/bin/tasks/dev-loop-fulltest-autocommit-bug-20261217-015.test.mjs',
+  'scripts/tests/bin/tasks/dev-loop-fulltest-bug-20261212-010.test.mjs',
+  'scripts/tests/bin/tasks/dev-loop-fulltest-pretest-fail-bug-20261217-013.test.mjs',
+  'scripts/tests/bin/tasks/dev-loop-fulltest-pretest-norun-bug-20261218-012.test.mjs',
+  'scripts/tests/bin/tasks/dev-loop-rerun-pass-bug-req-20261215-001.test.mjs',
+  'scripts/tests/bin/tasks/js-loader-closeout-bug-20261218-011.test.mjs',
+  'scripts/tests/bin/tasks/manifest-language-req-20261218-014.test.mjs',
+  'scripts/tests/bin/tasks/mergeback-depdebug-restore-bug-20261218-005.test.mjs',
+  'scripts/tests/bin/tasks/mergeback-env-atbdir-async-bug-20261217-026.test.mjs',
+  'scripts/tests/bin/tasks/mergeback-env-atbdir-bug-20261217-026.test.mjs',
+  'scripts/tests/bin/tasks/mergeback-rerun-failed-bug-20261217-014.test.mjs',
+  'scripts/tests/bin/tasks/refine-autocommit-bug-20261125-001.test.mjs',
+  'scripts/tests/bin/tasks/refine-mjs-redlight-bug-20261221009.test.mjs',
+  'scripts/tests/bin/tasks/refine-nored-mapping-bug-20261221009.test.mjs',
+  'scripts/tests/bin/tasks/refine-stack-gate-bug-20261220001.test.mjs',
+  'scripts/tests/bin/tasks/refine-stack-mismatch-bug-2026121717.test.mjs',
+  'scripts/tests/bin/tasks/serve-single-instance-req-20261222-006.test.mjs',
+  'scripts/tests/bin/tasks/status-accepted-return-analysis-req-20261204-005.test.mjs',
+  'scripts/tests/bin/tasks/status-accepted-return-worktree-req-20261204-005.test.mjs',
+  'scripts/tests/bin/tasks/swift-filter-bug-20261215-015.test.mjs',
+  'scripts/tests/bin/tasks/swift-manifest-bug-20261215-017.test.mjs',
+  'scripts/tests/bin/tasks/swift-mode-routing-req-20261216-012.test.mjs',
+  'scripts/tests/bin/tasks/swift-stack-req-20261215-002.test.mjs',
+  'scripts/tests/bin/tasks/swift-suite-filter-bug-20261221-011.test.mjs',
+  'scripts/tests/bin/tasks/ts-closeout-req-20261216-009.test.mjs',
+  'scripts/tests/config/eslint.config.test.mjs',
+  'scripts/tests/config/package.test.mjs',
+  'scripts/tests/ui/batch/batch-commit-retire.test.mjs',
+  'scripts/tests/ui/build/branch-browse-removal-req-20261220-008.test.mjs',
+  'scripts/tests/ui/build/build-new-version-usable-bug-20261216-016.test.mjs',
+  'scripts/tests/ui/build/build-published-lock-bug-20261216-020.test.mjs',
+  'scripts/tests/ui/build/build-service-contract.test.mjs',
+  'scripts/tests/ui/build/changelog-lang-req-20261218-015.test.mjs',
+  'scripts/tests/ui/build/changelog-md-render-req-20261216-014.test.mjs',
+  'scripts/tests/ui/build/release-auto-refresh-bug-20261219-003.test.mjs',
+  'scripts/tests/ui/build/release-autodone-scope-bug-20261218-020.test.mjs',
+  'scripts/tests/ui/build/release-check-auto-accept-req-20261218-013.test.mjs',
+  'scripts/tests/ui/build/release-check-diff-coverage-bug-20261220-015.test.mjs',
+  'scripts/tests/ui/build/release-devtest-debug-restore-bug-20261218-016.test.mjs',
+  'scripts/tests/ui/build/release-diff-add-files-req-20261216-018.test.mjs',
+  'scripts/tests/ui/build/release-diff-bug-20261216-018.test.mjs',
+  'scripts/tests/ui/build/release-diff-config-scope-bug-20261217-024.test.mjs',
+  'scripts/tests/ui/build/release-diff-entry-move-req-20261220-009.test.mjs',
+  'scripts/tests/ui/build/release-diff-layout-req-20261216-016.test.mjs',
+  'scripts/tests/ui/build/release-diff-prompt-declares-bug-20261221-001.test.mjs',
+  'scripts/tests/ui/build/release-diff-prompt-req-20261216-017.test.mjs',
+  'scripts/tests/ui/build/release-diff-prompt-ui-req-20261216-017.test.mjs',
+  'scripts/tests/ui/build/release-diff-released-bug-20261218-021.test.mjs',
+  'scripts/tests/ui/build/release-diff-req-20261215-004.test.mjs',
+  'scripts/tests/ui/build/release-diff-rules-req-20261216-018.test.mjs',
+  'scripts/tests/ui/build/release-diff-wrapper-bin-bug-20261220-013.test.mjs',
+  'scripts/tests/ui/build/release-info-tabs-req-20261215-004.test.mjs',
+  'scripts/tests/ui/build/release-items-detail-req-20261216-015.test.mjs',
+  'scripts/tests/ui/build/release-main-pack-install-bug-20261219-014.test.mjs',
+  'scripts/tests/ui/build/release-merge-conflict-bug-20261221-002.test.mjs',
+  'scripts/tests/ui/build/release-pack-prepack-noise-bug-20261219-012.test.mjs',
+  'scripts/tests/ui/build/release-plan-create-req-20261215-004.test.mjs',
+  'scripts/tests/ui/build/release-remote-links-req-20261214-013.test.mjs',
+  'scripts/tests/ui/build/release-run-steps-req-20261215-004.test.mjs',
+  'scripts/tests/ui/build/release-stability-blocking-bug-20261219-009.test.mjs',
+  'scripts/tests/ui/build/release-stability-published-bug-20261218-014.test.mjs',
+  'scripts/tests/ui/build/release-stack-support-req-20261218-007.test.mjs',
+  'scripts/tests/ui/build/scheduled-release-auto-create-req-20261210-013.test.mjs',
+  'scripts/tests/ui/build/scheduled-release-skip-req-20261210-013.test.mjs',
+  'scripts/tests/ui/build/swift-release-maintest-req-20261216-012.test.mjs',
+  'scripts/tests/ui/commands/command-pack-removed-bug-20261201-003.test.mjs',
+  'scripts/tests/ui/commands/commands.test.mjs',
+  'scripts/tests/ui/i18n/i18n-wiring.test.mjs',
+  'scripts/tests/ui/project/project.test.mjs',
+  'scripts/tests/ui/requirements/case-run-swift-bug-20261215-018.test.mjs',
+  'scripts/tests/ui/requirements/code-changes-config-scope-bug-20261217-024.test.mjs',
+  'scripts/tests/ui/requirements/coverage-copy-align-bug-20261127-003.test.mjs',
+  'scripts/tests/ui/requirements/create-trace.test.mjs',
+  'scripts/tests/ui/requirements/declare-config-review-req-20261220-009.test.mjs',
+  'scripts/tests/ui/requirements/detail-commit-req-20261130-005.test.mjs',
+  'scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs',
+  'scripts/tests/ui/requirements/drawer-tabs-row.test.mjs',
+  'scripts/tests/ui/requirements/js-loader-case-run-bug-20261218-011.test.mjs',
+  'scripts/tests/ui/requirements/late-doc-demo-tab-bug-20261208-006.test.mjs',
+  'scripts/tests/ui/requirements/report-summary-ok-marks-req-20261211-008.test.mjs',
+  'scripts/tests/ui/requirements/req-detail-testcase.test.mjs',
+  'scripts/tests/ui/requirements/req-row-actions.test.mjs',
+  'scripts/tests/ui/requirements/req-ui-demo-ai-blockers.test.mjs',
+  'scripts/tests/ui/requirements/req-ui-demo-embed-routes.test.mjs',
+  'scripts/tests/ui/requirements/req-ui-demo-embed-tab.test.mjs',
+  'scripts/tests/ui/requirements/req-ui-demo.test.mjs',
+  'scripts/tests/ui/requirements/requirements-associations.test.mjs',
+  'scripts/tests/ui/requirements/requirements-batch.test.mjs',
+  'scripts/tests/ui/requirements/requirements-create.test.mjs',
+  'scripts/tests/ui/requirements/requirements-detail.test.mjs',
+  'scripts/tests/ui/requirements/requirements-edit.test.mjs',
+  'scripts/tests/ui/requirements/requirements-holds.test.mjs',
+  'scripts/tests/ui/requirements/requirements-lifecycle.test.mjs',
+  'scripts/tests/ui/requirements/requirements-list.test.mjs',
+  'scripts/tests/ui/requirements/requirements-races.test.mjs',
+  'scripts/tests/ui/requirements/requirements-resilience.test.mjs',
+  'scripts/tests/ui/requirements/requirements-rich.test.mjs',
+  'scripts/tests/ui/requirements/requirements-tasks.test.mjs',
+  'scripts/tests/ui/requirements/requirements-transitions.test.mjs',
+  'scripts/tests/ui/requirements/search-panel-req-20261207-002.test.mjs',
+  'scripts/tests/ui/requirements/stack-coverage-req-20261218-006.test.mjs',
+  'scripts/tests/ui/requirements/swift-review-coverage-bug-20261215-019.test.mjs',
+  'scripts/tests/ui/requirements/swift-run-coverage-req-20261216-012.test.mjs',
+  'scripts/tests/ui/requirements/swift-suite-case-run-bug-20261221-011.test.mjs',
+  'scripts/tests/ui/requirements/test-change-details-req-20261125-002.test.mjs',
+  'scripts/tests/ui/requirements/ts-cases-req-20261216-009.test.mjs',
+  'scripts/tests/ui/requirements/wt-ui-demo-embed-routes-bug-20261126-007.test.mjs',
+  'scripts/tests/ui/setting/concurrency-settings-req-20261216-003.test.mjs',
+  'scripts/tests/ui/setting/dep-debug-batch-apply-bug-20261217-022.test.mjs',
+  'scripts/tests/ui/setting/dep-debug-disk-truth-bug-20261217-027.test.mjs',
+  'scripts/tests/ui/setting/dep-debug-off-link-bug-20261217-020.test.mjs',
+  'scripts/tests/ui/setting/dep-debug-settings-req-20261216-004.test.mjs',
+  'scripts/tests/ui/setting/i18n-toast.test.mjs',
+  'scripts/tests/ui/setting/release-diff-declare-settings-req-20261220-009.test.mjs',
+  'scripts/tests/ui/setting/scheduled-release-req-20261210-013.test.mjs',
+  'scripts/tests/ui/setting/settings.test.mjs',
+  'scripts/tests/ui/site/disabled-controls.test.mjs',
+  'scripts/tests/ui/site/layout-req-20261124-001.test.mjs',
+  'scripts/tests/ui/site/search-icon-bug-20261128-009.test.mjs',
+  'scripts/tests/ui/site/site-i18n-bug-20261205-004.test.mjs',
+  'scripts/tests/ui/site/site-i18n.test.mjs',
+  'scripts/tests/ui/site/site-layout.test.mjs',
+  'scripts/tests/ui/site/site-nav.test.mjs',
+  'scripts/tests/ui/site/site-poll-badge.test.mjs',
+  'scripts/tests/ui/tasks/board-commit-scan-budget-bug-20261220-019.test.mjs',
+  'scripts/tests/ui/tasks/browser-timer.test.mjs',
+  'scripts/tests/ui/tasks/build-consistency-health-bug-20261218-013.test.mjs',
+  'scripts/tests/ui/tasks/busy-round-copy-prompt-bug-20261206-002.test.mjs',
+  'scripts/tests/ui/tasks/confirm-cancel-entry-bug-20261128-006.test.mjs',
+  'scripts/tests/ui/tasks/confirm-close-on-plan-bug-20261128-004.test.mjs',
+  'scripts/tests/ui/tasks/confirm-scoped-tests-req-20261110-002.test.mjs',
+  'scripts/tests/ui/tasks/confirm-supplement-ledger-bug-20261127-004.test.mjs',
+  'scripts/tests/ui/tasks/confirm-task-progress-i18n-bug-20261124-003.test.mjs',
+  'scripts/tests/ui/tasks/confirms-legacy-cache-bug-20261207-005.test.mjs',
+  'scripts/tests/ui/tasks/confirms.test.mjs',
+  'scripts/tests/ui/tasks/cron-auto-bug-dedup-bug-20261214-005.test.mjs',
+  'scripts/tests/ui/tasks/cron-auto-bug-return-req-20261207-001.test.mjs',
+  'scripts/tests/ui/tasks/cron-coverage-duration-req-20261203-003.test.mjs',
+  'scripts/tests/ui/tasks/cron-coverage-qa-req-20261203-003.test.mjs',
+  'scripts/tests/ui/tasks/cron-duration-qa-branches-bug-20261204-007.test.mjs',
+  'scripts/tests/ui/tasks/cron-duration-whole-round-bug-20261204-007.test.mjs',
+  'scripts/tests/ui/tasks/cron-line-baseline-req-20261213-006.test.mjs',
+  'scripts/tests/ui/tasks/cron-line-collect-req-20261213-006.test.mjs',
+  'scripts/tests/ui/tasks/cron-rerun-pass-bug-req-20261215-001.test.mjs',
+  'scripts/tests/ui/tasks/cron-run-failure-req-20261030-001.test.mjs',
+  'scripts/tests/ui/tasks/cron-run-now-req-20261130-004.test.mjs',
+  'scripts/tests/ui/tasks/cron-run-trigger-req-20261030-001.test.mjs',
+  'scripts/tests/ui/tasks/cron-tasks-ui-req-20261030-001.test.mjs',
+  'scripts/tests/ui/tasks/cron-truncated-output-bug-20261201-003.test.mjs',
+  'scripts/tests/ui/tasks/force-closeout-req-20261206-001.test.mjs',
+  'scripts/tests/ui/tasks/loop-panel-req-20261201-012.test.mjs',
+  'scripts/tests/ui/tasks/manifest-language-cron-req-20261218-014.test.mjs',
+  'scripts/tests/ui/tasks/manifest-language-downstream-req-20261218-014.test.mjs',
+  'scripts/tests/ui/tasks/manifest-language-settings-req-20261218-014.test.mjs',
+  'scripts/tests/ui/tasks/refine-concurrency-display-req-20261216-003.test.mjs',
+  'scripts/tests/ui/tasks/refine-next-continuation-bug-20261129-005.test.mjs',
+  'scripts/tests/ui/tasks/refine-panel.test.mjs',
+  'scripts/tests/ui/tasks/refine-prompt-autoplan-dedupe-req-20261216-011.test.mjs',
+  'scripts/tests/ui/tasks/scheduled-release-remind-req-20261210-013.test.mjs',
+  'scripts/tests/ui/tasks/swift-confirm-reverify-req-20261216-012.test.mjs',
+  'scripts/tests/ui/tasks/swift-scheduled-run-req-20261216-012.test.mjs',
+  'scripts/tests/ui/tasks/tasks-rail-layout-req-20261212-002.test.mjs',
+  'scripts/tests/ui/tasks/tasks.test.mjs',
+  'scripts/tests/ui/tasks/test-runner-selection-req-20261203-001.test.mjs',
+  'scripts/tests/ui/tasks/test-runner-settings-req-20261218-001.test.mjs',
+  'scripts/tests/ui/tasks/verify-async.test.mjs',
+  'scripts/tests/ui/tasks/verify-test-progress-req20261101-001.test.mjs',
+  'scripts/tests/bin/loop/xcodeproj-litenvi-bug-20261222-010.test.mjs',
+  'scripts/tests/bin/tasks/lintest-range-req-20261222-003.test.mjs',
+  'scripts/tests/bin/tasks/swift-display-name-async-bug-20261222-012.test.mjs',
+  'scripts/tests/bin/tasks/swift-display-name-file-bug-20261222-012.test.mjs',
+  'scripts/tests/bin/tasks/worktree-depdebug-align-bug-20261222-016.test.mjs',
+  'scripts/tests/ui/requirements/lintest-manual-run-req-20261222-003.test.mjs',
+  'scripts/tests/ui/tasks/lintest-confirm-reverify-req-20261222-003.test.mjs',];
+
+/** 场景：SC-01 缺「输入」「预期」标注的用例被四要素检查报错——依赖升级开启检查后（SPEC-03），
+ * 方法级注释只有「场景」与「单号」的探针测试文件应得到 error 级 missingElements 且点名缺失项。
+ * 输入：探针测试文件（字符串夹具，不落盘、不真实执行），方法级注释只有「场景：」与「单号：」。
+ * 预期：缺项探针得到至少一条 atb/no-missing-test-comment 诊断（当前依赖 1.3.0 无逐项检查、
+ *       零诊断 → 红灯），诊断为 error 级且消息点名「输入」与「预期」缺项；根配置以 error 接线
+ *       该规则（配置读取证据）。
+ * 单号：REQ-20261215-007 */
+test('REQ-20261215-007 SC-01 缺输入预期标注被四要素规则报错', async function test_SC_01_缺输入预期标注被四要素规则报错() {
+  // 输入：方法级注释缺「输入」「预期」的探针测试文件
+  const row = await f_lintFourElementFixture([
+    "import assert from 'node:assert/strict';",
+    "import { test } from 'node:test';",
+    '/** 场景：规则样例（lint 输入数据，不真实执行）。 单号：REQ-20261215-007 */',
+    "test('样例：方法级注释缺输入与预期', function sampleDeficientFourElement() {",
+    "  assert.ok(true, '样本断言');",
+    '});',
+    '',
+  ].join('\n'));
+  const hits = row.messages.filter(message => message.ruleId === 'atb/no-missing-test-comment');
+  // 预期 1：缺项探针得到至少一条诊断（当前规则无逐项检查零诊断，红灯）
+  assert.ok(hits.length >= 1, `缺「输入」「预期」标注的用例应被四要素检查报错（实际诊断：${JSON.stringify(row.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`))}）`);
+  // 预期 2：error 级且消息点名「输入」与「预期」缺项
+  assert.ok(hits.some(message => message.severity === 2 && message.message.includes('输入') && message.message.includes('预期')),
+    `诊断应为 error 级并点名「输入」「预期」缺项（实际：${JSON.stringify(hits.map(message => [message.severity, message.message]))}）`);
+  // 配置读取证据：根配置真实产出以 error 接线测试注释规则
+  assert.equal(config.some(block => block.rules?.['atb/no-missing-test-comment']), true, '根配置应接线测试注释规则（根配置真实读取证据）');
+});
+
+/** 场景：SC-02 四要素齐备零诊断且用例体标注不能顶替——齐备探针不被四要素检查误报；方法级
+ * 注释缺「输入」「预期」但用例体内写了行注释的探针照报缺项（方法级四要素不可下移到用例体）。
+ * 输入：两份探针测试文件（字符串夹具）——齐备探针四要素各占一行；体标注探针方法级注释只有
+ *       「场景」与「单号」、用例体内写「// 输入：」与「// 预期 1：」行注释。
+ * 预期：齐备探针零 atb/no-missing-test-comment 诊断；体标注探针得到 error 级诊断并点名
+ *       「输入」「预期」（当前依赖无逐项检查零诊断 → 红灯）；根配置以 error 接线该规则。
+ * 单号：REQ-20261215-007 */
+test('REQ-20261215-007 SC-02 四要素齐备不报且用例体标注不能顶替', async function test_SC_02_四要素齐备不报且用例体标注不能顶替() {
+  // 输入：齐备探针（基线）与体标注探针
+  const compliant = [
+    "import assert from 'node:assert/strict';",
+    "import { test } from 'node:test';",
+    '/**',
+    ' * 场景：规则样例（lint 输入数据，不真实执行）。',
+    ' * 输入：样例无外部输入。',
+    ' * 预期：断言通过。',
+    ' * 单号：REQ-20261215-007',
+    ' */',
+    "test('样例：四要素齐备', function sampleCompliantFourElement() {",
+    "  assert.ok(true, '样本断言');",
+    '});',
+    '',
+  ].join('\n');
+  const bodyOnly = [
+    "import assert from 'node:assert/strict';",
+    "import { test } from 'node:test';",
+    '/** 场景：规则样例（lint 输入数据，不真实执行）。 单号：REQ-20261215-007 */',
+    "test('样例：输入预期只写在用例体', function sampleBodyOnlyFourElement() {",
+    '  // 输入：样例无外部输入',
+    '  // 预期 1：断言通过',
+    "  assert.ok(true, '样本断言');",
+    '});',
+    '',
+  ].join('\n');
+  // 预期 1（基线）：齐备探针零该规则诊断（不误报）
+  const compliantRow = await f_lintFourElementFixture(compliant);
+  assert.deepEqual(compliantRow.messages.filter(message => message.ruleId === 'atb/no-missing-test-comment').map(message => `${message.line} ${message.message}`), [],
+    `四要素齐备的探针不应被误报（实际诊断：${JSON.stringify(compliantRow.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`))}）`);
+  // 预期 2（红灯所在）：体标注探针报 error 级并点名「输入」「预期」——行注释不能顶替方法级四要素
+  const bodyRow = await f_lintFourElementFixture(bodyOnly);
+  const bodyHits = bodyRow.messages.filter(message => message.ruleId === 'atb/no-missing-test-comment');
+  assert.ok(bodyHits.some(message => message.severity === 2 && message.message.includes('输入') && message.message.includes('预期')),
+    `用例体行注释不能顶替方法级四要素：应报 error 级并点名「输入」「预期」（实际诊断：${JSON.stringify(bodyRow.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`))}）`);
+  // 配置读取证据：根配置真实产出以 error 接线测试注释规则
+  assert.equal(config.some(block => block.rules?.['atb/no-missing-test-comment']), true, '根配置应接线测试注释规则（根配置真实读取证据）');
+});
+
+/** 场景：SC-03 受影响文件用例注释全部四段式——对登记的受影响文件清单（2026-12-22 镜像基线
+ * 194 个文件）逐个按规则同语义镜像扫描，断言每个用例的紧邻注释含「场景：」「输入：」「预期：」
+ * 标记与「单号：」标签、解析零致命错误。实施（存量整改）前红灯：清单内 860 例缺项；升级依赖
+ * 并整改后转绿。实施时以升级后规则的真实输出为准（SPEC-04），规则多报的文件随整改并入清单。
+ * 输入：清单内全部测试文件的方法级注释（lite-fs 门面读取，mock 排除仓库根透传真实文件）；
+ *       镜像扫描经 Linter.verify 用真实文件源码逐个检查。
+ * 预期：清单内全部用例四要素齐备、零缺项（现状 860 例缺项 → 红灯）；根配置以 error 接线该规则
+ *       （检查在位是本断言的前提，配置读取证据）。
+ * 单号：REQ-20261215-007 */
+test('REQ-20261215-007 SC-03 受影响文件用例注释全部四段式', async function test_SC_03_受影响文件用例注释全部四段式(t) {
+  // 输入：受影响文件清单（镜像基线）的文件读取经 litenvi lite-fs 门面（仓库根整域声明 exclude）
+  liteFs.t_mock({ exclude: [f_REPO] });
+  t.after(() => liteFs.t_unmock());
+  const linter = new Linter({ cwd: f_REPO });
+  const violations = [];
+  for (const rel of f_AFFECTED_FILES) {
+    const source = liteFs.readFileSync(path.join(f_REPO, rel), 'utf8');
+    const messages = linter.verify(source, {
+      files: ['**/*.mjs'],
+      languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+      plugins: { scan: { rules: { elements: f_fourElementScanRule } } },
+      rules: { 'scan/elements': 'error' },
+    }, { filename: path.join(f_REPO, rel) });
+    for (const message of messages) violations.push(`${rel}:${message.fatal ? ` 解析失败 ${message.message}` : message.message}`);
+  }
+  // 预期：清单内全部用例四要素齐备、零缺项（现状缺项 → 红灯；整改后转绿）
+  assert.equal(violations.length, 0, `还有 ${violations.length} 个用例缺四要素标注（前 8 条：${violations.slice(0, 8).join('；')}）`);
+  // 配置读取证据：根配置真实产出以 error 接线测试注释规则（检查在位是本断言的前提）
+  assert.equal(config.some(block => block.rules?.['atb/no-missing-test-comment']), true, '根配置应接线测试注释规则（根配置真实读取证据）');
 });
 
 // ---------- BUG-20261222-011：公共接口清单一致性接线块的形态守护 ----------

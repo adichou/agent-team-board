@@ -37,7 +37,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
-/** 场景：REQ-20261218-014 给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 */
+/** 场景：给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。 预期：退出码 1，样本期望与实际不符（红灯输入）。 单号：REQ-20261218-014 */
 test('${f_SAMPLE_CASE.title}', async function ${f_SAMPLE_CASE.name}(t) {
   child.t_mock();
   t_install();
@@ -165,6 +165,7 @@ async function f_refineWorld(t, manifest, withSwift, refs, withSkills = false) {
 /**
  * 场景：SC-01 清单显式声明 js（同时声明 typescript 依赖）时，refine next 领取输出按 JS 路由，不再带 TypeScript 生成约定。
  * 输入：【文件】清单声明 litenvi-node 与 typescript 依赖、atb.language 为 "js"；【命令】atb refine next。
+ * 预期：SC-01 显式 js 时领取提示不再带 TypeScript（下列各项逐条成立）。
  * 预期 1（红灯断言）：领取输出不含「TypeScript 生成约定」。
  * 预期 2（红灯断言）：领取输出的技术栈标注只写 Node.js，不含 TypeScript。
  * 单号：REQ-20261218-014（SPEC-01）。
@@ -182,6 +183,7 @@ test('SC-01 显式 js 时领取提示不再带 TypeScript', async function testE
  * 场景：SC-02 清单显式声明 js 时，refine done 接受本轮新登记的 .mjs 用例并正常完成。
  * 输入：【文件】同 SC-01 的项目、具名红灯样例用例 sample.test.mjs、条目 test-cases.md 用 code-ref-js 引用该文件；
  * 【命令】node --test 装配为断言失败 TAP、ESLint 用仓库真实配置放行样例；refine done。
+ * 预期：SC-02 显式 js 时新登记 mjs 用例被 refine done 接受（下列各项逐条成立）。
  * 预期 1（红灯断言）：refine done 退出码 0（当前实现被「项目识别为 TypeScript」拒绝）。
  * 预期 2：错误输出不点名样例文件的技术栈不一致。
  * 单号：REQ-20261218-014（SPEC-01）。
@@ -201,6 +203,7 @@ test('SC-02 显式 js 时新登记 mjs 用例被 refine done 接受', async func
 /**
  * 场景：SC-03 清单显式声明 ts（未声明 typescript 依赖）时，refine next 领取输出按 TS 路由并带 TypeScript 生成约定。
  * 输入：【文件】清单声明 litenvi-node 依赖、无 typescript 依赖、atb.language 为 "ts"；【命令】atb refine next。
+ * 预期：SC-03 显式 ts 时领取提示带 TypeScript 生成约定（下列各项逐条成立）。
  * 预期 1（红灯断言）：领取输出含「TypeScript 生成约定」与 .test.ts 命名提示。
  * 预期 2（红灯断言）：领取输出的技术栈标注含 TypeScript。
  * 单号：REQ-20261218-014（SPEC-02）。
@@ -218,6 +221,7 @@ test('SC-03 显式 ts 时领取提示带 TypeScript 生成约定', async functio
 /**
  * 场景：SC-04 清单显式声明 ts（未声明 typescript 依赖）时，refine done 拒绝新登记的 .mjs 用例并提示改用 .test.ts。
  * 输入：同 SC-03 的项目，条目 test-cases.md 用 code-ref-js 引用 .mjs 样例；命令边界同 SC-02；refine done。
+ * 预期：SC-04 显式 ts 时新登记 mjs 用例被拒绝并提示 test.ts（下列各项逐条成立）。
  * 预期 1（红灯断言）：refine done 退出码非 0（当前实现因清单无 typescript 依赖而放行）。
  * 预期 2（红灯断言）：错误输出点名样例文件路径。
  * 预期 3（红灯断言）：错误输出提示改用 .test.ts。
@@ -241,6 +245,7 @@ test('SC-04 显式 ts 时新登记 mjs 用例被拒绝并提示 test.ts', async 
 /**
  * 场景：SC-05 atb.language 的值不是 js / ts 时，refine next 领取输出提示字段路径与允许值。
  * 输入：【文件】清单声明 typescript 依赖，atb.language 为 "python"；【命令】atb refine next。
+ * 预期：SC-05 语言值非法时领取提示字段路径与允许值（下列各项逐条成立）。
  * 预期 1（红灯断言）：领取输出含字段路径 atb.language。
  * 预期 2（红灯断言）：领取输出在同一句提示里写出允许值 js 与 ts。
  * 单号：REQ-20261218-014（SPEC-04）。
@@ -257,6 +262,7 @@ test('SC-05 语言值非法时领取提示字段路径与允许值', async funct
 /**
  * 场景：SC-06 atb 字段不是对象时，refine next 领取输出提示字段路径与允许值。
  * 输入：【文件】清单声明 typescript 依赖，atb 为字符串 "js"；【命令】atb refine next。
+ * 预期：SC-06 atb 不是对象时领取提示字段路径与允许值（下列各项逐条成立）。
  * 预期 1（红灯断言）：领取输出含字段路径 atb（或 atb.language）。
  * 预期 2（红灯断言）：领取输出在同一句提示里写出允许值 js 与 ts。
  * 单号：REQ-20261218-014（SPEC-04）。
@@ -273,6 +279,7 @@ test('SC-06 atb 不是对象时领取提示字段路径与允许值', async func
 /**
  * 场景：SC-07 显式声明 js 只决定 Node.js 侧语言，不影响 Swift 识别。
  * 输入：【文件】清单声明 typescript 依赖、atb.language 为 "js"，项目根另有 Package.swift；【命令】atb refine next。
+ * 预期：SC-07 显式 js 不影响 Swift 识别（下列各项逐条成立）。
  * 预期 1（红灯断言）：领取输出的技术栈标注含 Swift。
  * 预期 2（红灯断言）：领取输出不含「TypeScript 生成约定」。
  * 单号：REQ-20261218-014（SPEC-05）。
@@ -289,6 +296,7 @@ test('SC-07 显式 js 不影响 Swift 识别', async function testExplicitJsKeep
 /**
  * 场景：SC-08 技术栈接入指南写明两种显式声明写法（经 atb refine next 刷新到看板运行时技能目录后的分发副本观察）。
  * 输入：【文件】清单声明 typescript 依赖、无 atb 声明，项目根带仓库的 skills 目录；【命令】atb refine next（命令入口先把技能文件刷新到看板运行时目录）。
+ * 预期：SC-08 技术栈接入指南写明两种显式声明写法（下列各项逐条成立）。
  * 预期 1（红灯断言）：分发的 skills/references/stack-support.md 同时出现 "language": "js" 与 "language": "ts" 两种写法。
  * 单号：REQ-20261218-014（SPEC-06）。
  */

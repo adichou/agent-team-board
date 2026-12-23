@@ -13,7 +13,11 @@ import { i_openBoard, i_advancePollUntil } from '../../lib/lite-board.mjs';
 import { i_lane, i_row } from '../../lib/req-selectors.mjs';
 
 /** 场景：任务模块无批量 Commit 面板与入口——模式页签不含 commit 模式，页面无「开始
- * Commit / 批量 Commit」残留文案，无 commit 批次数据请求。 单号 REQ-20260911-010（来源 commit-rollback-20260911-010.test.mjs#R7、R8）。 */
+ * Commit / 批量 Commit」残留文案，无 commit 批次数据请求。
+ * 输入：【数据】一个已完成条目；【界面】打开任务模块看模式页签与文案。
+ * 预期：模式页签恰为 AI 分析 / AI 开发 / AI 总结 / AI 翻译 / 定时任务（无 commit 与 AI 测试页签）；
+ * 无「开始 Commit / 批量 Commit」残留文案；无 commit 批次数据请求。
+ * 单号：REQ-20260911-010（来源 commit-rollback-20260911-010.test.mjs#R7、R8）。 */
 test('SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口', async function test_SC_BATCH_COMMIT_01_任务模块无批量Commit面板与入口(t) {
   // 输入：一个已完成条目（旧「已完成档快捷入口」场景）打开任务模块
   const f = await i_openDevelop(t, i_boardData({ items: [i_item(1, { status: 'done' })] }));
@@ -32,7 +36,12 @@ test('SC-BATCH-COMMIT-01 任务模块无批量Commit面板与入口', async func
 });
 
 /** 场景：全局面板不纳入批量 Commit——存量 CMT 账本（未结束 + 损坏 JSON）不产生任务行、不降级
- * 面板，AI 开发批次照常聚合；聚合只读，存量账本逐字节保留。 单号 BUG-20260911-006（来源 global-commit-20260911-006.test.mjs#C1、C2、C3）。 */
+ * 面板，AI 开发批次照常聚合；聚合只读，存量账本逐字节保留。
+ * 输入：【数据】存量 CMT 账本（未结束 + 损坏 JSON 两种形态）；【界面】打开全局面板与 AI 开发
+ * 批次面板。
+ * 预期：全局面板不产生 commit 任务行、不降级；AI 开发批次照常聚合；聚合只读、存量账本逐字节
+ * 保留。
+ * 单号：BUG-20260911-006（来源 global-commit-20260911-006.test.mjs#C1、C2、C3）。 */
 test('SC-BATCH-COMMIT-02 全局面板无commit行且账本只读', async function test_SC_BATCH_COMMIT_02_全局面板无commit行且账本只读(t) {
   // 输入：仅存量 CMT 账本（一个 running + 一个损坏 JSON），打开全局面板
   const f = await i_openDevelop(t, i_boardData({ seed(fs) {
@@ -61,7 +70,12 @@ test('SC-BATCH-COMMIT-02 全局面板无commit行且账本只读', async functio
 /** 场景：已完成条目「未提交」徽标——提交状态取数走换源后的 /api/commit/item-status（空索引
  * 口径），行内直显「未提交」，不再请求已回退的批量 Commit 端点。REQ-20261211-003（SC-2）起
  * 经页面假时钟统一入口打开，取提交状态请求的发出时刻由测试显式推进页面时间触发（断言内容不变）。
- * 单号 REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）。 单号 BUG-20260910-014（来源 commit-serve-20260910-014.test.mjs#S2）。 */
+ * 输入：【数据】一个已完成条目（无账本、无关联提交）；【界面】打开需求页切已完成档，推进一个
+ * 轮询周期。
+ * 预期：行内直显「未提交」徽标；提交状态经 /api/commit/item-status 换源取数；不请求已回退的
+ * 批量 Commit 端点。
+ * 单号：REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）；
+ * BUG-20260910-014（来源 commit-serve-20260910-014.test.mjs#S2）。 */
 test('SC-BATCH-COMMIT-03 已完成条目未提交徽标', async function test_SC_BATCH_COMMIT_03_已完成条目未提交徽标(t) {
   // 输入：一个已完成条目（无账本、无关联提交），打开需求页并切已完成档（REQ-20261211-003 SC-2：
   // pageClock 统一入口，页面 2 秒轮询由预装暂停时钟驱动）
@@ -82,7 +96,10 @@ test('SC-BATCH-COMMIT-03 已完成条目未提交徽标', async function test_SC
   assert.equal(f.requests('GET', /\/api\/commit\/(current|records)/).length, 0, '不应请求已回退端点');
 });
 
-/** 场景：已完成条目名下有关联提交时，列表卡片不再直显短号——git 历史中携带条目单号的提交仍进入换源后的提交索引（/api/commit/item-status），但卡片上既没有短号、也没有「未提交」徽标（BUG-20261129-010：卡片只去掉提交号本身；修订前本例断言卡片直显 1 枚短号）。 单号 REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）。 单号 BUG-20260912-003（来源 commit-rollback-20260911-010.test.mjs#R10）。 单号 BUG-20261129-010。 */
+/** 场景：已完成条目名下有关联提交时，列表卡片不再直显短号——git 历史中携带条目单号的提交仍进入换源后的提交索引（/api/commit/item-status），但卡片上既没有短号、也没有「未提交」徽标（BUG-20261129-010：卡片只去掉提交号本身；修订前本例断言卡片直显 1 枚短号）。
+ * 输入：【数据】一个已完成条目 + 一条携带单号的真实关联提交；【界面】重载页面切已完成档看卡片，并读换源后的提交索引。
+ * 预期：列表卡片不直显提交短号也无「未提交」徽标；该提交仍进入 /api/commit/item-status 索引。
+ * 单号：REQ-20260911-009（来源 commit-rollback-20260911-010.test.mjs#R5、R10）；BUG-20260912-003（来源 commit-rollback-20260911-010.test.mjs#R10）；BUG-20261129-010。 */
 test('SC-BATCH-COMMIT-04 已完成条目关联提交不在卡片直显短号', async function test_SC_BATCH_COMMIT_04_已完成条目关联提交不在卡片直显短号(t) {
   // 输入：一个已完成条目 + 工作区文件；制造一条携带单号的关联提交后重载页面取数
   const a = i_item(1, { status: 'done' });

@@ -34,7 +34,7 @@ function f_pack(t) {
  * 场景：SC-11 命令入口不再含启动门禁符号（SPEC-03）。
  * 输入：【文件】scripts/atb.mjs 仓库工作区原文（经 lite-fs 门面透传真实盘）；
  *       【命令】模拟 npm pack（bin 入口证据，同 stack-support-dist 先例）。
- * 预期 1：模拟打包成功（交付链路可走通，装配前置）。
+ * 预期：模拟打包成功（交付链路可走通，装配前置）。
  * 预期 2：f_ensureStackSupport、f_REQUIRED_STACK_METHODS、f_STACK_ROUTE_LANGUAGES 三个符号零出现
  *         （定义与 refine next / loop prompt / serve 三处调用点一并删除；当前都在，红灯）。
  * 单号：REQ-20261221-005

@@ -7,7 +7,12 @@ import { i_lane, i_openItem, i_row, i_SEL, i_pausePageClock } from '../../lib/re
 
 const f_commitPath = '/api/commit/item-status';
 
-/** 场景：关闭默认展开，按需读取，且收起时隐藏真实 Git 提交号。单号 REQ-20261130-005。 */
+/** 场景：关闭默认展开，按需读取，且收起时隐藏真实 Git 提交号。
+ * 输入：【数据】已完成条目 + 一条主题带单号的 Git 关联提交；【界面】切到已完成档打开该条目
+ * 详情，点「提交状态」展开、再点收起。
+ * 预期：打开详情不额外读取提交状态；展开才发起读取并显示真实提交号；收起后再点可重新展开；
+ * 展开与收起不改写 Git 历史。
+ * 单号：REQ-20261130-005。 */
 test('SC-01 打开详情无查询，展开关联提交', async function testCommitDetailsLoadOnDemand(t) {
   // 输入：已完成条目和主题带单号的一条 Git 提交。
   const item = i_item(1, { status: 'done' });
@@ -41,7 +46,12 @@ test('SC-01 打开详情无查询，展开关联提交', async function testComm
   assert.deepEqual(f.environment.git.i_log(), commits, '展开和收起不得改写 Git 历史');
 });
 
-/** 场景：按需读取失败后在详情内重试，恢复正常空态。单号 REQ-20261130-005。 */
+/** 场景：按需读取失败后在详情内重试，恢复正常空态。
+ * 输入：【数据】已完成条目无关联提交；【接口】提交状态查询首轮回 503 故障（一次性）；【界面】
+ * 打开详情点「提交状态」展开，失败后点「重试读取」。
+ * 预期：失败时详情内展示失败提示；重试重新发起读取并按真实索引显示「未提交」空态；查询与
+ * 重试均不写入条目。
+ * 单号：REQ-20261130-005。 */
 test('SC-02 展开查询失败，重试后显示空状态', async function testExpandedCommitDetailsCanRetry(t) {
   // 输入：完成条目无关联提交，详情打开后注入一次读取故障。
   const item = i_item(1, { status: 'done' });

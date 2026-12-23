@@ -34,7 +34,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
-/** 场景：BUG-20261217-017 给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 */
+/** 场景：给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。 预期：退出码 1，样本期望与实际不符（红灯输入）。 单号：BUG-20261217-017 */
 test('${f_SAMPLE_CASE.title}', async function ${f_SAMPLE_CASE.name}(t) {
   child.t_mock();
   t_install();
@@ -163,6 +163,7 @@ async function f_refineWorld(t, refs) {
  * scripts/tests/bin/tasks/sample.test.mjs、条目 test-cases.md 用 code-ref-js 引用该 .mjs 文件；
  * 【命令】node --test 装配为断言失败 TAP（红灯输入）、ESLint 用仓库真实配置放行样例；
  * refine next 写文档后 refine done。
+ * 预期：SC-01 TS 项目登记 mjs 用例 refine done 检测不一致并拒绝（下列各项逐条成立）。
  * 预期 1（红灯断言）：refine done 退出码非 0（当前实现核验放行、退出码 0）。
  * 预期 2（红灯断言）：错误输出点名不一致的 .mjs 文件路径。
  * 预期 3（红灯断言）：错误输出提示改用 .ts。
@@ -185,6 +186,7 @@ test('SC-01 TS 项目登记 mjs 用例 refine done 检测不一致并拒绝', as
 /**
  * 场景：SC-02 拒绝发生在完成记账之前，条目保持可重试状态。
  * 输入：同 SC-01 的装配与操作（独立世界，互不影响）。
+ * 预期：SC-02 拒绝后条目保持 accepted 且运行可原 RUN-ID 重试（下列各项逐条成立）。
  * 预期 1（红灯断言）：refine done 拒绝后条目状态仍为 accepted（当前实现放行后自动转 planned）。
  * 预期 2（红灯断言）：用原 RUN-ID 再次 refine done 不会被「运行已收尾」拒绝（当前实现首轮即
  * 收尾，重试报已收尾）。

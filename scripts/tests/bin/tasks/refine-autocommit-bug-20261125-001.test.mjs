@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
-/** 场景：REQ-20261008-001 给核验器提供真实断言失败输入，真实帮助命令成功但样本期望退出码 1。 */
+/** 场景：给核验器提供真实断言失败输入，真实帮助命令成功但样本期望退出码 1。 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。 预期：退出码 1，样本期望与实际不符（红灯输入）。 单号：REQ-20261008-001 */
 test('新行为', async function testNewBehavior(t) {
   fs.t_mock({ exclude: [${JSON.stringify(f_REPOSITORY)}, ${JSON.stringify(f_SOURCE_ROOT)}] });
   child.t_mock();
@@ -409,6 +409,7 @@ test('SC-10 系统提交超时不得记完成', { timeout: 5000 }, async functio
 /**
  * 场景：SC-11 条目只有 AI 分析阶段的系统提交，新机器从 git 历史重建看板。
  * 输入：【Git】仅有「doc: AI 分析文档」「test: AI 分析用例」提交；【命令】清空 runtime 状态后 atb rebuild。
+ * 预期：SC-11 仅有分析提交的条目重建后不得被判为已完成（下列各项逐条成立）。
  * 预期（护栏）：条目重建为 submitted，不得被判为已完成。
  * 单号：BUG-20261125-001。
  */

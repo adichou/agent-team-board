@@ -12,7 +12,11 @@ const f_styleOf = (page, selector, properties) => page.locator(selector).first()
 
 /** 场景：徽标结构与叠加定位——#pollState 渲染在 .brand 的徽标容器 .logo-badge 内（与 .logo
  * 同容器、不在 .top-actions 中），.logo-badge 为定位基准、.poll 绝对定位负偏移悬出 logo
- * 右上角并带 halo 底色与 logo 渐变隔离。 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 */
+ * 右上角并带 halo 底色与 logo 渐变隔离。
+ * 输入：【界面】空看板默认视口打开看徽标结构。
+ * 预期：#pollState 渲染在 .brand 的 .logo-badge 内（不在 .top-actions）；.logo-badge 为定位
+ * 基准、.poll 绝对定位负偏移悬出 logo 右上角并带 halo 底色。
+ * 单号：REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 */
 test('SC-SITE-POLL-01 徽标结构与叠加定位', async function test_SC_SITE_POLL_01_徽标结构与叠加定位(t) {
   // 输入：空看板默认视口打开
   const f = await i_openBoard(t, i_boardData());
@@ -42,7 +46,10 @@ test('SC-SITE-POLL-01 徽标结构与叠加定位', async function test_SC_SITE_
 });
 
 /** 场景：在线态——连接指示为实心「●」、无 off class、title 为在线说明；颜色取
- * var(--done) 绿色。 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 单号 REQ-20260903-002（来源 layout.test.mjs）。 */
+ * var(--done) 绿色。
+ * 输入：【界面】空看板打开等服务连接后读状态点。
+ * 预期：在线为实心「●」、无 off class、title 为在线说明、颜色与 var(--done) 一致。
+ * 单号：REQ-20260906-009（来源 logo-poll-badge.test.mjs）；REQ-20260903-002（来源 layout.test.mjs）。 */
 test('SC-SITE-POLL-02 在线配色与提示', async function test_SC_SITE_POLL_02_在线配色与提示(t) {
   // 输入：空看板打开，等服务连接
   const f = await i_openBoard(t, i_boardData());
@@ -67,7 +74,10 @@ test('SC-SITE-POLL-02 在线配色与提示', async function test_SC_SITE_POLL_0
 
 /** 场景：轮询失败离线降级与自动恢复——注入 /api/board 503 后下个轮询周期转空心「○」、
  * 加 off class、title 换离线说明、颜色取 var(--muted) 灰；故障移除后自动恢复在线实心绿。
- * 单号 REQ-20260906-009（来源 logo-poll-badge.test.mjs）。 单号 REQ-20260903-002（来源 layout.test.mjs）。 */
+ * 输入：【接口】注入 /api/board 持续 503 后移除故障。
+ * 预期：下个轮询周期转空心「○」、加 off class、离线 title、var(--muted) 灰；故障移除后自动
+ * 恢复在线实心绿。
+ * 单号：REQ-20260906-009（来源 logo-poll-badge.test.mjs）；REQ-20260903-002（来源 layout.test.mjs）。 */
 test('SC-SITE-POLL-03 离线降级与自动恢复', async function test_SC_SITE_POLL_03_离线降级与自动恢复(t) {
   // 输入：空看板打开并确认在线，随后注入 /api/board 持续 503
   const f = await i_openBoard(t, i_boardData());

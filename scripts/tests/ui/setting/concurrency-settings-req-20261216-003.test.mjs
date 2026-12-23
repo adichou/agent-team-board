@@ -39,7 +39,7 @@ async function f_fetchSettingsApi(f) {
 /** 场景：设置页批量任务设置区新增「并发度」配置块（SC-01）——两个数字输入默认 3、范围 1～10、
  * 说明文字在位，与既有「完善完成后自动转入计划」开关同区共用保存按钮。实现前红灯：输入框不存在。
  * 输入：已初始化看板（无种子条目），从真实页面进入设置页「任务流程」面板。
- * 预期 1：出现「AI 分析并发度」「AI 开发并发度」两个数字输入框（aria-label 同名，各 1 个）。
+ * 预期：出现「AI 分析并发度」「AI 开发并发度」两个数字输入框（aria-label 同名，各 1 个）。
  * 预期 2：两输入框默认值均为 3，且 min=1、max=10、step=1。
  * 预期 3：说明文字含「同时在途的分析子代理上限（1～10，默认 3）」与开发侧同型文案。
  * 单号：REQ-20261216-003（SPEC-01 / SPEC-02）
@@ -77,7 +77,7 @@ test('SC-01 设置页并发度配置块与默认值', async function testConcurr
  * 就近反馈「已保存」，切走再切回后按已保存值回显。实现前红灯：输入框不存在，无法操作保存。
  * 输入：进入设置页「任务流程」面板 → AI 分析并发度改为 1、AI 开发并发度改为 10（两边界值）
  * → 点该分区「保存」→ 切到「定时发布」再切回（触发面板重渲染）。
- * 预期 1：保存后就近状态反馈出现「已保存」。
+ * 预期：保存后就近状态反馈出现「已保存」。
  * 预期 2：settings.json 出现 concurrency 分区且为 { refine: 1, develop: 10 }。
  * 预期 3：重渲染后的面板回显 1 与 10。
  * 单号：REQ-20261216-003（SPEC-03）
@@ -113,7 +113,7 @@ test('SC-02 保存并发度并持久化回显', async function testConcurrencySa
  * 既有分区不受影响。实现前红灯：服务端忽略未知分区返回 200。
  * 输入：种子已存 scheduledRelease 分区的任务设置；服务契约直发 POST /api/tasks/settings，
  * concurrency: { refine: 11, develop: 3 }（越界形态）。
- * 预期 1：响应 400，错误说明含「并发度」与「1～10」口径。
+ * 预期：响应 400，错误说明含「并发度」与「1～10」口径。
  * 预期 2：设置文件不出现 concurrency 键，既有 scheduledRelease 分区原样保留。
  * 单号：REQ-20261216-003（SPEC-03）
  */
@@ -175,7 +175,7 @@ test('SC-04 局部提交一路另一路保値', async function testConcurrencyPa
  * 回退默认不透出、不报错。实现前红灯：读取不透出 concurrency 分区。
  * 输入：①从未保存任务设置的看板；②种子写入损坏形态 concurrency: { refine: 'x', develop: 99 }。
  * 操作：分别经 GET /api/tasks/settings 读取归一结果。
- * 预期 1：从未保存时 concurrency 为 { refine: 3, develop: 3 }。
+ * 预期：从未保存时 concurrency 为 { refine: 3, develop: 3 }。
  * 预期 2：损坏形态时同样为 { refine: 3, develop: 3 }。
  * 单号：REQ-20261216-003（SPEC-02 / SPEC-07）
  */

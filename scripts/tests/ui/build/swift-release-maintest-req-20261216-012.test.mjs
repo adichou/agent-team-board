@@ -148,7 +148,7 @@ async function f_waitRunFinished(http, runId) {
  * 齐备的 Package.swift，已提交进 main，dev 指向同一提交；【接口】创建发布运行并直接启动（十三步
  * 动作清单真实执行到 main-test 步）；【命令】npm test 装配为通过（dev-test 步），swift 的 V2 全量
  * 命令装配为通过。
- * 预期 1：发布成功（main-test 步不因 Package.swift 存在而走 npm 路径失败）；预期 2：main-test 步
+ * 预期：发布成功（main-test 步不因 Package.swift 存在而走 npm 路径失败）；预期 2：main-test 步
  * 的运行记录按隔离工作树实际清单判 V2——mode 'v2'、command 'swift package --disable-sandbox
  * atb-lintest'、status 'passed'；预期 3：swift 调用恰为该 V2 全量命令形态、在 main 隔离工作树
  * （.atb-main-test 下）执行，且全程未发起 swift test。

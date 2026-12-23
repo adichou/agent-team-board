@@ -105,7 +105,7 @@ const f_extraOf = (data) => (data.extra || []).map((x) => x.path).filter((p) => 
  * 输入：【数据】package.json 声明 bin（atb → bin/atb），bin/atb 是真实形状的 Shell 包装器
  * （符号链接解析噪声在前、末尾 exec node "$root/scripts/atb.mjs"），scripts/atb.mjs 已入库；
  * dev 相对 main：只改 scripts/atb.mjs；【操作】创建版本计划并请求清单对比。
- * 预期 1：公开接口变更为 M scripts/atb.mjs（默认识别），且它不在未归类候选 extra 里。
+ * 预期：公开接口变更为 M scripts/atb.mjs（默认识别），且它不在未归类候选 extra 里。
  * 预期 2：补充清单 manual 不含 scripts/atb.mjs（无「补充」标记）；识别到 JS 技术栈。
  * 单号：BUG-20261220-013
  */
@@ -142,7 +142,7 @@ test('SC-01 包装器转发目标默认进公开接口', async function testWrap
  * 输入：【数据】bin/atb 内先有普通调用 node "$root/scripts/doctor.mjs"（无 exec，自检脚本），
  * 末尾才是 exec node "$root/scripts/atb.mjs"；两个目标脚本都已入库；dev 相对 main：同时改两个脚本；
  * 【操作】创建版本计划并请求清单对比。
- * 预期 1：公开接口变更加上 M scripts/atb.mjs。
+ * 预期：公开接口变更加上 M scripts/atb.mjs。
  * 预期 2：scripts/doctor.mjs 不进公开接口变更（非 exec 调用不是转发目标），留在未归类候选。
  * 单号：BUG-20261220-013
  */
@@ -180,7 +180,7 @@ test('SC-02 只认 exec node 的转发目标', async function testOnlyExecNodeTa
 /** 场景：转发目标解析不了时保持现状（只列 bin 指向的文件本身）并在页面如实提示（EXPECT-02）。
  * 输入：【数据】bin/atb 的转发目标含无法按包根静态解析的变量段（exec node "$root/scripts/$entry"）；
  * dev 相对 main：改 bin/atb（更新注释行）与 scripts/app.mjs；【操作】创建版本计划并请求清单对比。
- * 预期 1：公开接口变更只有 M bin/atb；scripts/app.mjs 留在未归类候选（不得被误判为公开接口）。
+ * 预期：公开接口变更只有 M bin/atb；scripts/app.mjs 留在未归类候选（不得被误判为公开接口）。
  * 预期 2：stack.notices 至少一条且提到 bin/atb（页面可见提示、能定位到具体文件，不静默）。
  * 单号：BUG-20261220-013
  */

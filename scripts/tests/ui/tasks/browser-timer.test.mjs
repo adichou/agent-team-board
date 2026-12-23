@@ -22,7 +22,8 @@ import { i_pausePageClock } from '../../lib/req-selectors.mjs'; // REQ-20261208-
  * 单号 REQ-20261031-006（原门面触发口径）；REQ-20261102-001 改写为 page.clock 口径——
  * 超时实现换 AbortController+setTimeout 后退役信号门面手动触发；REQ-20261208-006 起时钟
  * 经统一入口（i_pausePageClock）安装并暂停、随例恢复。
- */
+ * 单号：REQ-20261031-006；REQ-20261102-001；REQ-20261208-006。
+ * 单号：REQ-20261031-006；REQ-20261102-001；REQ-20261208-006。 */
 test('确认超时：page.clock 触发、释放忙态与重试落盘', async function test_确认超时_page_clock_触发_释放忙态与重试落盘(t) {
   // 输入：page.clock 冻结时间后提交说明“稍后继续”，keep 响应被闸门挂起，快进 60 秒触发超时，放行迟到响应后重试
   const f = await i_openConfirmation(t, 'analyze');

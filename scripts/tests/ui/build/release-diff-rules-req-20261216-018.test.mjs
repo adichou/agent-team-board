@@ -57,7 +57,7 @@ const f_extraOf = (data) => (data.extra || []).map((x) => x.path).filter((p) => 
  * 输入：【数据】JS 项目（package.json 无 bin / files）；dev 相对 main：改 package.json（默认规则
  * 归配置）、新增 tools/gen-docs.mjs（默认规则不识别）；【操作】把 package.json 补充为「产品文档」、
  * tools/gen-docs.mjs 补充为「公开接口」，再请求清单对比。
- * 预期 1：package.json 只出现一次且在产品文档变更（用户分类优先）；配置变更为空。
+ * 预期：package.json 只出现一次且在产品文档变更（用户分类优先）；配置变更为空。
  * 预期 2：tools/gen-docs.mjs 出现在公开接口变更；补充清单 manual 列出两条路径与分类。
  * 单号：REQ-20261216-018
  */
@@ -93,7 +93,7 @@ test('SC-01 三来源合并且用户分类优先', async function testMergePrefe
  * 输入：【数据】package.json 声明 bin（bin/cli）、main（lib/main.js）、exports（./dist/index.js）；
  * dev 相对 main：改 bin/cli、新增 dist/index.js、package-lock.json、eslint.config.mjs、
  * .prettierrc.yml、tsconfig.json、.mcp.json 与内部实现 src/inner.js；【操作】请求清单对比。
- * 预期 1：公开接口变更 = bin/cli（M）与 dist/index.js（A）；配置变更含 package.json 与四个配置文件。
+ * 预期：公开接口变更 = bin/cli（M）与 dist/index.js（A）；配置变更含 package.json 与四个配置文件。
  * 预期 2：内部实现 src/inner.js 不入三组，留在 extra 候选里。
  * 单号：REQ-20261216-018
  */
@@ -144,7 +144,7 @@ test('SC-02 JS 默认规则读 bin main exports 与配置名单', async function
 /** 场景：产品文档优先取 files 里列出的 Markdown，七类文档名回退仅在无 files 文档时生效（SPEC-03）。
  * 输入：【数据】package.json 的 files = ["README.md", "docs/guide.md", "dist", "!secret.md"]；
  * dev 相对 main：改 README.md、新增 docs/guide.md 与 GUIDE.md；【操作】请求清单对比。
- * 预期 1：README.md 与 docs/guide.md 进产品文档变更（files 优先）。
+ * 预期：README.md 与 docs/guide.md 进产品文档变更（files 优先）。
  * 预期 2：GUIDE.md 虽属七类文档名但不在 files 里，不再回退命中，留在 extra。
  * 单号：REQ-20261216-018
  */
@@ -209,7 +209,7 @@ test('SC-04 无 files 文档时回退 npm 默认与七类文档名', async funct
  * 与 .product(name: "Lib", targets: ["Lib"])；dev 相对 main：改 Package.swift、新增
  * Package.resolved、Sources/Tool/main.swift、Sources/Lib/Core.swift、README.md、CHANGELOG.md、
  * LICENSE 与未纳入任何 target 的 Sources/Extra/x.swift；【操作】请求清单对比。
- * 预期 1：公开接口变更 = Sources/Tool/main.swift（A）与 Sources/Lib/Core.swift（A）。
+ * 预期：公开接口变更 = Sources/Tool/main.swift（A）与 Sources/Lib/Core.swift（A）。
  * 预期 2：配置变更 = Package.swift（M）与 Package.resolved（A）；产品文档 = README / CHANGELOG / LICENSE。
  * 预期 3：未纳入 target 的 Sources/Extra/x.swift 留在 extra。
  * 单号：REQ-20261216-018
@@ -338,7 +338,7 @@ test('SC-07 未声明 atb-lintest 时 lint 配置不进配置变更', async func
  * 输入：【数据】根 package.json（bin demo → bin/demo）与 sub/Pkg/Package.swift（executableTarget
  * app → Sources/App）；dev 相对 main：改 bin/demo、新增 sub/Pkg/Sources/App/Run.swift、改
  * sub/Pkg/Package.swift；【操作】请求清单对比。
- * 预期 1：三个文件都进公开接口变更（两套规则同时生效，子目录清单的路径带包目录前缀）。
+ * 预期：三个文件都进公开接口变更（两套规则同时生效，子目录清单的路径带包目录前缀）。
  * 预期 2：配置变更同时含根 package.json 与 sub/Pkg/Package.swift。
  * 单号：REQ-20261216-018
  */
@@ -386,7 +386,7 @@ test('SC-08 多栈并存时两种默认规则都适用', async function testMult
 /** 场景：识别不到项目配置文件时如实提示，三类只列手动添加（SPEC-08）。
  * 输入：【数据】项目里没有 package.json 与 Package.swift，只有 README.md；dev 相对 main：改
  * README.md；【操作】先请求清单对比，再把 README.md 补充为产品文档后重新请求。
- * 预期 1：补充前三类全空，README.md 留在 extra；stack.recognized=false 且 hint 为提示文案
+ * 预期：补充前三类全空，README.md 留在 extra；stack.recognized=false 且 hint 为提示文案
  * （BUG-20261217-024 修订：文案改为「未识别到项目清单文件；配置文件按共享扩展名清单自动归类，
  * 其余文件只列出你手动添加的。」）。
  * 预期 2：补充后 README.md 出现在产品文档变更。
@@ -422,7 +422,7 @@ test('SC-09 未识别技术栈时如实提示并只列手动添加', async funct
  * 输入：【数据】package.json 为损坏 JSON、Package.swift 为无 tools-version 声明的文本；dev 相对
  * main：改 Package.swift、新增 bin/x.js 与 Sources/x.swift；【操作】请求清单对比，再把 bin/x.js
  * 补充为公开接口后重新请求。
- * 预期 1：notices 同时含 package.json 与 Package.swift 两条失败提示；三份变更文件都留在 extra。
+ * 预期：notices 同时含 package.json 与 Package.swift 两条失败提示；三份变更文件都留在 extra。
  * 预期 2：补充 bin/x.js 后它出现在公开接口变更（手动结果保留）。
  * 单号：REQ-20261216-018
  */
@@ -459,7 +459,7 @@ test('SC-10 清单解析失败时规则不生效并保留手动结果', async fu
 /** 场景：补充声明校验只收仓库根相对路径，未入库路径允许添加并如实标注（异常流程）。
  * 输入：【数据】JS 项目基线；【操作】分别提交绝对路径、含 .. 段、空清单与非法分类的补充，
  * 再补充一个仓库里不存在的 future.txt 后读取清单对比与补充清单。
- * 预期 1：前四种请求全部 400，错误信息说明只能填仓库根相对路径 / 分类不合法 / 至少一个路径。
+ * 预期：前四种请求全部 400，错误信息说明只能填仓库根相对路径 / 分类不合法 / 至少一个路径。
  * 预期 2：future.txt 添加成功且 exists=false；三组不出现该文件（本次没有变更）。
  * 单号：REQ-20261216-018
  */
@@ -494,7 +494,7 @@ test('SC-11 补充声明校验与未入库路径标注', async function testDecl
 /** 场景：补充声明按项目保存、跨版本沿用，移出后失效（SPEC-06 / SPEC-07）。
  * 输入：【数据】JS 项目，dev 相对 main 改 tools/gen.mjs；【操作】在 2.0.2 期间补充 tools/gen.mjs
  * 为公开接口 → 新建 3.0.0 版本并读取对比 → 改判为产品文档再读取 → 移出后再读取。
- * 预期 1：3.0.0 的清单对比同样列出 tools/gen.mjs 在公开接口变更（跨版本沿用）。
+ * 预期：3.0.0 的清单对比同样列出 tools/gen.mjs 在公开接口变更（跨版本沿用）。
  * 预期 2：重新添加到产品文档后，该文件在两个版本的对比里都改归产品文档（重新添加等于改分类）。
  * 预期 3：移出后补充清单清空，文件回到未归类（extra）。
  * 单号：REQ-20261216-018

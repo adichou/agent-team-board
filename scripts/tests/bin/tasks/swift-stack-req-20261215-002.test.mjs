@@ -104,7 +104,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
-/** 场景：REQ-20261215-002 给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 */
+/** 场景：给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。 预期：退出码 1，样本期望与实际不符（红灯输入）。 单号：REQ-20261215-002 */
 test('${f_JS_CASE.title}', async function ${f_JS_CASE.name}(t) {
   child.t_mock();
   t_install();
@@ -319,7 +319,7 @@ async function f_reportCycle(agent, owner, docs = []) {
  * 输入：【文件】声明 litenvi-swift 的 Swift 项目、含方法 testExample 的样例 Swift 测试、条目 README
  * 带编号规格与 code-ref-swift 引用块；【命令】swift 装配为断言失败（✘ + 退出码 1，红灯输入）；
  * refine next 写入文档后 refine done。
- * 预期 1：refine done 成功（规格映射把 code-ref-swift 计为用例引用、核验按 Swift 语言解析并确认有效红灯）；
+ * 预期：refine done 成功（规格映射把 code-ref-swift 计为用例引用、核验按 Swift 语言解析并确认有效红灯）；
  * 预期 2：条目自动转入 planned；预期 3：swift 运行器真实被调用（--filter 账本至少一次）。
  * 单号：REQ-20261215-002（SPEC-01 / SPEC-01-1 / SPEC-01-2）。
  */
@@ -341,7 +341,7 @@ test('SC-01 分析上报识别 code-ref-swift 并按 Swift 语言核验', async 
  * 场景：SC-02 多语言并存时 Swift 引用同样被逐条校验（方法不存在整次核验拒绝）。
  * 输入：同 SC-01 的项目与文档，但引用块为一个合法 JS 引用加一个 method 写错的 code-ref-swift
  * 引用（testMissing 在样例 Swift 文件中不存在）；refine done。
- * 预期 1：refine done 被拒（不得因 JS 引用合法而放行未校验的 Swift 引用）；预期 2：错误信息可定位到
+ * 预期：refine done 被拒（不得因 JS 引用合法而放行未校验的 Swift 引用）；预期 2：错误信息可定位到
  * 缺失的方法名。
  * 单号：REQ-20261215-002（SPEC-01-4）。
  */
@@ -361,7 +361,7 @@ test('SC-02 多语言并存时 Swift 引用按各自语言校验', async functio
 /**
  * 场景：SC-03 code-ref-swift 指向非 .swift 文件时报「扩展名与语言不符」。
  * 输入：同 SC-01 的项目与文档，但 code-ref-swift 引用的 path 指向样例 .mjs 文件；refine done。
- * 预期 1：refine done 被拒；预期 2：错误信息包含「扩展名与语言不符」。
+ * 预期：refine done 被拒；预期 2：错误信息包含「扩展名与语言不符」。
  * 单号：REQ-20261215-002（SPEC-01-5）。
  */
 test('SC-03 扩展名与语言不符时分析上报被拒', async function testRefineDoneRejectsExtensionMismatch(t) {
@@ -383,7 +383,7 @@ test('SC-03 扩展名与语言不符时分析上报被拒', async function testR
  * 场景：SC-04 开发新增的 Swift 测试方法未登记时上报被拦下。
  * 输入：【文件】声明 litenvi-swift 的 Swift 项目、任务设置 testing.testDirs 声明 Tests；领取后在
  * 工作区新增未登记的 Swift 测试文件 Tests/NewTests/NewTests.swift（方法 testFreshCase）；atb report。
- * 预期 1：上报被拒并列出未登记的 Swift 用例；预期 2：拦截信息可定位到新增文件。
+ * 预期：上报被拒并列出未登记的 Swift 用例；预期 2：拦截信息可定位到新增文件。
  * 单号：REQ-20261215-002（SPEC-01-3）。
  */
 test('SC-04 未登记的 Swift 用例拦下开发上报', async function testReportBlocksUnregisteredSwiftCases(t) {
@@ -433,7 +433,7 @@ const f_BETA = f_SWIFT_SAMPLE.replace('DemoTests', 'BetaTests').replace('struct 
  * 场景：SC-05 合回前验证按 swift test --filter 运行登记方法，同名方法在不同目标分别可定位。
  * 输入：【文件】普通 SwiftPM 包、AlphaTests 与 BetaTests 两个目标各含同名方法 testExample 且均已
  * 登记；【命令】swift 装配为通过（✔ + 退出码 0）；report → receipt → loop mergeback。
- * 预期 1：合回成功（不再按 JavaScript 解析 .swift 报「扩展名与语言不符」）；预期 2：swift --filter
+ * 预期：合回成功（不再按 JavaScript 解析 .swift 报「扩展名与语言不符」）；预期 2：swift --filter
  * 调用至少两条，过滤表达式按登记集合去重后互不相同（合回前验证与合回后复验两阶段各执行一轮，
  * 同一表达式按阶段重复属预期）、各自带测试目标限定。
  * 单号：REQ-20261215-002（SPEC-02 / SPEC-02-1 / SPEC-02-2）。
@@ -469,7 +469,7 @@ test('SC-05 合回验证按目标过滤运行登记的 Swift 用例', async func
  * loop mergeback 被拒后改为断言失败（✘ testExample、错误详情带样例标记），经系统登记的合回重试
  * 入口 atb run autocommit 重新合回（失败条目不再进待合回清单、本轮全量测试已留真实结果，
  * loop mergeback 不再受理）。
- * 预期 1：编译失败合回被拒且原因含编译错误输出；预期 2：断言失败重试合回仍被拒且原因含失败
+ * 预期：编译失败合回被拒且原因含编译错误输出；预期 2：断言失败重试合回仍被拒且原因含失败
  * 用例名与错误详情。
  * 单号：REQ-20261215-002（SPEC-02-3）。
  */
@@ -528,7 +528,7 @@ test('SC-07 空匹配不按退出码放行', async function testMergebackRejects
  * 不执行 npm test；真实结果、被测提交与日志留痕可查，失败可复测且不一致申报被拒。
  * 输入：【文件】Package.swift 声明 ATBLintest 命令插件的 Swift 包；【命令】swift 的 lintest 槽先装配
  * 为通过、复测前改为失败；report → receipt → loop mergeback → loop fulltest --rerun → 手填 pass。
- * 预期 1：全量验证恰好发起一次 swift package --disable-sandbox atb-lintest（项目根）且 npm test 未发起；
+ * 预期：全量验证恰好发起一次 swift package --disable-sandbox atb-lintest（项目根）且 npm test 未发起；
  * 预期 2：fulltest 留痕 passed、被测提交为合回后 dev 提交、日志含真实输出；预期 3：复测按真实失败留痕，
  * 与真实结果不一致的手填通过被拒。
  * 单号：REQ-20261215-002（SPEC-03 / SPEC-03-1 / SPEC-03-3）。
@@ -565,7 +565,7 @@ test('SC-08 atb-lintest 包全量验证选 swift package 并真实留痕', async
  * 场景：SC-09 普通 SwiftPM 包（无 atb-lintest）全量验证执行 swift test，不执行 npm test。
  * 输入：【文件】无插件的 Package.swift；【命令】swift 的 fulltest 槽装配为通过；
  * report → receipt → loop mergeback。
- * 预期 1：全量验证在项目根恰好发起一次 swift test；预期 2：npm test 未发起且 fulltest 留痕通过。
+ * 预期：全量验证在项目根恰好发起一次 swift test；预期 2：npm test 未发起且 fulltest 留痕通过。
  * 单号：REQ-20261215-002（SPEC-03-2）。
  */
 test('SC-09 普通 Swift 包全量验证选 swift test', async function testFulltestUsesSwiftTestForPlainPackage(t) {

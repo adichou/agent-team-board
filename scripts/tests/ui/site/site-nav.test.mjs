@@ -9,7 +9,9 @@ import { i_openBoard } from '../../lib/lite-board.mjs';
 
 /** 场景：真实页面模块导航结构——顶栏模块页签恰为 需求(status)/发布(build)/任务(runs)/命令(commands)
  * + 末位设置(settings)，无 CI 页签，逐页签切换均无 ci 视图容器。
- * 单号 REQ-20260908-004（来源 revert-ci-board.test.mjs）。 */
+ * 输入：【界面】空看板打开真实页面，逐页签切换。
+ * 预期：导航页签按序恰为五项且无 data-view=ci；每个页签切换后无 ci 视图容器。
+ * 单号：REQ-20260908-004（来源 revert-ci-board.test.mjs）。 */
 test('SC-SITE-11 模块导航结构与 CI 无残留', async function test_SC_SITE_11_模块导航结构与_CI_无残留(t) {
   // 输入：空看板打开真实页面
   const f = await i_openBoard(t);

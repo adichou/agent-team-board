@@ -40,7 +40,10 @@ function f_itemCommit(f, itemId) {
   return String(f.environment.git.i_run(['rev-parse', 'HEAD']).stdout || '').trim();
 }
 
-/** 场景：静态 build.js 资源获取返回 200 且挂载 ATBBuild。单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
+/** 场景：静态 build.js 资源获取返回 200 且挂载 ATBBuild。
+ * 输入：【接口】GET /build.js 静态资源。
+ * 预期：200 且内容挂载 ATBBuild。
+ * 单号：REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
 test('SC-BUILD-API-02 静态 build.js 资源获取', async function test_SC_BUILD_API_02_静态_build_js_资源获取(t) {
   // 输入：打开看板服务后 GET /build.js 静态资源
   const f = await i_openBoard(t);
@@ -63,7 +66,11 @@ test('SC-BUILD-API-02 静态 build.js 资源获取', async function test_SC_BUIL
 
 /** 场景：版本删除状态矩阵——draft 删除整目录移除、未知版本 400、merging 409 冲突目录
  * 保留、failed（重启恢复后）可删、merged 可删。
- * 单号 REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。 */
+ * 单号：REQ-20261031-004（来源 build-service-contract-req-20261031-004.test.mjs）。
+ * 输入：【数据】三条已合入条目与 draft / merging（经恢复转 failed）/ merged 各状态版本；
+ * 【接口】依次调用删除接口并读取状态。
+ * 预期：draft 删除整目录移除并退出列表；未知版本 400；merging 409 冲突且目录保留；failed
+ * （重启恢复后）与 merged 均可删。 */
 test('SC-BUILD-STORE-06 版本删除状态矩阵', async function test_SC_BUILD_STORE_06_版本删除状态矩阵(t) {
   // 输入：三条已合入条目（REQ-20261210-003 候选口径，各有 dev 归属提交）
   const items = [f_awaiting(1), f_awaiting(2), f_awaiting(3)];

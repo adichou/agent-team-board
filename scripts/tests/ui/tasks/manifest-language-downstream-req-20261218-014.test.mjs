@@ -50,7 +50,7 @@ const f_isCoverageCall = (argv) => argv.includes('--test') && argv.includes('--e
  * 输入：【文件】package.json 声明 typescript、tsx 依赖与 atb.language 为 "js"，被引 .mjs 测试文件真实存在；
  * 【引用】条目 test-cases.md 只登记一个 code-ref-js 引用；【接口】POST /api/testing/case-coverage；
  * 【命令】node:test 形态的覆盖率调用装配为通过输出（TAP + 覆盖率表）。
- * 预期 1：接口 200、coverage.ok 为 true——显式声明的项目照常识别出技术栈，不判「本栈不支持覆盖率」。
+ * 预期：接口 200、coverage.ok 为 true——显式声明的项目照常识别出技术栈，不判「本栈不支持覆盖率」。
  * 预期 2：node 账本恰一条覆盖率调用，显式包含被引 .mjs 文件，且不带 --import tsx（选栈按引用文件扩展名，与声明无关）。
  * 预期 3：coverage-report.md 落盘并保留覆盖率起止标记之间的表格。
  * 单号：REQ-20261218-014（SPEC-08；回归用例，实现前后都应为绿）。
@@ -128,7 +128,7 @@ async function f_waitPublishFinished(runId) {
  * 输入：【文件】package.json 带 publishConfig.registry 与 atb.language 为 "ts"（无 typescript 依赖）并提交进
  * main / dev，发布文档、版本计划草稿与已合入条目齐备；npm view / test / publish 与 git 推送在命令边界打桩；
  * 【接口】创建发布运行并启动，等运行停到停态，打开发布页签点「查询版本」（精确查询打桩回「版本已可见」）。
- * 预期 1：发布栈解析拿得到栈——运行不被拦在「当前技术栈未配置发布，无法发布」，走到第⑬步等待人工上传。
+ * 预期：发布栈解析拿得到栈——运行不被拦在「当前技术栈未配置发布，无法发布」，走到第⑬步等待人工上传。
  * 预期 2：十三步至少执行了一步（不是流程开始前拦阻的全未执行）。
  * 预期 3：第⑬步落为等待人工上传并持久化上传命令（npm publish <安装包完整路径> --registry <仓库地址>）；
  * 查询命中后运行收口 succeeded（显式 ts 与自动识别的项目走同一条 npm 通道）。

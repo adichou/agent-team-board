@@ -146,7 +146,8 @@ async function f_readPack(t) {
 }
 
 /** 场景：frontmatter 描述保留全部强触发信号。输入：真实 SKILL.md description。
- * 预期：命令名、atb、agent-team-board、Status Board、REQ-/BUG- 编号九个强信号全部包含。单号 REQ-20260902-001。 */
+ * 预期：命令名、atb、agent-team-board、Status Board、REQ-/BUG- 编号九个强信号全部包含。单号 REQ-20260902-001。
+ * 单号：REQ-20260902-001。 */
 test('S1 强信号完整保留', async function test_S1_强信号完整保留(t) {
   const { result, frontmatter: f_m, description: f_dm, desc: f_desc } = await f_readPack(t);
   assert.equal(result.status, 0, `发布包应成功生成：${result.stderr}`);
@@ -161,7 +162,8 @@ test('S1 强信号完整保留', async function test_S1_强信号完整保留(t)
 /** 场景：泛化触发词不回流。输入：真实 SKILL.md description。
  * 预期：状态与流程类泛化词全部不存在，编号格式中的 BUG- 不算泛化词。单号 REQ-20260902-001
  * （修订依据 REQ-20261211-010 SPEC-15：atb-req 描述放开「登记需求 / 提 bug / 认领 / 上报」等
- * 不带单号的入口词，原「需求 / 提需求 / 认领」禁令随之移除；状态英文词与「待对齐」禁令保留）。 */
+ * 不带单号的入口词，原「需求 / 提需求 / 认领」禁令随之移除；状态英文词与「待对齐」禁令保留）。
+ * 单号：REQ-20260902-001；REQ-20261211-010。 */
 test('S2 泛化触发词已移除', async function test_S2_泛化触发词已移除(t) {
   const { result, desc: f_desc } = await f_readPack(t);
   assert.equal(result.status, 0, `发布包应成功生成：${result.stderr}`);
@@ -175,7 +177,8 @@ test('S2 泛化触发词已移除', async function test_S2_泛化触发词已移
 });
 
 /** 场景：描述仍说明用途且长度受控。输入：真实 SKILL.md description。
- * 预期：长度在 30–300 字符之间。单号 REQ-20260902-001。 */
+ * 预期：长度在 30–300 字符之间。单号 REQ-20260902-001。
+ * 单号：REQ-20260902-001。 */
 test('S3 仍说明用途（一句话定位 + 长度合理）', async function test_S3_仍说明用途_一句话定位_长度合理(t) {
   const { result, desc: f_desc } = await f_readPack(t);
   assert.equal(result.status, 0, `发布包应成功生成：${result.stderr}`);
@@ -187,7 +190,8 @@ test('S3 仍说明用途（一句话定位 + 长度合理）', async function te
 /** 场景：SKILL 正文结构与命令入口未受描述收窄影响。输入：真实 SKILL.md 正文与 commands/dev.md。
  * 预期：入口职责章节保留（数据规范 / 状态机 / 路由到 atb-refine、atb-dev），dev.md 仍引用
  * skills: atb-req。单号 REQ-20260902-001（修订依据 REQ-20261211-010 SPEC-01/02/07：主技能改名
- * atb-req，TDD 流程细文移至 atb-dev，入口按数据规范 / 状态机 / 路由核对）。 */
+ * atb-req，TDD 流程细文移至 atb-dev，入口按数据规范 / 状态机 / 路由核对）。
+ * 单号：REQ-20260902-001；REQ-20261211-010。 */
 test('S4 正文与命令入口未受影响', async function test_S4_正文与命令入口未受影响(t) {
   const { result, skill: f_skill, dev: devCmd } = await f_readPack(t);
   assert.equal(result.status, 0, `发布包应成功生成：${result.stderr}`);

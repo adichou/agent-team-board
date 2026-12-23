@@ -28,7 +28,10 @@ const f_iconFacts = toggle => toggle.evaluate(el => {
 });
 
 /** 场景：EXPECT-01 收起状态下，左下角搜索按钮里的放大镜图标看得清（可见宽度不小于 12px、不超过 20px）；
- * 圆形按钮和工具条尺寸、悬浮位置都不变。单号 BUG-20261128-009。 */
+ * 圆形按钮和工具条尺寸、悬浮位置都不变。
+ * 输入：【界面】页面加载后不动鼠标（搜索工具条默认收起），量测图标与工具条。
+ * 预期：图标可见宽度 12–20px；按钮保持 38×38 且图标居中；工具条固定悬浮左下角、收起时 40×40。
+ * 单号：BUG-20261128-009。 */
 test('SC-01 收起状态搜索图标放大且按钮尺寸位置不变', async function testCollapsedSearchIconEnlarged(t) {
   // 输入：一条待接受条目，页面加载后不动鼠标（搜索工具条默认收起）
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
@@ -55,7 +58,11 @@ test('SC-01 收起状态搜索图标放大且按钮尺寸位置不变', async fu
 });
 
 /** 场景：EXPECT-02 展开状态下图标同样保持放大并垂直居中，不挤压范围标签和输入框；
- * 点图标展开并聚焦输入框、再点收起的交互照旧。单号 BUG-20261128-009。 */
+ * 点图标展开并聚焦输入框、再点收起的交互照旧。
+ * 输入：【界面】点击搜索图标展开后量测，再点收起。
+ * 预期：展开后图标保持放大居中、按钮尺寸不变；范围标签与输入框完整排在图标右侧；展开聚焦
+ * 与再点收起的交互照旧。
+ * 单号：BUG-20261128-009。 */
 test('SC-02 展开状态图标放大且展开收起交互照旧', async function testExpandedSearchIconEnlargedAndToggleWorks(t) {
   // 输入：一条待接受条目；点击搜索图标展开
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
@@ -87,7 +94,10 @@ test('SC-02 展开状态图标放大且展开收起交互照旧', async function
   assert.equal(await input.isVisible(), false, 'BUG-20261128-009 SC-02：收起后输入框不应显示');
 });
 
-/** 场景：EXPECT-03 系统深色外观（用户截图环境）下图标同样放大——修复不能只在浅色下生效。单号 BUG-20261128-009。 */
+/** 场景：EXPECT-03 系统深色外观（用户截图环境）下图标同样放大——修复不能只在浅色下生效。
+ * 输入：【界面】系统外观切深色后打开看板量测图标。
+ * 预期：深色样式生效（底色变量变化）且图标可见宽度不小于 12px、按钮尺寸与居中不变。
+ * 单号：BUG-20261128-009。 */
 test('SC-03 深色外观下搜索图标同样放大', async function testDarkSchemeSearchIconEnlarged(t) {
   // 输入：系统外观切到深色后打开看板（一条待接受条目）
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));

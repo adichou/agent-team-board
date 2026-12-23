@@ -169,7 +169,7 @@ function f_children(node) {
  * 输入：【命令】真实 atb CLI 的 loop check（经 mock agent 宿主终端发起）；【文件】本仓工作区
  *       scripts/lib/build-consistency.mjs 原文（lite-fs 门面读仓库工作区，仓库根在 exclude 清单
  *       透传真实盘），espree 静态解析，不 import 生产 i_ 导出。
- * 预期 1：loop check 退出码 0（改动后的模块图下命令照常可用，无依赖环）；
+ * 预期：loop check 退出码 0（改动后的模块图下命令照常可用，无依赖环）；
  * 预期 2：全文件数字字面量中不含 8888 与 7777（缺省端口只在 launch-mode 定义一处）；
  * 预期 3：恰好一条来自 './launch-mode.mjs' 的导入声明，且具名导入包含 i_modeDefaultPort。
  * 单号：REQ-20261222-005（SPEC-01）。
@@ -207,7 +207,7 @@ test('SC-01 端口去硬编码且 CLI 照常可用', async function testBuildCon
  * 输入：【文件】普通受管项目（清单名 demo），1 条经完整上报成为待合回的条目（并发缺省，上报
  *       只登记待合回）；【服务】beta 缺省端口 7777 挂承载本项目且构建根不同的服务，default 缺省
  *       端口 8888 挂承载本项目且构建根同源的服务（内存世界虚拟服务）；【命令】loop mergeback。
- * 预期 1：mergeback 非 0 退出，拒绝文案点名 beta 端口 7777 与该端口服务的构建根（证明先探
+ * 预期：mergeback 非 0 退出，拒绝文案点名 beta 端口 7777 与该端口服务的构建根（证明先探
  *         beta——若先探 default，8888 同源服务会先命中放行）、点名执行构建根；
  * 预期 2：不产生合回（dev HEAD 不变）。
  * 单号：REQ-20261222-005（SPEC-02）。
@@ -239,7 +239,7 @@ test('SC-02 双模式服务并存时先比对 beta 端口上的服务', async fu
  * 输入：【文件】普通受管项目，1 条待合回条目（并发缺省）；【环境】执行侧环境（mock agent 宿主
  *       环境）带 ATB_PORT=51966；【服务】51966 挂承载本项目且构建根不同的服务，beta 缺省端口
  *       7777 挂承载本项目且构建根同源的服务；【命令】loop mergeback。
- * 预期 1：mergeback 非 0 退出，拒绝文案点名 ATB_PORT 端口 51966 与该端口服务的构建根（证明
+ * 预期：mergeback 非 0 退出，拒绝文案点名 ATB_PORT 端口 51966 与该端口服务的构建根（证明
  *         ATB_PORT 先于模式缺省端口被探测）、点名执行构建根；
  * 预期 2：不产生合回（dev HEAD 不变）。
  * 单号：REQ-20261222-005（SPEC-03）。
@@ -272,7 +272,7 @@ test('SC-03 合法 ATB_PORT 最优先探测', async function testEnvPortProbedFi
  *       不合法的 ATB_PORT 取值（'abc' 非数字、'70000' 超出端口上界）执行 loop mergeback；
  *       【服务】beta 缺省端口 7777 挂承载本项目且构建根不同的服务，default 缺省端口 8888 挂承载
  *       本项目且构建根同源的服务。
- * 预期 1：每个不合法取值下 mergeback 都非 0 退出，拒绝文案点名 beta 端口 7777 与该端口服务的
+ * 预期：每个不合法取值下 mergeback 都非 0 退出，拒绝文案点名 beta 端口 7777 与该端口服务的
  *         构建根（ATB_PORT 被忽略、顺序与未设一致），不因取值不合法报错；
  * 预期 2：不产生合回（dev HEAD 不变）。
  * 单号：REQ-20261222-005（SPEC-03）。

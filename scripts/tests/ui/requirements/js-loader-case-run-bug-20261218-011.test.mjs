@@ -100,6 +100,7 @@ function f_stubNode(t, calls) {
  * test 脚本为 node --import tsx --test 形态、清单声明 tsx、tests/unit/api.test.mjs 间接 import .ts
  * 支持文件；【接口】单跑登记的具名用例；【命令】node 替身按命令形态回包（带加载器回 ok、缺加载器
  * 回 ERR_UNKNOWN_FILE_EXTENSION）。
+ * 预期：前置同一 TS 加载器执行并判通过（下列各项逐条成立）。
  * 预期 1：运行判定通过（现状命令缺加载器误报失败 → 断言红灯）；预期 2：node 账本恰一次调用，
  * argv 为 node --import tsx --test --test-name-pattern <精确表达式> <文件绝对路径>、cwd 为项目根，
  * 保留精确匹配过滤（现状裸 node --test 形态 → 断言红灯）；预期 3：退出码按真实执行回传。

@@ -112,6 +112,7 @@ function f_beforeVerifyCalls(worktree) {
  * 输入：【文件】内存 Git 世界 1 条已计划条目（清单带 lint 脚本），工作区里登记一条样例用例；
  * 【命令】mock agent 宿主环境带 ATB_DIR 与 NODE_TEST_CONTEXT 执行 loop next → claim → report →
  * receipt → loop mergeback（串行合回子代理，合回前验证在其内同步执行）。
+ * 预期：SC-01 带ATB_DIR上报时同步验证子进程环境不含ATB_DIR（下列各项逐条成立）。
  * 预期 1（基线）：合回真实完成且合回前验证恰两条同步子进程在工作区执行（lint + node --test）。
  * 预期 2（红灯断言）：两条子进程的环境都不含 ATB_DIR。预期 3：环境仍继承其他变量（PATH
  * 非空）且 NODE_TEST_CONTEXT 按既有口径被清理。预期 4：验证命令的参数与执行目录不变

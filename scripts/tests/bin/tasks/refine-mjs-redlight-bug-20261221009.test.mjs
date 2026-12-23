@@ -179,6 +179,7 @@ async function f_refineWorld(t, { refs, withTsTestFile = false }) {
  * Node 项目、具名红灯样例 scripts/tests/bin/tasks/sample.test.mjs、条目 test-cases.md 用
  * code-ref-js 引用该文件、README 按编号列出规格；【命令】node --test 装配为断言失败 TAP（红灯
  * 输入）、ESLint 用仓库真实配置检查样例；refine next 写文档后 refine done。
+ * 预期：SC-01 未声明且无实际 TS 测试文件的项目登记 mjs 红灯用例后 refine done 通过（下列各项逐条成立）。
  * 预期 1（红灯断言）：refine done 退出码 0（当前实现被技术栈门槛拒绝、退出码非 0）。
  * 预期 2（红灯断言）：回执 result 为 done 并自动转入计划（autoPlan.transitioned）。
  * 预期 3（红灯断言）：条目状态落 planned。
@@ -205,6 +206,7 @@ test('SC-01 未声明且无实际 TS 测试文件的项目登记 mjs 红灯用�
  * 场景：SC-04 项目实际存在 .ts 测试文件时登记 .mjs 用例照旧被拒，且报错写明判定依据。
  * 输入：同 SC-01 的装配，另放置真实 .ts 测试文件 scripts/tests/bin/tasks/sample-ts.test.ts；
  * 条目登记指向 .mjs 样例的引用块后 refine done。
+ * 预期：SC-04 项目实际存在 .ts 测试文件时登记 mjs 用例照旧被拒且报错写明判定依据（下列各项逐条成立）。
  * 预期 1（基线）：退出码非 0，报错点名样例文件与「与项目源码技术栈不一致」（017 检测意图保持）。
  * 预期 2（基线）：报错保留 atb.language 声明出路提示（BUG-20261220-001 确认的行为）。
  * 预期 3（红灯断言）：报错写明判定依据「项目自身实际存在 .ts 测试文件」（当前报错只说「项目

@@ -186,6 +186,7 @@ async function f_openSwiftBoard(t, nodeCalls) {
  * 【Git】一笔含单号提交入库两文件；【条目】test-cases.md 只有 code-ref-swift 登记卡；【命令】V1
  * 覆盖率命令装配为通过并写入同轮 .xcresult，xcrun xccov 回覆盖率表；【界面】切「开发中」档打开
  * 条目，点基本信息「代码检视」等生成结束。
+ * 预期：检视报告照常生成且覆盖率块为真实 Swift 覆盖率（下列各项逐条成立）。
  * 预期 1：无错误提示（BUG-20261215-019 修复前弹「覆盖率生成失败：…code-ref-js…」）；预期 2：开发
  * 代码变更报告照常落盘且含本单关联提交；预期 3：覆盖率报告落盘且为真实 Swift 覆盖率报告（记录
  * 执行命令 swift test --enable-code-coverage 与登记用例 testRuns，不再停留「暂不支持」说明）；
@@ -235,6 +236,7 @@ test('SC-13 Swift 项目点「代码检视」不报错且覆盖率块给出 Swif
  * （REQ-20261216-012 SPEC-09 修订后的预期，取代原「跳过说明」）。
  * 输入：【接口】POST /api/testing/case-coverage 提交本条目；【文件】同 SC-13 的 SwiftPM 夹具；
  * 【命令】V1 覆盖率命令装配为通过并写入同轮产物，xcrun xccov 回覆盖率表。
+ * 预期：覆盖率接口对 Swift 项目按 Swift 通路执行且不发起 Node 运行（下列各项逐条成立）。
  * 预期 1：返回 200 且 ok（修复前 400「…没有 code-ref-js 引用…」→ 状态码断言红灯；原跳过形态已由
  * SPEC-09 取代）；预期 2：V1 覆盖率命令 swift test --enable-code-coverage 在项目根发起并经
  * xcrun xccov 读取同轮产物；预期 3：覆盖率报告落盘，记录真实执行命令与登记用例；预期 4：node

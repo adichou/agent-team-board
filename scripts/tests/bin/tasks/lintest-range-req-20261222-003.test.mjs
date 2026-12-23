@@ -309,6 +309,7 @@ async function f_mergeback(agent) {
  * cam-media-man 现场形态，无 .plugin 挂载、无 litenvi-swift 依赖）经插件范围入口真实执行登记用例。
  * 输入：【文件】f_MANIFEST_LINTEST_DEP 清单、f_SWIFT_FILE 内 struct DemoTests 带登记方法；【命令】
  * swift 范围槽装配为红灯；refine next 写文档登记 code-ref-swift 引用后 refine done。
+ * 预期：SC-01 分析核验对 atb-swift-lint 依赖项目走插件范围入口（下列各项逐条成立）。
  * 预期 1（基线）：refine done 核验流程成功且登记用例经 swift --filter 真实执行；预期 2：范围调用为
  * 已接入形态 swift package --disable-sandbox atb-lintest --filter「目标.suite/方法」（修复前按 V1 走
  * 裸 swift test --filter → 断言红灯）。
@@ -340,6 +341,7 @@ test('SC-01 分析核验对 atb-swift-lint 依赖项目走插件范围入口', a
  * atb-swift-lint 依赖形态项目经插件范围入口执行登记用例。
  * 输入：【文件】f_MANIFEST_LINTEST_DEP 清单、f_SWIFT_FILE 内 struct DemoTests 带登记方法；【命令】
  * swift 范围槽装配为通过；loop next → claim → report → receipt → mergeback。
+ * 预期：SC-02 合回验证对 atb-swift-lint 依赖项目走插件范围入口（下列各项逐条成立）。
  * 预期 1（基线）：合回前验证与合回后复验通过、条目正常合回；预期 2：两阶段的范围调用均为
  * swift package --disable-sandbox atb-lintest --filter「目标.suite/方法」（修复前按 V1 走裸 swift
  * test --filter → 断言红灯）。
@@ -374,6 +376,7 @@ test('SC-02 合回验证对 atb-swift-lint 依赖项目走插件范围入口', a
  * 输入：【文件】f_MANIFEST_LINTEST_DEP 清单、Tests/DemoTests/DemoSuite.swift 内 struct DemoSuite 带
  * testSave / testDelete；【命令】swift 范围槽按方法回通过；全量槽首轮返回 ✘ 两方法（退出码 1）、其后
  * 通过；完成上报与合回（首轮全量失败）后执行 loop fulltest --rerun。
+ * 预期：SC-06 全量失败重跑对 atb-swift-lint 依赖项目走插件范围入口（下列各项逐条成立）。
  * 预期 1（基线）：首轮全量按真实失败留痕、重跑转通过留痕 passed；预期 2：重跑对两个失败方法发起的
  * 范围调用均为 swift package --disable-sandbox atb-lintest --filter（修复前按 V1 走裸 swift test
  * --filter → 断言红灯）。
@@ -425,7 +428,7 @@ test('SC-06 全量失败重跑对 atb-swift-lint 依赖项目走插件范围入�
  * 执行记录时，合回前验证不得按通过放行（部分未执行不得报通过；修复前 V2 汇总口径按已执行放行）。
  * 输入：【文件】既有 V2 双要素清单、f_SWIFT_FILE 内 struct DemoTests 带登记方法；【命令】swift 范围槽
  * 装配为退出码 0、输出只有轮次汇总无任何用例记录；loop 上报后 mergeback。
- * 预期 1：合回被零匹配 / 部分未执行拦截（merged 为 0，修复前汇总放行合回成功 → 断言红灯）；预期 2：
+ * 预期：合回被零匹配 / 部分未执行拦截（merged 为 0，修复前汇总放行合回成功 → 断言红灯）；预期 2：
  * 失败结论注明零匹配或未执行与登记方法。
  * 单号：REQ-20261222-003（SPEC-07）。
  */
@@ -456,6 +459,7 @@ test('SC-07 汇总不能冒充登记用例的执行证据', async function testM
  * 分类「编译失败」并注明失败阶段（修复前只回显退出码与原始输出）。
  * 输入：【文件】既有 V2 双要素清单、f_SWIFT_FILE 内 struct DemoTests 带登记方法；【命令】swift 范围槽
  * 装配为退出码 1、stderr 为英文构建错误；loop 上报后 mergeback。
+ * 预期：SC-08 合回失败结论分类编译失败（下列各项逐条成立）。
  * 预期 1（基线）：合回被拦截（merged 为 0）；预期 2：失败结论含「编译失败」分类（修复前无分类 →
  * 断言红灯）。
  * 单号：REQ-20261222-003（SPEC-08）。
@@ -483,6 +487,7 @@ test('SC-08 合回失败结论分类编译失败', async function testMergebackC
  * 并点名用例（修复前只回显原始输出）。
  * 输入：【文件】既有 V2 双要素清单、f_SWIFT_FILE 内 struct DemoTests 带登记方法；【命令】swift 范围槽
  * 装配为退出码 1 + ✘ 记录（记录文案不含分类词，避免断言撞上装配文本）；loop 上报后 mergeback。
+ * 预期：SC-09 合回失败结论分类断言失败（下列各项逐条成立）。
  * 预期 1（基线）：合回被拦截（merged 为 0）；预期 2：失败结论含「断言失败」分类并点名登记用例
  * （修复前无分类 → 断言红灯）。
  * 单号：REQ-20261222-003（SPEC-08）。
@@ -514,6 +519,7 @@ test('SC-09 合回失败结论分类断言失败', async function testMergebackC
  * 分类「插件能力缺失」、点名所用命令与参数，且不静默改走主机 swift test（修复前无分类措辞 → 断言红灯）。
  * 输入：【文件】既有 V2 双要素清单、f_SWIFT_FILE 内 struct DemoTests 带登记方法；【命令】swift 范围槽
  * 装配为退出码 1、stderr 为插件拒绝范围参数的诊断；refine done。
+ * 预期：SC-10 插件拒绝范围契约分类能力缺失且不回退（下列各项逐条成立）。
  * 预期 1（基线）：refine done 被拒；预期 2：全程无裸 swift test --filter 回退调用（既有护栏）；预期 3：
  * 拒绝文案含「插件能力缺失」分类（修复前只有「可能零匹配或编译失败」猜测 → 断言红灯）。
  * 单号：REQ-20261222-003（SPEC-08）。

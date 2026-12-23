@@ -33,7 +33,9 @@ async function f_chipTexts(page) {
 const f_activeChip = page => page.locator('#filterBar .filter-chip.active').getAttribute('data-filter');
 
 /** 场景：六个筛选档各有一条条目，中英往返一次后逐档还原——不只「待接受」一档，档位顺序与计数不变。
- * 单号 BUG-20261205-004。 */
+ * 输入：【数据】六个档位各一条条目；【界面】中文打开切英文再切回，逐档读文案。
+ * 预期：英文六档译文正确；切回中文六档逐档还原、顺序与计数不变。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-02 六档筛选档往返逐档还原', async function test_SixFilterChipsRoundTrip(t) {
   // 输入：六个档位各一条条目，中文打开
   const f = await i_openBoard(t, i_boardData({ items: f_sixItems() }));
@@ -55,7 +57,9 @@ test('SC-BUG-004-02 六档筛选档往返逐档还原', async function test_SixF
 });
 
 /** 场景：中英连续往返三次——第二次起原文记录已被取走并重新记下，往返多次不退化成「等待中」。
- * 单号 BUG-20261205-004。 */
+ * 输入：【数据】一条待接受条目；【界面】连续三次中英往返，每轮核对筛选档文案。
+ * 预期：每轮英文为 Pending 1、切回中文仍是待接受 1（不退化）。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-03 连续三次往返筛选档不退化', async function test_ThreeRoundTripsKeepChip(t) {
   // 输入：一条待接受条目，中文打开
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
@@ -78,7 +82,10 @@ test('SC-BUG-004-03 连续三次往返筛选档不退化', async function test_T
 });
 
 /** 场景：英文态下点另一个筛选档，筛选条整块重建（新的界面节点，原文记录要重新建立）后再切回中文，
- * 「待接受」档仍是原文，选中档保持。单号 BUG-20261205-004。 */
+ * 「待接受」档仍是原文，选中档保持。
+ * 输入：【界面】切英文后点「已接受」档（筛选条整块重建）再切回中文。
+ * 预期：重渲染过的筛选条逐档还原、选中档保持。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-04 英文态重渲染筛选条后切回仍还原', async function test_RerenderInEnglishThenRestore(t) {
   // 输入：待接受、已接受各一条，中文打开后切英文
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1), i_item(2, { status: 'accepted' })] }));
@@ -101,7 +108,9 @@ test('SC-BUG-004-04 英文态重渲染筛选条后切回仍还原', async functi
 });
 
 /** 场景：英文态刷新页面（语言记忆为英文，整页在英文下重新加载）再切回中文，筛选档仍是「待接受 1」。
- * 单号 BUG-20261205-004。 */
+ * 输入：【界面】切英文后整页刷新，再切回中文。
+ * 预期：刷新后仍英文（Pending 1）；切回中文筛选档恢复「待接受 1」。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-05 英文态刷新后切回中文仍还原', async function test_ReloadInEnglishThenRestore(t) {
   // 输入：一条待接受条目，切英文后刷新
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
@@ -119,7 +128,10 @@ test('SC-BUG-004-05 英文态刷新后切回中文仍还原', async function tes
     'BUG-20261205-004 SC-05：英文态刷新后切回中文筛选档应还原');
 });
 
-/** 场景：往返一次后刷新（语言记忆为中文），筛选档直接按中文显示「待接受 1」。单号 BUG-20261205-004。 */
+/** 场景：往返一次后刷新（语言记忆为中文），筛选档直接按中文显示「待接受 1」。
+ * 输入：【界面】中英往返一次后整页刷新。
+ * 预期：刷新后中文界面，筛选档「待接受 1」。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-06 往返后刷新中文筛选档正确', async function test_ReloadAfterRoundTrip(t) {
   // 输入：一条待接受条目，中英往返一次后刷新
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
@@ -133,7 +145,10 @@ test('SC-BUG-004-06 往返后刷新中文筛选档正确', async function test_R
     'BUG-20261205-004 SC-06：往返后刷新中文筛选档');
 });
 
-/** 场景：空看板（各档计数 0）往返，档名仍逐档还原、计数保持 0。单号 BUG-20261205-004。 */
+/** 场景：空看板（各档计数 0）往返，档名仍逐档还原、计数保持 0。
+ * 输入：【界面】空看板中文打开切英文再切回。
+ * 预期：英文六档计数 0；切回中文档名逐档还原、计数保持 0。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-07 空看板筛选档往返还原', async function test_EmptyBoardRoundTrip(t) {
   // 输入：空看板，中文打开
   const f = await i_openBoard(t, i_boardData());
@@ -159,7 +174,10 @@ test('SC-BUG-004-07 空看板筛选档往返还原', async function test_EmptyBo
  * REQ-20261126-002 加入反馈按钮后 1440 宽下标题会折行、顶栏变高，语言按钮随之移位），
  * dblclick 的第二下打在固定坐标上、已不在按钮上（实测落到 .top-actions 容器）——那不是
  * 切换逻辑丢了点击，是输入本身落在按钮外；本用例防的是切换逻辑吞掉第二次切换（防抖 / 锁），
- * 元素级连续点击才对应规格的「语言按钮快速连点两下」。单号 BUG-20261205-004。 */
+ * 元素级连续点击才对应规格的「语言按钮快速连点两下」。
+ * 输入：【界面】语言按钮连点两下（两次元素级点击间无等待）。
+ * 预期：停在中文（html lang=zh-CN）；筛选档是「待接受 1」，不残留英文或错译。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-08 语言按钮连点两下停在中文', async function test_DoubleClickLangButton(t) {
   // 输入：一条待接受条目，语言按钮连点两下（两次点击间无等待）
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
@@ -186,7 +204,10 @@ test('SC-BUG-004-08 语言按钮连点两下停在中文', async function test_D
  * 本文件保留可见结果类断言（SC-BUG-004-12 的真实界面往返承接「用户内容不译」的可见面）。 */
 
 /** 场景：往返前后用户内容（条目标题）不译、不串——标题里带「待接受」「等待中」字样，往返后原样；
- * 档名还原不波及条目文字。单号 BUG-20261205-004。 */
+ * 档名还原不波及条目文字。
+ * 输入：【数据】标题含「待接受」「等待中」字样的条目；【界面】中英往返一次。
+ * 预期：标题原样不译；筛选档还原。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-12 往返不改动条目标题', async function test_RoundTripKeepsItemTitle(t) {
   // 输入：标题含「待接受」「等待中」字样的条目
   const it = i_item(1, { title: '等待中与待接受的说明' });
@@ -204,7 +225,10 @@ test('SC-BUG-004-12 往返不改动条目标题', async function test_RoundTripK
 });
 
 /** 场景：首次看板读取失败（筛选条还没显示）时切到英文，轮询自动恢复后筛选条在英文态才首次渲染，
- * 再切回中文仍是「待接受 1」——失败恢复路径上的往返。单号 BUG-20261205-004。 */
+ * 再切回中文仍是「待接受 1」——失败恢复路径上的往返。
+ * 输入：【接口】首读注入一次性 503 故障；【界面】离线态切英文、等轮询恢复、再切回中文。
+ * 预期：首读失败标记离线且筛选条不显示；恢复后英文筛选档与在线标记；切回中文筛选档还原。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-13 读取失败恢复后的筛选档往返', async function test_RoundTripAfterReadRecovery(t) {
   // 输入：一条待接受条目；页面首次 GET /api/board 注入一次性 503（看板暂不可读）
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)],
@@ -228,7 +252,10 @@ test('SC-BUG-004-13 读取失败恢复后的筛选档往返', async function tes
 });
 
 /** 场景：带插值的动态文案（批量菜单「已选 N 项」）在英文态出现，切回中文还原成带同一个 N 的中文，
- * 插值内容不丢。单号 BUG-20261205-004。 */
+ * 插值内容不丢。
+ * 输入：【界面】切英文勾选一行，切回中文重开批量菜单。
+ * 预期：英文计数「1 selected」；切回中文计数「已选 1 项」且勾选保持。
+ * 单号：BUG-20261205-004。 */
 test('SC-BUG-004-14 英文态动态计数切回中文保留插值', async function test_DynamicCountRoundTrip(t) {
   // 输入：两个待接受条目，切英文后勾选第一行
   const a = i_item(1), b = i_item(2);

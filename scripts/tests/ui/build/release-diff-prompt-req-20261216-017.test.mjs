@@ -63,7 +63,7 @@ async function f_requestPrompt(f, id) {
  * 声明的公开接口）、改 README.md、删 CHANGELOG.md（另有内部实现改动一处）；版本计划
  * BLD-20261216-001（2.0.3）关联条目 REQ-20261210-001；【操作】POST /api/build/release-diff/prompt
  * 请求生成。
- * 预期 1：返回 200 且 prompt 为非空字符串，含项目根路径、版本计划编号与版本号、对比基准 main 与 dev。
+ * 预期：返回 200 且 prompt 为非空字符串，含项目根路径、版本计划编号与版本号、对比基准 main 与 dev。
  * 预期 2：prompt 含三类五个文件路径及 A/M/D 变更类型标记，不含内部实现文件。
  * 预期 3：prompt 含三项分析任务（变更详情 / 用户影响 / 来源需求）、只分析不修改代码的约束、
  *          溯源方法（git diff、git log main..dev、atb commit which）与关联条目编号和标题。

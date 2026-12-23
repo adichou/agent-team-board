@@ -316,6 +316,7 @@ async function f_reportCycle(agent, owner, docs = []) {
  * 不取依赖里的嵌套实参名（BUG-20261215-017 现实现取到 Yams，--filter Yams.方法 真实工具链零匹配）。
  * 输入：【文件】f_MANIFEST_MULTILINE 的 Package.swift、登记文件 Tests/Plugin/Rules/ 下含方法
  * tupleInjectionRequiresRevocation；【命令】swift 装配为红灯；refine next 写文档后 refine done。
+ * 预期：SC-01 多行声明的目标名取自己的 name 不取依赖 product 名（下列各项逐条成立）。
  * 预期 1（基线）：refine done 核验流程成功且 Swift 用例真实经 swift test --filter 发起；
  * 预期 2：过滤实参恰为「ATBSwiftLintTests.方法」字面量，不携带依赖 product 名 Yams。
  * 单号：BUG-20261215-017（EXPECT-01）。
@@ -345,6 +346,7 @@ test('SC-01 多行声明的目标名取自己的 name 不取依赖 product 名',
  * 声明名，不取依赖 product 名（BUG-20261215-017 同一根因的合回消费点）。
  * 输入：【文件】f_MANIFEST_MULTILINE 的 Package.swift、同一 target 下两个登记文件各含一个登记
  * 方法；【命令】swift 装配为通过（✔ + 退出码 0）；loop next → claim → report → receipt → mergeback。
+ * 预期：SC-02 合回路径目标名同样取声明名（下列各项逐条成立）。
  * 预期 1（基线）：合回前验证与合回后复验通过、条目正常合回；预期 2：两个登记方法的过滤实参均恰为
  * 「ATBSwiftLintTests.方法」字面量，不携带 Yams。
  * 单号：BUG-20261215-017（EXPECT-02）。
@@ -382,6 +384,7 @@ test('SC-02 合回路径目标名同样取声明名', async function testMergeba
  *（BUG-20261215-017 现实现返回 Yams）。
  * 输入：【文件】f_MANIFEST_NO_NAME_LABEL 的 Package.swift、登记文件 Tests/SampleTests.swift
  * 含方法 tupleInjectionRequiresRevocation；【命令】swift 装配为红灯；refine done。
+ * 预期：SC-03 解析不出名字时退化为仅方法名不返回依赖名（下列各项逐条成立）。
  * 预期 1（基线）：refine done 核验流程成功；预期 2：过滤实参恰为仅方法名（无目标名前缀），
  * 不携带 Yams。
  * 单号：BUG-20261215-017（EXPECT-03）。
@@ -412,6 +415,7 @@ test('SC-03 解析不出名字时退化为仅方法名不返回依赖名', async
  * 维持取声明名，修复不得破坏单行形态（该用例修复前后都应为绿灯，不作为红灯登记）。
  * 输入：【文件】f_MANIFEST_ONELINE_PRODUCT 的 Package.swift、登记文件 Tests/Plugin/Rules/ 下含
  * 方法 tupleInjectionRequiresRevocation；【命令】swift 装配为红灯；refine done。
+ * 预期：护栏 单行声明含嵌套 product 时仍取声明名（下列各项逐条成立）。
  * 预期 1（基线）：refine done 成功且 swift test --filter 真实发起；预期 2：过滤实参恰为
  * 「AlphaTests.套件名/方法」带链字面量，不携带 Yams（BUG-20261221-011 修订：样例方法声明在
  * struct 内，实参按包裹类型链构造，「目标.方法」旧形态对 suite 用例零匹配）。

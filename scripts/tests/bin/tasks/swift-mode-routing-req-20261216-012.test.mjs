@@ -326,7 +326,7 @@ async function f_refineWorld(t, { rootParent, packageSwift, lintestSlot = null }
  * 输入：【文件】六种项目变体——①清单同时声明 litenvi-swift 与 atb-lintest 插件；②只有插件；
  * ③只有 litenvi-swift；④两个名字只出现在注释；⑤清单内容无法解析；⑥无清单的 JS 项目（含 test
  * 脚本）；各项目完成一次条目上报与合回；【命令】swift / npm 装配为通过。
- * 预期 1：变体①②全量验证恰好一次 swift package --disable-sandbox atb-lintest（项目根）且无
+ * 预期：变体①②全量验证恰好一次 swift package --disable-sandbox atb-lintest（项目根）且无
  * npm test（变体②原断言「不得判 V2」已按 REQ-20261222-003 SPEC-01 修订为已接入形态）；
  * 预期 2：变体③④全量验证均为 swift test（V1 对照由「仅 litenvi-swift」与「仅注释」承担）；
  * 预期 3：变体⑤按 swift test 执行且验证记录注明清单无法解析；预期 4：变体⑥执行 npm test、无 swift 调用。
@@ -413,7 +413,7 @@ test('SC-01 全量验证按两依赖齐备判定模式', async function testFull
  * 输入：【文件】三个项目变体分别领取分析并登记同一 code-ref-swift 引用后 refine done——①清单声明
  * 两种依赖（V2），swift 的 atb-lintest 槽装配为红灯输出；②只有 litenvi-swift（V1）；③V2 清单但
  * atb-lintest 槽装配为「Unknown option: --filter」（插件能力缺失）。
- * 预期 1：变体①核验通过且 swift 调用为 swift package --disable-sandbox atb-lintest --filter
+ * 预期：变体①核验通过且 swift 调用为 swift package --disable-sandbox atb-lintest --filter
  * DemoTests.testExample（修复前固定 swift test --filter → 断言红灯）；预期 2：变体②核验通过且
  * swift 调用为 swift test --filter DemoTests.testExample；预期 3：变体③refine done 被拒且错误
  * 提及所用入口与参数（能力缺失可定位）。
@@ -464,7 +464,7 @@ test('SC-02 完善红灯核验按模式路由', async function testRefineVerific
  * 输入：【文件】两个项目变体（V2 双依赖 / V1 仅 litenvi-swift）各播种 Tests/DemoTests/DemoTests.swift，
  * 条目 test-cases.md 登记 testExample；【命令】swift 各槽装配为通过；完成上报后 loop mergeback
  * （合回前验证在工作区、合回后复验在 dev 检出，两阶段各执行一轮；两变体各自独立世界）。
- * 预期 1：两变体合回成功；预期 2：V2 变体的合回验证 swift 调用为 swift package --disable-sandbox
+ * 预期：两变体合回成功；预期 2：V2 变体的合回验证 swift 调用为 swift package --disable-sandbox
  * atb-lintest --filter DemoTests.testExample（修复前固定 swift test → 断言红灯）；预期 3：V1 变体
  * 保持 swift test --filter DemoTests.testExample。
  * 单号：REQ-20261216-012（SPEC-05）。
@@ -504,7 +504,7 @@ test('SC-03 合回验证按受检工作区模式路由', async function testMerg
  * 输入：【文件】V2 项目（两种依赖齐备）；【命令】swift 的 atb-lintest 槽装配为——全量调用前两轮
  * 返回 ✘ testSave / ✘ testDelete（退出码 1，合回首轮与显式重跑的全量各失败一次），带 --filter 的
  * 范围调用返回通过；完成上报与合回（首轮全量失败）后执行 loop fulltest --rerun。
- * 预期 1：重跑对两个失败方法各发起一条 swift package --disable-sandbox atb-lintest --filter
+ * 预期：重跑对两个失败方法各发起一条 swift package --disable-sandbox atb-lintest --filter
  * 「目标.方法」（修复前 swift 输出不解析、不发起失败用例重跑 → 断言红灯）；预期 2：重跑后全量
  * 验证按真实结果留痕通过。
  * 单号：REQ-20261216-012（SPEC-06）。

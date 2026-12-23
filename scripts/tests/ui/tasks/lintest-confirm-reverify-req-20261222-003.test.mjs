@@ -111,6 +111,7 @@ async function f_openConfirmWorld(t, { packageSwift, swiftCalls, responses }) {
  * 输入：【文件】f_PACKAGE_LINTEST_DEP 清单、Tests/ExampleTests/ExampleTests.swift 以含单号消息入库、
  * 任务设置 testDirs 声明 Tests；【界面】任务页确认卡点「重新核验」；【命令】目标过滤实参装配为通过
  * （✔ 记录 + 退出码 0）。
+ * 预期：SC-04 确认重新核验对 atb-swift-lint 依赖项目走插件范围入口（下列各项逐条成立）。
  * 预期 1（基线）：核验任务完成且核验测试结论为通过；预期 2：swift 调用为已接入形态
  * swift package --disable-sandbox atb-lintest --filter ExampleTests，在项目根执行。
  * 单号：REQ-20261222-003（SPEC-04）。

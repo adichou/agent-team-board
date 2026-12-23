@@ -173,7 +173,7 @@ function f_loopWorld(t) {
  * 经宿主终端工具 loop next → claim → 写分析产出 → report → run receipt（并发模式上报后延迟合回）
  * → loop mergeback 串行合回，合回前验证在合回时真实发起；【命令】node 替身回 TAP ok 行 + 退出码 0，
  * npm 替身即时成功（合回后全量测试不拉真实进程）。
- * 预期 1：回执登记待合回后串行合回完成；预期 2：登记的 TS 用例按 node --import tsx --test 形态
+ * 预期：回执登记待合回后串行合回完成；预期 2：登记的 TS 用例按 node --import tsx --test 形态
  * 执行，保留测试名过滤参数、在条目工作区根执行（合回前验证按既有设计在工作区运行登记用例）；
  * 预期 3：JS 用例维持 node --test 形态（不带加载器参数），同样在条目工作区根执行。
  * 单号：REQ-20261216-009（SPEC-03）。

@@ -60,7 +60,8 @@ const f_spawnCount = (command) => liteChildProcess.t_calls().filter((c) => c.com
  * 【界面】点「重新核验」。
  * 预期：任务 done 且核验通过；node 替身收到 --test 与涉及文件、无全量 glob；npm 调用数为 0；
  * verify.test.cmd 含 node --test 与文件名。
- * 单号 REQ-20261110-002（SPEC-02 / SPEC-01）。 */
+ * 单号 REQ-20261110-002（SPEC-02 / SPEC-01）。
+ * 单号：REQ-20261110-002。 */
 test('SC-CF-01 重新核验只运行本单涉及用例', async function test_SC_CF_01_重新核验只运行本单涉及用例(t) {
   const nodeCalls = [];
   let prepared;
@@ -105,7 +106,8 @@ test('SC-CF-01 重新核验只运行本单涉及用例', async function test_SC_
  * 输入：【文件】种子 + 已入库涉及文件 + 候选未入库测试文件（?? 状态）；【命令】npm/node 替身；
  * 【界面】点「确认并继续」。
  * 预期：记录 resolved；node 替身恰一次 --test 调用且包含两个涉及文件；npm 调用数为 0。
- * 单号 REQ-20261110-002（SPEC-03 / SPEC-01）。 */
+ * 单号 REQ-20261110-002（SPEC-03 / SPEC-01）。
+ * 单号：REQ-20261110-002。 */
 test('SC-CF-02 确认并继续补交后只运行涉及用例', async function test_SC_CF_02_确认并继续补交后只运行涉及用例(t) {
   const nodeCalls = [];
   let prepared;
@@ -147,7 +149,8 @@ test('SC-CF-02 确认并继续补交后只运行涉及用例', async function te
  * 【界面】点「重新核验」。
  * 预期：任务 done 且核验通过；verify.test.skipped=true 且原因写明无涉及测试用例；
  * npm 与 node --test 均无调用；记录保持挂起（核验不隐式确认）。
- * 单号 REQ-20261110-002（SPEC-04）。 */
+ * 单号 REQ-20261110-002（SPEC-04）。
+ * 单号：REQ-20261110-002。 */
 test('SC-CF-03 无涉及用例时跳过测试复验', async function test_SC_CF_03_无涉及用例时跳过测试复验(t) {
   const nodeCalls = [];
   const f = await i_openConfirmation(t, 'develop', {
@@ -181,7 +184,8 @@ test('SC-CF-03 无涉及用例时跳过测试复验', async function test_SC_CF_
  * 防透传）；【界面】点「确认并继续」。
  * 预期：确认被拒（ok=false）且记录保持 waiting；原因文案含实际命令与退出码；
  * npm 全量路径未被调用（拦截来自涉及用例结论）。
- * 单号 REQ-20261110-002（SPEC-05）。 */
+ * 单号 REQ-20261110-002（SPEC-05）。
+ * 单号：REQ-20261110-002。 */
 test('SC-CF-04 涉及用例失败仍拦截确认', async function test_SC_CF_04_涉及用例失败仍拦截确认(t) {
   const nodeCalls = [];
   let prepared;

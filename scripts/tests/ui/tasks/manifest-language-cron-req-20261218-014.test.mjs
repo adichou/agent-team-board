@@ -98,6 +98,7 @@ async function f_waitRunSettled(f) {
  * 场景：SC-13 清单显式声明 js 但仍保留 typescript 依赖（未声明 tsx）的项目，从任务页点「立即运行」。
  * 输入：【文件】一条启用的定时任务、package.json 带 lint 脚本、devDependencies 声明 typescript、
  * atb.language 为 "js"；【命令】npm 替身与 node 替身均回应通过；【界面】任务行「立即运行」；【时钟】不推进。
+ * 预期：SC-13 显式 js 时定时任务只按 JS 栈跑覆盖率（下列各项逐条成立）。
  * 预期 1（红灯断言）：运行整体成功（现状把项目识别成 js + ts 两栈，TS 栈缺 tsx 构成不出覆盖率命令，运行失败）。
  * 预期 2：摘要不出现「覆盖率测试未运行」。
  * 预期 3：覆盖率测试段恰一次 node 调用，且不带 --import tsx（只按 JS 栈跑一次）。
@@ -130,6 +131,7 @@ test('SC-13 显式 js 时定时任务只按 JS 栈跑覆盖率', async function 
  * 从任务页点「立即运行」。
  * 输入：【文件】一条启用的定时任务、package.json 带 lint 脚本、无 typescript 依赖、atb.language 为 "ts"；
  * 【命令】npm 替身与 node 替身均回应通过；【界面】任务行「立即运行」；【时钟】不推进。
+ * 预期：SC-14 显式 ts 时定时任务按 TS 栈跑覆盖率并如实报缺 tsx（下列各项逐条成立）。
  * 预期 1（红灯断言）：运行失败（现状因清单没有 typescript 依赖只识别出 js 一栈，运行成功，声明不生效）。
  * 预期 2：摘要为「覆盖率测试未运行」并点名 tsx——如实记项目配置问题，不空转通过、不自动提 Bug。
  * 预期 3：覆盖率测试段未发起任何 node 调用（TS 栈构成不出命令时不拿 JS 栈顶替）。

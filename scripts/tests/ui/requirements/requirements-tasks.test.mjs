@@ -16,7 +16,13 @@ const f_agent = i_createMockAgent({ projectRoot: i_PROJECT_ROOT });
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
-/** 场景：AI 快捷入口资格和完善徽标跳转，已完成档无 Commit 快捷入口（批量提交流程已回退）。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260914-005（来源 quick-entry-revert-20260914-005.test.mjs）。 单号 BUG-20260911-005（来源 lane-quick-entry-commit-20260911-005.test.mjs）。 */
+/** 场景：AI 快捷入口资格和完善徽标跳转，已完成档无 Commit 快捷入口（批量提交流程已回退）。
+ * 输入：【数据】一个已接受未完善条目；【界面】切档观察快捷入口资格，点完善徽标跳转，切已完成档。
+ * 预期：默认档无候选快捷入口隐藏；已计划档无候选禁用；已接受档启用；完善徽标跳转进 AI 分析
+ * 面板；done 档无快捷入口且不发生 Commit 导航请求。
+ * 单号：REQ-20261021-001；REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）；
+ * REQ-20260914-005（来源 quick-entry-revert-20260914-005.test.mjs）；BUG-20260911-005（来源
+ * lane-quick-entry-commit-20260911-005.test.mjs）。 */
 test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async function test_SC_REQ_TASK_01_AI_快捷入口资格和完善徽标跳转(t) {
   // 输入：一个条目 REQ-20261001-001，已接受、未完善（种子写入 runtime/status 状态文件与
   // README.md 文档，下同，不再逐例重复）
@@ -47,10 +53,15 @@ test('SC-REQ-TASK-01 AI 快捷入口资格和完善徽标跳转', async function
 });
 
 /** 场景：AI 分析创建与提示词复制不受搜索影响——快捷入口就地创建任务并复制提示词（不走 gotoRuns 导航链路）。
- * 单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。
- * 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 单号 BUG-20260915-009（来源 lane-quick-entry-precise-20260915-009.test.mjs）。
- * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#refineStartUsesAllCandidatesDespiteSearch）。
- * REQ-20261207-002（列表不再随搜索收窄：搜索时列表保持全量两行）。 */
+ * 输入：【数据】两个已接受候选条目；【界面】搜「分析候选甲」（带空白）回车并勾选候选甲，点
+ * 快捷入口创建分析任务。
+ * 预期：搜索词归一进请求、命中进面板且列表保持全量两行；任务覆盖全部候选（toast「候选 2」，
+ * 不受搜索勾选收窄）；停留需求页；refine/create 恰一次且 200；提示词进剪贴板（含项目根路径）。
+ * 单号：REQ-20261021-001；REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）；
+ * REQ-20260917-001（来源 req-20260917-001.test.mjs）；BUG-20260915-009（来源
+ * lane-quick-entry-precise-20260915-009.test.mjs）；REQ-20261031-004（来源
+ * app-boundary-completion.mjs#refineStartUsesAllCandidatesDespiteSearch）；REQ-20261207-002
+ * （列表不再随搜索收窄：搜索时列表保持全量两行）。 */
 test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄', async function test_SC_REQ_TASK_02_AI_分析创建与提示词复制不受搜索勾选收窄(t) {
   // 输入：两个已接受条目 REQ-20261001-001「分析候选甲」、REQ-20261001-002「其他候选乙」，切「已接受」档
   const a = i_item(1, { status: 'accepted', title: '分析候选甲' }), b = i_item(2, { status: 'accepted', title: '其他候选乙' });
@@ -81,7 +92,13 @@ test('SC-REQ-TASK-02 AI 分析创建与提示词复制不受搜索勾选收窄',
   await expect.poll(() => i_clipboard(f), { message: "提示词进入剪贴板（含项目根路径）：() => t_clipboard(f)" }).toContain(i_PROJECT_ROOT);
 });
 
-/** 场景：AI 开发创建与提示词复制。单号 REQ-20261021-001。 单号 REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）。 单号 REQ-20260917-001（来源 req-20260917-001.test.mjs）。 */
+/** 场景：AI 开发创建与提示词复制。
+ * 输入：【数据】已计划未认领条目 + main/dev 分支的内存仓库；【界面】切已计划档点快捷入口创建
+ * 开发任务。
+ * 预期：toast「提示词已复制」且停留需求页；POST /api/batch/create 恰一次；剪贴板含项目根路径、
+ * 条目状态仍已计划。
+ * 单号：REQ-20261021-001；REQ-20260909-007（来源 lane-quick-entry-20260909-007.test.mjs）；
+ * REQ-20260917-001（来源 req-20260917-001.test.mjs）。 */
 test('SC-REQ-TASK-03 AI 开发创建与提示词复制', async function test_SC_REQ_TASK_03_AI_开发创建与提示词复制(t) {
   // 输入：一个条目 REQ-20261001-001，已计划、未认领；内存仓库初始化 main 分支并做一次初始提交，
   // 再从 main 建 dev 分支（开发任务的目标分支）
@@ -103,7 +120,11 @@ test('SC-REQ-TASK-03 AI 开发创建与提示词复制', async function test_SC_
   await expect.poll(() => i_clipboard(f), { message: "剪贴板含项目根路径；条目状态仍已计划：() => t_clipboard(f)" }).toContain(i_PROJECT_ROOT);
 });
 
-/** 场景：AI 分析启动失败可恢复。单号 REQ-20261021-001。 */
+/** 场景：AI 分析启动失败可恢复。
+ * 输入：【接口】refine/create 首次注入 503 故障；【界面】点快捷入口（失败）后再次点击重试。
+ * 预期：首次 toast 显示错误文案且按钮恢复可用；重试成功（「提示词已复制」）、refine/create
+ * 共 2 次调用。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-TASK-04 AI 分析启动失败可恢复', async function test_SC_REQ_TASK_04_AI_分析启动失败可恢复(t) {
   // 输入：一个条目 REQ-20261001-001（已接受），切「已接受」档；首次点击前注入一次性故障
   //（POST /api/refine/create 返回 503「分析任务暂不可创建」）
@@ -121,7 +142,11 @@ test('SC-REQ-TASK-04 AI 分析启动失败可恢复', async function test_SC_REQ
   assert.equal(f.requests('POST', '/api/refine/create').length, 2, 'AI 分析启动失败可恢复');
 });
 
-/** 场景：全部已完善时分析禁用。单号 REQ-20261021-001。 */
+/** 场景：全部已完善时分析禁用。
+ * 输入：【数据】已接受条目，runtime/refine/states.json 标记其完善状态 refined；【界面】切已
+ * 接受档看条目行与快捷入口。
+ * 预期：条目行显示「已完善」徽标；快捷入口（分析）禁用。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-TASK-05 全部已完善时分析禁用', async function test_SC_REQ_TASK_05_全部已完善时分析禁用(t) {
   // 输入：一个条目 REQ-20261001-001（已接受），另种 runtime/refine/states.json 标记其完善状态为
   // refined；切「已接受」档

@@ -299,6 +299,7 @@ async function f_reportCycle(agent, owner, docs = []) {
  *（atb-swift-lint 真实形态：单一测试 target、path 为 Tests、登记文件在 Tests/Plugin/Rules/ 子目录）。
  * 输入：【文件】f_MANIFEST_LINT 的 Package.swift、登记文件含方法 tupleInjectionRequiresRevocation；
  * 【命令】swift 装配为红灯；refine next 写文档后 refine done。
+ * 预期：SC-01 分析核验按 Package.swift 目标生成字面量过滤（下列各项逐条成立）。
  * 预期 1（基线）：refine done 核验流程成功且 Swift 用例真实经 swift test --filter 执行；
  * 预期 2：过滤实参携带 Package.swift 声明的 ATBSwiftLintTests 与方法名（点号连接），不携带从
  * 子目录推导的 Plugin；预期 3：每条过滤实参都是字面量形态（无 ^ $ 锚点、无正则元字符与路径分隔符）。
@@ -332,6 +333,7 @@ test('SC-01 分析核验按 Package.swift 目标生成字面量过滤', async fu
  * 作为目标名来源（该字段此前完全未被读取）。
  * 输入：【文件】无测试 target 的 Package.swift（保留 litenvi-swift 依赖）、登记文件在 Tests/Plugin/Rules/
  * 下；【设置】testing.swiftTargets 声明 ATBSwiftLintTests；【命令】swift 装配为红灯；refine done。
+ * 预期：SC-02 swiftTargets 声明作为目标名来源（下列各项逐条成立）。
  * 预期 1（基线）：refine done 成功且 swift test --filter 真实发起；预期 2：过滤实参携带声明目标
  * ATBSwiftLintTests 与方法名（点号连接），不携带从子目录推导的 Plugin；预期 3：过滤实参为字面量形态。
  * 单号：BUG-20261215-015（EXPECT-02）。
@@ -365,6 +367,7 @@ test('SC-02 swiftTargets 声明作为目标名来源', async function testRefine
  * testExample 与 testAnotherExample，Beta 目标登记同名 testExample）。
  * 输入：【文件】两个缺省布局测试 target 的 Package.swift 与两份登记文件；【命令】swift 装配为红灯；
  * refine done。
+ * 预期：SC-03 登记方法全部入参且同名方法不混淆（下列各项逐条成立）。
  * 预期 1（基线）：refine done 成功且两个目标的 swift test --filter 均真实发起；预期 2：过滤实参中能
  * 分别找到携带 AlphaTests.testExample、AlphaTests.testAnotherExample、BetaTests.testExample 的条目；
  * 预期 3：没有一条实参同时携带两个目标的同名方法（不合并混淆）；预期 4：过滤实参为字面量形态。
@@ -409,6 +412,7 @@ test('SC-03 登记方法全部入参且同名方法不混淆', async function te
  * 输入：【文件】f_MANIFEST_LINT 的 Package.swift，同一 target 下两个登记文件（Tests/Plugin/Rules/ 与
  * Tests/Config/）各含一个登记方法；【命令】swift 装配为通过（✔ + 退出码 0）；loop next → claim →
  * report → receipt → loop mergeback。
+ * 预期：SC-04 合回路径登记方法全部入参且字面量过滤（下列各项逐条成立）。
  * 预期 1（基线）：合回前验证与合回后复验通过、条目正常合回；预期 2：两个登记方法都出现在过滤实参
  * 中（各携带 ATBSwiftLintTests 与方法名的点号连接），不携带 Plugin；预期 3：没有一条实参同时携带
  * 两个方法（字面量匹配下合并必然漏跑）；预期 4：过滤实参为字面量形态。

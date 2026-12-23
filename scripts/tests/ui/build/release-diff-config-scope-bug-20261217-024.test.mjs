@@ -57,7 +57,7 @@ const f_allGroupPaths = (data) => [
  * 输入：【数据】JS 项目基线（package.json + README.md）；dev 相对 main：新增 settings.ini、db.cfg、
  * app.conf、Info.plist、app.properties、.editorconfig 六个文件并修改 README.md；【操作】创建版本
  * 计划后请求清单对比（不预先手动声明）。
- * 预期 1：六条新扩展名路径出现在配置变更分组（新增状态），不出现在 extra 候选。
+ * 预期：六条新扩展名路径出现在配置变更分组（新增状态），不出现在 extra 候选。
  * 预期 2：README.md 仍进产品文档分组（docs 规则在前自然保留）。
  * 单号：BUG-20261217-024
  */
@@ -98,7 +98,7 @@ test('SC-03 清单对比共享扩展名归配置分组且 Markdown 分组不变'
  * 提示文案不再声称「三类只列出你手动添加的文件」（EXPECT-05）。
  * 输入：【数据】项目只有 README.md，无任何清单文件；dev 相对 main：新增 settings.ini；【操作】
  * 创建版本计划后请求清单对比。
- * 预期 1：settings.ini 出现在配置变更分组，不出现在 extra 候选。
+ * 预期：settings.ini 出现在配置变更分组，不出现在 extra 候选。
  * 预期 2：stack 提示为新文案（未识别清单文件但共享扩展名自动归类仍生效）。
  * 单号：BUG-20261217-024
  */
@@ -127,7 +127,7 @@ test('SC-04 无清单文件项目自动识别共享扩展名配置', async funct
  * 输入：【数据】JS 项目基线；dev 相对 main：新增 deploy.env、certs/server.pem、
  * secret-credentials.json；【操作】先请求清单对比，再把三条路径手动补充声明为「配置变更」，
  * 重新请求清单对比。
- * 预期 1：声明前三条路径不在三类分组，也不在 extra 候选（排除在扩展名匹配前短路）。
+ * 预期：声明前三条路径不在三类分组，也不在 extra 候选（排除在扩展名匹配前短路）。
  * 预期 2：手动声明为配置后，三条路径仍不出现在配置分组或 extra（排除优先于手动声明）。
  * 单号：BUG-20261217-024
  */

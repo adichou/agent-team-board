@@ -144,6 +144,7 @@ async function f_refineWorld(t, refs) {
  * 输入：【文件】清单声明 litenvi-node 与 typescript、不写 atb 字段的 Node 项目；条目 README
  * 按编号列出规格清单，test-cases.md 有同编号条目、完整规格文字与 SC 说明块但没有引用块；
  * 设置开启 autoPlanAfterDone；【命令】refine next 写文档后 refine done --no-red-tests --reason --json。
+ * 预期：SC-02 无红灯声明加编号规格清单的 refine done 通过并留存声明（下列各项逐条成立）。
  * 预期 1（红灯断言）：refine done 退出码 0（当前实现映射逐项报「没有用例引用」、退出码非 0）。
  * 预期 2（红灯断言）：回执 result 为 done 且带 noRedTests 标记。
  * 预期 3（红灯断言）：无红灯声明按既有口径不自动转入计划（autoPlan.reason 为 no-red-tests），
@@ -170,6 +171,7 @@ test('SC-02 无红灯声明加编号规格清单的 refine done 通过并留存�
 /**
  * 场景：SC-03 引用块与无红灯声明冲突时，报错写明两条出路。
  * 输入：同 SC-02 的装配，但 test-cases.md 登记指向 .mjs 样例的引用块后提交无红灯声明。
+ * 预期：SC-03 引用块与无红灯声明冲突时报错写明两条出路（下列各项逐条成立）。
  * 预期 1（基线）：退出码非 0，报错含「去掉声明按常规核验」（既有出路）。
  * 预期 2（红灯断言）：报错同时写明「去掉引用块按无红灯声明收尾」这条出路（当前实现没有，
  * 执行者两条路各试一遍才发现被锁死）。

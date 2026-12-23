@@ -23,7 +23,7 @@ const f_REPO_ROOT = path.resolve(fileURLToPath(new URL('../../../../', import.me
  * 实现前红灯：version 恒为写死的 0.1.1（≠ package.json 的 2.0.1），且无 build 字段。
  * 输入：【界面】lite-board 装配的真实看板服务（本检出的 server.mjs，内存世界业务数据）；
  *       【接口】GET /api/health。
- * 预期 1：version 等于构建自身 package.json 的版本号（真实盘读取比对，不写死期望值字面量）；
+ * 预期：version 等于构建自身 package.json 的版本号（真实盘读取比对，不写死期望值字面量）；
  * 预期 2：build 字段在位且 build.root 等于服务构建根（本检出仓库根的真实路径）；
  * 预期 3：既有字段 port / pid / startedAt / mode 保留（mode / pid / startedAt 非空，port 为数字）。
  * 单号：BUG-20261218-013（EXPECT-01）。

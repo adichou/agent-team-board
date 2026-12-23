@@ -129,7 +129,8 @@ const f_triggerRun = (f, id) =>
  * 自动 Bug 正文「当次运行」行耗时与卡片一致；运行中不得提前写入 durationMs（EXPECT-03 口径）。
  * 单号 BUG-20261204-007（EXPECT-01）。
  * 缺陷形态（修复前）：durationMs 只含全量段（600000ms ≠ 整轮 1200000ms），卡片显示 10m0s；
- * 本单修复实现落地后本用例应转绿。 */
+ * 本单修复实现落地后本用例应转绿。
+ * 单号：BUG-20261204-006；BUG-20261204-007。 */
 test('SC-01 重跑轮耗时覆盖整轮', async function test_SC_01_rerun_round_covers_whole_duration(t) {
   await f_mockClock(t);
   const npmCalls = [];
@@ -194,7 +195,8 @@ test('SC-01 重跑轮耗时覆盖整轮', async function test_SC_01_rerun_round_
  * 预期：status ok、rerun.rounds=1、自动登记 1 条转通过 Bug 且正文带「- 转通过用例」登记行；
  * 终态 durationMs ≈ finishedAt − startedAt（±1 秒）＝900000ms。
  * 单号 BUG-20261204-007（EXPECT-01，ok 终态分支）；BUG-20261216-006（登记口径随 REQ-20261215-001 修订）。
- * 缺陷形态（修复前）：durationMs 只含全量段（600000ms ≠ 整轮 900000ms）；本单修复实现落地后应转绿。 */
+ * 缺陷形态（修复前）：durationMs 只含全量段（600000ms ≠ 整轮 900000ms）；本单修复实现落地后应转绿。
+ * 单号：REQ-20261215-001；BUG-20261204-006；BUG-20261204-007；BUG-20261216-006。 */
 test('SC-02 重跑转通过轮耗时覆盖整轮', async function test_SC_02_rerun_passed_covers_whole_duration(t) {
   await f_mockClock(t);
   const npmCalls = [];
@@ -236,7 +238,8 @@ test('SC-02 重跑转通过轮耗时覆盖整轮', async function test_SC_02_rer
  * BUG-20261204-006 口径）。
  * 预期：历史记录深比较不变（EXPECT-04）；本轮终态 durationMs ≈ finishedAt − startedAt（±1 秒）＝1200000ms。
  * 单号 BUG-20261204-007（EXPECT-04 + EXPECT-01 回归）。
- * 缺陷形态（修复前）：本轮 durationMs 只含全量段（600000ms ≠ 整轮 1200000ms）；本单修复实现落地后应转绿。 */
+ * 缺陷形态（修复前）：本轮 durationMs 只含全量段（600000ms ≠ 整轮 1200000ms）；本单修复实现落地后应转绿。
+ * 单号：BUG-20261204-006；BUG-20261204-007。 */
 test('SC-03 新口径落账不回写历史记录', async function test_SC_03_history_record_not_rewritten(t) {
   await f_mockClock(t);
   const f_OLD_RUN = {

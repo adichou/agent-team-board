@@ -124,6 +124,7 @@ async function f_openCasesTab(f, itemId) {
  * 输入：【文件】Package.swift 声明测试目标 ATBSwiftLintTests（path Tests）、Tests/ExampleTests.swift 含
  * testSave / testDelete；【界面】条目「测试用例」页签 Swift 卡点「运行」；【命令】swift 装配为
  * testSave 通过（✔ 记录 + 退出码 0）。
+ * 预期：Swift 卡可单跑且真实执行通过（下列各项逐条成立）。
  * 预期 1：Swift 卡出现「运行」按钮（修复前没有该按钮 → 断言红灯）；预期 2：点击后卡片显示绿勾、
  * 按钮恢复可再次运行；预期 3：swift 账本恰一次调用，argv 为 test --filter ATBSwiftLintTests.testSave
  * 字面量、cwd 为项目根。
@@ -156,6 +157,7 @@ test('SC-01 Swift 卡单跑按字面量实参真实运行并通过', async funct
  * 场景：SC-02 零匹配不假通过——swift 退出码 0 但输出没有该方法的 ✔/✘ 执行记录时判不通过。
  * 输入：【接口】POST /api/testing/case-run 单跑 Tests/ExampleTests.swift 的 testSave（页面「运行」
  * 同一接口）；【命令】swift 装配为退出码 0、输出无执行记录。
+ * 预期：零匹配不判通过，接口如实回传结果（下列各项逐条成立）。
  * 预期 1：接口完成运行（修复前入口直接 400 拒绝 → 断言红灯）；预期 2：passed 为 false、退出码 0 如实
  * 回传、命令携带字面量实参；预期 3：swift 账本恰一次调用。
  * 单号：BUG-20261215-018（EXPECT-03）。
@@ -182,6 +184,7 @@ test('SC-02 零匹配退出码 0 不假通过', async function testSwiftSingleRu
  * 场景：SC-03 「运行整个文件」枚举文件内全部测试方法，逐方法一条 swift test，全部通过判通过。
  * 输入：【界面】Swift 卡点「运行整个文件」；【文件】ExampleTests.swift 含 testSave / testDelete 两个
  * 测试方法；【命令】两个方法的过滤实参均装配为通过。
+ * 预期：整文件运行逐方法执行并全部通过（下列各项逐条成立）。
  * 预期 1：运行完成且全部通过（修复前 400「暂不支持」→ 断言红灯）；预期 2：卡片显示绿勾；预期 3：
  * swift 账本恰两次调用，两条 --filter 实参分别携带两个方法的字面量，cwd 均为项目根。
  * 单号：BUG-20261215-018（EXPECT-02）。
@@ -219,6 +222,7 @@ test('SC-03 整文件运行枚举文件内全部测试方法并通过', async fu
  * 场景：SC-04 整文件运行部分失败判失败且错误详情可定位——testSave 通过、testDelete 失败。
  * 输入：【界面】Swift 卡点「运行整个文件」后打开「错误详情」；【命令】testSave 装配为通过、
  * testDelete 装配为失败（✘ 记录 + 退出码 1）。
+ * 预期：部分失败判不通过且错误详情可定位（下列各项逐条成立）。
  * 预期 1：运行完成但判不通过（修复前 400「暂不支持」→ 断言红灯）；预期 2：卡片不出现绿勾、出现
  * 「错误详情」入口；预期 3：弹层能找到失败方法名与 swift test 命令。
  * 单号：BUG-20261215-018（EXPECT-04）。
@@ -256,6 +260,7 @@ test('SC-04 整文件部分失败判失败且错误详情可定位', async funct
 /**
  * 场景：SC-05 方法定位失败不执行命令——登记的方法在文件里不存在时返回定位错误，不发起 swift。
  * 输入：【接口】POST /api/testing/case-run 单跑不存在的方法 testGhost（页面「运行」同一接口）。
+ * 预期：定位失败即拒绝且不发起 swift（下列各项逐条成立）。
  * 预期 1：返回明确的「未找到方法」定位错误（修复前是「不支持单用例」拒绝文案 → 断言红灯）；预期 2：
  * swift 账本为零条调用。
  * 单号：BUG-20261215-018（EXPECT-05）。
@@ -278,6 +283,7 @@ test('SC-05 方法定位失败不执行命令', async function testSwiftRunUnkno
  * 开发阶段新增用例：随实现写出即绿）。
  * 输入：【文件】ExampleTests.swift 只含非测试辅助方法 save() / remove()（无 test 前缀、无 @Test）；
  * 【接口】POST /api/testing/case-run 整文件运行该文件（页面「运行整个文件」同一接口）。
+ * 预期：枚举不到测试方法即拒绝且不发起 swift（下列各项逐条成立）。
  * 预期 1：400 拒绝且错误指向「文件中未发现测试方法」；预期 2：swift 账本为零条调用。
  * 单号：BUG-20261215-018（EXPECT-02）。
  */

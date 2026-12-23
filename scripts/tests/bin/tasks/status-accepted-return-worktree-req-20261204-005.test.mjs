@@ -108,7 +108,8 @@ async function f_worktreeOf(agent) {
  * 预期：退出 0 并提示工作区已停放；条目回已接受、认领锁释放；工作区保留且记为已停放，停放原因写明
  * 交回分析；书签分支里有改动、工作区没有未提交改动、dev 上没有这些改动；refine next 能领到它，
  * 条目目录在停放的工作区里。
- * 单号 REQ-20261204-005（SPEC-03 有工作区分支；SPEC-02 重新领取）。 */
+ * 单号 REQ-20261204-005（SPEC-03 有工作区分支；SPEC-02 重新领取）。
+ * 单号：REQ-20261204-005。 */
 test('SC-19 有工作区的待测试条目退回已接受并停放', async function testReturnParksDirtyWorktreeAndRefineReclaims(t) {
   const { agent, human, git } = f_world(t);
   const worktree = await f_claimedReported(agent);
@@ -146,7 +147,8 @@ test('SC-19 有工作区的待测试条目退回已接受并停放', async funct
  * 输入：【Git 注入】工作区有未提交改动；停放提交（git commit）被注入失败；人工执行 atb status accepted。
  * 预期：退回成功（条目已接受、认领锁释放），输出如实说明书签未建立；工作区目录保留，改动仍是
  * 未提交文件、内容原样；dev 不变；可排除故障后重试（再次执行同一命令不报错、条目仍为已接受）。
- * 单号 REQ-20261204-005（SPEC-03 停放失败不阻断退回）。 */
+ * 单号 REQ-20261204-005（SPEC-03 停放失败不阻断退回）。
+ * 单号：REQ-20261204-005。 */
 test('SC-20 书签提交失败时退回仍完成且现场保留', async function testBookmarkCommitFailureKeepsWorktreeOnReturn(t) {
   const { agent, human, git } = f_world(t);
   const worktree = await f_claimedReported(agent);

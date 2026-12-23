@@ -102,7 +102,8 @@ async function f_spawnAtb(args) {
  * 【时钟】虚拟时钟推进跨入下一触发分钟。
  * 预期：npm 恰一次 ['test']；账本一条 ok 记录且字段齐全；页面「定时测试结果」区摘要更新。
  * 单号 REQ-20261030-001（SPEC-03 / SPEC-05）。
- * 当前红灯原因：POST /api/cron-tasks 尚不存在（定时任务整体未实现），创建状态码断言失败。 */
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（定时任务整体未实现），创建状态码断言失败。
+ * 单号：REQ-20261030-001。 */
 test('SC-CR-01 空闲时到期触发执行npm test并落账本', async function test_SC_CR_01_空闲时到期触发执行npm_test并落账本(t) {
   await f_mockClock(t);
   const calls = [];
@@ -155,7 +156,8 @@ test('SC-CR-01 空闲时到期触发执行npm test并落账本', async function 
  * 【时钟】推进 1 分钟 → 1 小时 → 1 小时（中间在解除在途）。
  * 预期：首次与二次到点均零运行、deferrals 逐条留痕且 nextAttemptAt=触发分钟+N 小时；解除后运行成功。
  * 单号 REQ-20261030-001（SPEC-07）。
- * 当前红灯原因：POST /api/cron-tasks 尚不存在（空闲判定与延后依赖定时任务能力），创建状态码断言失败。 */
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（空闲判定与延后依赖定时任务能力），创建状态码断言失败。
+ * 单号：REQ-20261001-001；REQ-20261030-001。 */
 test('SC-CR-02 在途时按小时延后留痕解除后触发', async function test_SC_CR_02_在途时按小时延后留痕解除后触发(t) {
   await f_mockClock(t);
   const calls = [];
@@ -207,7 +209,8 @@ test('SC-CR-02 在途时按小时延后留痕解除后触发', async function te
  * 预期：运行挂起期间 claim 非零退出 + stdout 等待提示 + 条目保持 planned；跑完后 claim 退出 0 且
  * 状态 in-progress（认领锁产生）。
  * 单号 REQ-20261030-001（SPEC-07 反向互斥）。
- * 当前红灯原因：POST /api/cron-tasks 尚不存在（领取互斥依赖定时运行），创建状态码断言失败。 */
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（领取互斥依赖定时运行），创建状态码断言失败。
+ * 单号：REQ-20261209-001；REQ-20261001-001；REQ-20261030-001。 */
 test('SC-CR-03 定时运行期间领取等待跑完恢复', async function test_SC_CR_03_定时运行期间领取等待跑完恢复(t) {
   await f_mockClock(t);
   const calls = [];
@@ -249,7 +252,8 @@ test('SC-CR-03 定时运行期间领取等待跑完恢复', async function test_
  * 输入：【文件】种子已计划条目；【命令】npm 替身挂起；【界面】定时任务页签 → 终止 → 确认对话框终止。
  * 预期：账本 aborted 且留痕含「已人工终止」；终止后 claim 退出 0。
  * 单号 REQ-20261030-001（SPEC-08）。
- * 当前红灯原因：POST /api/cron-tasks 尚不存在（终止入口依赖定时任务能力），创建状态码断言失败。 */
+ * 当前红灯原因：POST /api/cron-tasks 尚不存在（终止入口依赖定时任务能力），创建状态码断言失败。
+ * 单号：REQ-20261030-001。 */
 test('SC-CR-07 运行中人工终止后等待任务可开始', async function test_SC_CR_07_运行中人工终止后等待任务可开始(t) {
   await f_mockClock(t);
   const calls = [];
@@ -285,7 +289,12 @@ test('SC-CR-07 运行中人工终止后等待任务可开始', async function te
   assert.equal(state.status, 'in-progress', '终止后领取应正常认领');
 });
 
-/** 场景：SC-CR-11 历史满额后先延后再运行；预期两组都裁最旧，累计裁剪数增加且有时间留痕。 单号：REQ-20261030-001 */
+/** 场景：SC-CR-11 历史满额后先延后再运行——两组历史都裁最旧，累计裁剪数增加且有时间留痕。
+ * 输入：【数据】运行历史 50 条满额、延后历史 100 条满额、已有裁剪计数与在途挂起；【命令】全量
+ * 通过 TAP；【时钟】推进到触发分钟与重试时刻。
+ * 预期：延后再启动分两次裁剪——延后裁掉最旧（累计 +1）、运行裁掉最旧（累计 +1），两类历史各
+ * 保持上限条数，最近裁剪时间更新。
+ * 单号：REQ-20261030-001 */
 test('SC-CR-11 账本超出保留上限时裁最旧并留痕', async function test_SC_CR_11_账本超出保留上限时裁最旧并留痕(t) {
   await f_mockClock(t);
   const calls = [];
@@ -316,7 +325,12 @@ test('SC-CR-11 账本超出保留上限时裁最旧并留痕', async function te
   assert.ok(Date.parse(ledger.trimmed.lastTrimmedAt) >= f_FIRST_DUE, '更新最近裁剪时间');
 });
 
-/** 场景：SC-CT-05 在途时到点与再次延后；预期显示原因/下次时间而非运行中，停用取消待重试。 单号：REQ-20261030-001 */
+/** 场景：SC-CT-05 在途时到点与再次延后——任务行显示原因 / 下次时间而非运行中，停用取消待重试。
+ * 输入：【数据】一条启用定时任务与在途挂起；【界面】任务行观察两次延后与停用操作；【时钟】推进
+ * 触发与重试时刻。
+ * 预期：行显示「已延后」、挂起原因与下次尝试时间，无终止按钮；重复被阻塞计数「2 次」且下次
+ * 时间顺延一小时；停用后提示消失、停用持久化、到点不再运行、不再追加延后尝试。
+ * 单号：REQ-20261030-001 */
 test('SC-CT-05 到点被延后时的任务行', async function test_SC_CT_05_到点被延后时的任务行(t) {
   await f_mockClock(t);
   const calls = [];
@@ -345,7 +359,13 @@ test('SC-CT-05 到点被延后时的任务行', async function test_SC_CT_05_到
   assert.equal(f_readJson(f, f_RUNS_FILE).deferrals.length, 2, '停用后不再追加延后尝试');
 });
 
-/** 场景：SC-TP-01 定时测试挂起期间查看分析/开发页签；预期提示等待、终止需确认、取消不终止，运行结束提示解除。 单号：REQ-20261030-001 */
+/** 场景：SC-TP-01 定时测试挂起期间查看分析 / 开发页签——提示等待、终止需确认、取消不终止，
+ * 运行结束提示解除。
+ * 输入：【数据】一条启用定时任务，运行挂在挂起窗口；【界面】分析 / 开发两面板查看提示并尝试
+ * 终止（确认框取消），放行运行结束后再看两面板。
+ * 预期：两面板均提示定时测试运行中并明确等待；终止需二次确认、取消不终止；运行结束后等待提示
+ * 解除、终止入口不残留。
+ * 单号：REQ-20261030-001 */
 test('SC-TP-01 定时测试运行期间AI面板的提示', async function test_SC_TP_01_定时测试运行期间AI面板的提示(t) {
   await f_mockClock(t);
   const calls = [];

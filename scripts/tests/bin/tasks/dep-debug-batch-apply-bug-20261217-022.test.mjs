@@ -116,7 +116,7 @@ function f_settingsDeps(w) {
  * 只把「本条 --no-save 参数里的库」做成链接。
  * 操作：atb deps debug demo-lib-a --on → atb deps debug demo-lib-b --on，独立观测 npm 账本、链接态与
  * 任务设置。
- * 预期 1：两条命令都成功（退出码 0）。
+ * 预期：两条命令都成功（退出码 0）。
  * 预期 2：第二条 npm 命令同时带两个开发目录（先 A 后 B）。
  * 预期 3：两个库在 node_modules 下都是符号链接。
  * 预期 4：任务设置里两个库都记为 true。
@@ -148,7 +148,7 @@ test('SC-01 先后打开两个库后两个都是本地链接', async function te
  * B 的链接也被换回。
  * 输入：任务设置 demo-lib-a、demo-lib-b 均为 true；node_modules 下两个库都是链接。
  * 操作：atb deps debug demo-lib-a --off。
- * 预期 1：命令成功（退出码 0）。
+ * 预期：命令成功（退出码 0）。
  * 预期 2：恰好一条 npm 命令，且是只带 demo-lib-b 开发目录的 install --no-save。
  * 预期 3：demo-lib-a 不再是链接，demo-lib-b 仍是链接。
  * 预期 4：任务设置 demo-lib-a 为 false、demo-lib-b 为 true。
@@ -181,7 +181,7 @@ test('SC-02 关闭一个库不影响另一个已打开的库', async function te
  * 输入：任务设置 demo-lib-a 为 true 且 A 已是链接；npm 替身对 demo-lib-b 建不成链接（命令仍成功
  * 退出，A 照常是链接）。
  * 操作：atb deps debug demo-lib-b --on。
- * 预期 1：非 0 退出，说明含 demo-lib-b、含「失败」、含手动命令 npm install --no-save。
+ * 预期：非 0 退出，说明含 demo-lib-b、含「失败」、含手动命令 npm install --no-save。
  * 预期 2：任务设置里 demo-lib-a 仍为 true、demo-lib-b 未记为 true。
  * 单号：BUG-20261217-022（EXPECT-04）
  */

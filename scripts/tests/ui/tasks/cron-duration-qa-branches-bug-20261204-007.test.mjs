@@ -227,7 +227,8 @@ const f_globalRegion = (f) => f.page.locator('#globalPanel [aria-label="定时�
  * 输入：【命令】npm 替身挂起全量后以通过 TAP、退出码 0 放行；【时钟】全量推进 10 分钟。
  * 预期：终态 ok、不重跑、不提 Bug；durationMs＝600000ms，与 finishedAt − startedAt 相差不超过 1 秒；
  * 全局面板摘要卡「耗时」显示 10m0s（页面 zh 往返翻译渲染为「10m0 秒」）。
- * 单号 BUG-20261204-007（EXPECT-02）。 */
+ * 单号 BUG-20261204-007（EXPECT-02）。
+ * 单号：BUG-20261204-007。 */
 test('SC-QA-01 全量直接通过的一轮耗时等于全量阶段', async function test_SC_QA_01_pass_without_rerun_duration(t) {
   await f_mockClock(t);
   const npmGate = [];
@@ -257,7 +258,8 @@ test('SC-QA-01 全量直接通过的一轮耗时等于全量阶段', async funct
  * 先跑一轮失败重跑（整轮 20 分钟），再跑一轮全量通过（10 分钟），让第一轮进入历史行。
  * 输入：【命令】npm 替身两轮挂起；重跑替身两轮仍失败；【时钟】各阶段推进；【界面】任务页定时页签、全局面板、复制按钮。
  * 预期：任务行「最近一次」含耗时 20m0；历史行（第一轮）耗时 20m0；复制文本「耗时：10m0s」与最新摘要卡一致。
- * 单号 BUG-20261204-007（EXPECT-01 显示点 2、3）。 */
+ * 单号 BUG-20261204-007（EXPECT-01 显示点 2、3）。
+ * 单号：BUG-20261204-007。 */
 test('SC-QA-02 任务行历史行与复制文本显示整轮耗时', async function test_SC_QA_02_display_points_show_whole_duration(t) {
   await f_mockClock(t);
   const npmGate = [];
@@ -301,7 +303,8 @@ test('SC-QA-02 任务行历史行与复制文本显示整轮耗时', async funct
  * 输入：【命令】npm 替身挂起全量（失败 TAP）、重跑替身挂起不放行；【时钟】全量 10 分钟 + 重跑 5 分钟。
  * 预期：运行中账本 durationMs 为空；全局面板摘要卡「耗时」显示「—」（不会显示只含全量段的 10m0s）；
  * 全局接口的最近一次展示面 durationMs 为 null。
- * 单号 BUG-20261204-007（EXPECT-03）。 */
+ * 单号 BUG-20261204-007（EXPECT-03）。
+ * 单号：BUG-20261204-007。 */
 test('SC-QA-03 重跑挂起期间不显示偏小的固定耗时', async function test_SC_QA_03_running_shows_no_misleading_duration(t) {
   await f_mockClock(t);
   const npmGate = [];
@@ -336,7 +339,8 @@ test('SC-QA-03 重跑挂起期间不显示偏小的固定耗时', async function
  * 输入：【命令】npm 替身挂起全量（失败 TAP）；重跑替身挂起且始终不放行；【时钟】全量 10 分钟 + 每轮重跑 10 分钟。
  * 预期：两轮重跑都因超时收口、终态 failed；durationMs＝1800000ms，与 finishedAt − startedAt 相差不超过 1 秒
  *（超时收口的路径同样要把重跑段计入）。
- * 单号 BUG-20261204-007（EXPECT-01，重跑超时分支）。 */
+ * 单号 BUG-20261204-007（EXPECT-01，重跑超时分支）。
+ * 单号：BUG-20261204-006；BUG-20261204-007。 */
 test('SC-QA-04 重跑超时收口的一轮耗时覆盖整轮', async function test_SC_QA_04_rerun_timeout_covers_whole_duration(t) {
   await f_mockClock(t);
   const npmGate = [];
@@ -367,7 +371,8 @@ test('SC-QA-04 重跑超时收口的一轮耗时覆盖整轮', async function te
  * 推进 10 分钟。
  * 预期：终态 failed、测试未运行、自动提 1 条 Bug；durationMs 与 finishedAt − startedAt 相差不超过 1 秒；
  * 自动 Bug 正文「当次运行」行耗时与账本 durationMs 相差不超过 1 秒。
- * 单号 BUG-20261204-007（EXPECT-01，lint 失败提 Bug 分支）。 */
+ * 单号 BUG-20261204-007（EXPECT-01，lint 失败提 Bug 分支）。
+ * 单号：REQ-20261218-006；BUG-20261204-007。 */
 test('SC-QA-05 lint失败自动提Bug的一轮耗时与账本一致', async function test_SC_QA_05_lint_failure_duration_matches_ledger(t) {
   await f_mockClock(t);
   const npmGate = [];
@@ -400,7 +405,8 @@ test('SC-QA-05 lint失败自动提Bug的一轮耗时与账本一致', async func
  * 测试段推进 10 分钟。
  * 预期：终态 failed、自动提 1 条 Bug；durationMs 与 finishedAt − startedAt 相差不超过 1 秒；
  * 自动 Bug 正文「当次运行」行耗时与账本 durationMs 相差不超过 1 秒。
- * 单号 BUG-20261204-007（EXPECT-01，输出截断提 Bug 分支）。 */
+ * 单号 BUG-20261204-007（EXPECT-01，输出截断提 Bug 分支）。
+ * 单号：BUG-20261201-003；REQ-20261218-006；BUG-20261204-007。 */
 test('SC-QA-06 输出截断自动提Bug的一轮耗时与账本一致', async function test_SC_QA_06_truncated_output_duration_matches_ledger(t) {
   await f_mockClock(t);
   const npmGate = [];
@@ -428,7 +434,8 @@ test('SC-QA-06 输出截断自动提Bug的一轮耗时与账本一致', async fu
  * 驱动：旧形态注入点为「npm test 启动失败」，两段编排后启动失败落在覆盖率命令段）。
  * 输入：【命令】栈命令替身挂起覆盖率测试段后直接发 error 事件（启动失败）；【时钟】固定纪元。
  * 预期：终态 failed、测试未运行、不提 Bug；durationMs 与 finishedAt − startedAt 相差不超过 1 秒（不为负、不为空）。
- * 单号 BUG-20261204-007（EXPECT-01 边界，启动失败分支）。 */
+ * 单号 BUG-20261204-007（EXPECT-01 边界，启动失败分支）。
+ * 单号：REQ-20261218-006；BUG-20261204-007。 */
 test('SC-QA-07 覆盖率命令启动失败的一轮耗时与账本一致', async function test_SC_QA_07_spawn_error_duration_matches_ledger(t) {
   await f_mockClock(t);
   const npmGate = [];
@@ -455,7 +462,8 @@ test('SC-QA-07 覆盖率命令启动失败的一轮耗时与账本一致', async
  * 【界面】任务行「终止」→ 对话框确认；终止后才放行重跑闸门。
  * 预期：终止时账本记 aborted，durationMs＝900000ms（终止时刻 − 开始时刻，终止前的实际时长）；
  * 迟到的重跑结果放行后记录逐字段不变（durationMs 不被改写、状态不变、不产生新运行）。
- * 单号 BUG-20261204-007（README「已人工终止的轮次沿用现有 aborted 落账值」+ EXPECT-03）。 */
+ * 单号 BUG-20261204-007（README「已人工终止的轮次沿用现有 aborted 落账值」+ EXPECT-03）。
+ * 单号：BUG-20261204-007。 */
 test('SC-QA-08 重跑期间人工终止后迟到结果不改写耗时', async function test_SC_QA_08_abort_during_rerun_keeps_aborted_duration(t) {
   await f_mockClock(t);
   const npmGate = [];
@@ -491,7 +499,8 @@ test('SC-QA-08 重跑期间人工终止后迟到结果不改写耗时', async fu
  * 场景：整轮跨越 UTC 零点（开始 23:55，重跑结束后已次日）的失败重跑转通过轮。
  * 输入：【时钟】纪元 2026-12-04T23:55:00.000Z；全量 10 分钟 + 重跑 5 分钟；【命令】npm / 重跑替身挂起。
  * 预期：终态 ok；finishedAt 落在次日；durationMs＝900000ms，与 finishedAt − startedAt 相差不超过 1 秒（跨天不重置、不少算）。
- * 单号 BUG-20261204-007（EXPECT-01，时钟跨天边界）。 */
+ * 单号 BUG-20261204-007（EXPECT-01，时钟跨天边界）。
+ * 单号：BUG-20261204-007。 */
 test('SC-QA-09 跨天的一轮耗时覆盖整轮', async function test_SC_QA_09_cross_midnight_covers_whole_duration(t) {
   await f_mockClock(t, Date.parse('2026-12-04T23:55:00.000Z'));
   const npmGate = [];
@@ -515,7 +524,8 @@ test('SC-QA-09 跨天的一轮耗时覆盖整轮', async function test_SC_QA_09_
  * 输入：【命令】npm 替身挂起全量（两条失败）；重跑替身四组依次挂起，各推进 5 分钟后放行（仍失败）。
  * 预期：共四组重跑、两轮；终态 failed；durationMs＝2400000ms（全量 10 分 + 四组重跑各 5 分），
  * 与 finishedAt − startedAt 相差不超过 1 秒（分组重跑的每组耗时都计入）。
- * 单号 BUG-20261204-007（EXPECT-01，多文件分组重跑分支）。 */
+ * 单号 BUG-20261204-007（EXPECT-01，多文件分组重跑分支）。
+ * 单号：BUG-20261204-007。 */
 test('SC-QA-10 多文件分组重跑的一轮耗时覆盖整轮', async function test_SC_QA_10_multi_file_rerun_covers_whole_duration(t) {
   await f_mockClock(t);
   const npmGate = [];

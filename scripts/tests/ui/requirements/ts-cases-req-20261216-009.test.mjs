@@ -111,6 +111,7 @@ function f_stubNode(t, calls, { stdout = `ok 1 - ${f_CASE_NAME}\n`, status = 0 }
  * 场景：SC-01 code-ref-js 引用块指向 .ts 文件时，看板「测试用例」页签引用卡定位到具名用例并展示
  * 源码切片、出现「运行」按钮。输入：【文件】项目 tests/ui/home.test.ts（真实 TS 语法）与 package.json；
  * 【界面】条目「测试用例」页签打开登记的 TS 引用卡。
+ * 预期：TS 引用卡定位到具名用例并展示源码切片与运行按钮（下列各项逐条成立）。
  * 预期 1：卡片渲染源码切片、不出现引用错误（现状解析报「扩展名与语言不符」→ 断言红灯）；
  * 预期 2：解析到具名用例后卡片出现「运行」按钮。
  * 单号：REQ-20261216-009（SPEC-01）。
@@ -138,6 +139,7 @@ test('SC-01 TS 引用卡定位并展示源码切片', async function testTsCardR
  * 场景：SC-02 项目清单声明 tsx 时，单条运行按 node --import tsx --test 形态真实执行并按 TAP 判定
  * 通过。输入：【接口】POST /api/testing/case-run 单跑 tests/ui/home.test.ts 的具名用例（页面「运行」
  * 同一接口）；【文件】package.json devDependencies 声明 tsx；【命令】node 替身回 TAP ok 行 + 退出码 0。
+ * 预期：TS 单条运行按 node --import tsx --test 形态执行并按 TAP 判定（下列各项逐条成立）。
  * 预期 1：运行完成（现状按 JS 解析 400「扩展名与语言不符」→ 断言红灯）；预期 2：node 账本恰一次
  * 调用，argv 为 node --import tsx --test --test-name-pattern <精确表达式> <文件绝对路径>、cwd 为
  * 项目根；预期 3：通过判定与退出码按实际执行回传。
@@ -171,6 +173,7 @@ test('SC-02 TS 单条运行按默认推断带 tsx 执行', async function testTs
 /**
  * 场景：SC-05 任务设置「测试运行器」分区新增 TypeScript 测试命令字段，保存后原样读回、既有分区
  * 字段不受影响。输入：【接口】POST /api/tasks/settings 保存带 tsTestCommand 的 testing 分区后 GET 读回。
+ * 预期：TypeScript 测试命令声明保存后原样读回（下列各项逐条成立）。
  * 预期 1：保存响应回带该字段（现状未知字段被静默丢弃 → 断言红灯）；预期 2：重新读取原样返回
  * （真实落盘）；预期 3：既有分区字段不被丢弃。
  * 单号：REQ-20261216-009（SPEC-05）。REQ-20261218-001 修订：pythonCommand 随「删除 Python
@@ -202,6 +205,7 @@ test('SC-05 TypeScript 测试命令声明保存后原样读回', async function 
  * 「跳过：没有对应运行器」。输入：【文件】项目 package.json 未声明 tsx、任务设置 testDirs 声明
  * tests/ui 且 tsTestCommand 声明 node --import tsx --test、TS 用例以含单号消息提交；【界面】确认页
  * 点「重新核验」；【命令】node 替身回 TAP ok 行 + 退出码 0。
+ * 预期：确认复验对 TS 文件消费声明命令并识别用例进度（下列各项逐条成立）。
  * 预期 1：核验实际运行 TS 文件而非整体跳过（现状 .ts 无运行器被跳过 → 断言红灯）；预期 2：node
  * 组按声明命令形态在项目根执行该文件；预期 3：用例进度识别为 1 条全过、.ts 不进跳过清单。
  * 单号：REQ-20261216-009（SPEC-04）。
@@ -267,6 +271,7 @@ test('SC-04 确认复验对 TS 文件消费声明命令并识别进度', async f
  * 场景：SC-06 显式声明与清单推断都不可用（未声明 tsx）时，单条运行按「无法运行」明确报错，点名
  * 缺少 tsx 加载器与受影响文件，不执行任何命令。输入：【接口】POST /api/testing/case-run 单跑 .ts
  * 用例；【文件】package.json 不声明 tsx、任务设置不声明 TS 命令。
+ * 预期：缺 tsx 加载器时明确报错且不执行命令（下列各项逐条成立）。
  * 预期 1：拒绝运行且错误点名 tsx 与受影响文件（现状报「扩展名与语言不符」→ 断言红灯）；预期 2：
  * 不执行任何命令、不判通过。
  * 单号：REQ-20261216-009（SPEC-06）。

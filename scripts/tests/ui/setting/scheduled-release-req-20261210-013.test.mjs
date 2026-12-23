@@ -22,7 +22,7 @@ async function f_openSettings(t, options = {}) {
 /** 场景：设置页新增「定时发布」分区（SC-1）——左栏入口、单屏面板与默认配置（启用=开、
  * 周期=每 1 周、触发时刻说明）。实现前红灯：左栏没有「定时发布」按钮，面板不存在。
  * 输入：已初始化看板（无种子条目），从真实页面进入设置页。
- * 预期 1：左栏「设置分区」导航出现「定时发布」按钮，点击切入单屏面板（settings-schedule 可见）。
+ * 预期：左栏「设置分区」导航出现「定时发布」按钮，点击切入单屏面板（settings-schedule 可见）。
  * 预期 2：面板内「启用定时发布」复选开关默认勾选（开启）。
  * 预期 3：面板内「发布周期」下拉默认选中「每 1 周」，且提供每 2 / 3 / 4 周选项（最长 4 周）。
  * 预期 4：面板展示固定说明「每周六 09:00（看板所在机器当地时间）自动创建发布计划」。
@@ -60,7 +60,7 @@ test('SC-SR-01 设置页定时发布分区与默认配置', async function testS
  * 无法操作保存。
  * 输入：进入设置页 → 「定时发布」面板 → 周期改为「每 4 周」→ 点「保存」→ 切到「需求」视图
  * 再回「设置」（触发面板重新渲染）。
- * 预期 1：保存后就近状态反馈出现「已保存」。
+ * 预期：保存后就近状态反馈出现「已保存」。
  * 预期 2：settings.json 出现 scheduledRelease 分区且为 { enabled: true, intervalWeeks: 4 }。
  * 预期 3：重新渲染后的面板回显周期=每 4 周、开关仍开启。
  * 单号：REQ-20261210-013（SC-2）
@@ -99,7 +99,7 @@ test('SC-SR-02 保存周期并持久化回显', async function testScheduledRele
  * 可读错误），不产生半截配置，既有分区不受影响。实现前红灯：服务端忽略未知分区返回 200。
  * 输入：种子 refine.autoPlanAfterDone=true 的设置；POST /api/tasks/settings 携带
  * scheduledRelease.intervalWeeks=5。
- * 预期 1：响应 400，错误说明非空。
+ * 预期：响应 400，错误说明非空。
  * 预期 2：settings.json 不落 scheduledRelease 分区（整体拒绝，无半截配置）。
  * 预期 3：既有分区 refine.autoPlanAfterDone 保持 true。
  * 单号：REQ-20261210-013（SC-11）
