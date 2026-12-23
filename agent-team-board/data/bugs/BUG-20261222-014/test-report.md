@@ -34,8 +34,16 @@ ok 4 - SC-04 删除遇主仓被改时保留主仓内容并明确透出
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-23T11:37:17.952Z · /Users/adichou/Documents/src/agent-team-board · fd4989b887dbba1aaa87db885cc1b59d4614d617 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-23T11:37:18.983Z · /Users/adichou/Documents/src/agent-team-board · fd4989b887dbba1aaa87db885cc1b59d4614d617 · `node --test --test-name-pattern ^(?:SC-01 主仓续写后重试按合并受理放行并完成清理|SC-02 不相交改写后重试把干净合并结果写回主仓|SC-03 冲突失败给可操作指引且人工合并后重试收敛|SC-04 删除遇主仓被改时保留主仓内容并明确透出)$ scripts/tests/bin/agent/cleanup-merge-retry-bug-20261222-014.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 主仓续写后重试按合并受理放行并完成清理
+ok 2 - SC-02 不相交改写后重试把干净合并结果写回主仓
+ok 3 - SC-03 冲突失败给可操作指引且人工合并后重试收敛
+ok 4 - SC-04 删除遇主仓被改时保留主仓内容并明确透出
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-014/1798025699726-ae1a8013`。
