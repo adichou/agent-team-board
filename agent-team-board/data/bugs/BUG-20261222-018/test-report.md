@@ -31,8 +31,13 @@ ok 1 - SC-01 条目工作区布局下依赖调试世界可装配并执行命令
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-23T11:05:52.091Z · /Users/adichou/Documents/src/agent-team-board · 75c2da303be1bca11f16fed98e67b088246cc4aa · `node --test --test-name-pattern ^(?:SC-01 条目工作区布局下依赖调试世界可装配并执行命令)$ scripts/tests/bin/tasks/dep-debug-world-worktree-bug-20261222-018.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 条目工作区布局下依赖调试世界可装配并执行命令
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-018/1798023773600-745614a3`。
