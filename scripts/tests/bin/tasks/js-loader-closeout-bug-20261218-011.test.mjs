@@ -19,6 +19,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_ID = 'REQ-20261218-901'; // 夹具本地条目号（隔离假世界，不与真实条目相关）
@@ -100,7 +101,9 @@ function f_loopWorld(t) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261222-017）：工作区布局下依赖
+  // 在存放根 node_modules 链接里，清单不含该链接会被内存卷遮住，依赖检查误报缺失。
+  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
   t_installGit();

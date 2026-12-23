@@ -210,6 +210,8 @@ async function f_refineWorld(t, { packageSwift, seedFiles, refs, filter }) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
+  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261222-017）：工作区布局下依赖
+  // 在存放根 node_modules 链接里，清单不含该链接会被内存卷遮住，依赖检查误报缺失。
   fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
@@ -267,6 +269,8 @@ function f_loopWorld(t, { packageSwift, seedFiles, slots = {} }) {
     fs.t_unmock();
     fs.rmSync(f_ROOT, { recursive: true, force: true });
   });
+  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261222-017）：工作区布局下依赖
+  // 在存放根 node_modules 链接里，清单不含该链接会被内存卷遮住，依赖检查误报缺失。
   fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
   child.t_mock();
   t_installOs();
