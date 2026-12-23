@@ -50,8 +50,32 @@ ok 2 - SC-05 重新核验零匹配不得按通过写回
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-23T01:33:16.323Z · /Users/adichou/Documents/src/agent-team-board · e0ff5fd1d42febb8c7ca93353ced54d1bb3c17ec · `node --test --test-name-pattern ^(?:SC-01 分析核验对 atb-swift-lint 依赖项目走插件范围入口|SC-02 合回验证对 atb-swift-lint 依赖项目走插件范围入口|SC-06 全量失败重跑对 atb-swift-lint 依赖项目走插件范围入口|SC-07 汇总不能冒充登记用例的执行证据|SC-08 合回失败结论分类编译失败|SC-09 合回失败结论分类断言失败|SC-10 插件拒绝范围契约分类能力缺失且不回退)$ scripts/tests/bin/tasks/lintest-range-req-20261222-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分析核验对 atb-swift-lint 依赖项目走插件范围入口
+ok 2 - SC-02 合回验证对 atb-swift-lint 依赖项目走插件范围入口
+ok 3 - SC-06 全量失败重跑对 atb-swift-lint 依赖项目走插件范围入口
+ok 4 - SC-07 汇总不能冒充登记用例的执行证据
+ok 5 - SC-08 合回失败结论分类编译失败
+ok 6 - SC-09 合回失败结论分类断言失败
+ok 7 - SC-10 插件拒绝范围契约分类能力缺失且不回退
+````
+
+- 2026-12-23T01:33:24.994Z · /Users/adichou/Documents/src/agent-team-board · e0ff5fd1d42febb8c7ca93353ced54d1bb3c17ec · `node --test --test-name-pattern ^(?:SC-03 手动测试卡单跑走插件范围入口)$ scripts/tests/ui/requirements/lintest-manual-run-req-20261222-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 手动测试卡单跑走插件范围入口
+````
+
+- 2026-12-23T01:33:29.762Z · /Users/adichou/Documents/src/agent-team-board · e0ff5fd1d42febb8c7ca93353ced54d1bb3c17ec · `node --test --test-name-pattern ^(?:SC-04 确认重新核验对 atb-swift-lint 依赖项目走插件范围入口|SC-05 重新核验零匹配不得按通过写回)$ scripts/tests/ui/tasks/lintest-confirm-reverify-req-20261222-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 确认重新核验对 atb-swift-lint 依赖项目走插件范围入口
+ok 2 - SC-05 重新核验零匹配不得按通过写回
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261222-003/1797988548372-9d3359df`。
