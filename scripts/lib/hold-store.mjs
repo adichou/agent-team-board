@@ -305,5 +305,15 @@ export function i_readHoldAnswersFile(dataDir, itemId) {
   if (!Object.keys(answers).length) {
     throw new i_AtbError('问题文件格式不合法：未解析出任何问题答复（每题一节：## 问题ID，其下「答复：」一行，必要时「补充说明：」一行）');
   }
-  return { ok: true, itemId, file, answers };
+  // BUG-20261222-009：逐题逐栏按保存同口径（f_cleanText 去首尾空白后的码点数）量长度，超长处随
+  // 读取响应返回（题号 / 栏名 / 实际字数 / 上限），前端「加载答案」回填时即时提示——把「哪一栏超了」
+  // 提前到加载时刻；保存校验本身不变（仍作兜底护栏）。上限常量以 hold-states.mjs 为唯一来源。
+  const overruns = [];
+  for (const [id, v] of Object.entries(answers)) {
+    const answerLen = f_clipped(v.answer);
+    if (answerLen > i_HOLD_ANSWER_MAX_CHARS) overruns.push({ id, field: 'answer', length: answerLen, limit: i_HOLD_ANSWER_MAX_CHARS });
+    const noteLen = f_clipped(v.note);
+    if (noteLen > i_HOLD_TEXT_MAX_CHARS) overruns.push({ id, field: 'note', length: noteLen, limit: i_HOLD_TEXT_MAX_CHARS });
+  }
+  return { ok: true, itemId, file, answers, overruns };
 }

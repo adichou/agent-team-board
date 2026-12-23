@@ -2732,9 +2732,12 @@ function f_holdAutoGrow(ta) {
   ta.style.height = `${ta.scrollHeight}px`;
 }
 
+// BUG-20261222-009：反馈区改经 innerText 写入——\n 会被浏览器转成 <br>，每行成为独立文本节点，
+// 外置翻译层（整节点整句命中）才能对多行消息逐行命中动态词条（textContent 整串匹配会漏译多行）；
+// 单行消息行为与原 textContent 一致。
 function f_holdPanelMsg(text, isErr = false) {
   const i_el = f_$('#holdPanelMsg');
-  i_el.textContent = text;
+  i_el.innerText = text;
   i_el.classList.toggle('err', isErr);
 }
 
@@ -3010,7 +3013,9 @@ function f_confirmPanelMsg(text, isErr = false) {
   const i_el = f_$('#confirmPanelMsg');
   // 首次打开时表单尚未渲染，消息节点不存在，不应阻断详情加载。
   if (!i_el) return;
-  i_el.textContent = text;
+  // BUG-20261222-009：改经 innerText 写入，多行消息按行成节点（与 f_holdPanelMsg 同口径，
+  // 供外置翻译层逐行命中动态词条）；单行消息行为与原 textContent 一致。
+  i_el.innerText = text;
   i_el.classList.toggle('err', isErr);
 }
 
@@ -3215,7 +3220,10 @@ function f_bindConfirmFormActions(d) {
     const tail = d.answerFile ? [
       '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板）：',
       `问题文件（绝对路径）：${d.answerFile}`,
-      '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行，必要时加「补充说明：」一行。',
+      // BUG-20261222-009：行内写明两栏字数上限（与 confirm-store 保存校验同口径，两栏同为 400 字，
+      // 无需归属引导）——Agent 按提示词作答时即可预判字数，不再等保存才被拦；保持单行、保持本行
+      // 为提示词全文最后一行（REQ-20261203-004 SC-AF-07 契约不变）。
+      '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行（≤400 字），必要时加「补充说明：」一行（≤400 字）。',
     ].join('\n') : null;
     return f_copyPanelQuestions(f_$('#confirmPanelTitle').textContent, d.background, questions, tail);
   });
@@ -8797,7 +8805,10 @@ function f_renderHoldQuestions(d) {
       const tail = d.answerFile ? [
         '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板；整份覆盖，只写当前这批问题）：',
         `问题文件（绝对路径）：${d.answerFile}`,
-        '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行，必要时加「补充说明：」一行。',
+        // BUG-20261222-009：行内写明两栏字数上限（答复 ≤2000 / 补充说明 ≤200，与 hold-store 保存
+        // 校验同口径）并引导较长内容写在「答复」行——Agent 把决策细节写进只有 200 字的补充说明栏
+        // 是本 Bug 的直接成因；保持单行、保持本行为提示词全文最后一行（REQ-20261207-003 SC-02 契约不变）。
+        '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行（≤2000 字），必要时加「补充说明：」一行（≤200 字）；较长的决策内容写在「答复」行，不要写进补充说明。',
       ].join('\n') : null;
       return f_copyPanelQuestions(f_$('#holdPanelTitle').textContent, d.reason, questions, tail);
     };

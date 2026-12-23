@@ -3111,6 +3111,12 @@ const EN_DYNAMIC = {
   '已从问题文件加载 ◇ 项答复，保存草稿或确认并继续后生效': 'Loaded $1 answer(s) from the answer file — save draft or confirm & continue to apply',
   // REQ-20261207-003 人工决策面板加载答案成功反馈（加载项数动态拼接；保存决策后才生效）
   '已从问题文件加载 ◇ 项答复，保存决策后生效': 'Loaded $1 answer(s) from the answer file — they take effect after saving the decision',
+  // BUG-20261222-009 加载答案超长即时提示（题号 / 实际字数 / 上限为数据插值；多题在面板反馈区
+  // 逐行呈现，i18n 层逐行整句命中）：决策面板带栏名（答复 / 补充说明两档），分析确认面板按
+  // 最终值判定不带栏名（◇ ◇ 相邻两插值）
+  '◇ 答复 ◇ 字，超过上限 ◇ 字': '$1 answer $2 characters, over the limit of $3',
+  '◇ 补充说明 ◇ 字，超过上限 ◇ 字': '$1 note $2 characters, over the limit of $3',
+  '◇ ◇ 字，超过上限 ◇ 字': '$1: $2 characters, over the limit of $3',
   // BUG-20260920-003 分析确认续跑提示词卡（元信息 / 获取失败动态拼接）
   '条目 ◇ · 项目 ◇': 'Item $1 · project $2',
   '续跑提示词获取失败：◇。已确认与排队结果保留（不会重复确认），可点「重新获取」。': 'Failed to fetch the continuation prompt: $1. The confirmation and queue placement are kept (no duplicate confirmation); click "Fetch again" to retry.',

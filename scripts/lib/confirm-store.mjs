@@ -1404,7 +1404,15 @@ export function i_readConfirmAnswersFile(dataDir, itemId) {
   if (!Object.keys(answers).length) {
     throw new i_AtbError('问题文件格式不合法：未解析出任何问题答复（每题一节：## 问题ID，其下「答复：」一行，必要时「补充说明：」一行）');
   }
-  return { ok: true, itemId, file, answers };
+  // BUG-20261222-009：按回填后的最终值（现有「答复优先、补充说明兜底」口径）量长度——最终值超
+  // 400 字的题随读取响应返回（题号 / 实际字数 / 上限），前端「加载答案」回填时即时提示；保存校验
+  // 本身不变（仍作兜底护栏）。上限常量以 confirm-states.mjs 为唯一来源，前端不复制数值。
+  const overruns = [];
+  for (const [id, v] of Object.entries(answers)) {
+    const finalLen = f_clipped(v.answer || v.note);
+    if (finalLen > i_CONFIRM_TEXT_MAX_CHARS) overruns.push({ id, length: finalLen, limit: i_CONFIRM_TEXT_MAX_CHARS });
+  }
+  return { ok: true, itemId, file, answers, overruns };
 }
 
 // 活动清单（waiting + confirmed；all=true 含各终态最近一轮），最早声明在前

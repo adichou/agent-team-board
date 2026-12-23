@@ -631,6 +631,14 @@ function f_createConfirmInteractionActions(components) {
       }
       if (filled) toast(`已从问题文件加载 ${filled} 项答复，保存草稿或确认并继续后生效`);
       else if (mine()) confirmPanelMsg('问题文件里没有与当前问题对应的答复', true);
+      // BUG-20261222-009：回填完成后按读取响应的超长清单即时提示（题号 + 实际字数 + 400 字上限，
+      // 服务端按「答复优先、补充说明兜底」的最终值判定，与本面板保存校验同源）——超长内容仍已
+      // 回填输入框供人工修改，保存校验保持既有兜底不变。多行经面板消息按行呈现，i18n 逐行命中
+      // 动态词条（中英同步见 scripts/web/i18n.js）。
+      const overruns = Array.isArray(r.overruns) ? r.overruns : [];
+      if (overruns.length && mine()) {
+        confirmPanelMsg(overruns.map((o) => `${o.id} ${o.length} 字，超过上限 ${o.limit} 字`).join('\n'), true);
+      }
     } catch (e) {
       if (mine()) toast(confirmReqErr(e), true);
     } finally {
