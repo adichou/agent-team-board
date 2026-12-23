@@ -34,8 +34,16 @@ ok 4 - SC-04 分析确认面板加载答案对超长题即时提示
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-23T00:17:04.013Z · /Users/adichou/Documents/src/agent-team-board · 469cf5238923b1a66203cf792f50ed4e39e9b3bb · `node --test --test-name-pattern ^(?:SC-01 决策面板提示词写明两栏字数上限与长内容归属|SC-02 分析确认面板提示词写明两栏字数上限|SC-03 决策面板加载答案对超长栏即时提示|SC-04 分析确认面板加载答案对超长题即时提示)$ scripts/tests/ui/tasks/answer-file-limits-bug-20261222-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 决策面板提示词写明两栏字数上限与长内容归属
+ok 2 - SC-02 分析确认面板提示词写明两栏字数上限
+ok 3 - SC-03 决策面板加载答案对超长栏即时提示
+ok 4 - SC-04 分析确认面板加载答案对超长题即时提示
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-009/1797984398485-e09b507f`。
