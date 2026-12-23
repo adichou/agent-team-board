@@ -1068,9 +1068,37 @@ function f_targetHasLintScript(root, targetTip) {
   }
 }
 
+// 私有（BUG-20261223-003）：package.json 的暂换版合成——dev 版整体 + 工作区版的四个依赖段
+//（dependencies / devDependencies / optionalDependencies / peerDependencies）整段覆盖：段不存在
+// 即删除（段级覆盖而非键级并集，工作区删除依赖的改动同样如实进入暂换版，源码残留 import 时
+// lint 照拦）。依赖声明是环境事实不是守卫松紧，按工作区事实核对；scripts 等其余字段仍按 dev
+// 版生效（SPEC-06 守卫语义不变）。任一版清单 JSON 解析失败（损坏或不是对象）返回 null，调用方
+// 退回整文件暂换口径（守卫优先）。
+function f_stagedManifestContentOf(devRaw, workspaceRaw) {
+  let dev = null;
+  let workspace = null;
+  try {
+    dev = JSON.parse(String(devRaw ?? ''));
+    workspace = JSON.parse(String(workspaceRaw ?? ''));
+  } catch {
+    return null;
+  }
+  const plain = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
+  if (!plain(dev) || !plain(workspace)) return null;
+  const merged = { ...dev };
+  for (const section of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+    if (workspace[section] === undefined) delete merged[section];
+    else merged[section] = workspace[section];
+  }
+  return `${JSON.stringify(merged, null, 2)}\n`;
+}
+
 // 私有（SPEC-06）：把本单改动过的守卫配置文件在验证期间暂换成目标分支版本，验证后还原。
 // 暂换口径：目标分支上有该文件 → `git checkout <targetTip> -- 路径`（工作区与暂存区临时变为
 // dev 版）；目标分支上没有（本单新增）→ 从磁盘临时移走（dev 版语义 = 该文件不存在）。
+// 例外（BUG-20261223-003）：根目录 package.json 的暂换版按 f_stagedManifestContentOf 合成
+//「dev 版整体 + 工作区依赖段」——依赖声明按工作区事实核对，本单新增 npm 依赖不再被暂换抹掉
+// 而误报未声明依赖；清单任一版解析失败时退回整文件暂换。
 // 还原口径：磁盘内容按验证前快照写回（或删除），再 `git reset -q HEAD -- 路径` 对齐暂存区
 // ——验证时点工作分支已被现场保存收编为干净状态，快照即 HEAD 内容，还原后工作区恢复干净。
 // 恢复必须在 finally 中执行；进程中断留下的临时形态会以「未提交改动」出现在兜底闸，由人工
@@ -1088,12 +1116,21 @@ function f_stageGuardConfigsForVerify(wtPath, targetTip, changedPaths) {
   for (const snap of snapshots) {
     try {
       // 目标分支上有没有该文件按 `git show <targetTip>:<路径>` 判定（读不到 = 不在那棵树里）。
-      if (f_gitRaw(wtPath, ['show', `${targetTip}:${snap.rel}`]).status === 0) {
+      const devShow = f_gitRaw(wtPath, ['show', `${targetTip}:${snap.rel}`]);
+      // BUG-20261223-003：目标分支上有根目录 package.json 时，暂换版合成「dev 版整体 + 工作区
+      // 依赖段」（合成不了任一版清单解析失败时为 null，退回整文件暂换）；目标分支上没有
+      // package.json（本单新增整个清单）维持「dev 版语义 = 文件不存在」的暂移口径不变。
+      const synthesized = devShow.status === 0 && snap.rel === 'package.json'
+        ? f_stagedManifestContentOf(devShow.stdout, snap.content)
+        : null;
+      if (devShow.status === 0) {
         f_gitOk(wtPath, ['checkout', targetTip, '--', snap.rel], '暂换守卫配置为目标分支版本');
+        staged.push(snap);
+        if (synthesized !== null) fs.writeFileSync(snap.abs, synthesized);
       } else {
         fs.rmSync(snap.abs, { force: true });
+        staged.push(snap);
       }
-      staged.push(snap);
     } catch (e) {
       console.warn(`守卫配置 ${snap.rel} 未能按目标分支版本验证（继续按工作区版本）：${f_clip(String(e && e.message ? e.message : e), 160)}`);
     }
