@@ -1886,16 +1886,16 @@ test('BUG-20261203-006 整理后仍有未提交业务文件时停止合回', asy
 });
 
 /**
- * 场景：整理提交后工作区遗留的未提交改动仅为按归还规则带回看板目录的两类路径（BUG-20261203-006
- * 人工决策 q1 的排除口径；BUG-20261221-008 起根文档需条目 README 反向声明 atb:root-docs-hold 才
- * 归还）：声明暂不进 dev 的仓库根第一层发布文档与别的条目目录里的文件，它们本就不在分组提交计划里。
- * 输入：经 CLI 上报；工作区里写实现、改根 README.md（条目 README 声明暂不进 dev），并改另一个条目
- * 目录里的 design.md。
- * 预期：合回不停下——上报成功、dev 快进且实现进提交、两类路径不进任何提交、差异带回看板目录
- *       并保持未提交、工作区目录删除且记录清空。
- * 单号：BUG-20261203-006（REQ-20261125-005 SC-08 为回归约束，本条目合回后复验按本单登记用例执行）。
+ * 场景：整理提交后工作区遗留的未提交改动仅为按归还规则带回看板目录的路径（BUG-20261203-006
+ * 人工决策 q1 的排除口径；BUG-20261222-015 修订：根文档一律随本单 doc 组进 dev、不再有「暂不进
+ * dev」归还形态，归还只剩别的条目目录里的文件）：本单改动的根 README.md 随文档组提交进 dev，
+ * 别的条目目录里的文件原样带回看板目录。
+ * 输入：经 CLI 上报；工作区里写实现、改根 README.md（不写任何标记），并改另一个条目目录里的 design.md。
+ * 预期：合回不停下——上报成功、dev 快进且实现与根 README.md 都进提交、退回文件不进任何提交并
+ *       带回看板目录保持未提交、主仓无 README.md 未提交差异、工作区目录删除且记录清空。
+ * 单号：BUG-20261203-006 / BUG-20261222-015（REQ-20261125-005 SC-08 为回归约束，本条目合回后复验按本单登记用例执行）。
  */
-test('BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合回', async function testGateSparesReleaseDocsAndReturnedFiles(t) {
+test('BUG-20261203-006 整理后根文档随组提交与退回文件不拦截合回', async function testGateSparesReleaseDocsAndReturnedFiles(t) {
   const { agent, git } = f_world(t, {
     items: [f_item(f_ID_A), f_item(f_ID_B)],
     files: { 'README.md': '# 根目录说明\n\n基线版本。\n' },
@@ -1903,29 +1903,29 @@ test('BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合
   const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
   const returnedRel = `${f_itemRel(f_ID_B)}/design.md`;
   const changedReturned = '# 设计 — REQ-20261008-002\n\n在工作区里补了一笔别的条目的文档。\n';
-  // 输入：认领后在工作区写实现，同时改动根发布文档（声明暂不进 dev）与退回文件两类路径
+  // 输入：认领后在工作区写实现，同时改动根 README.md（不写标记）与退回文件两类路径
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
-  fs.appendFileSync(path.join(worktree.path, f_itemRel(f_ID_A), 'README.md'), '\n<!-- atb:root-docs-hold README.md -->\n');
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
   fs.writeFileSync(path.join(worktree.path, returnedRel), changedReturned);
   const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
-  // 预期：闸门不把按归还规则带回看板目录的两类路径当遗留，合回照常完成。
+  // 预期：闸门不把按归还规则带回看板目录的退回文件当遗留，合回照常完成（根 README.md 已随文档组提交）。
   // 注意口径：合回失败不改变上报退出码（上报成功、合回失败走挂起确认），所以「没有停下」
   // 以 dev 快进与工作区清理为判据，不以退出码为判据。
   assert.equal(report.code, 0, `上报本身应成功：${report.out}${report.err}`);
   assert.notEqual(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, 'dev 应快进（遗留仅为归还路径时不得停下合回）');
   const commits = f_commitsOf(git, f_ID_A);
   assert.ok(commits.some((commit) => commit.paths.includes('src/fix.js')), '实现应进 dev 的提交');
-  assert.equal(commits.some((commit) => commit.paths.includes('README.md')), false, '根目录发布文档不得进入任何提交');
+  const docCommit = commits.find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('README.md'));
+  assert.ok(docCommit, `根目录 README.md 应随文档组提交进 dev：${JSON.stringify(commits.map((c) => [c.subject.slice(0, 40), c.paths]))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根 README.md 应以本单改动内容进 dev 检出');
   assert.equal(commits.some((commit) => commit.paths.includes(returnedRel)), false, '别的条目的文档不得卷入本单提交');
-  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
   assert.equal(fs.readFileSync(path.join(f_ROOT, returnedRel), 'utf8'), changedReturned, '退回文件差异应带回看板目录');
-  const boardStatus = git.i_run(['status', '--porcelain']).stdout;
-  assert.match(boardStatus, /M README\.md/m, '看板目录的根文档应保持未提交');
+  const boardStatus = git.i_run(['status', '--porcelain', '-uall']).stdout;
+  assert.doesNotMatch(boardStatus, /README\.md/m, '主仓不应有根 README.md 的未提交差异');
   assert.match(boardStatus, new RegExp(`M ${returnedRel.replace(/\//g, '\\/')}`, 'm'), '看板目录的退回文件应保持未提交');
   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回完成后不应再有工作区记录');
@@ -2073,19 +2073,18 @@ function f_atRegroupCommit(t, worktreePath, act) {
 }
 
 /**
- * 场景：整理提交后，工作区里同时有「提交计划外的业务文件」和「按归还规则带回的根发布文档」
- *（BUG-20261221-008 起根文档需条目 README 反向声明 atb:root-docs-hold 才归还）。
- * 输入：认领后写实现并改根 README.md（条目 README 声明暂不进 dev）；经 CLI 上报，模拟 Git 在业务组
+ * 场景：整理提交后，工作区里同时有「提交计划外的业务文件」和「已随文档组提交的根发布文档」
+ *（BUG-20261222-015 修订：根文档一律随本单 doc 组进 dev，不再有「暂不进 dev」归还形态）。
+ * 输入：认领后写实现并改根 README.md（不写任何标记）；经 CLI 上报，模拟 Git 在业务组
  * 提交时留下一个计划外的业务文件。
- * 预期：停下合回（dev 不快进、记合回失败）；点名的是业务遗留路径，声明的根发布文档不算遗留、不被
- *       点名，其改动仍完整留在工作区等重试。
- * 单号：BUG-20261203-006。
+ * 预期：停下合回（dev 不快进、记合回失败）；点名的是业务遗留路径，已随文档组提交的根发布文档不算
+ *       遗留、不被点名，其改动已落在文档组提交里、内容原样保留等重试。
+ * 单号：BUG-20261203-006 / BUG-20261222-015。
  */
-test('BUG-20261203-006 遗留与归还路径并存时只点名遗留并停下合回', async function testGateNamesOnlyLeftoverBesideSparePaths(t) {
+test('BUG-20261203-006 遗留路径与已分组根文档并存时只点名遗留并停下合回', async function testGateNamesOnlyLeftoverBesideSparePaths(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
-  fs.appendFileSync(path.join(worktree.path, f_itemRel(f_ID_A), 'README.md'), '\n<!-- atb:root-docs-hold README.md -->\n');
   const leftover = 'src/leftover.js';
   const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
@@ -2101,19 +2100,20 @@ test('BUG-20261203-006 遗留与归还路径并存时只点名遗留并停下合
   assert.equal(/未提交改动[^\n]*README\.md/.test(text), false, `根发布文档不算遗留，不应出现在遗留清单里：${text}`);
   assert.equal((await f_worktreeOf(agent, f_ID_A)).state, 'merge-failed', '应记录合回失败');
   assert.equal(fs.readFileSync(path.join(worktree.path, leftover), 'utf8'), f_FIX_JS, '遗留实现应保留');
-  assert.equal(fs.readFileSync(path.join(worktree.path, 'README.md'), 'utf8'), changedDoc, '根发布文档的改动应原样留在工作区');
+  assert.equal(fs.readFileSync(path.join(worktree.path, 'README.md'), 'utf8'), changedDoc, '根发布文档的改动应已落提交、内容原样保留');
   assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), '# 根目录说明\n\n基线版本。\n', '停下合回时看板目录的根文档不得被改写');
 });
 
 /**
  * 场景：兜底闸停下合回后，人工核对遗留文件，再重试合回。
- * 输入：批量领取并认领，写实现并改根 README.md（条目 README 声明暂不进 dev——BUG-20261221-008 起
- *       需反向声明才归还）后上报；交回执触发合回，模拟 Git 在业务组提交留下计划外的业务文件，闸门
+ * 输入：批量领取并认领，写实现并改根 README.md（不写任何标记——BUG-20261222-015 起根文档一律
+ *       随文档组进 dev）后上报；交回执触发合回，模拟 Git 在业务组提交留下计划外的业务文件，闸门
  *       停下（回执记合回失败、dev 不动、遗留文件保留在工作区）；注入只触发一次，随后人工核对后经
  *       atb run autocommit 用原运行重试。
  * 预期：重试完成合回——dev 快进、实现与遗留文件都进 dev、同一路径不重复出现在两笔提交里、
- *       声明的根发布文档仍按归还规则带回看板目录、工作区删除、记录清空、条目退出待人工确认。
- * 单号：BUG-20261203-006。
+ *       根 README.md 随文档组提交进 dev（重试不重复）、主仓无未提交差异、工作区删除、记录清空、
+ *       条目退出待人工确认。
+ * 单号：BUG-20261203-006 / BUG-20261222-015。
  */
 test('BUG-20261203-006 停下后人工重试可完成合回且不重复提交', async function testRetryAfterGateStopsCompletesMerge(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
@@ -2121,7 +2121,6 @@ test('BUG-20261203-006 停下后人工重试可完成合回且不重复提交', 
   const id = next.itemId;
   await agent.call(['claim', id, '--by', 'b1']);
   const worktree = await f_worktreeOf(agent, id);
-  fs.appendFileSync(path.join(worktree.path, f_itemRel(id), 'README.md'), '\n<!-- atb:root-docs-hold README.md -->\n');
   const leftover = 'src/leftover.js';
   const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
@@ -2145,8 +2144,9 @@ test('BUG-20261203-006 停下后人工重试可完成合回且不重复提交', 
   const commits = f_commitsOf(git, id);
   assert.equal(commits.filter((commit) => commit.paths.includes('src/fix.js')).length, 1, `实现应恰好进一笔提交：${JSON.stringify(commits.map((c) => c.paths))}`);
   assert.equal(commits.filter((commit) => commit.paths.includes(leftover)).length, 1, `遗留文件应恰好进一笔提交：${JSON.stringify(commits.map((c) => c.paths))}`);
-  assert.equal(commits.some((commit) => commit.paths.includes('README.md')), false, '根发布文档不得进入任何提交');
-  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
+  assert.equal(commits.filter((commit) => commit.paths.includes('README.md')).length, 1, `根 README.md 应恰好随一笔文档提交进 dev：${JSON.stringify(commits.map((c) => c.paths))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根 README.md 应以本单改动内容进 dev 检出');
+  assert.doesNotMatch(git.i_run(['status', '--porcelain', '-uall']).stdout, /README\.md/m, '主仓不应有根 README.md 的未提交差异');
   assert.equal(fs.existsSync(worktree.path), false, '重试成功后工作区目录应删除');
   assert.equal(await f_worktreeOf(agent, id), null, '重试成功后不应再有工作区记录');
 });
@@ -2272,13 +2272,13 @@ test('BUG-20261203-006 整理后读取工作区改动失败时按合回失败处
 
 /**
  * 场景：工作区只改了根发布文档，没有任何实现或测试（业务与测试分组为空）。
- * 输入：基线含根 README.md；认领后只改根 README.md 并上报（BUG-20261221-008 起根文档默认随
- *       收口进 dev，「只剩根文档不进提交」的归还形态改由条目 README atb:root-docs-hold 反向
- *       声明表达，与同文件其余兜底闸用例同一语义迁移）。
- * 预期：合回照常完成——闸门不因「只剩根发布文档」停下；dev 上本单的提交只有条目目录内的
- *       文档（声明的根文档不进提交），不含任何业务或测试文件；根文档差异带回看板目录并保持
- *       未提交；工作区目录删除、记录清空，不留下合回失败。
- * 单号：BUG-20261203-006 / BUG-20261221-008。
+ * 输入：基线含根 README.md；认领后只改根 README.md 并上报（BUG-20261222-015 修订：根文档一律
+ *       随本单 doc 组进 dev，「只剩根文档」的改动直接进文档组提交，不再有归还形态，与同文件
+ *       其余兜底闸用例同一语义迁移）。
+ * 预期：合回照常完成——闸门不因「只剩根发布文档」停下；dev 上本单的提交是含根 README.md 与
+ *       条目目录内文档的文档组提交，不含任何业务或测试文件；主仓无根文档未提交差异；
+ *       工作区目录删除、记录清空，不留下合回失败。
+ * 单号：BUG-20261203-006 / BUG-20261222-015。
  */
 test('BUG-20261203-006 只改根发布文档没有实现时合回照常完成', async function testGateSparesWhenOnlyRootDocChanged(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
@@ -2287,17 +2287,19 @@ test('BUG-20261203-006 只改根发布文档没有实现时合回照常完成', 
   const worktree = await f_worktreeOf(agent, f_ID_A);
   const devBefore = git.i_run(['rev-parse', 'HEAD']).stdout.trim();
   fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
-  fs.appendFileSync(path.join(worktree.path, f_itemRel(f_ID_A), 'README.md'), '\n<!-- atb:root-docs-hold README.md -->\n');
   const report = await agent.run(['report', f_ID_A, '--summary', '只改发布文档', '--by', 'w1']);
   const text = report.out + report.err;
   assert.equal(report.code, 0, `上报本身应成功：${text}`);
   assert.equal(fs.existsSync(worktree.path), false, `提交计划为空时合回也应完成并删除工作区：${text}`);
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回完成后不应再有工作区记录');
   const commits = f_commitsOf(git, f_ID_A);
-  assert.equal(commits.length > 0, true, '收口自动写入的测试报告应以文档组提交进 dev');
-  assert.equal(commits.every((commit) => commit.paths.every((p) => p.startsWith(`${f_itemRel(f_ID_A)}/`))), true, `没有实现与测试时本单提交只应含条目目录内的文档：${JSON.stringify(commits.map((c) => c.paths))}`);
-  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
-  assert.match(git.i_run(['status', '--porcelain']).stdout, /M README\.md/m, '看板目录的根文档应保持未提交');
+  assert.equal(commits.length > 0, true, '根文档与收口自动写入的测试报告应以文档组提交进 dev');
+  const docCommit = commits.find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('README.md'));
+  assert.ok(docCommit, `根 README.md 应随文档组提交进 dev：${JSON.stringify(commits.map((c) => [c.subject.slice(0, 40), c.paths]))}`);
+  assert.equal(commits.every((commit) => commit.subject.startsWith('doc:')), true, `没有实现与测试时本单提交不应含业务或测试组：${JSON.stringify(commits.map((c) => c.subject.slice(0, 40)))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根 README.md 应以本单改动内容进 dev 检出');
+  assert.notEqual(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '合回应快进 dev');
+  assert.doesNotMatch(git.i_run(['status', '--porcelain', '-uall']).stdout, /README\.md/m, '主仓不应有根 README.md 的未提交差异');
 });
 
 /**

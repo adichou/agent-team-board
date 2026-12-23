@@ -1,7 +1,8 @@
-// 覆盖面：条目工作区里未提交且未声明的根目录文档改动默认随本单收口进 dev，不再带回主仓保持
-// 未提交（BUG-20261221-008）——前一条改根文档的条目合回后主仓无残留，后一条继续改同一批根
-// 文档再合回不被挡下（EXPECT-01）；条目 README 用 atb:root-docs-hold 反向声明的根文档仍带回
-// 主仓且回执点名去向（EXPECT-02）；回执点名每个根文档改动的去向与承载提交（EXPECT-03）。
+// 覆盖面：条目工作区里未提交的根目录文档改动随本单收口进 dev，不带回主仓保持未提交
+//（BUG-20261221-008 默认值翻转）——前一条改根文档的条目合回后主仓无残留，后一条继续改同一批根
+// 文档再合回不被挡下（EXPECT-01）；BUG-20261222-015 修订：条目 README 里的 atb:root-docs-hold
+// 反向声明已下线，写了声明的根文档改动照常进 dev、回执去向清单无 held（EXPECT-02）；
+// 回执点名每个根文档改动的去向与承载提交（EXPECT-03）。
 // 业务真实执行：atb CLI 经 mock agent 在内存 Git 世界跑真实 loop next / claim / report / run receipt
 // / loop mergeback，收口合回走生产分组提交代码；环境边界走 litenvi-node 门面（lite-fs 内存卷 +
 // lite-child_process + lite-cmd-git 真 Git）。被测项目刻意使用不含 litenvi-node 与 lint 脚本的清单：
@@ -111,7 +112,8 @@ function f_world(t, { items = 2, devConcurrency = null } = {}) {
 // 私有：模拟一个开发子代理完整上报——loop next、认领、在工作区写实现与根文档改动、report、receipt。
 // index 是条目序号（1/2），决定套用哪一组根文档改动（后一条的改动作用在其工作区检出的当前内容上，
 // 即前一条合回后的 dev 版本）；extraFiles 是上报前追加写入工作区的额外文件；holdMarker 为真时在
-// 条目 README 追加 atb:root-docs-hold 反向声明行。返回 { id, runId, wt, receipt }。
+// 条目 README 追加反向声明行（BUG-20261222-015 起该行只是普通 HTML 注释，用于验证声明不再影响
+// 收口去向）。返回 { id, runId, wt, receipt }。
 async function f_reportCycle(agent, owner, index, { holdMarker = false, extraFiles = {} } = {}) {
   const next = await agent.json(['loop', 'next', '--by', owner]);
   await agent.call(['claim', next.itemId, '--by', owner, '--run', next.runId]);
@@ -222,15 +224,18 @@ test('EXPECT-01 未声明根文档随收口进 dev 前一条合回不再挡后�
 });
 
 /**
- * 场景：EXPECT-02 atb:root-docs-hold 声明的根文档仍带回主仓且回执点名（对应验收标准 2 人工出口）。
+ * 场景：EXPECT-02 反向声明不再把根文档挡在 dev 外——声明行只是普通 HTML 注释，写了声明的根文档
+ * 改动照常随收口 doc 组进 dev，回执去向清单无 held（BUG-20261222-015 修订：原「人工出口」随特性
+ * 下线，改验「声明不影响去向」）。
  * 输入：【文件】dev 基线含 GUIDE.md；条目工作区在条目 README 追加反向声明行
  * atb:root-docs-hold GUIDE.md，改 GUIDE.md 与实现文件且都不提交；【命令】report、run receipt
  *（并发度 1，回执当场合回）。
- * 预期：收口 committed；GUIDE.md 不进任何本单提交、dev 保持基线；改动带回主仓保持未提交且内容
- * 是工作区版本；回执 rootDocs 点名 GUIDE.md 去向为 held（暂不进 dev）；实现照常进 dev；工作区删除。
- * 单号：BUG-20261221-008
+ * 预期：收口 committed；GUIDE.md 随文档组进 dev（有触及它的 doc 提交、HEAD 内容含本单改动）；
+ * 主仓无 GUIDE.md 未提交差异；回执 rootDocs 点名 GUIDE.md 去向为 dev-doc-group、整份清单无 held；
+ * 实现照常进 dev；工作区删除。
+ * 单号：BUG-20261221-008 / BUG-20261222-015
  */
-test('EXPECT-02 声明暂不进 dev 的根文档带回主仓且回执点名', async function testHeldRootDocsStayOutOfDevWithNotice(t) {
+test('EXPECT-02 反向声明不再把根文档挡在 dev 外，去向清单无 held', async function testHoldDeclarationDocsRideDevCloseout(t) {
   const { agent, git, f_ROOT } = f_world(t, { items: 1, devConcurrency: 1 });
   // 输入：工作区写反向声明行并改 GUIDE.md 与实现（都在上报前完成）
   const cycle = await f_reportCycle(agent, 'w1', 1, {
@@ -240,15 +245,16 @@ test('EXPECT-02 声明暂不进 dev 的根文档带回主仓且回执点名', as
   const receipt = cycle.receipt;
   // 预期 0：收口按 committed 完成
   assert.equal(receipt.autoCommit.status, 'committed', `收口应完成：${JSON.stringify(receipt.autoCommit)}`);
-  // 预期 1：声明的 GUIDE.md 不进任何本单提交，dev 保持基线内容
-  assert.ok(f_itemCommits(git, cycle.id).every((commit) => !commit.paths.includes('GUIDE.md')), `声明的 GUIDE.md 不应进任何本单提交：${f_commitSummary(git, cycle.id)}`);
-  assert.equal(git.i_run(['show', 'HEAD:GUIDE.md']).stdout, '# GUIDE\n\n基线使用说明。\n', 'dev 的 GUIDE.md 应保持基线内容');
-  // 预期 2：改动带回主仓保持未提交，内容是工作区版本
-  assert.equal(f_dirtyLines(git, 'GUIDE.md').length, 1, '声明的 GUIDE.md 应带回主仓保持为未提交改动');
-  assert.ok(fs.readFileSync(path.join(f_ROOT, 'GUIDE.md'), 'utf8').includes('本单补充的使用说明'), '带回主仓的 GUIDE.md 应是工作区版本');
-  // 预期 3：回执 rootDocs 点名 GUIDE.md 去向为 held（暂不进 dev）
+  // 预期 1：写了声明的 GUIDE.md 照常随文档组进 dev——有触及它的 doc 提交，HEAD 内容含本单改动
+  const docCommit = f_itemCommits(git, cycle.id).find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('GUIDE.md'));
+  assert.ok(docCommit, `写了声明的 GUIDE.md 应随文档组进 dev：${f_commitSummary(git, cycle.id)}`);
+  assert.ok(git.i_run(['show', 'HEAD:GUIDE.md']).stdout.includes('本单补充的使用说明'), 'dev 的 GUIDE.md 应含本单改动');
+  // 预期 2：主仓不出现 GUIDE.md 未提交差异（旧声明会把改动带回主仓，此处必须为空）
+  assert.equal(f_dirtyLines(git, 'GUIDE.md').length, 0, '合回后主仓不应有 GUIDE.md 的未提交差异');
+  // 预期 3：回执 rootDocs 点名 GUIDE.md 去向为 dev-doc-group，整份清单无 held
   const entry = f_rootDocEntry(receipt, 'GUIDE.md');
-  assert.equal(entry.destination, 'held', `回执应把 GUIDE.md 记为暂不进 dev：${JSON.stringify(entry)}`);
+  assert.equal(entry.destination, 'dev-doc-group', `回执应把 GUIDE.md 记为随文档组进 dev：${JSON.stringify(entry)}`);
+  assert.ok(receipt.autoCommit.rootDocs.every((row) => row.destination !== 'held'), `回执去向清单不应出现 held：${JSON.stringify(receipt.autoCommit.rootDocs)}`);
   // 预期 4：实现照常进 dev，工作区删除
   assert.ok(f_itemCommits(git, cycle.id).some((commit) => commit.subject.startsWith('feat:') && commit.paths.some((p) => p.startsWith('src/'))), `实现应进 dev：${f_commitSummary(git, cycle.id)}`);
   assert.equal(fs.existsSync(cycle.wt), false, '收口成功后工作区应删除');
@@ -279,9 +285,9 @@ test('EXPECT-03 回执点名根文档改动的去向与承载提交', async func
     assert.equal(entry.hash, docCommit.hash, `${rel} 的去向提交 hash 应对上 dev 的文档提交：${JSON.stringify(entry)}`);
     assert.ok(String(entry.subject || '').includes(cycle.id), `${rel} 的去向提交主题应含条目编号：${JSON.stringify(entry)}`);
   }
-  // 预期 3：无 hold 声明时不出现 held 项
+  // 预期 3：去向清单每项都是随文档组进 dev（BUG-20261222-015 起不再有 held 取值）
   const rootDocs = receipt.autoCommit.rootDocs;
-  assert.ok(rootDocs.every((row) => row.destination === 'dev-doc-group'), `无声明时不应出现 held 项：${JSON.stringify(rootDocs)}`);
+  assert.ok(rootDocs.every((row) => row.destination === 'dev-doc-group'), `去向清单应全为 dev-doc-group：${JSON.stringify(rootDocs)}`);
   // 预期 4：工作区删除
   assert.equal(fs.existsSync(cycle.wt), false, '收口成功后工作区应删除');
 });
