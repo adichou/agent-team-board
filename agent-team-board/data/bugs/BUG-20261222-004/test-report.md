@@ -40,8 +40,22 @@ ok 1 - SC-PROJECT-24 提交索引轮询联动与签名剪枝
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-23T00:22:27.715Z · /Users/adichou/Documents/src/agent-team-board · 865cccc28dc0b0492e8f7def5fbb5ed7c35a1ddb · `node --test --test-name-pattern ^(?:SC-01 删除随文档组进 dev，收口一次完成|SC-02 复验失败时文档组提交不回滚，现场保留可重试|SC-03 重试收口幂等复验通过并完成清理|SC-04 dev 前进后在当前 dev 上重新复验通过并完成清理)$ scripts/tests/bin/agent/root-doc-delete-reverify-bug-20261221-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 删除随文档组进 dev，收口一次完成
+ok 2 - SC-02 复验失败时文档组提交不回滚，现场保留可重试
+ok 3 - SC-03 重试收口幂等复验通过并完成清理
+ok 4 - SC-04 dev 前进后在当前 dev 上重新复验通过并完成清理
+````
+
+- 2026-12-23T00:22:32.086Z · /Users/adichou/Documents/src/agent-team-board · 865cccc28dc0b0492e8f7def5fbb5ed7c35a1ddb · `node --test --test-name-pattern ^(?:SC-PROJECT-24 提交索引轮询联动与签名剪枝)$ scripts/tests/ui/project/project-init.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-PROJECT-24 提交索引轮询联动与签名剪枝
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-004/1797985243120-0320a6b6`。
