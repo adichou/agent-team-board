@@ -33,8 +33,17 @@ ok 3 - REQ-20261215-007 SC-03 受影响文件用例注释全部四段式
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-23T10:59:25.190Z · /Users/adichou/Documents/src/agent-team-board · 322f3febaa58f700d379cca725a47aa0c388b25b · `node --test --test-name-pattern ^(?:REQ-20261215-007 SC-03 受影响文件用例注释全部四段式|REQ-20261215-007 SC-01 缺输入预期标注被四要素规则报错|REQ-20261215-007 SC-02 四要素齐备不报且用例体标注不能顶替)$ scripts/tests/config/eslint.config.test.mjs` · 失败（退出码 1）
+
+````text
+not ok 1 - REQ-20261215-007 SC-01 缺输入预期标注被四要素规则报错
+not ok 2 - REQ-20261215-007 SC-02 四要素齐备不报且用例体标注不能顶替
+ok 3 - REQ-20261215-007 SC-03 受影响文件用例注释全部四段式
+````
+
+
+已合回，复验失败：关联用例未通过（2 条）：REQ-20261215-007 SC-01 缺输入预期标注被四要素规则报错；REQ-20261215-007 SC-02 四要素齐备不报且用例体标注不能顶替；期望 true，实际 false；期望 true，实际 false
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261215-007/1798023407575-294e993e`。
