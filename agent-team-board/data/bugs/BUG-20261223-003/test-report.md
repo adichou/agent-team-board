@@ -31,8 +31,13 @@ ok 1 - SC-01 新增 npm 依赖的条目自动合回成功，暂换不得抹掉�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-23T11:02:44.738Z · /Users/adichou/Documents/src/agent-team-board · 0b91deece7417b062dd77216b52f80ed629f3f51 · `node --test --test-name-pattern ^(?:SC-01 新增 npm 依赖的条目自动合回成功，暂换不得抹掉依赖声明)$ scripts/tests/bin/agent/closeout-guard-packagejson-bug-20261223-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 新增 npm 依赖的条目自动合回成功，暂换不得抹掉依赖声明
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261223-003/1798023570921-a1cdccb0`。
