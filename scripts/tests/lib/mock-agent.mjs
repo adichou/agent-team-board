@@ -54,7 +54,8 @@ function f_ensureHookFixture() {
   // + lib/publish-flow（node:crypto），裸 specifier 经临时根挂依赖所在的那份 node_modules 符号链
   // 解析（i_dependencyRoot：工作区布局命中存放根链接指向的主仓那份，BUG-20261221-012）。
   // 副本清单须跟守卫的传递 import 链同步维护：副本缺失时钩子进程启动即失败，宿主按「钩子
-  // 运行失败」放行，拦截类用例会整体失真（BUG-20261204-001 修复记录）。
+  // 运行失败」放行，拦截类用例会整体失真（BUG-20261204-001 修复记录；BUG-20261222-011 复发
+  // 记录：swift/lintest-info 相对导入 ../../code-scan.mjs 进入闭包，清单漏拷致 26 例失真）。
   const MODULE_COPIES = [
     'scripts/state-guard.mjs',
     'scripts/lib/commit-store.mjs',
@@ -67,7 +68,7 @@ function f_ensureHookFixture() {
     'scripts/lib/stack-support/swift/lintest-info.mjs',
     'scripts/lib/stack-support/js/package-info.mjs',
     // swift/lintest-info 再相对导入 ../../code-scan.mjs（BUG-20261221-011 引入）；该模块
-    // 自身无任何导入是叶子，补一项即闭合闭包（BUG-20261222-001 / BUG-20261222-006）。
+    // 自身无任何导入是叶子，补一项即闭合闭包（BUG-20261222-001 / BUG-20261222-006 / BUG-20261222-011）。
     'scripts/lib/code-scan.mjs',
   ];
   for (const rel of MODULE_COPIES) {
@@ -235,12 +236,17 @@ export function i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode', 
     let raw;
     try {
       if (protocol === 'codex') {
-        // Codex 终端在命令未结束时返回会话号，需轮询到会话结束；输出按宿主契约合并在 output。
+        // Codex 终端在命令未结束时返回会话号，需轮询到会话结束；宿主按 outputRead 游标增量返回
+        // 输出，轮询必须逐轮累积——覆盖式取末轮会在负载下丢掉先前增量（命令输出落在首轮窗口、
+        // 进程退出拖过首轮时末轮增量恰为空，BUG-20261222-011 EXPECT-08）。
         raw = await adapter.exec_command({ cmd: command, workdir: projectRoot });
+        let output = raw.output ?? '';
         for (let polls = 0; raw.session_id !== undefined && polls < 1000; polls++) {
           raw = await adapter.write_stdin({ session_id: raw.session_id, chars: '', yield_time_ms: 1000 });
+          output += raw.output ?? '';
         }
         if (raw.session_id !== undefined) throw new Error('Codex 执行会话在轮询上限内未结束');
+        raw = { ...raw, output };
       } else {
         raw = await adapter.Bash({ command });
       }
@@ -281,12 +287,15 @@ export function i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode', 
   const execCommand = (command) => f_toolResult(async () => {
     if (protocol !== 'codex') throw new TypeError('ZCode 宿主没有 exec_command 工具，可用：Bash');
     const adapter = f_adapter(f_installedPath(cliSource));
+    // 与 run 的 codex 分支同口径：宿主按游标增量返回输出，轮询逐轮累积（BUG-20261222-011 EXPECT-08）。
     let raw = await adapter.exec_command({ cmd: command, workdir: projectRoot });
+    let output = raw.output ?? '';
     for (let polls = 0; raw.session_id !== undefined && polls < 1000; polls++) {
       raw = await adapter.write_stdin({ session_id: raw.session_id, chars: '', yield_time_ms: 1000 });
+      output += raw.output ?? '';
     }
     if (raw.session_id !== undefined) throw new Error('Codex 执行会话在轮询上限内未结束');
-    return raw;
+    return { ...raw, output };
   });
   const read = async (filePath) => {
     const outcome = await f_toolResult(() => f_adapter().Read({ file_path: filePath }));

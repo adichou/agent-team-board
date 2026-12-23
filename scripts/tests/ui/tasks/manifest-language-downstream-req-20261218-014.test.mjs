@@ -111,24 +111,29 @@ function f_readRun(runId) {
   }
 }
 
-// 等发布运行收尾（succeeded / failed / canceled 任一终态）
+// 等发布运行停到停态（succeeded / failed / canceled / manual-upload 任一；BUG-20261221-003 起
+// npm 目标第⑬步等待人工上传，manual-upload 属正常停态而非失败）
 async function f_waitPublishFinished(runId) {
   await expect.poll(() => {
     const run = f_readRun(runId);
     return run ? run.status : 'missing';
-  }, { timeout: 30_000, message: '发布运行应收尾（进入 succeeded / failed / canceled）' }).toMatch(/^(succeeded|failed|canceled)$/);
+  }, { timeout: 30_000, message: '发布运行应收尾（进入 succeeded / failed / canceled / manual-upload）' }).toMatch(/^(succeeded|failed|canceled|manual-upload)$/);
   return f_readRun(runId);
 }
 
 /**
- * 场景：SC-16 清单显式声明 ts 且没有 typescript 依赖、已配置 npm 发布的项目，从版本计划一键发布。
+ * 场景：SC-16 清单显式声明 ts 且没有 typescript 依赖、已配置 npm 发布的项目，从版本计划一键发布
+ * （BUG-20261221-003 起第⑬步为「等待人工上传」：npm 目标运行停 manual-upload、上传命令持久化在
+ * 步骤上，人工上传后经「查询版本」收口）。
  * 输入：【文件】package.json 带 publishConfig.registry 与 atb.language 为 "ts"（无 typescript 依赖）并提交进
  * main / dev，发布文档、版本计划草稿与已合入条目齐备；npm view / test / publish 与 git 推送在命令边界打桩；
- * 【接口】创建发布运行并启动，等运行收尾。
- * 预期 1：发布栈解析拿得到栈——运行不被拦在「当前技术栈未配置发布，无法发布」。
+ * 【接口】创建发布运行并启动，等运行停到停态，打开发布页签点「查询版本」（精确查询打桩回「版本已可见」）。
+ * 预期 1：发布栈解析拿得到栈——运行不被拦在「当前技术栈未配置发布，无法发布」，走到第⑬步等待人工上传。
  * 预期 2：十三步至少执行了一步（不是流程开始前拦阻的全未执行）。
- * 预期 3：运行成功，第⑬步已完成（显式 ts 与自动识别的项目走同一条 npm 通道）。
- * 单号：REQ-20261218-014（SPEC-10；回归用例，实现前后都应为绿）。
+ * 预期 3：第⑬步落为等待人工上传并持久化上传命令（npm publish <安装包完整路径> --registry <仓库地址>）；
+ * 查询命中后运行收口 succeeded（显式 ts 与自动识别的项目走同一条 npm 通道）。
+ * 单号：REQ-20261218-014（SPEC-10；回归用例，实现前后都应为绿；断言经 BUG-20261221-003 按
+ * 「等待人工上传」流程修订：运行停 manual-upload 不再判为失败）。
  */
 test('SC-16 显式 ts 的项目发布栈解析照常走 npm 通道', async function testReleaseStackResolvesForDeclaredProject(t) {
   let remote = null;
@@ -179,11 +184,23 @@ test('SC-16 显式 ts 的项目发布栈解析照常走 npm 通道', async funct
   const started = await f.environment.http.request('POST', `/api/build-publish/run/${encodeURIComponent(runId)}/start`, {});
   assert.equal(started.status, 200, `启动发布应被接受，实得：${started.status} ${JSON.stringify(started.json)}`);
   const run = await f_waitPublishFinished(runId);
-  // 预期 1：不得被「当前技术栈未配置发布」拦下
-  assert.doesNotMatch(String(run?.error?.message || ''), /当前技术栈未配置发布/, `显式声明 ts 的项目应解析出发布栈，实得错误：${JSON.stringify(run?.error)}`);
+  // 预期 1：不得被「当前技术栈未配置发布」拦下——npm 目标应走到第⑬步等待人工上传
+  assert.equal(run?.status, 'manual-upload', `显式声明 ts 的项目发布应走到第⑬步等待人工上传（栈解析成功），实得：${run?.status} ${JSON.stringify(run?.error)}`);
   // 预期 2：至少执行了一步
   const stepStatuses = (run?.steps || []).map((s) => s.status);
   assert.ok(stepStatuses.some((status) => status !== 'pending'), `发布动作清单应有已执行的步骤，实得：${JSON.stringify((run?.steps || []).map((s) => [s.key, s.status]))}`);
-  // 预期 3：运行成功
-  assert.equal(run?.status, 'succeeded', `显式声明 ts 的项目发布应成功，实得：${run?.status} ${JSON.stringify(run?.error)}`);
+  // 预期 3：第⑬步落为等待人工上传，上传命令含安装包完整路径与 --registry 仓库地址
+  const publishStep = (run?.steps || []).find((s) => s.key === 'publish');
+  assert.equal(publishStep?.status, 'manual', `第⑬步应落为等待人工上传，实得：${JSON.stringify(publishStep)}`);
+  assert.match(String(publishStep?.uploadCommand || ''), /^npm publish .+ --registry /, `第⑬步应持久化上传命令（npm publish <安装包> --registry <仓库地址>），实得：${JSON.stringify(publishStep?.uploadCommand)}`);
+  // 输入：人工上传后点「查询版本」（查询打桩回「版本已可见」）——经查询核对收口
+  await f.page.getByRole('button', { name: '发布', exact: true }).click();
+  await f.page.locator('#buildView').waitFor();
+  await f.page.locator(`[data-ver-id="${f_VERSION.id}"]`).click();
+  await f.page.locator('[data-step="release"]').click();
+  await f.page.locator('[data-rel-step="publish"]').waitFor();
+  await f.page.getByRole('button', { name: '查询版本', exact: true }).click();
+  await expect.poll(() => f_readRun(runId)?.status, { timeout: 30_000, message: '查询命中后发布运行应记为成功' }).toBe('succeeded');
+  // 预期 4：查询收口后运行成功（显式 ts 与自动识别的项目走同一条 npm 通道）
+  assert.equal(f_readRun(runId)?.status, 'succeeded', '显式声明 ts 的项目发布经查询核对应成功');
 });

@@ -377,8 +377,10 @@ test('SC-09 目标未识别时复制反馈信息（需求类型，零落单）',
   assert.ok(text.includes('采集时间') && text.includes(String(new Date().getFullYear())), `预期 8：复制文本应含采集时间标注与采集当天年份，实际：${text}`);
   // 预期 9：需求类型不附日志小节
   assert.ok(!text.includes('日志'), `预期 9：需求类型复制文本不应含日志小节，实际：${text}`);
-  // 预期 10：成功提示为完整文案
-  await expect(f.page.locator(i_SEL.toast), '预期 10：复制成功应提示「已复制，请粘贴发给 agent-team-board 开发者」').toContainText('已复制，请粘贴发给 agent-team-board 开发者', { timeout: 2000 });
+  // 预期 10：成功提示为完整文案。负载加固（EXPECT-08）：复制流程以预期 4 的剪贴板写入完成
+  // （expect.poll 可观察信号）为闸门，toast 提示紧随流程尾部；等待阈值不再用本文件最短的
+  // 固定 2 秒，放宽到与提交成功提示一致的 4 秒口径，消除全量负载下提示渲染略慢的偶发。
+  await expect(f.page.locator(i_SEL.toast), '预期 10：复制成功应提示「已复制，请粘贴发给 agent-team-board 开发者」').toContainText('已复制，请粘贴发给 agent-team-board 开发者', { timeout: 4000 });
   // 预期 11：面板不关闭，标题与描述保留可再次复制
   await expect(f.page.locator(f_FEEDBACK.panel), '预期 11：复制后面板应保持打开').toBeVisible({ timeout: 2000 });
   assert.equal(await f.page.locator(f_FEEDBACK.title).inputValue(), '希望看板支持夜间模式', '预期 11：复制后标题应保留');

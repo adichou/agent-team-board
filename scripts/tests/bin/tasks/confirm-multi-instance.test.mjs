@@ -688,7 +688,14 @@ test('原实例退出后第二实例提示确认任务已中断', async function
   // node --test 拦截钩子（实现后承载确认测试运行中窗口）；清理与挂载同测试体登记
   t.after(() => { gate.resolve(); mgr.command('node').t_onRun(null); });
   mgr.command('node').t_onRun(f_nodeTestHook(() => gate.promise.then(() => ({ status: 0, stdout: '', stderr: '' }))));
-  const task = () => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)).tasks[i_CONFIRM_ID];
+  // 负载加固（EXPECT-08）：任务状态文件由「确认并继续」异步落盘，读谓词改「文件存在才读」——
+  // 文件未落盘时返回 undefined 让 poll 继续等（可观察等待，不吞 ENOENT 错）；poll 等到终态后
+  // 的直接读取（ownerPid 等）都发生在文件已存在之后。
+  const task = () => {
+    let raw = null;
+    try { raw = JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/confirms/tasks.json`)); } catch { return null; }
+    return raw?.tasks?.[i_CONFIRM_ID] || null;
+  };
   await f.page.locator('#confirmContinueBtn').click();
   await expect.poll(() => task()?.status, { timeout: 15_000 , message: "原实例退出后第二实例提示确认任务已中断：() => task()?.status"}).toBe('running');
   const ownerPid = task().ownerPid;

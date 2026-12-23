@@ -210,11 +210,12 @@ function f_isBinGuardOffBlock(block) {
 // REQ-20261218-002 修订：本地栈识别边界规则（atb-local/no-stack-detection-outside-stack-support）
 // 接线块同属根配置自有追加，比较前一并移除；块形态（恰好一个、error、files/ignores、allowedFiles）
 // 由本文件 REQ-20261218-002 SC-07-02 用例单独守护，不在此重复。
-// BUG-20261222-002 修订：公共接口清单一致性规则（atb-local/stack-api-manifest-consistency，
+// 再经 REQ-20261221-005 修订：公共接口清单一致性规则（atb-local/stack-api-manifest-consistency，
 // REQ-20261221-005 SPEC-02/03 接线）接线块同属根配置自有追加，比较前一并移除——比照
 // REQ-20261214-014 / REQ-20261218-002 先例：接线块入豁免集合、块形态由专项用例守护
-// （REQ-20261221-005 SC-04：恰好一个块、error 级、files 覆盖 scripts/lib/stack-support/）；
-// 豁免按规则名精确匹配，未点名的自有块仍会被下方深度比较拦下，守护强度不弱化。
+// （REQ-20261221-005 SC-04：恰好一个块、error 级、files 覆盖 scripts/lib/stack-support/，
+// 本文件另有 BUG-20261222-011 的接线块形态守护用例同口径守护）；豁免按规则名精确匹配，
+// 未点名的自有块仍会被下方深度比较拦下，守护强度不弱化。
 function f_ownAdditionsRemoved() {
   return config.filter(block => !block.rules?.['atb/no-business-imports-in-lib']
     && !f_isFileGlobalsBlock(block) && !f_isBinGuardOffBlock(block)
@@ -235,8 +236,9 @@ function f_ownAdditionsRemoved() {
  * 再经 REQ-20261214-014 修订：另允许 bin 覆盖守护的关规则块，其形态单独守护；
  * 再经 REQ-20261218-002 修订：另允许本地栈识别边界规则接线块，其形态由本文件
  * REQ-20261218-002 SC-07-02 用例单独守护；
- * 再经 BUG-20261222-002 修订：另允许公共接口清单一致性规则接线块（REQ-20261221-005
- * SPEC-02/03），其形态由 REQ-20261221-005 SC-04 用例单独守护） */
+ * 再经 REQ-20261221-005 修订：另允许公共接口清单一致性规则接线块（REQ-20261221-005
+ * SPEC-02/03），其形态由 REQ-20261221-005 SC-04 用例与本文件 BUG-20261222-011 的
+ * 接线块形态守护用例共同守护） */
 test('SC-4.1 no-undef 接线来自插件工厂且 ATB 无自有分片', async function test_SC_4_1_no_undef接线来自插件工厂且ATB无自有分片() {
   const factoryOutput = createFactoryConfig({ ...f_FACTORY_OPTIONS });
   const rest = f_ownAdditionsRemoved();
@@ -939,8 +941,9 @@ test('REQ-20261210-001 SC-04 接线不误报库内合法导入且环境保留', 
  * 同属自有追加，比较前一并移除，该块形态由本文件 REQ-20261214-014 一节守护；
  * 再经 REQ-20261218-002 修订：本地栈识别边界规则接线块同属自有追加，比较前一并移除，
  * 该块形态由本文件 REQ-20261218-002 SC-07-02 用例单独守护；
- * 再经 BUG-20261222-002 修订：公共接口清单一致性规则接线块（REQ-20261221-005 SPEC-02/03）
- * 同属自有追加，比较前一并移除，该块形态由 REQ-20261221-005 SC-04 用例单独守护） */
+ * 再经 REQ-20261221-005 修订（BUG-20261222-002 同步比较口径）：公共接口清单一致性规则接线块
+ * （REQ-20261221-005 SPEC-02/03）同属自有追加，比较前一并移除，该块形态由 REQ-20261221-005
+ * SC-04 用例与本文件 BUG-20261222-011 的接线块形态守护用例共同守护） */
 test('REQ-20261210-001 SC-05 接线是唯一自有追加且公共配置不承担', async function test_SC_05_接线是唯一自有追加且公共配置不承担() {
   const eslint = new ESLint({ cwd: f_REPO });
   // 输入：根配置产出、同选项工厂产出、库外文件探针
@@ -1249,6 +1252,31 @@ test('REQ-20261217-001 SC-05 未登记调试全局被拒绝且登记入口放行
   const allowed = await eslint.lintText('window.ATBDiffView = {};\n', { filePath: path.join(f_REPO, 'scripts/web/diff-view.js') });
   const allowedMessages = allowed[0].messages.filter(message => message.ruleId === 'atb/no-unregistered-browser-global-export');
   assert.deepEqual(allowedMessages, [], '登记入口 scripts/web/diff-view.js:ATBDiffView 在登记文件内应放行');
+});
+
+// ---------- BUG-20261222-011：公共接口清单一致性接线块的形态守护 ----------
+// REQ-20261221-005 在根配置追加了 atb-local/stack-api-manifest-consistency 接线块后，本文件
+// f_ownAdditionsRemoved() 的移除清单未跟上，工厂等价比较（SC-4.1 / SC-05）多出差异。本单把
+// 该块纳入移除清单，并按 REQ-20261218-002 SC-07-02 的同等口径守护新块形态：恰好一个、
+// error 级、files 限定 stack-support 目录——保证「除登记块外零自有追加」的约束不放宽。
+
+/** 场景：公共接口清单一致性规则接线块范围正确——恰好一个块、以 error 级接线、files 限定
+ * stack-support 目录（沿 REQ-20261218-002 SC-07-02 的形态守护口径）。
+ * 输入：【文件】仓库 eslint.config.mjs 产出的配置数组。
+ * 预期：该规则接线块恰好一个；规则值为 error；files 全部落在 scripts/lib/stack-support/ 下。
+ * 单号：BUG-20261222-011（形态守护用例，登记归属本单；口径沿 REQ-20261218-002 SC-07-02） */
+test('BUG-20261222-011 公共接口清单一致性接线块范围守护', function test_公共接口清单一致性接线块范围守护() {
+  // 输入：根配置产出的接线块
+  const blocks = config.filter(block => block.rules?.['atb-local/stack-api-manifest-consistency']);
+  // 预期 1：恰好一个接线块
+  assert.equal(blocks.length, 1, '根配置应恰好有一个块接线公共接口清单一致性规则');
+  const block = blocks[0];
+  // 预期 2：规则以 error 级接线
+  assert.equal(block.rules['atb-local/stack-api-manifest-consistency'], 'error', '公共接口清单一致性规则应以 error 级接线');
+  // 预期 3：files 限定 stack-support 目录
+  assert.ok(Array.isArray(block.files) && block.files.length > 0
+    && block.files.every(file => file.startsWith('scripts/lib/stack-support/')),
+  '接线块 files 应全部限定在 scripts/lib/stack-support/ 下');
 });
 
 // ---------- BUG-20261222-002：REQ-20261221-005 接线块未同步自有追加比较口径（本轮新行为，当前红灯） ----------

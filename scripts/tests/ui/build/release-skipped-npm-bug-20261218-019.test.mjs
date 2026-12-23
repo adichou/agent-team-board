@@ -109,12 +109,16 @@ test('SC-03 缺失版本如实提示不再提供补传', async function testMiss
   assert.ok(String(run.error?.message || '').includes('仓库里还没有这个版本'), `未命中应如实提示仓库里还没有这个版本，实得：${run.error?.message}`);
   assert.equal(f.calls.filter(([action]) => action === 'publish').length, 0, '确认缺失只查询，不上传');
   // 预期 2：重开页面后不再出现「补传 npm 包」入口。
+  // 负载加固（EXPECT-08）：顶栏入口与下线断言都收紧锚点——顶栏「发布」用模块导航的视图页签
+  //（class view-tab、data-view="build"）定位，补传按钮断言限定在发布分区面板内，消除与页面
+  // 其他「发布」字样按钮的 strict mode 竞态。
   await f.page.reload();
-  await f.page.getByRole('button', { name: '发布', exact: true }).click();
+  await f.page.locator('.module-nav [data-view="build"]').click();
   await f.page.locator(`[data-ver-id="${i_VERSION.id}"]`).click();
   await f.page.locator('[data-step="release"]').click();
-  await f.page.locator('[data-rel-step="publish"]').waitFor();
-  assert.equal(await f.page.getByRole('button', { name: '补传 npm 包' }).count(), 0, '补传入口应随 BUG-20261221-003 下线');
+  const publishPane = f.page.locator('[data-rel-step="publish"]');
+  await publishPane.waitFor();
+  assert.equal(await publishPane.getByRole('button', { name: '补传 npm 包' }).count(), 0, '补传入口应随 BUG-20261221-003 下线');
 });
 
 /** 场景：仓库查询超时后可再次查询。
