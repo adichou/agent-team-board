@@ -594,6 +594,16 @@ async function f_main() {
       }
       if (!result.reason && atCurrent && result.verifiedTip) console.log('✓ 已在当前 dev 上复验通过，工作区和临时分支已清理');
       else console.log(result.reason || '✓ 工作区和临时分支已清理');
+      // BUG-20261222-014：带回解析结果补印——冲突文件已在 reason 点名（含后续动作）；
+      // 删除未带回与人工受理的冲突文件在此列明（--json 消费方按 keptMainFiles / resolvedConflicts 字段读取）。
+      if (Array.isArray(result.keptMainFiles) && result.keptMainFiles.length) {
+        console.log(`以下文件的删除未带回、主仓内容保留：${result.keptMainFiles.join('、')}`);
+      }
+      if (Array.isArray(result.resolvedConflicts) && result.resolvedConflicts.length) {
+        for (const row of result.resolvedConflicts) {
+          console.log(`已按主仓现状受理冲突文件 ${row.rel}，工作区版本另存备份：${row.backup}（并入后可删除）`);
+        }
+      }
     }
     if (result.reason) {
       process.exitCode = 1;

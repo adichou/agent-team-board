@@ -13,6 +13,9 @@ import crypto from 'node:crypto';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+// BUG-20261222-014 带回解析的三方合并：主仓在合回后被其他改动修改时，以合回时主仓版本为基线
+// 把主仓新改动与工作区未带回改动做纯 JS 行级合并（开源选型见 BUG-20261222-014 design「开源选型」）。
+import { diff3Merge } from 'node-diff3';
 import {
   i_AtbError,
   i_acquireLock,
@@ -1009,22 +1012,122 @@ function f_pruneUnregisteredResidue(root, rec) {
   fs.rmSync(rec.path, { recursive: true, force: true });
 }
 
-// 私有：仅在源文件和目的文件仍与合回时一致的情况下执行回带。
-function f_restoreCleanupFiles(root, rec) {
+// 私有：文本内容的 sha256 指纹（带回解析用，与 f_cleanupFileHash 同算法）。
+function f_contentHash(text) {
+  return crypto.createHash('sha256').update(Buffer.from(String(text ?? ''), 'utf8')).digest('hex');
+}
+
+// 私有：按换行切分并保留行尾（带回解析的三方合并输入；末行可能无换行符，合并后 join('') 精确保留）。
+const f_splitLines = (text) => String(text ?? '').split(/(?<=\n)/);
+
+// 私有：恢复合并基线（BUG-20261222-014）——带回文件按分组规则不进任何提交，mergedTip 树里该
+// 文件即合回时主仓版本；基线指纹必须等于 destination 才可信。destination 为 null（工作区新增
+// 文件）时基线为空；git show 取不到或内容指纹对不上（合回时主仓对该文件本就带未提交改动等）
+// 返回 null，按冲突处理——宁可让人工看两份内容，不用错误基线合并出错误结果。
+function f_cleanupMergeBase(root, rec, entry) {
+  if (entry.destination === null) return '';
+  const show = f_gitRaw(root, ['show', `${rec.cleanup.mergedTip}:${entry.rel}`]);
+  if (show.status !== 0) return null;
+  const text = String(show.stdout || '');
+  return f_contentHash(text) === entry.destination ? text : null;
+}
+
+// 私有：冲突受理时把工作区版本另存备份（BUG-20261222-014，EXPECT-02）——备份在
+// runtime/workspaces/<ID>.merge-backup/ 下（应用数据，不进 git，清理完成后保留，人工并入后自行
+// 删除）；只写一次，存在即不覆盖。
+function f_backupWorktreeVersion(dataDir, rec, entry) {
+  const backup = path.join(dataDir, 'runtime', 'workspaces', `${rec.itemId}.merge-backup`, entry.rel);
+  if (fs.existsSync(backup)) return backup;
+  fs.mkdirSync(path.dirname(backup), { recursive: true });
+  fs.copyFileSync(path.join(rec.path, entry.rel), backup);
+  return backup;
+}
+
+// 私有：带回解析（BUG-20261222-014，重写原「仅在源文件和目的文件仍与合回时一致的情况下执行回带」）。
+// 清理记录里每个带回文件按当前指纹状态重新解析决策，重复重试结果一致（幂等）：
+// 1. 主仓当前内容等于工作区版本（source）→ 已带回 / 一致，跳过；
+// 2. 上轮已标记 conflict 的文件：主仓仍等于冲突时指纹 → 人工未处理，维持冲突（幂等无副作用）；
+//    主仓已变 → 视为人工已按指引把合并结果写入主仓，按主仓现状受理该文件（工作区版本另存备份）；
+// 3. 上轮已受理（resolvedConflict）的文件：主仓内容归人工所有，跳过不再解析（保证收敛）；
+// 4. 工作区版本漂移（正常流程不会发生）→ 保持原口径抛「文件有新的改动，无法安全带回」人工核对；
+// 5. 主仓仍等于合回时指纹（destination）→ 原口径带回：删除类删除主仓文件、内容类复制带回；
+// 6. 删除类改动遇主仓被改（EXPECT-03）→ 不自动删除，保留主仓内容并点名（keptMain），交复验如实反映；
+// 7. 内容改动遇主仓被改（EXPECT-01/02）→ 以合并基线做三方合并（node-diff3 行级合并；基线取不到、
+//    二进制含空字节或行级冲突时按冲突处理）：合并结果已包含在主仓现状 → 不写盘直接受理；否则把
+//    合并结果写回主仓文件（保持未提交形态，不进任何提交）并记 mergedHash。
+// 所有决策写回 rec.cleanup.files 并保存记录（存在冲突时先落地其余文件的决策再统一抛「带回冲突」，
+// 不因单个冲突丢掉其余文件的解析结果）。返回 { conflictFiles, keptMainFiles, resolvedConflicts,
+// mainExpect }——mainExpect 为脏核对的主仓预期指纹表（Map：rel → 指纹或 null；缺项 = 该文件主仓
+// 内容归人工 / 他人所有，跳过指纹核对）。
+function f_restoreCleanupFiles(root, rec, dataDir) {
+  const conflictFiles = [];
+  const keptMainFiles = [];
+  const resolvedConflicts = [];
+  const mainExpect = new Map();
   for (const entry of rec.cleanup.files) {
     const src = path.join(rec.path, entry.rel);
     const dest = path.join(root, entry.rel);
     const current = f_cleanupFileHash(dest);
-    if (current === entry.source) continue;
-    if (current !== entry.destination || f_cleanupFileHash(src) !== entry.source) {
+    if (current === entry.source) { // 已带回 / 一致（原口径，幂等；删除场景两侧都是 null）
+      mainExpect.set(entry.rel, entry.source);
+      continue;
+    }
+    if (entry.conflict) { // 上轮冲突：人工未处理维持失败（幂等），处理过按主仓现状受理
+      if (current === entry.conflictHash) { conflictFiles.push(entry.rel); continue; }
+      const backup = f_backupWorktreeVersion(dataDir, rec, entry);
+      entry.resolvedConflict = { backup, resolvedAt: f_nowIso() };
+      entry.resolvedHash = current;
+      resolvedConflicts.push({ rel: entry.rel, backup });
+      continue;
+    }
+    if (entry.resolvedConflict) continue; // 已受理：主仓内容归人工，跳过（保证收敛）
+    if (f_cleanupFileHash(src) !== entry.source) { // 工作区漂移（原口径）
       throw new i_AtbError(`文件有新的改动，无法安全带回：${entry.rel}`);
     }
-    if (entry.source === null) fs.unlinkSync(dest);
-    else {
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.copyFileSync(src, dest);
+    if (current === entry.destination) { // 主仓未被改动：原口径带回
+      if (entry.source === null) fs.unlinkSync(dest);
+      else {
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(src, dest);
+      }
+      mainExpect.set(entry.rel, entry.source);
+      continue;
     }
+    if (entry.source === null) { // 删除遇主仓被改（EXPECT-03）：保留主仓内容并点名
+      entry.keptMain = true;
+      keptMainFiles.push(entry.rel);
+      continue;
+    }
+    // 内容改动遇主仓被改（EXPECT-01/02）：三方合并
+    const baseText = f_cleanupMergeBase(root, rec, entry);
+    const mainBuf = current === null ? Buffer.from('') : fs.readFileSync(dest);
+    const workBuf = fs.readFileSync(src);
+    const binary = [mainBuf, workBuf].some(buf => buf.includes(0))
+      || (baseText !== null && baseText.includes('\u0000'));
+    if (baseText === null || binary) { // 基线取不到 / 二进制：按冲突处理（主仓零改动）
+      entry.conflict = true;
+      entry.conflictHash = current;
+      conflictFiles.push(entry.rel);
+      continue;
+    }
+    const regions = diff3Merge(f_splitLines(mainBuf.toString('utf8')), f_splitLines(baseText), f_splitLines(workBuf.toString('utf8')));
+    if (regions.some(r => r.conflict)) { // 行级冲突：按冲突处理（主仓零改动）
+      entry.conflict = true;
+      entry.conflictHash = current;
+      conflictFiles.push(entry.rel);
+      continue;
+    }
+    const mergedText = regions.map(r => r.ok.join('')).join('');
+    const mergedHash = f_contentHash(mergedText);
+    if (mergedHash !== current) { // 合并结果 ≠ 主仓现状：写回主仓（保持未提交，不进任何提交）
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, mergedText);
+      entry.mergedHash = mergedHash;
+    } // else 合并结果已完整包含在主仓现状（后续提交续写了同一批内容）：不重复写盘，直接受理
+    mainExpect.set(entry.rel, mergedHash);
   }
+  f_saveWorktree(dataDir, rec); // 决策持久化（冲突标记 / 合并指纹 / 保留标记），重试幂等可复算
+  return { conflictFiles, keptMainFiles, resolvedConflicts, mainExpect };
 }
 
 // 私有：删除引用前核对指向及检出位置；旧值作为 Git 的原子比较条件。
@@ -1612,8 +1715,17 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
   if (!rec?.cleanup) throw new i_AtbError('该条目没有待重试的合回清理');
   const { target, mergedTip, workTip, commits } = rec.cleanup;
   let reason = null;
+  // 带回解析结果（BUG-20261222-014）：conflictFiles / keptMainFiles / resolvedConflicts / mainExpect。
+  let restore = null;
   // verifiedTip：本次实际核验通过的提交。普通重试就是合回提交；在当前 dev 上重新复验时是选定的提交。
   let verifiedTip = null;
+  // BUG-20261222-014：带回解析结果随重试结果透出——conflictFiles 恒有（冲突失败时点名），
+  // keptMainFiles / resolvedConflicts 仅在非空时带上；解析抛错（工作区漂移等）时按无解析结果返回。
+  const f_restoreFields = () => ({
+    conflictFiles: restore ? restore.conflictFiles : [],
+    ...(restore && restore.keptMainFiles.length ? { keptMainFiles: restore.keptMainFiles } : {}),
+    ...(restore && restore.resolvedConflicts.length ? { resolvedConflicts: restore.resolvedConflicts } : {}),
+  });
   // 私有：正式提交必须仍在目标分支上。在当前 dev 上重新复验时先做复验判定，它会说明
   //「当前版本不包含合回提交」这一更具体的原因，所以挪到复验之后再核对。
   const f_assertMerged = () => {
@@ -1625,9 +1737,15 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
     if (!(rec.cleanup.verification && atCurrent)) f_assertMerged();
     // BUG-20261221-006：合回后复验在主仓检出目录执行，读不到还没带回的主仓差异——未提交根文档
     // 删除等带回必须先于复验应用，否则依赖「文件不存在」的关联用例必败，复验与两个恢复入口全卡死。
-    // 指纹核对幂等（已带回空转、主仓被人工改动时仍拦下）；复验失败不回滚（EXPECT-02）：带回后的
-    // 状态是清理完成后必然到达的最终状态，回滚只会让同一用例在下次复验再次失败。
-    f_restoreCleanupFiles(root, rec);
+    // 复验失败不回滚（EXPECT-02）：带回后的状态是清理完成后必然到达的最终状态，回滚只会让同一
+    // 用例在下次复验再次失败。
+    // BUG-20261222-014：带回改为解析（f_restoreCleanupFiles）——主仓未被改动走原口径复制 / 删除
+    // 带回；主仓被后续改动时按三方合并带回（干净合并写回、已包含则受理放行、删除保留主仓并点名），
+    // 无法自动合并时不覆盖主仓，抛「带回冲突」给可操作指引，人工合并写入主仓后重试按主仓现状受理。
+    restore = f_restoreCleanupFiles(root, rec, dataDir);
+    if (restore.conflictFiles.length) {
+      throw new i_AtbError(`带回冲突：${restore.conflictFiles.join('、')}。主仓在合回后被其他改动修改，自动合并未成功。请比对主仓与工作区两份内容，把合并结果写入主仓后重试 atb worktree-cleanup ${itemId}。`);
+    }
     if (rec.cleanup.verification) {
       let failure;
       let verified = null;
@@ -1638,7 +1756,7 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
         rec.reason = f_clip(failure, REASON_MAX_CHARS);
         f_saveWorktree(dataDir, rec);
         // 失败或作废时带上实际核验过的提交（没有则不带），不把它记成已通过。
-        return { status: 'failed', commits, reason: rec.reason, errorFull: failure, conflictFiles: [],
+        return { status: 'failed', commits, reason: rec.reason, errorFull: failure, ...f_restoreFields(),
           ...(Array.isArray(rec.cleanup.rootDocs) && rec.cleanup.rootDocs.length ? { rootDocs: rec.cleanup.rootDocs } : {}),
           ...(verified ? { verifiedTip: verified } : {}), worktreeState: 'cleanup-pending', removed: false };
       }
@@ -1656,12 +1774,16 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
           throw new i_AtbError('工作区或工作分支已变化，已保留');
         }
         const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
-        const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
+        const fileEntries = new Map(rec.cleanup.files.map(entry => [entry.rel, entry]));
         // 路径解析与改动集合同口径（f_porcelainLinePaths，BUG-20261217-012）：中文名路径不再
         // 因转义形态对不上而被误报「工作区存在未交付的改动」卡住清理。
+        // BUG-20261222-014：核对按带回解析结果进行——工作区侧仍要求等于登记指纹（source）；
+        // 主仓侧要求等于解析结果指纹（正常 / 合并带回），keptMain 与受理的冲突文件主仓内容归
+        // 人工 / 他人所有，跳过指纹核对。
         for (const rel of status.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths)) {
-          if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
-              || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
+          const entry = fileEntries.get(rel);
+          if (!entry || f_cleanupFileHash(path.join(rec.path, rel)) !== entry.source
+              || (restore.mainExpect.has(rel) && f_cleanupFileHash(path.join(root, rel)) !== restore.mainExpect.get(rel))) {
             throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
           }
         }
@@ -1678,7 +1800,7 @@ function f_retryWorktreeCleanup({ dataDir, projectRoot, itemId, atCurrent = fals
     rec.reason = reason;
     f_saveWorktree(dataDir, rec);
   }
-  return { status: 'committed', commits, reason, conflictFiles: [],
+  return { status: 'committed', commits, reason, ...f_restoreFields(),
     worktreeState: reason ? 'cleanup-pending' : 'merged', removed: !fs.existsSync(rec.path),
     // BUG-20261221-008：根文档去向清单随收口结果透出（EXPECT-03，合回与清理重试同一口径）。
     ...(Array.isArray(rec.cleanup.rootDocs) && rec.cleanup.rootDocs.length ? { rootDocs: rec.cleanup.rootDocs } : {}),
@@ -1695,8 +1817,17 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
   if (!rec?.cleanup) throw new i_AtbError('该条目没有待重试的合回清理');
   const { target, mergedTip, workTip, commits } = rec.cleanup;
   let reason = null;
+  // 带回解析结果（BUG-20261222-014）：conflictFiles / keptMainFiles / resolvedConflicts / mainExpect。
+  let restore = null;
   // verifiedTip：本次实际核验通过的提交。普通重试就是合回提交；在当前 dev 上重新复验时是选定的提交。
   let verifiedTip = null;
+  // BUG-20261222-014：带回解析结果随重试结果透出——conflictFiles 恒有（冲突失败时点名），
+  // keptMainFiles / resolvedConflicts 仅在非空时带上；解析抛错（工作区漂移等）时按无解析结果返回。
+  const f_restoreFields = () => ({
+    conflictFiles: restore ? restore.conflictFiles : [],
+    ...(restore && restore.keptMainFiles.length ? { keptMainFiles: restore.keptMainFiles } : {}),
+    ...(restore && restore.resolvedConflicts.length ? { resolvedConflicts: restore.resolvedConflicts } : {}),
+  });
   // 私有：正式提交必须仍在目标分支上。在当前 dev 上重新复验时先做复验判定，它会说明
   //「当前版本不包含合回提交」这一更具体的原因，所以挪到复验之后再核对。
   const f_assertMerged = () => {
@@ -1708,10 +1839,15 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
     if (!(rec.cleanup.verification && atCurrent)) f_assertMerged();
     // BUG-20261221-006：合回后复验在主仓检出目录执行，读不到还没带回的主仓差异——未提交根文档
     // 删除等带回必须先于复验应用，否则依赖「文件不存在」的关联用例必败，复验与两个恢复入口全卡死。
-    // 指纹核对幂等（已带回空转、主仓被人工改动时仍拦下）；复验失败不回滚（EXPECT-02）：带回后的
-    // 状态是清理完成后必然到达的最终状态，回滚只会让同一用例在下次复验再次失败。异步孪生与同步体
-    // 同步修改，两体需同步维护。
-    f_restoreCleanupFiles(root, rec);
+    // 复验失败不回滚（EXPECT-02）：带回后的状态是清理完成后必然到达的最终状态，回滚只会让同一
+    // 用例在下次复验再次失败。异步孪生与同步体同步修改，两体需同步维护。
+    // BUG-20261222-014：带回改为解析（f_restoreCleanupFiles）——主仓未被改动走原口径复制 / 删除
+    // 带回；主仓被后续改动时按三方合并带回（干净合并写回、已包含则受理放行、删除保留主仓并点名），
+    // 无法自动合并时不覆盖主仓，抛「带回冲突」给可操作指引，人工合并写入主仓后重试按主仓现状受理。
+    restore = f_restoreCleanupFiles(root, rec, dataDir);
+    if (restore.conflictFiles.length) {
+      throw new i_AtbError(`带回冲突：${restore.conflictFiles.join('、')}。主仓在合回后被其他改动修改，自动合并未成功。请比对主仓与工作区两份内容，把合并结果写入主仓后重试 atb worktree-cleanup ${itemId}。`);
+    }
     if (rec.cleanup.verification) {
       let failure;
       let verified = null;
@@ -1722,7 +1858,7 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
         rec.reason = f_clip(failure, REASON_MAX_CHARS);
         f_saveWorktree(dataDir, rec);
         // 失败或作废时带上实际核验过的提交（没有则不带），不把它记成已通过。
-        return { status: 'failed', commits, reason: rec.reason, errorFull: failure, conflictFiles: [],
+        return { status: 'failed', commits, reason: rec.reason, errorFull: failure, ...f_restoreFields(),
           ...(Array.isArray(rec.cleanup.rootDocs) && rec.cleanup.rootDocs.length ? { rootDocs: rec.cleanup.rootDocs } : {}),
           ...(verified ? { verifiedTip: verified } : {}), worktreeState: 'cleanup-pending', removed: false };
       }
@@ -1740,12 +1876,16 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
           throw new i_AtbError('工作区或工作分支已变化，已保留');
         }
         const status = f_gitOk(rec.path, ['status', '--porcelain', '-uall'], '核对工作区改动').trimEnd();
-        const copied = new Map(rec.cleanup.files.map(entry => [entry.rel, entry.source]));
+        const fileEntries = new Map(rec.cleanup.files.map(entry => [entry.rel, entry]));
         // 路径解析与改动集合同口径（f_porcelainLinePaths，BUG-20261217-012）：中文名路径不再
         // 因转义形态对不上而被误报「工作区存在未交付的改动」卡住清理。
+        // BUG-20261222-014：核对按带回解析结果进行——工作区侧仍要求等于登记指纹（source）；
+        // 主仓侧要求等于解析结果指纹（正常 / 合并带回），keptMain 与受理的冲突文件主仓内容归
+        // 人工 / 他人所有，跳过指纹核对。
         for (const rel of status.split('\n').filter(Boolean).flatMap(f_porcelainLinePaths)) {
-          if (!copied.has(rel) || f_cleanupFileHash(path.join(rec.path, rel)) !== copied.get(rel)
-              || f_cleanupFileHash(path.join(root, rel)) !== copied.get(rel)) {
+          const entry = fileEntries.get(rel);
+          if (!entry || f_cleanupFileHash(path.join(rec.path, rel)) !== entry.source
+              || (restore.mainExpect.has(rel) && f_cleanupFileHash(path.join(root, rel)) !== restore.mainExpect.get(rel))) {
             throw new i_AtbError(`工作区存在未交付的改动：${rel}`);
           }
         }
@@ -1762,7 +1902,7 @@ async function f_retryWorktreeCleanupAsync({ dataDir, projectRoot, itemId, atCur
     rec.reason = reason;
     f_saveWorktree(dataDir, rec);
   }
-  return { status: 'committed', commits, reason, conflictFiles: [],
+  return { status: 'committed', commits, reason, ...f_restoreFields(),
     worktreeState: reason ? 'cleanup-pending' : 'merged', removed: !fs.existsSync(rec.path),
     // BUG-20261221-008：根文档去向清单随收口结果透出（EXPECT-03，合回与清理重试同一口径）。
     ...(Array.isArray(rec.cleanup.rootDocs) && rec.cleanup.rootDocs.length ? { rootDocs: rec.cleanup.rootDocs } : {}),
