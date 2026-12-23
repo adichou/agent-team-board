@@ -31,8 +31,13 @@ ok 1 - BUG-20261222-002 SC-01 清单一致性接线块未纳入自有追加豁�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-23T00:20:40.101Z · /Users/adichou/Documents/src/agent-team-board · 6a7fd90fe5e328a94b009d0641ee521a85a3ff96 · `node --test --test-name-pattern ^(?:BUG-20261222-002 SC-01 清单一致性接线块未纳入自有追加豁免（现状红灯）)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - BUG-20261222-002 SC-01 清单一致性接线块未纳入自有追加豁免（现状红灯）
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-002/1797985137205-69b65fb7`。
