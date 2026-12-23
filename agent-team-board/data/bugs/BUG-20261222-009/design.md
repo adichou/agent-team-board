@@ -11,14 +11,62 @@
 
 ## 根因分析
 
+**直接原因**：REQ-20261203-004 / REQ-20261207-003 引入「直接写入问题文件」指令时，书写格式行只描述两栏的结构（「答复：」一行 + 必要时「补充说明：」一行），没有把各栏的字数上限写进提示词。上限常量只活在保存校验里——`hold-store.mjs` 的 `i_answerHold`（答复 `i_HOLD_ANSWER_MAX_CHARS` = 2000、补充说明 `i_HOLD_TEXT_MAX_CHARS` = 200）与 `confirm-store.mjs` 的 `i_answerConfirm`（两栏都是 `i_CONFIRM_TEXT_MAX_CHARS` = 400）——Agent 写文件时无从得知，按常识把最长的细节填进「补充说明」栏，保存时必然被拦。
+
+**加重因素**：REQ-20261217-011 把答复上限放宽到 2000 字、补充说明维持 200 字，两栏容量差拉到 10 倍，写错栏的代价变大，错位才实际炸出。
+
+**反馈时机缺陷**：「加载答案」整条链路都不看长度——`i_readHoldAnswersFile` / `i_readConfirmAnswersFile` 只按行解析（`## 问题ID` 标题、`答复：`、`补充说明：`），不校验字数；前端 `loadHoldAnswers`（`scripts/web/actions/holds.mjs`）与 `confirmLoadAnswersAction`（`scripts/web/actions/confirms.mjs`）拿到结果直接回填。第一处反馈点落在「保存决策」，人工要多绕一轮（点保存 → 读报错 → 搬文字 → 再保存）。
+
+**调用链核查（分析四道检查之步骤四）**——受影响对象「问题文件 + 书写格式提示」的全部使用点：
+
+- 书写格式文案：共 2 处，`scripts/web/app.js` 决策面板 `f_renderHoldQuestions` 内的复制 tail 与分析确认面板 `f_bindConfirmFormActions` 内的复制 tail。都是行内字符串，不进 i18n（剪贴板内容固定中文）。
+- 问题文件解析：共 2 处，`hold-store.mjs` / `confirm-store.mjs` 各一个读取函数，两面板文件分开、互不读取。
+- 作答入口：共 3 类——看板面板「保存决策 / 保存草稿 / 确认并继续」（走 `i_answerHold` / `i_answerConfirm`，校验不变）；CLI `atb hold answer`（同样落到 `i_answerHold`，无提示词参与，不受影响）；`atb hold declare`（问题 / 原因 200 字上限，与本单无关）。没有需要一并处理的第三处使用点。
+
 ## 方案
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+**开源选型（REQ-20260909-015）**：本单只改既有字符串与提示逻辑，不引入任何开源依赖，不需要 licenses.md。
+
+### 改动一：两处书写格式行内追加上限与归属说明（EXPECT-01）
+
+- 决策面板（`app.js` 决策面板复制 tail）改为：
+
+  `书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行（≤2000 字），必要时加「补充说明：」一行（≤200 字）；较长的决策内容写在「答复」行，不要写进补充说明。`
+
+- 分析确认面板（同文件确认复制 tail）改为：
+
+  `书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行（≤400 字），必要时加「补充说明：」一行（≤400 字）。`（确认面板两栏同上限，无归属引导）
+
+- 硬约束：说明追加在书写格式行**行内**，保持该行为提示词全文最后一行——REQ-20261207-003 SC-02 与 REQ-20261203-004 SC-AF-07 都断言「全文以书写格式行收尾」，拆成新行会打破既有已确认用例。
+
+### 改动二：「加载答案」回填时即时提示超长（EXPECT-02）
+
+- 判定放在服务端读取侧：`i_readHoldAnswersFile` / `i_readConfirmAnswersFile` 解析时按保存同口径（`f_cleanText` 去首尾空白后取码点数）逐题逐栏量长度，读取响应里带上每处的题号、栏名、实际字数与上限；上限常量以 `hold-states.mjs` / `confirm-states.mjs` 为唯一来源，前端不复制数值。属 HTTP 响应内部字段的扩展，不涉及技术栈公共接口（`arch/stack-public-api.json` 是 lang-router 门面契约，本单不触碰）。
+- 决策面板判定两栏：答复对 2000、补充说明对 200；分析确认面板按回填后的最终值判定（现有「答复优先、补充说明兜底」口径不变，最终值超 400 计超长）。
+- 前端 `loadHoldAnswers` / `confirmLoadAnswersAction` 在回填完成后把超长清单以错误样式写进面板反馈区（`#holdPanelMsg` / `#confirmPanelMsg`），一处一条：题号 + 栏名 + 实际字数 + 上限（如「q1 补充说明 322 字，超过上限 200 字」）。成功 toast、回填口径、进度显示全部不变。
+- 只加提示：不改保存校验、不改失败提示、不产生额外写请求。
+- 反馈句进 `scripts/web/i18n.js` 中英同步（按字数插值的动态词条），跑 i18n 相关测试。
+
+### 不改动清单
+
+- `hold-answers.md` / `confirm-answers.md` 文件格式与解析规则（超长内容本身合法，保存时才拦）。
+- 保存校验数值、错误文案与「输入已保留，可重试」行为（兜底护栏）。
+- CLI 作答与声明命令（无提示词参与）。
+- 既有用例契约：格式行收尾、回填与兜底口径、各失败分支提示。
 
 ## 风险与边界
+
+- 提示词是复制给 Agent 的剪贴板内容（固定中文），不属于界面文案，不进 i18n；改动限于 `app.js` 两处字符串。
+- 反馈区容量：多题超长时逐条列出，面板反馈区为整行文本（分号分隔或换行），不新增样式结构。
+- 字数口径必须与保存校验完全一致（`[...(s ?? '').trim()].length`），否则会出现「提示说不超长、保存还是被拦」的二次错位；用例里用与校验同源的实际字数断言。
+- 超长内容回填后仍会被保存拦下（护栏保留），提示只是把「哪一栏超了」提前到加载时刻，不承诺免改。
+
+## 实施记录（开发阶段补）
+
+按方案落地，无偏差；开源选型保持零依赖（与设计一致，无需 licenses.md）。
+
+- **改动一（EXPECT-01）**：`scripts/web/app.js` 两处复制 tail 的书写格式行行内追加——决策面板写明「答复：」一行（≤2000 字）、「补充说明：」一行（≤200 字）并引导较长内容写在「答复」行；分析确认面板两栏各写 ≤400 字。两行保持单行且仍为提示词全文最后一行（REQ-20261207-003 SC-02 / REQ-20261203-004 SC-AF-07 收尾契约不变）。
+- **改动二（EXPECT-02 服务端）**：`scripts/lib/hold-store.mjs` 的 `i_readHoldAnswersFile` 逐题逐栏（答复对 2000、补充说明对 200，`f_clipped` 即 `f_cleanText` 去首尾空白后的码点数）量长度，响应新增 `overruns`（题号 / 栏名 field / 实际字数 / 上限）；`scripts/lib/confirm-store.mjs` 的 `i_readConfirmAnswersFile` 按「答复优先、补充说明兜底」的最终值对 400 量长度，响应新增 `overruns`（题号 / 实际字数 / 上限）。上限常量沿用各自 states 模块为唯一来源；两个 answers-file 路由（`scripts/server.mjs`）原样透传响应，无需改动。
+- **改动三（EXPECT-02 前端）**：`scripts/web/actions/holds.mjs` / `confirms.mjs` 回填完成后把 `overruns` 逐处拼行（一处一行：题号 + 栏名 + 实际字数 + 上限）以错误样式写入面板反馈区（`#holdPanelMsg` / `#confirmPanelMsg`）；成功 toast、回填口径、进度与既有失败分支不变，无新增写请求。`app.js` 两个反馈函数改经 `innerText` 写入：`\n` 转为 `<br>` 后每行是独立文本节点，外置翻译层（整节点整句命中）才能逐行命中动态词条——textContent 整串匹配会漏译多行；单行消息行为不变。
+- **i18n 中英同步**：`scripts/web/i18n.js` EN_DYNAMIC 新增三档词条（带栏名答复 / 补充说明、确认面板不带栏名），已用 Node 侧 ATBI18N 自检中→英、英→中往返命中正确。
+- **验证**：lint `npm run lint` 全仓 0 错 0 警；本单关联用例 `node --test scripts/tests/ui/tasks/answer-file-limits-bug-20261222-009.test.mjs` 4/4 通过；回归 `hold-answer-file-req-20261207-003`（9 例）、`confirm-answer-file-req-20261203-004`、`hold-answer-limit-req-20261217-011`、`i18n-wiring` 全部通过；稳定性复核结果见 test-report.md。
