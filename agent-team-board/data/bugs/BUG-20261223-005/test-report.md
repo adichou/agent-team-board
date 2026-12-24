@@ -43,8 +43,25 @@ ok 1 - SC-03 后台重试合回识别长输出末尾的登记方法
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-24T05:54:28.314Z · /Users/adichou/Documents/src/agent-team-board · d20f7f4070aea241da04a8aa1f42b8ea7034c11e · `node --test --test-name-pattern ^(?:SC-01 看板核验使用清单声明的测试目标)$ scripts/tests/ui/tasks/lintest-confirm-reverify-req-20261222-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 看板核验使用清单声明的测试目标
+````
+
+- 2026-12-24T05:54:30.531Z · /Users/adichou/Documents/src/agent-team-board · d20f7f4070aea241da04a8aa1f42b8ea7034c11e · `node --test --test-name-pattern ^(?:SC-02 CLI 合回识别长输出末尾的登记方法)$ scripts/tests/bin/tasks/lintest-range-req-20261222-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 CLI 合回识别长输出末尾的登记方法
+````
+
+- 2026-12-24T05:54:31.547Z · /Users/adichou/Documents/src/agent-team-board · d20f7f4070aea241da04a8aa1f42b8ea7034c11e · `node --test --test-name-pattern ^(?:SC-03 后台重试合回识别长输出末尾的登记方法)$ scripts/tests/bin/tasks/swift-display-name-async-bug-20261222-012.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 后台重试合回识别长输出末尾的登记方法
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261223-005/1798091558974-b9366f37`。
