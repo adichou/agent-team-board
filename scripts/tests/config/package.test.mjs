@@ -177,21 +177,31 @@ test('清单登记键含五部分约定内容', function testManifestRegistryKey
 });
 
 /** 场景：登记键与真实依赖字段保持一致，登记不随依赖变化而过期（兼验 SPEC-04「登记不一致会报红」）。
- * 输入：【文件】仓库 package.json 四个依赖分组与顶层 "//" 登记键。
- * 预期：登记条目恰好是本仓登记表两行（分组+包名）；每个生态依赖的真实条目在登记里恰有一行且写法逐字相同；条目写法都是精确正式版本；以依赖分组名开头的行必须能解析成条目，写坏行不得静默忽略。
- * 单号：REQ-20261106-003 */
+ * 输入：【文件】仓库 package.json 四个依赖分组、顶层 "//" 登记键和 package-lock.json。
+ * 预期：node-diff3 保留在真实运行依赖与锁文件中；生态依赖登记恰有两行，分组、包名和精确版本与真实依赖相同；以依赖分组名开头的行必须能解析成条目。
+ * 单号：REQ-20261106-003、BUG-20261224-002 */
 test('清单登记与真实依赖字段保持一致', function testManifestRegistryMatchesRealDependencies() {
-  // 输入：读取仓库真实 package.json 的依赖分组与顶层登记键
+  // 输入：读取仓库真实清单、锁文件和依赖登记键
   const manifest = f_readManifest();
+  const lockfile = f_readLockfile();
   const note = manifest['//'];
+
+  // 预期 1：node-diff3 保留为真实的运行依赖，锁文件仍记录同一写法和版本
+  const dependencyVersion = manifest.dependencies?.['node-diff3'];
+  assert.match(dependencyVersion ?? '', EXACT_VERSION, '真实运行依赖应保留 node-diff3 的精确版本');
+  assert.equal(lockfile.packages?.['']?.dependencies?.['node-diff3'], dependencyVersion,
+    '锁文件根依赖应保留与清单一致的 node-diff3 声明');
+  assert.equal(lockfile.packages?.['node_modules/node-diff3']?.version, dependencyVersion,
+    '锁文件安装条目应保留与清单一致的 node-diff3 版本');
+
+  // 预期 2：登记条目恰好是本仓登记表两行（分组+包名），无多余、错分组或错包条目
   assert.equal(typeof note, 'string', 'package.json 顶层应有 npm 会忽略的 "//" 登记键，值是字符串');
   const registry = f_registryOf(note);
-  // 预期 1：登记条目恰好是本仓登记表两行（分组+包名），无多余、错分组或错包条目
   assert.deepEqual(registry.map(entry => `${entry.group}.${entry.name}`).sort(), [
     'dependencies.litenvi-node',
     'devDependencies.atb-eslint-plugin',
   ], '登记条目应恰好是本仓登记表的两行（分组+包名），无多余、错分组或错包条目');
-  // 预期 2：每个生态依赖的真实条目在登记里恰有一行，分组、包名、写法逐字相同（登记过期即报红）
+  // 预期 3：每个生态依赖的真实条目在登记里恰有一行，分组、包名、写法逐字相同（登记过期即报红）
   for (const name of ECOSYSTEM_PACKAGES) {
     for (const real of f_realEntriesOf(manifest, name)) {
       const matches = registry.filter(entry => entry.group === real.group && entry.name === real.name);
@@ -199,11 +209,11 @@ test('清单登记与真实依赖字段保持一致', function testManifestRegis
       assert.equal(matches[0].spec, real.spec, `${real.group}.${name} 的登记写法应与真实依赖分组逐字相同`);
     }
   }
-  // 预期 3：登记条目的写法都是精确正式版本
+  // 预期 4：登记条目的写法都是精确正式版本
   for (const entry of registry) {
     assert.match(entry.spec, EXACT_VERSION, `登记条目 ${entry.group}.${entry.name} 的写法应是纯 x.y.z 精确正式版本`);
   }
-  // 预期 4：以依赖分组名开头的登记行必须能解析成条目，写坏的行不能被静默忽略
+  // 预期 5：以依赖分组名开头的登记行必须能解析成条目，写坏的行不能被静默忽略
   for (const line of String(note).split('\n')) {
     const trimmed = line.trim();
     if (!REGISTRY_LINE_PREFIX.test(trimmed)) continue;
