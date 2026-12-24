@@ -16,6 +16,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-refine-autocommit-')));
 const f_SOURCE_ROOT = `${f_ROOT}/scripts`;
@@ -87,7 +88,7 @@ async function f_reserveLegacyRefine(agent, owner) {
 // 私有：装配一次完善运行；提交超时场景使用 lite-timer 推进虚拟时间。
 async function f_setup(t, { existing = false, dirty = false, virtualTimeout = false } = {}) {
   const refs = f_ref();
-  fs.t_mock({ exclude: [fileURLToPath(new URL('../../../../', import.meta.url)), fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   if (virtualTimeout) liteTimer.t_mock({ now: 0 });
   child.t_mock(virtualTimeout ? { timers: liteTimer } : undefined);
   t_installOs();

@@ -175,6 +175,8 @@ test('SC-06 链接换回后点刷新开关立即显示未勾选', async function
 
   // 预期 2：立即反映磁盘变化（实现前红灯：残留记录使刷新后仍显示勾选）
   await f_waitChecked(f, false);
+  // 预期：刷新点击后开关实际显示为未勾选（结果断言，实读开关勾选态）
+  assert.equal(await f.page.getByLabel(`调试模式：${f_LIB}`).isChecked(), false, '点「刷新」重新识别后开关应真实显示为未勾选（磁盘已换回普通目录）');
 });
 
 /** 场景：显示关闭后可直接勾选保存重新打开（EXPECT-03）——保存后重新链接，开关显示打开、目录是

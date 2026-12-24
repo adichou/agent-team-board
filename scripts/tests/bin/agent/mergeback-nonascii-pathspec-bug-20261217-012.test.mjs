@@ -21,10 +21,10 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPO_URL = new URL('../../../../', import.meta.url);
 const f_REPOSITORY = fileURLToPath(f_REPO_URL);
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_ID = 'BUG-20261217-012';
 const f_ITEM_REL = `agent-team-board/data/bugs/${f_ID}`;
 const f_CN_DOC_ONE = 'docs/UI预览与接入.md';
@@ -93,7 +93,7 @@ function f_world(t) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-mergeback-nonascii-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   liteProcess.t_mock({ cwd: f_ROOT });
   t_installOs();

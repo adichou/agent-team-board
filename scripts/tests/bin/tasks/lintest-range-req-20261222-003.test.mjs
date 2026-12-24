@@ -24,6 +24,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 // 假世界条目编号（内存世界夹具，非看板真实条目；兄弟文件 swift-suite-filter 用 901）。
@@ -187,7 +188,7 @@ async function f_refineWorld(t, { rootParent, packageSwift, seedFiles, refs, ran
   });
   t.after(() => { fs.rmSync(rootParent, { recursive: true, force: true }); });
   fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(rootParent, 'node_modules'), 'dir');
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -242,7 +243,7 @@ function f_loopWorld(t, { root, packageSwift, seedFiles, slots = {} }) {
     fs.t_unmock();
   });
   t.after(() => { fs.rmSync(root, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

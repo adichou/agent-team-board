@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 import { test } from 'node:test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteHttp from 'litenvi-node/lite-http.mjs';
@@ -17,8 +16,6 @@ t_installNodeCommands();
 t_installOsCommands();
 
 const f_ROOT = '/mock/project';
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 
 async function f_freePort() {
   const socket = liteServer.createServer();
@@ -43,7 +40,7 @@ async function f_openService(t) {
     await browser.t_close();
     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();
   });
-  liteFs.t_mock({ exclude: [f_REPO, f_LIB] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
   liteProcess.t_mock({ cwd: f_ROOT });
   liteFs.mkdirSync('/tmp', { recursive: true });

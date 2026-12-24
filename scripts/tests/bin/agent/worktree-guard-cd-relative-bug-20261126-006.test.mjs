@@ -18,10 +18,9 @@ import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_dependencyExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 私有：真盘临时世界（文件门面 mock 之前创建，父目录先取真实路径，避免 macOS 临时目录的 /var 软链）；
 // 项目根既是看板目录也是插件根，条目用 Bug 类型（与单号 BUG-20261126-006 同构）。
 const f_WORLD = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'atb-worktree-cd-'));
@@ -76,9 +75,7 @@ function f_clearLocks() {
 function f_world(t) {
   child.t_mock();
   fs.t_unmock();
-  // 排除清单补存放根依赖链接（i_dependencyExcludeRoots，BUG-20261222-007）：模拟安装的依赖检查沿
-  // 源码根逐级向上找依赖，工作区布局的依赖链接不在清单内会被内存卷遮住，已装依赖被误判缺失。
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_WORLD, ...i_dependencyExcludeRoots()] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots([f_WORLD]) });
   t_installNode();
   t_installGit();
   t_installOs();

@@ -41,6 +41,7 @@ import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
 // REQ-20261211-001 的虚拟时钟驱动等待已由 REQ-20261217-008 修订：冻结时钟下 spawn 的 serve 用共享
 // 「解冻 → 真实时钟等待 → 重冻结」窗口（i_runServeOnRealClock），拨动驱动退役。
 import { i_mockServeClock, i_runServeOnRealClock } from '../../lib/serve-clock.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI / 守护 / 命令模块子进程，
 // os 供 bin/atb 包装器的 sh 解释执行。
@@ -48,7 +49,6 @@ t_installNodeCommands();
 t_installOsCommands();
 
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 // 宿主钩子夹具根（mock-agent 导入时已在真实盘备好守卫副本与 node_modules 符号链），一并走真实盘。
 const f_HOOK_TMP_ROOT = path.dirname(i_hookPluginRoot());
 const f_REPO_ENTRY = path.join(f_REPO, 'scripts', 'atb.mjs');
@@ -75,7 +75,7 @@ const f_CMD_PREFIX = '/mock/cmdstart-bug-20261209-003'; // 安装形态源码根
 }
 
 // 文件级 mock 世界：真实仓库、litenvi 库、安装形态源码根与钩子夹具根走真实盘，业务数据全落内存卷。
-liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_CMDSTART, f_HOOK_TMP_ROOT] });
+liteFs.t_mock({ exclude: i_sourceExcludeRoots([f_CMDSTART, f_HOOK_TMP_ROOT]) });
 liteHttp.t_mock();
 liteServer.t_mock();
 liteChildProcess.t_mock();

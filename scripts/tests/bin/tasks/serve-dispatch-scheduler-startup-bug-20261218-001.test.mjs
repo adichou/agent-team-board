@@ -23,6 +23,7 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // node 命令集显式安装（导入不登记）：serve 经 lite 进程内 spawn 链以 node 运行源码入口。
 t_installNodeCommands();
@@ -30,7 +31,7 @@ t_installNodeCommands();
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根
 
 // 文件级 mock 世界：真实仓库与 litenvi 库走真实盘（纯内存 ESM 不可执行），业务数据全落内存卷。
-liteFs.t_mock({ exclude: [f_REPO, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')))] });
+liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
 liteHttp.t_mock();
 liteServer.t_mock();
 liteChildProcess.t_mock();

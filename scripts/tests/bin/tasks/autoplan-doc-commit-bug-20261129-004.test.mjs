@@ -17,6 +17,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-autoplan-doc-commit-')));
 const f_ROOT = path.join(f_TEMP, 'project');
@@ -110,7 +111,7 @@ function f_failCommit(t, stderr) {
 // 私有：装配独立项目并返回 Agent 与 Git 观测句柄。draft 为 true 时人工在基线提交之后补写登记稿且不提交
 // （并留一份条目目录外的无关改动）；为 false 时登记稿已随基线入库。
 function f_world(t, { draft = true } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

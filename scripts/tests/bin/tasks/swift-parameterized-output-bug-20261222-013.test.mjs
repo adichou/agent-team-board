@@ -27,7 +27,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_dependencyExcludeRoots } from '../../lib/installed-atb.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 // 假世界条目编号（内存世界夹具，非看板真实条目）。
@@ -128,9 +128,7 @@ function f_loopWorld(t, { filter }) {
     fs.t_unmock();
     fs.rmSync(f_ROOT, { recursive: true, force: true });
   });
-  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261221-012）：条目工作区布局下
-  // 链接不在清单内会被内存卷遮住，安装测试用 atb 的依赖检查误报缺失。
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

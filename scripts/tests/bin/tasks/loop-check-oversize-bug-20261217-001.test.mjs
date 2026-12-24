@@ -6,7 +6,7 @@
 // 不依赖已消失的现场。断言只看命令行输出与运行账本，不读产品源码、不替换业务函数。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -16,11 +16,10 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-check-oversize-')));
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_RUNS = `${f_BOARD}/runtime/dispatch/runs`;
 after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });
@@ -64,7 +63,7 @@ function f_seedMergeRun(index, { reason } = {}) {
 // 私有：装配一个独立项目：内存卷、dev 基线提交、空的实时队列与派发账本目录。
 // 不写派发设置——开发并发度取缺省 3（并发模式，事故项目的模式，合回编排判定所在分支）。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

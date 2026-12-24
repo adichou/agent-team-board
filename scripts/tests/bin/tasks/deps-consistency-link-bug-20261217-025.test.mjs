@@ -23,6 +23,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -52,7 +53,7 @@ function f_world(t, { rootDeps = {}, lockEntries = {}, installed = {}, links = {
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   const f_LIBS = `${f_ROOT}-local-libs`; // 链接目标目录：项目外（对齐真实调试模式 ../<库名> 形态）
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); fs.rmSync(f_LIBS, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

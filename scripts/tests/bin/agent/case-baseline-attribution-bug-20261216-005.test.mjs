@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -27,6 +27,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = '/mock/case-baseline-attribution';
 const f_BOARD = `${f_ROOT}/agent-team-board`;
@@ -68,8 +69,6 @@ const f_MERGED_BOTH = f_IMPORTS
 const f_OWN_CHANGE = f_IMPORTS
   + "test('核对库存', function testStock() {\n  assert.equal(stock, 6);\n});\nconst stock = 6;\n"
   + "test('核对退货', function testReturns() {\n  assert.equal(2 + 1, 3);\n  const lane = 'developing';\n});\n";
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 私有：登记样本用例，确保其他登记检查不干扰本次断言。
 function f_ref(file, method) {
@@ -143,7 +142,7 @@ function f_pinDevConcurrency() {
 
 // 私有：创建 Git 看板与认领时已有的样本测试；original 是认领时工作区里的测试文件内容。
 function f_world(t, { original, refs }) {
-  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

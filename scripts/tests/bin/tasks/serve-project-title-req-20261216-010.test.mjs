@@ -33,6 +33,7 @@ import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
 import { expect } from '@playwright/test';
 import browser from 'litenvi-node/lite-browser.mjs';
 import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node/npm 供 CLI 与守护子进程，
 // os 供 serve 守护链路的 Shell 解释执行。
@@ -40,12 +41,11 @@ t_installNodeCommands();
 t_installOsCommands();
 
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 // 宿主钩子夹具根（mock-agent 导入时已在真实盘备好守卫副本与 node_modules 符号链），一并走真实盘。
 const f_HOOK_TMP_ROOT = path.dirname(i_hookPluginRoot());
 
 // 文件级 mock 世界：真实仓库、litenvi 库与钩子夹具根走真实盘，业务数据全落内存卷。
-liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_HOOK_TMP_ROOT] });
+liteFs.t_mock({ exclude: i_sourceExcludeRoots([f_HOOK_TMP_ROOT]) });
 liteHttp.t_mock();
 liteServer.t_mock();
 liteChildProcess.t_mock();

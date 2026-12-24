@@ -7,7 +7,7 @@
 // 的格式；被测的取路径、分组与提交逻辑照常真实执行。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -17,10 +17,9 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-worktree-rename-')));
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'REQ-20261008-001';
 // 被改名的已跟踪文件：旧路径在基线提交里；改名后在新文件末尾追加一行，改动很小，真实 git 会识别为改名。
@@ -126,7 +125,7 @@ function f_hookGitLikeRealGitWithSceneSaveFailure(worktreePath) {
 // 私有：装配一个独立项目——内存卷里的看板目录、一条已计划条目、基线文件 src/legacy.js，以及 dev 上的
 // 一笔基线提交；返回模拟 Agent 与看板目录的 Git 面。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

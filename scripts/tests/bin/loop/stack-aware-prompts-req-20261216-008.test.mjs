@@ -21,9 +21,9 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 样例 Swift 清单：声明 litenvi-swift 依赖（识别按清单文本，不需要真实 Swift 工具链）。
 const f_SWIFT_MANIFEST = [
@@ -55,7 +55,7 @@ function f_seedWorld(t, { typescript = false, swift = false } = {}) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

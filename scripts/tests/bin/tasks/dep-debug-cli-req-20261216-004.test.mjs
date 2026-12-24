@@ -12,7 +12,7 @@
 // 「// 输入：」与「// 预期 N：」逐项标注。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -23,9 +23,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_dependencyExcludeRoots } from '../../lib/installed-atb.mjs';
-
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // SwiftPM 清单样例（url 声明 + path 声明各一；注释剔除后解析，库名取 url 末段去 .git）。
 const f_DEMO_PACKAGE_SWIFT = [
@@ -115,9 +113,7 @@ function f_world(t, {
     liteProcess.t_unmock();
     fs.t_unmock();
   });
-  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261222-018）：工作区布局下依赖
-  // 在存放根 node_modules 链接里，清单不含该链接会被内存卷遮住，依赖检查误报缺失。
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

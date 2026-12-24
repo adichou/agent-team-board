@@ -74,6 +74,9 @@ test('SC-03 未稳定显示不建议发布', async function testStabilityShowsUn
   assert.equal(await f.page.locator('[data-step="info"]').count(), 1, '应有「基本信息」页签');
   await f.page.locator('[data-step="info"]').click();
   await f_expectViewText(f, '版本未稳定，不建议发布', '有进行中条目时应显示未稳定文案');
+  // 预期：点击后的基本信息视图实际带上未稳定文案（结果断言，实读视图全文）
+  const text = await f_viewText(f);
+  assert.ok(text.includes('版本未稳定，不建议发布'), `未稳定版本的基本信息应显示「版本未稳定，不建议发布」，实得：${text.slice(0, 600)}`);
 });
 
 /** 场景：版本稳定时显示「版本稳定，可以准备发布」（SPEC-09）。
@@ -90,6 +93,9 @@ test('SC-04 稳定显示可以准备发布', async function testStabilityShowsSt
   assert.equal(await f.page.locator('[data-step="info"]').count(), 1, '应有「基本信息」页签');
   await f.page.locator('[data-step="info"]').click();
   await f_expectViewText(f, '版本稳定，可以准备发布', '无进行中条目时应显示稳定文案');
+  // 预期：点击后的基本信息视图实际带上稳定文案（结果断言，实读视图全文）
+  const text = await f_viewText(f);
+  assert.ok(text.includes('版本稳定，可以准备发布'), `稳定版本的基本信息应显示「版本稳定，可以准备发布」，实得：${text.slice(0, 600)}`);
 });
 
 /** 场景：变更记录按版本号引用展示，缺失时提示尚未生成（SPEC-05 / SPEC-06）。

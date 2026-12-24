@@ -19,12 +19,11 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 工作区存放根的 node_modules 链接（工作区布局的依赖解析路径）同样走真实盘：atb 安装检查沿源码
 // 目录逐级向上核对依赖，须能透过链接读到看板目录那份 node_modules（主仓布局无此路径，不受影响）。
-const f_STORAGE_NODE_MODULES = path.join(path.dirname(f_REPOSITORY), 'node_modules');
 const f_ID = 'REQ-20261008-001';
 const f_ITEM_DIR = `agent-team-board/data/requirements/${f_ID}`;
 // 根目录产品文档基线（进 dev 基线提交，工作区检出后可直接改动）
@@ -44,7 +43,7 @@ function f_world(t, { files = {} } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-root-doc-closeout-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_STORAGE_NODE_MODULES] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

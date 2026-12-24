@@ -16,6 +16,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-refine-existing-refs-')));
 const f_ROOT = path.join(f_TEMP, 'project');
@@ -110,7 +111,7 @@ const f_run = (runId) => JSON.parse(fs.readFileSync(f_runFile(runId), 'utf8'));
 
 // 私有：装配独立项目并返回 Agent 句柄。lint 配置原样取自仓库；tests 为进入基线提交的样本用例清单；refs 为条目用例文档里已有的登记。
 function f_world(t, { tests, refs }) {
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

@@ -26,6 +26,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 // 夹具条目编号（虚构，避免与本仓真实条目混淆）；条目专属测试文件名按 `-<编号小写>.` 命中。
@@ -62,7 +63,7 @@ function f_seedWorldWithItem(t, testCasesMd) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

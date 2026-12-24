@@ -175,6 +175,8 @@ test('SC-02 保存父目录落盘 depDebug 分区并回显', async function test
   await nav.getByRole('button', { name: '定时发布', exact: true }).click();
   await nav.getByRole('button', { name: '依赖库调试', exact: true }).click();
   await f_waitParentValue(f, '/mock/libs');
+  // 预期：切回后的依赖库调试面板实际回显已保存的父目录（结果断言，实读输入框值）
+  assert.equal(await f.page.locator('#depParentDir').inputValue(), '/mock/libs', '切走再切回后父目录输入应真实回显 /mock/libs');
 });
 
 /** 场景：依赖清单识别展示与开关可用性（SC-03）——demo-lib 识别到开发目录、diff 同名目录缺

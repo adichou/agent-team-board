@@ -5,7 +5,7 @@
 // 用例注释格式：用例上方「场景」；语句中「输入」标记输入；断言按「预期 1/2/…」逐条注释。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -15,13 +15,12 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-new-entry-')));
 // 私有：真实仓库根（排除在卷外：atb 源码与依赖走真实盘）。
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 // 私有：litenvi-node 包根（同走真实盘）。
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 私有：看板目录与当日计数器文件。
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_CONFIG = `${f_BOARD}/runtime/config.json`;
@@ -62,7 +61,7 @@ function f_snapshot(id) {
 // dev 上一笔基线提交（相当于新项目 atb init 之后、还没有登记任何条目的现场）；为假时只有一个空项目目录
 //（没有看板，也不是 Git 仓库），留给 atb init 从零开始。
 function f_world(t, { initialized = true } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

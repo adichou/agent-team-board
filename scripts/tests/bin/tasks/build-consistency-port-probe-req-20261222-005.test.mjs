@@ -30,6 +30,7 @@ import liteServer from 'litenvi-node/lite-server.mjs';
 import path from 'node:path';
 import { parse as f_espreeParse } from 'espree';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_BUILD_CONSISTENCY_REL = 'scripts/lib/build-consistency.mjs';
@@ -60,7 +61,7 @@ function f_world(t, { devConcurrency = 2, npm = { testStatus: 0 }, env = {} } = 
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-port-probe-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   liteHttp.t_mock();
   liteServer.t_mock();

@@ -15,6 +15,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-case-registration-')));
 const f_ROOT = path.join(f_TEMP, 'project');
@@ -133,7 +134,7 @@ const f_worktreeDoc = (worktreePath) => path.join(worktreePath, 'agent-team-boar
 // 私有：装配独立项目并返回 Agent 与 Git 观测句柄。lint 配置原样取自仓库；litenvi 为 false 时清单不声明 litenvi-node；
 // tests 为进入基线提交的样本测试文件（路径 → 用例清单）；refs 为条目用例文档里已有的登记。
 function f_world(t, { status = 'planned', history = f_PLANNED_HISTORY, litenvi = true, tests = { [f_FILE]: [f_ANALYSIS_CASE] }, refs = f_ref(f_ANALYSIS_CASE.name) } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

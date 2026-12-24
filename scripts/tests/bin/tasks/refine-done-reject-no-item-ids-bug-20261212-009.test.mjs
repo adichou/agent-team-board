@@ -17,6 +17,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-refine-reject-')));
 const f_ROOT = path.join(f_TEMP, 'project');
@@ -28,7 +29,6 @@ const f_ID = 'REQ-20260101-100';
 const f_DOC = `${f_BOARD}/data/requirements/${f_ID}`;
 const f_STATUS = `${f_BOARD}/runtime/status/${f_ID}.json`;
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_FILE = 'scripts/tests/bin/tasks/sample.test.mjs';
 const f_ACCEPTED_HISTORY = [{ from: 'planned', to: 'accepted', at: '2026-11-28T01:00:00Z', by: 'human' }];
 
@@ -83,7 +83,7 @@ const f_ref = (method) => '```code-ref-js\n' + f_refBody(method) + '```';
 
 // 私有：装配独立项目并返回 Agent 句柄。lint 配置原样取自仓库；样本用例进入基线提交。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

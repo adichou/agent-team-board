@@ -107,6 +107,7 @@ function f_world(t) {
  * 输入：【清单】dev 基线含 scripts.lint（无本单依赖）；【工作区改动】package.json 增加依赖声明
  * demo-new-lib 并把 scripts.lint 改松（守卫对照变量）、src/feature.js import demo-new-lib；
  * report 手动收口触发自动合回。
+ * 预期：合回落账成功且守卫不放松——依赖声明保留、scripts.lint 按约定生效（分项见预期 1-4）。
  * 预期 1：dev 有新提交（合回成功，红灯来源——现状暂换把清单换成 dev 版，lint 报未声明依赖，
  * 合回失败）；预期 2：验证时点 lint 读到的清单声明了本单依赖、scripts.lint 仍是 dev 版（守卫
  * 不放松）；预期 3：条目自动置为已合入；预期 4：dev 清单含本单依赖声明。

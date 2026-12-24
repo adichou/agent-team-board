@@ -23,17 +23,13 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-// 工作区运行形态下本仓内没有 node_modules：依赖按仓库布局（worktree.mjs SPEC-01，BUG-20261212-011）
-// 由工作区存放根的共享链接提供、沿父目录逐级向上解析。litenvi-node 的模拟 npm 安装做依赖准备检查时
-// 也沿同一父目录链查找，但检查路径须落在真实盘（排除清单）才能命中链接目标——因此工作区形态要把
-// 存放根一并列入排除；主仓形态自带 node_modules，检查第一步即命中，无需排除。判定在 t_mock 前执行，
-// fs 仍为真实直通。
-const f_FS_LIB = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
-const f_EXCLUDES = fs.existsSync(path.join(f_REPOSITORY, 'node_modules'))
-  ? [f_REPOSITORY, f_FS_LIB]
-  : [f_REPOSITORY, path.dirname(f_REPOSITORY), f_FS_LIB];
+// 世界排除清单换用共享装配助手（BUG-20261222-008）：源码根、litenvi 根与依赖所在的 node_modules
+// （工作区布局为存放根链接，BUG-20261212-011）由助手统一推导，替代此前按布局分支的手写清单——
+// 原清单把整个存放根目录透传，超出依赖检查实际遍历的 node_modules 子树；助手只放行依赖那一份，
+// 收窄透传范围的同时保持依赖检查通过。
 const f_ID = 'REQ-20261215-002';
 const f_TARGET = 'ATBSwiftLintTests';
 const f_METHOD = 'tupleInjectionRequiresRevocation';
@@ -197,7 +193,7 @@ async function f_refineWorld(t, { packageSwift, seedFiles, refs, filter }) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: f_EXCLUDES });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -254,7 +250,7 @@ function f_loopWorld(t, { packageSwift, seedFiles, filterMethods = [f_METHOD] })
     fs.t_unmock();
     fs.rmSync(f_ROOT, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: f_EXCLUDES });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

@@ -6,7 +6,7 @@
 // （t_defineUserCommand 遮蔽 node 同步面，见 receipt-dev-deleted-bug-20261129-002 与 requeue-baseline-bug-20261128-007）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -15,6 +15,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = '/mock/worktree-basecommit';
 const f_BOARD = `${f_ROOT}/agent-team-board`;
@@ -29,9 +30,6 @@ const f_IMPORTS = "import { test } from 'node:test';\nimport assert from 'node:a
 const f_STOCK = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 3); });\nconst stock = 3;\n";
 // 迟生文件：第一次认领之后才由别的条目合入 dev，随后又被别的条目从 dev 删除
 const f_LATE_TEXT = f_IMPORTS + "test('核对迟到退货', function testLateReturns() { assert.equal(2 + 1, 3); });\n";
-
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 私有：登记引用块（与既有条目用例文档一致的登记格式），确保其他登记检查不会干扰本次断言。
 function f_ref(file, method) {
@@ -104,7 +102,7 @@ function f_pinDevConcurrency() {
 }
 
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

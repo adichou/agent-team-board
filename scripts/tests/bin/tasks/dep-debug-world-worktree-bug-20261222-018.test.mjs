@@ -81,6 +81,7 @@ function f_tail(value) {
  * 为 npm 安装普通目录；任务设置 deps['demo-lib']=true（残留记录）；fs.t_mock 排除清单同依赖调试
  * 系列用例文件的本单接线形态（仓库根 + litenvi + i_dependencyExcludeRoots）。
  * 操作：模拟 Agent 终端执行 atb deps list --json。
+ * 预期：装配不因依赖检查拒绝，命令成功且依赖识别结果正确（分项见预期 1-3）。
  * 预期 1：装配与启动不抛错（内置 npm 依赖就绪检查能沿存放根链接解析已装依赖）。
  * 预期 2：命令成功（退出码 0）且输出可解析 JSON。
  * 预期 3：deps 恰为 demo-lib 一项，识别到开发目录；磁盘为普通目录时 debug 报 false。

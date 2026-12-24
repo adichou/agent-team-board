@@ -23,9 +23,9 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import path from 'node:path';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_ID = 'REQ-20261008-001';
 const f_ITEM_REL = `agent-team-board/data/requirements/${f_ID}`;
 // 根第一层文档基线：工作区里删除它（未提交、未登记），关联用例断言它不存在
@@ -53,7 +53,7 @@ function f_world(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-rootdoc-delete-')));
   const board = `${root}/agent-team-board`;
   t.after(() => { fs.rmSync(root, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

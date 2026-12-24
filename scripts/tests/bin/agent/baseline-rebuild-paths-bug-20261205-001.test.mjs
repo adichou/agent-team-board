@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -17,6 +17,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = '/mock/baseline-rebuild-paths';
 const f_BOARD = `${f_ROOT}/agent-team-board`;
@@ -41,8 +42,6 @@ const f_STOCK_DEV = f_IMPORTS + "test('核对库存', function testStock() { ass
 const f_STOCK_DEV3 = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 6); });\nconst stock = 6;\n";
 const f_STOCK_OWN = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 5); });\nconst stock = 5;\n";
 const f_RETURNS_OWN = f_IMPORTS + "test('核对退货', function testReturns() { assert.equal(2 + 3, 5); });\n";
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 私有：登记引用块（分析阶段登记格式，与既有用例一致）。第三仓、新品文件不登记：
 // 第三仓会随 dev 删除，登记着会让上报的「登记文件被 dev 删除」检查拦下合回。
@@ -110,7 +109,7 @@ function f_installSyncNodeStub() {
 
 // 私有：创建 Git 看板与认领时已有的样本测试；refs 决定条目用例文档登记哪些用例。
 function f_world(t, refs) {
-  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

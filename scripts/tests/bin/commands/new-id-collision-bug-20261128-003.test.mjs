@@ -6,17 +6,17 @@ import { test } from 'node:test';
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-new-id-collision-')));
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_CONFIG = `${f_BOARD}/runtime/config.json`;
 const f_MARK = '【保留标记】这段内容是已有条目自己写的，不能被新建条目覆盖。';
@@ -44,7 +44,7 @@ function f_snapshot(id) {
 }
 // 私有：装配一个独立项目：内存卷里的空看板、当日计数器为 0，以及 dev 上的一笔基线提交。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPOSITORY, path.dirname(fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

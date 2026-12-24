@@ -271,6 +271,8 @@ test('SC-03 配置与文档详情的复制同样在标题行', async function te
   await expect.poll(() => i_clipboard(f), { message: '复制异步完成后应取得 README 的变更文本' }).toContain(f_DOC_NOTE);
   assert.match(await i_clipboard(f), new RegExp(`【需求说明文档变更】${f.readme.replaceAll('.', '\\.')}`), '文档详情复制内容应带分类名与 README 路径');
   await f_close(f);
+  // 预期：点关闭后弹层遮罩真实移除（结果断言，实读 DOM）
+  assert.equal(await f.page.locator('.case-tips-overlay').count(), 0, '文档详情关闭后弹层应移除');
 });
 
 /** 场景：分类下没有任何文件。
@@ -294,6 +296,8 @@ test('SC-04 空分类的标题行不显示复制', async function testEmptyCateg
   await expect(tips.left, '左栏应显示本分类无变更').toContainText('本分类无变更');
   await expect(tips.right, '右栏应显示左侧暂无变更项').toContainText('左侧暂无变更项');
   await f_close(f);
+  // 预期：空分类详情点关闭后弹层遮罩真实移除（结果断言，实读 DOM）
+  assert.equal(await f.page.locator('.case-tips-overlay').count(), 0, '空分类详情关闭后弹层应移除');
 });
 
 /** 场景：点标题行复制时剪贴板不可用，恢复后再点一次。
@@ -414,6 +418,8 @@ test('SC-07 配置与文档详情的说明行保持显示', async function testC
   await expect(docsHead, '文档详情说明行应带文件名').toContainText('README.md');
   await expect(docsHead, '文档详情说明行应带增删行数计数').toContainText(/（\+\d+ −\d+）/);
   await f_close(f);
+  // 预期：文档详情说明行用例点关闭后弹层遮罩真实移除（结果断言，实读 DOM）
+  assert.equal(await f.page.locator('.case-tips-overlay').count(), 0, '说明行用例关闭后弹层应移除');
 });
 
 /** 场景：BUG-20261203-008 隐藏说明行的行为在同一弹层切换文件时保持。

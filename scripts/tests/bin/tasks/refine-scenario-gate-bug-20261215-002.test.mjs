@@ -22,6 +22,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-refine-scenario-gate-bug-')));
 const f_SOURCE_ROOT = `${f_ROOT}/scripts`;
@@ -121,7 +122,7 @@ function f_caseDoc(scenarios) {
 // 私有：装配一次完善运行；readme 为领取后写入的条目 README 全文，scenarios 为场景登记行数组
 //（null 表示节缺失）。
 async function f_setup(t, { readme = f_README_BASE, scenarios = null } = {}) {
-  fs.t_mock({ exclude: [fileURLToPath(new URL('../../../../', import.meta.url)), fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

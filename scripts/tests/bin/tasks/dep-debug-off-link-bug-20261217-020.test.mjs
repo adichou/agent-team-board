@@ -10,7 +10,7 @@
 // 「// 输入：」与「// 预期 N：」逐项标注。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import path from 'node:path';
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
@@ -21,9 +21,8 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_dependencyExcludeRoots } from '../../lib/installed-atb.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LIB = 'demo-lib';
 
 // 私有：装配 npm 命令替身——按真实 npm 行为落效果，效果可逐命令配置：
@@ -82,9 +81,7 @@ function f_world(t, { debugSetting, npm }) {
     liteProcess.t_unmock();
     fs.t_unmock();
   });
-  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261222-018）：工作区布局下依赖
-  // 在存放根 node_modules 链接里，清单不含该链接会被内存卷遮住，依赖检查误报缺失。
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

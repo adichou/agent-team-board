@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-hidden-modules-cli-')));
 const f_ROOT = path.join(f_TEMP, 'project'); // 内存卷里的最小看板项目（执行目录）
@@ -65,7 +65,7 @@ async function f_runAtb(args, cwd) {
  * 单号：REQ-20261201-005。 */
 test('SC-HIDDEN-CLI-01 工单与讨论子命令及模块文件删除', async function test_SC_HIDDEN_CLI_01_工单与讨论子命令及模块文件删除(t) {
   // 装配：内存卷 + 虚拟子进程，声明命令 atb 经 npm 安装进内存前缀
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installNode();
   t_installOs();

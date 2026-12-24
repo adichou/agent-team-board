@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+
 import { test } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 
@@ -15,7 +15,7 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 test('ATB-AGENT-01 已安装的宿主可以加载 ATB Agent 测试装配', async function testAgentFixtureLoads() {
   // 输入：先验证终端入口，从宿主装配故障中区分安装故障。
   liteChildProcess.t_mock();
-  liteFs.t_mock({ exclude: [fileURLToPath(new URL('../../../../', import.meta.url))] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   try {
     t_installNodeCommands();
     const terminal = liteChildProcess.spawn('atb', ['--help'], { env: i_installedAtbEnv(process.env) });

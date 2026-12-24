@@ -13,6 +13,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-refine-verification-')));
 const f_SOURCE_ROOT = `${f_ROOT}/scripts`;
@@ -77,7 +78,7 @@ function f_sampleManifest() {
 }
 
 async function f_setup(t, { refs = f_ref(), source = f_SOURCE } = {}) {
-  fs.t_mock({ exclude: [f_SOURCE_ROOT, fileURLToPath(new URL('../../../../', import.meta.url)), fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots([f_SOURCE_ROOT]) });
   child.t_mock();
   t_installOs();
   liteProcess.t_mock({ cwd: f_ROOT });

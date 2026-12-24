@@ -16,11 +16,11 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-claim-docs-')));
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 本文件随条目工作区检出时，依赖经工作区上一级的 node_modules 链接解析（生产装配即在该处建链接）：
 // 把检出位置的上一级一并划为真实区，lite npm 的依赖准备检查才能沿真实链接读到依赖；主仓检出时
 // 该目录是仓库所在目录，划为真实区同样无害（夹具数据都在临时目录）。
@@ -89,7 +89,7 @@ async function f_worktreeOf(agent) {
 // 且不提交（另留一份条目目录外的无关改动与另一条目的未提交文档）；reuse 为 true 时先装配一个
 // 已停放的分析工作区（工作分支含已提交的分析稿、书签分支与工作区记录齐备）。
 function f_world(t, { draft = true, reuse = false } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_HOST_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots([f_HOST_ROOT]) });
   child.t_mock();
   t_installOs();
   t_installGit();

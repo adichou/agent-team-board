@@ -1,21 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_createMockAgent, i_resetHookWorld } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = '/mock/library-checkout';
 const f_ID = 'REQ-20261213-101';
-const f_SOURCE = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 私有：装配独立的内存项目，看板含一条可领取分析的需求。
 function f_seedProject(t, manifest, contents) {
   i_resetHookWorld();
   liteProcess.t_mock({ cwd: f_ROOT });
-  fs.t_mock({ exclude: [f_SOURCE, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   t.after(() => {
     child.t_unmock();
     fs.t_unmock();

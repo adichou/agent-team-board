@@ -27,7 +27,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_dependencyExcludeRoots, i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_sourceExcludeRoots, i_installedAtbEnv } from '../../lib/installed-atb.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/守护/存活子进程，os 供
@@ -37,7 +37,6 @@ t_installOsCommands();
 
 const f_ROOT = '/mock/project';
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 const f_REGISTRY_FILE = '/mock/instance/server.json'; // ATB_SERVER_REGISTRY：登记文件指到内存卷，不触用户真实登记
 const f_BOARD_REGISTRY = '/mock/registry.json'; // 项目注册表（既有 ATB_REGISTRY 通道）
 
@@ -62,9 +61,7 @@ function f_world(t) {
     liteProcess.t_unmock();
     liteFs.t_unmock();
   });
-  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261221-012）：条目工作区布局下
-  // 依赖在存放根链接里，不排除会被内存卷遮住、atb 安装时误判依赖未准备。
-  liteFs.t_mock({ exclude: [f_REPO, f_LIB, ...i_dependencyExcludeRoots()] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteHttp.t_mock();
   liteServer.t_mock();
   liteChildProcess.t_mock();

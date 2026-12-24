@@ -12,6 +12,7 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent, i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // OS 命令集显式安装（导入不登记，mgr 不自动加载命令集）：退役提示经 f_die → liteProcess.exit(1)
 // 在假世界干净退出，退出码语义与真实终端一致。
@@ -53,7 +54,6 @@ test('SC-CLIBIN-02 用法不再宣传自研安装器', async function test_SC_CL
 // 不 mock 自研业务：CLI 输出、条目读取与文件产物均为真实生产逻辑的结果。
 
 const f_REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..'); // scripts/tests/bin/commands → 仓库根
-const f_LITENVI_ROOT = path.dirname(fileURLToPath(new URL(import.meta.resolve('litenvi-node/lite-fs.mjs'))));
 const f_ATB_PREFIX = '/mock/atb-prefix'; // 内存卷内的模拟 npm 全局安装前缀
 const f_INSTALL_ENV = { PATH: `${f_ATB_PREFIX}/bin` }; // 安装生成命令的唯一寻址途径（真实 PATH 语义）
 const f_TEMP_PROJECT = '/mock/temp-project'; // 另一临时看板项目（业务命令的执行目录）
@@ -66,7 +66,7 @@ function f_setupInstallWorld(t) {
   liteChildProcess.t_unmock();
   liteProcess.t_unmock();
   liteFs.t_unmock();
-  liteFs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteChildProcess.t_mock();
   t.after(() => { liteChildProcess.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock(); });
 }

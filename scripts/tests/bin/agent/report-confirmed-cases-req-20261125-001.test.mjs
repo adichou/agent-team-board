@@ -4,7 +4,7 @@
 //（t_defineUserCommand，见 confirm-scoped-tests-req-20261110-002 等既有用例）遮蔽 node 的同步面。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -13,6 +13,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = '/mock/confirmed-case-gate';
 const f_BOARD = `${f_ROOT}/agent-team-board`;
@@ -27,8 +28,6 @@ const f_STOCK = f_IMPORTS + "test('核对库存', function testStock() { assert.
 const f_RETURNS = f_IMPORTS + "test('核对退货', function testReturns() { assert.equal(2 + 1, 3); });\n";
 const f_STOCK_DEV = f_STOCK.replace('stock, 3', 'stock, 5');
 const f_STOCK_PLUS = "test('核对新订单', function testNewOrder() { assert.equal(1 + 1, 2); });\n";
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 私有：登记既有和新增样本用例，确保其他登记检查不会影响本次断言。
 function f_ref(file, method) {
@@ -104,7 +103,7 @@ function f_pinDevConcurrency() {
 }
 
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

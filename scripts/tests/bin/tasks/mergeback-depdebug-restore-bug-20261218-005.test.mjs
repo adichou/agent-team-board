@@ -26,7 +26,7 @@ import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.m
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_ensureServer } from '../../lib/lite-board.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_dependencyExcludeRoots } from '../../lib/installed-atb.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/agent 的虚拟子进程、
 // npm 供 i_installedAtbEnv 的 npm install -g 内存安装、git 供夹具仓库与工作区/合回的内存 Git。
@@ -111,9 +111,7 @@ function f_syncWorld(t, { libs, dropDevDir = false } = {}) {
     liteProcess.t_unmock();
     fs.t_unmock();
   });
-  // 排除清单附存放根依赖链接（i_dependencyExcludeRoots，BUG-20261222-018）：工作区布局下依赖
-  // 在存放根 node_modules 链接里，清单不含该链接会被内存卷遮住，依赖检查误报缺失。
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))), ...i_dependencyExcludeRoots()] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

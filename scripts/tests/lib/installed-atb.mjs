@@ -24,6 +24,16 @@ export function i_dependencyExcludeRoots(source = f_ROOT) {
   return [path.resolve(path.resolve(source), '..', 'node_modules')];
 }
 
+// 内部：测试世界「源码根 + litenvi 根（+ 调用方自有路径 extra）」的标准 fs mock 排除清单，内部
+// 展开 i_dependencyExcludeRoots()。自建排除清单的测试文件统一换用本助手装配世界：依赖所在的
+// node_modules（条目工作区布局为存放根链接）由本助手推导，调用方不再各自维护存放根路径常量
+// （BUG-20261222-008，承接 BUG-20261221-012 的共享装配口径）。主仓布局展开结果与既有
+// 「源码根 + litenvi 根」清单等价；透传只多出依赖检查实际遍历的那份 node_modules 子树，
+// 依赖之外的真实盘内容与看板业务数据仍隔离在内存卷，不放宽内存隔离边界。
+export function i_sourceExcludeRoots(extra = [], source = f_ROOT) {
+  return [path.resolve(source), f_LITENVI_DIR, ...i_dependencyExcludeRoots(source), ...extra];
+}
+
 // 内部：让本次内存卷获得 atb，并为调用方保留现有环境变量。
 export function i_installedAtbEnv(env = {}, source = f_ROOT) {
   const bin = path.join(f_PREFIX, 'bin');

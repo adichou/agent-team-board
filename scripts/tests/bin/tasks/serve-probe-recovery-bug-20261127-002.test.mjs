@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 import { test } from 'node:test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteHttp from 'litenvi-node/lite-http.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
@@ -23,8 +22,6 @@ t_installOsCommands();
 // 健康持续 500」等义触发同一用户可见行为（复用现有实例 / 明确报错端口已有监听）。
 
 const f_ROOT = '/mock/project';
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 
 // 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听。
 async function f_freePort() {
@@ -39,7 +36,7 @@ async function f_freePort() {
 // 端口上的内存假看板（健康接口返回给定状态码与生产同形 JSON），按需让首次 /api/health
 // 探活注入 500（once 命中即自毁，其后探活恢复真实路由），spawn atb serve 并等退出。
 async function f_serveInMockWorld(t, port, healthStatus, { failFirstProbe = false } = {}) {
-  liteFs.t_mock({ exclude: [f_REPO, f_LIB] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
   liteProcess.t_mock({ cwd: f_ROOT });
   liteFs.mkdirSync('/tmp', { recursive: true });

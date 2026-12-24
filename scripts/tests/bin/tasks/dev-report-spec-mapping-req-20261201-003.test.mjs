@@ -20,6 +20,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-dev-report-spec-mapping-')));
 const f_ROOT = path.join(f_TEMP, 'project');
@@ -160,7 +161,7 @@ async function f_claim(agent, owner = 'dev-test') {
 
 // 私有：装配独立项目并返回 Agent 与 Git 观测句柄。lint 配置原样取自仓库；readme / cases 为条目文档原文。
 function f_world(t, { readme = f_README_NUMBERED, cases = f_casesDoc(f_SPECS) } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
