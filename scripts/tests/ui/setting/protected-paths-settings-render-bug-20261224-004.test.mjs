@@ -1,10 +1,12 @@
 // BUG-20261224-004 红灯用例：设置页「受保护路径」分区按接口结果渲染，不再停留占位语。
-// 真实页面黑盒：lite 装配（内存卷 + 真实服务端），打开设置「任务流程」面板后观察
-// #protectedPathsBlock 的回填结果。当前缺陷：f_loadProtectedPathsView 调用
-// fetchProtectedPaths() 漏传 components，调用瞬间同步抛错，而分区此时还没进页面，
-// catch 里取不到分区，错误被丢弃——占位语「正在读取受保护路径清单…」永不消失。
+// 真实页面黑盒：lite 装配（内存卷 + 真实服务端），打开设置页后观察 #protectedPathsBlock
+// 的回填结果。当前缺陷：f_loadProtectedPathsView 调用 fetchProtectedPaths() 漏传
+// components，调用瞬间同步抛错，而分区此时还没进页面，catch 里取不到分区，错误被丢弃
+// ——占位语「正在读取受保护路径清单…」永不消失。
 // 红灯口径：等待回填的 poll 超时由用例捕获后以 assert 失败收口（ERR_ASSERTION），
 // 不让等待超时本身充当失败形态。
+// 单号：REQ-20261224-003（分区随「项目目录」面板迁入，打开面板与定位选择器由「任务流程 /
+// #settings-flow」同步修订为「项目目录 / #settings-dirs」，四种形态的展示行为断言原样保留）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -13,13 +15,13 @@ import { i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 // 占位语（渲染壳的初始文案）。
 const f_PLACEHOLDER = '正在读取受保护路径清单…';
-// 受保护路径分区与其回填块。
-const f_SECTION_SEL = '#settings-flow section[aria-label="受保护路径"]';
+// 受保护路径分区与其回填块（REQ-20261224-003：分区迁入「项目目录」面板）。
+const f_SECTION_SEL = '#settings-dirs section[aria-label="受保护路径"]';
 
-// 准备：打开设置页「任务流程」面板，返回受保护路径分区与回填块。分区壳随面板同步渲染，
+// 准备：打开设置页「项目目录」面板，返回受保护路径分区与回填块。分区壳随面板同步渲染，
 // 这里只断言壳可见（就绪信号，与接口结果无关）。
 async function f_openProtectedPathsSection(t, options = {}) {
-  const f = await i_openSettings(t, { panel: '任务流程', ...options });
+  const f = await i_openSettings(t, { panel: '项目目录', ...options });
   const section = f.page.locator(f_SECTION_SEL);
   await expect(section, '受保护路径分区应随任务流程面板同步渲染').toBeVisible();
   return { f, section, block: section.locator('#protectedPathsBlock') };
@@ -38,9 +40,9 @@ async function f_waitBlockFilled(block) {
 }
 
 /** 场景：清单存在且有模式时，分区显示清单文件位置与生效模式列表。
- * 输入：【文件】仓库根 arch/protected-paths.json 声明 paths: ["hooks/**", "arch/**"]；【界面】打开设置 → 任务流程面板。
+ * 输入：【文件】仓库根 arch/protected-paths.json 声明 paths: ["hooks/**", "arch/**"]；【界面】打开设置 → 项目目录面板。
  * 预期：分区离开占位语，显示清单文件 arch/protected-paths.json、生效模式 2 条及两条模式本身。
- * 单号：BUG-20261224-004（EXPECT-01）
+ * 单号：BUG-20261224-004（EXPECT-01）；单号：REQ-20261224-003（打开面板与分区定位随迁移修订，展示断言原样保留）
  */
 test('SC-01 清单正常返回时分区显示文件位置与模式列表', async function testProtectedPathsListRendered(t) {
   // 输入：种子一份合法清单并打开设置页
@@ -63,9 +65,9 @@ test('SC-01 清单正常返回时分区显示文件位置与模式列表', async
 });
 
 /** 场景：仓库根没有清单文件时，分区显示未配置提示与行为说明。
- * 输入：【文件】不放置 arch/protected-paths.json；【界面】打开设置 → 任务流程面板。
+ * 输入：【文件】不放置 arch/protected-paths.json；【界面】打开设置 → 项目目录面板。
  * 预期：分区离开占位语，显示「未配置（仓库根没有 arch/protected-paths.json）」与「所有上报照常自动合回」说明。
- * 单号：BUG-20261224-004（EXPECT-02）
+ * 单号：BUG-20261224-004（EXPECT-02）；单号：REQ-20261224-003（打开面板与分区定位随迁移修订，展示断言原样保留）
  */
 test('SC-02 清单未配置时分区显示未配置提示', async function testProtectedPathsMissingNotice(t) {
   // 输入：无清单项目，直接打开设置页
@@ -78,9 +80,9 @@ test('SC-02 清单未配置时分区显示未配置提示', async function testP
 });
 
 /** 场景：清单存在但 JSON 损坏时，分区显示解析错误与修复指引。
- * 输入：【文件】arch/protected-paths.json 内容为半截 JSON；【界面】打开设置 → 任务流程面板。
+ * 输入：【文件】arch/protected-paths.json 内容为半截 JSON；【界面】打开设置 → 项目目录面板。
  * 预期：分区离开占位语，显示「清单无法解析」与「请修复 arch/protected-paths.json」指引，不做增删改。
- * 单号：BUG-20261224-004（EXPECT-03）
+ * 单号：BUG-20261224-004（EXPECT-03）；单号：REQ-20261224-003（打开面板与分区定位随迁移修订，展示断言原样保留）
  */
 test('SC-03 清单损坏时分区显示解析错误与修复指引', async function testProtectedPathsBrokenNotice(t) {
   // 输入：种子一份 JSON 损坏的清单并打开设置页
@@ -96,9 +98,9 @@ test('SC-03 清单损坏时分区显示解析错误与修复指引', async funct
 });
 
 /** 场景：清单读取接口失败时，分区在分区内显示「读取失败：原因」。
- * 输入：【网络】GET /api/protected-paths 注入 503（body.error=受保护路径清单暂不可读）；【界面】打开设置 → 任务流程面板。
+ * 输入：【网络】GET /api/protected-paths 注入 503（body.error=受保护路径清单暂不可读）；【界面】打开设置 → 项目目录面板。
  * 预期：分区离开占位语，显示「读取失败：受保护路径清单暂不可读」，请求真实发出恰好一次。
- * 单号：BUG-20261224-004（EXPECT-04）
+ * 单号：BUG-20261224-004（EXPECT-04）；单号：REQ-20261224-003（打开面板与分区定位随迁移修订，展示断言原样保留）
  */
 test('SC-04 读取失败时分区内显示失败原因', async function testProtectedPathsFetchErrorShown(t) {
   // 输入：注入读取失败并打开设置页

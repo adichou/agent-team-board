@@ -1,12 +1,14 @@
 // 官网配置页面下线（REQ-20261210-006）设置页浏览器功能用例：真实页面与生产前后端，环境边界
 // 使用 litenvi-node（lite 链）。覆盖面：设置页无官网入口且分区清单与数量与确认后的布局一致
 // （中英文；REQ-20261210-013 起左栏为五类分区，REQ-20261216-004 起为六类分区——新增「依赖库
-// 调试」插在「定时发布」之后）、设置页不再读取/保存官网配置且历史数据保留、配置读取失败只落在
-// 上架目标分区内。实现前本文件三条用例均为红灯（官网分区仍在、设置页仍多发一次官网读取）；
+// 调试」插在「定时发布」之后；REQ-20261224-003 起为七类分区——新增「项目目录」插在「任务流程」
+// 之后）、设置页不再读取/保存官网配置且历史数据保留、配置读取失败只落在上架目标分区内。
+// 实现前本文件三条用例均为红灯（官网分区仍在、设置页仍多发一次官网读取）；
 // 用例注释格式：用例上方多行注释「场景 / 输入 / 预期 / 单号」四要素，断言按「预期 1/2/…」逐条
-// 注释。分区计数与清单断言随 BUG-20261212-002 由四修订为五、随 REQ-20261216-004 由五修订为六
-// （依据见各自单据文档）；方法名保留 testSettingsNavHasFiveSectionsWithoutHomepage——多处既有
-// 条目文档按名引用，改名须跨条目同步，超出单次修订范围，名实差由注解与断言说明承担。
+// 注释。分区计数与清单断言随 BUG-20261212-002 由四修订为五、随 REQ-20261216-004 由五修订为六、
+// 随 REQ-20261224-003 由六修订为七（依据见各自单据文档）；方法名保留
+// testSettingsNavHasFiveSectionsWithoutHomepage——多处既有条目文档按名引用，改名须跨条目同步，
+// 超出单次修订范围，名实差由注解与断言说明承担。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -31,27 +33,29 @@ function f_waitSettingsNavPainted(f, label) {
 }
 
 /**
- * 场景：设置页无官网入口且分区与确认后的六类布局一致——左栏恰 任务流程/定时发布/依赖库调试/上架目标/Git 工作流/数据布局
- * 六个入口、无「官网配置」，整页无官网面板与文案，六个面板可切换，英文界面同步。
+ * 场景：设置页无官网入口且分区与确认后的七类布局一致——左栏恰 任务流程/项目目录/定时发布/依赖库调试/上架目标/Git 工作流/数据布局
+ * 七个入口、无「官网配置」，整页无官网面板与文案，七个面板可切换，英文界面同步。
  * 输入：【界面】打开设置页，遍历左栏分类并切到英文界面核对导航。
- * 预期：左栏恰好 任务流程/定时发布/依赖库调试/上架目标/Git 工作流/数据布局 六个入口且无「官网配置」；无官网面板、字段、按钮；
- * 整页无官网文案；默认面板为任务流程且六面板均可切换展示内容；英文导航为六个入口且无 Website configuration。
+ * 预期：左栏恰好 任务流程/项目目录/定时发布/依赖库调试/上架目标/Git 工作流/数据布局 七个入口且无「官网配置」；无官网面板、字段、按钮；
+ * 整页无官网文案；默认面板为任务流程且七面板均可切换展示内容；英文导航为七个入口且无 Website configuration。
  * 单号：REQ-20261210-006；单号：REQ-20261210-013 / BUG-20261212-002（设置页确认布局由四类演进为五类——
  * 「定时发布」分区插在「任务流程」之后，计数与清单断言 4→5 为确认规格的如实更新，官网下线断言原样保留）；
  * 单号：REQ-20261216-004（确认布局演进为六类——「依赖库调试」分区插在「定时发布」之后（SPEC-01），
- * 计数与清单断言 5→6 为确认规格的如实更新，官网下线断言原样保留；方法名保留不改，多处既有条目文档按名引用）。
+ * 计数与清单断言 5→6 为确认规格的如实更新，官网下线断言原样保留；方法名保留不改，多处既有条目文档按名引用）；
+ * 单号：REQ-20261224-003（确认布局演进为七类——「项目目录」分区插在「任务流程」之后（SPEC-01），
+ * 计数与清单断言 6→7 为确认规格的如实更新，官网下线断言原样保留；方法名保留不改）。
  */
-test('HP-OFFLINE-01 设置页六类分区且无官网入口', async function testSettingsNavHasFiveSectionsWithoutHomepage(t) {
+test('HP-OFFLINE-01 设置页七类分区且无官网入口', async function testSettingsNavHasFiveSectionsWithoutHomepage(t) {
   // 输入：标准看板进入设置页
   const f = await i_openSettings(t);
   await f_waitSettingsNavPainted(f, '设置分区');
   const nav = f.page.getByRole('navigation', { name: '设置分区', exact: true });
-  // 预期 1：左栏恰好六个分类入口且顺序与确认布局一致，无「官网配置」入口（BUG-20261212-002：4→5；REQ-20261216-004：5→6）
-  assert.equal(await nav.getByRole('button').count(), 6, '设置分区应恰好为六类入口（官网配置入口已下线；定时发布为第五分区，依赖库调试为第六分区）');
+  // 预期 1：左栏恰好七个分类入口且顺序与确认布局一致，无「官网配置」入口（BUG-20261212-002：4→5；REQ-20261216-004：5→6；REQ-20261224-003：6→7）
+  assert.equal(await nav.getByRole('button').count(), 7, '设置分区应恰好为七类入口（官网配置入口已下线；定时发布为第五分区，依赖库调试为第六分区，项目目录为第七分区）');
   assert.equal(await nav.getByRole('button', { name: '官网配置', exact: true }).count(), 0, '设置页不应再有「官网配置」入口');
   const names = await nav.getByRole('button').allTextContents();
-  assert.deepEqual(names, ['任务流程', '定时发布', '依赖库调试', '上架目标', 'Git 工作流', '数据布局'],
-    `分类入口应为 任务流程/定时发布/依赖库调试/上架目标/Git 工作流/数据布局，实际：${names.join(' / ')}`);
+  assert.deepEqual(names, ['任务流程', '项目目录', '定时发布', '依赖库调试', '上架目标', 'Git 工作流', '数据布局'],
+    `分类入口应为 任务流程/项目目录/定时发布/依赖库调试/上架目标/Git 工作流/数据布局，实际：${names.join(' / ')}`);
   // 预期 2：无官网面板与字段、按钮残留（当前官网面板仍在，红灯）
   for (const selector of ['#settings-homepage', '#homepageRoot', '#homepageProductId', '#homepageSave', '#homepageRetry', '#homepageStatus', '#homepageReturn']) {
     assert.equal(await f.page.locator(selector).count(), 0, `设置页不应再有官网分区元素 ${selector}`);
@@ -61,9 +65,9 @@ test('HP-OFFLINE-01 设置页六类分区且无官网入口', async function tes
   for (const copy of ['官网仓库根目录', '官网产品 id 映射', '官网仓库同步机制说明', '官网配置读取失败', '返回发布']) {
     assert.ok(!viewText.includes(copy), `设置页不应再有官网文案「${copy}」`);
   }
-  // 预期 4：默认面板保持任务流程，其余五个面板（含定时发布与依赖库调试）均可切换并展示内容
+  // 预期 4：默认面板保持任务流程，其余六个面板（含项目目录、定时发布与依赖库调试）均可切换并展示内容
   await expect(f.page.locator('#settings-flow'), '默认面板应保持任务流程').toBeVisible();
-  for (const name of ['定时发布', '依赖库调试', '上架目标', 'Git 工作流', '数据布局']) {
+  for (const name of ['项目目录', '定时发布', '依赖库调试', '上架目标', 'Git 工作流', '数据布局']) {
     await i_switchSettingsPanel(f.page, name);
     await expect(f.page.locator('.settings-panel:not([hidden]) .cx-config'), `${name}面板应展示内容`).toBeVisible();
   }
@@ -72,11 +76,11 @@ test('HP-OFFLINE-01 设置页六类分区且无官网入口', async function tes
   await f.page.waitForFunction(() => document.documentElement.getAttribute('lang') === 'en', null, { timeout: 20_000 });
   await f_waitSettingsNavPainted(f, 'Settings sections');
   const englishNav = f.page.getByRole('navigation', { name: 'Settings sections', exact: true });
-  // 预期 5：英文导航为六个入口且无 Website configuration（BUG-20261212-002：清单加入 Scheduled release；REQ-20261216-004：清单加入 Dependency debug）
+  // 预期 5：英文导航为七个入口且无 Website configuration（BUG-20261212-002：清单加入 Scheduled release；REQ-20261216-004：清单加入 Dependency debug；REQ-20261224-003：清单加入 Project directories）
   assert.equal(await englishNav.getByRole('button', { name: 'Website configuration', exact: true }).count(), 0, '英文界面不应再有 Website configuration 入口');
   const englishNames = await englishNav.getByRole('button').allTextContents();
-  assert.deepEqual(englishNames, ['Task workflow', 'Scheduled release', 'Dependency debug', 'Release target', 'Git workflow', 'Data layout'],
-    `英文分类入口应为六个且无 Website configuration，实际：${englishNames.join(' / ')}`);
+  assert.deepEqual(englishNames, ['Task workflow', 'Project directories', 'Scheduled release', 'Dependency debug', 'Release target', 'Git workflow', 'Data layout'],
+    `英文分类入口应为七个且无 Website configuration，实际：${englishNames.join(' / ')}`);
 });
 
 /**
