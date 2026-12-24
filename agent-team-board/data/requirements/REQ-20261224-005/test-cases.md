@@ -21,3 +21,17 @@ swift package --disable-sandbox atb-lintest \
 | 旧插件明确不支持批量 | 回退到已有执行方式，记录原因，逐方法保留核验。 |
 | 合回前后受检提交不同 | 分别执行与落账，同一份结果不跨提交使用。 |
 | 在 litenvi-swift 回放受影响条目的范围 | 比较逐条调用与批量调用的插件启动次数、索引构建次数和耗时，核对覆盖集合一致。 |
+
+
+## iOS 执行证据误判回归
+
+实际来源为 litenvi-swift REQ-20261215-002 的合回前复验。两次命令均退出 0，插件逐用例输出均为 `passed`，旧核验仍各补记一次零匹配。
+
+在同一次批量调用请求：
+
+- `LiteUITests/LiteFolderPickerTests/testLaunchFolderSelectionPathsRestoresOriginalPicker`
+- `LiteUITests/LiteFolderPickerTests/testLaunchForwardsAppDelegateCallbacksOnlyWhileHosted`
+
+成功样例的插件输出只有筛选结果行和「4 条测试通过」汇总，没有 `✔ Test "显示名" passed` 逐条行。结果文件包含本次请求的两条 `passed` 记录，任务均为 `ios`，框架为 `swift-testing`。断言只启动一次插件，两条登记方法均通过，零匹配记录数为 0。补测登记标识使用 `LiteUITests.LiteFolderPickerTests/方法` 而结果使用斜杠规范形态的情况。
+
+反例沿用相同汇总与退出码，结果文件只包含第一条有效通过记录。断言保留第一条通过，第二条因缺证据阻断合回。再以返回两条记录但第二条标为 `failed` 的样例，断言保留插件报告的实际失败及原因。
