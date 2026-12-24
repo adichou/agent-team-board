@@ -1978,7 +1978,11 @@ async function f_confirmCmd(rest) {
       // 普通改动一并呈现；人工按 Status Board 的「确认合回 / 退回修改」处置。
       if (d.protectedBlock) {
         const pb = d.protectedBlock;
-        console.log(`  受保护改动（清单 ${pb.listPath || 'arch/protected-paths.json'}${pb.unparsable ? `，无法解析${pb.parseError ? `：${pb.parseError}` : ''}——宁可误拦，整体转确认` : ''}）：`);
+        // BUG-20261224-001：listPath 为空 = ESLint 配置触发的内置人工确认（项目没有清单），
+        // 如实标注来源，不虚构清单路径。
+        console.log(pb.listPath
+          ? `  受保护改动（清单 ${pb.listPath}${pb.unparsable ? `，无法解析${pb.parseError ? `：${pb.parseError}` : ''}——宁可误拦，整体转确认` : ''}）：`
+          : '  受保护改动（ESLint 配置，内置人工确认；确认后合回前验证按工作区版配置执行）：');
         for (const f of pb.files || []) {
           console.log(`    - ${f.path}  ${f.kind}${f.adds == null ? '  行数待核对' : `  +${f.adds} −${f.dels}`}`);
         }

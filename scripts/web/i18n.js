@@ -2535,6 +2535,8 @@ const EN_CLI = {
   '退回修改：填写原因后退回开发，工作区现场保留，开发方可修改后重新上报': 'Return for rework: give a reason and send it back to development; the workspace scene is kept so the developer can revise and report again',
   '确认合回＝看过差异后整个改动集按原有流程合回（其余核验照常）· 退回修改＝填写原因后退回开发，工作区保留，可修改后重新上报 · 保持挂起＝暂不处理，说明留档': 'Merge with confirmation = after reviewing the diffs the whole change set merges back through the standard flow (other checks still run) · Return for rework = give a reason and send it back to development; the workspace is kept for revised re-reporting · Keep suspended = not now; note archived',
   '退回原因必填：请写明为什么退回（人工看过差异后的处置说明）': 'Return reason is required: state why you are returning it (the reviewer\'s disposition after reading the diff)',
+  // BUG-20261224-001 确认面板提示条（ESLint 配置内置人工确认形态，无清单；清单命中形态带插值见 EN_DYNAMIC）
+  '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行': 'This change touches the ESLint config; a human must review the diff before it can merge back. After confirmation, the pre-merge check runs with the workspace version of the config',
   // REQ-20261220-004 项目设置「受保护路径」只读分区（清单缺失 / 损坏形态的整句与带插值计数见 EN_DYNAMIC）
   '受保护路径': 'Protected paths',
   '清单里的文件被 AI 改动后不自动合回 dev，转人工确认差异；清单文件随仓库 git 管理。': 'Changes by AI to files on the list do not merge back to dev automatically; a human reviews the diff. The list file is managed in the repo git.',

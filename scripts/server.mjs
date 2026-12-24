@@ -42,7 +42,7 @@ import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 // REQ-20261211-007 需求特性开关：登记清单只读接口（版本计划创建面板提示区数据源）
 import { i_readFeatureFlagRegistry } from './lib/feature-flags.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
-import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndexAsync, i_resolveMainBranch } from './lib/git-flow.mjs';
+import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_fileDiffTextBetween, i_gitBranchState, i_itemCommitStatusIndexAsync, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_assertUnpublished, i_createVersion, i_deleteVersion, i_isReleased, i_listVersions, i_mutateVersion, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_saveDocLangs } from './lib/build-store.mjs';
 import { i_assertOnDev, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog } from './lib/build-git.mjs';
@@ -3939,7 +3939,16 @@ async function f_handleApi(req, res, u, pathname) {
     // 主仓工作树看不到这些路径（非工作区条目照旧按主仓读）。
     const wtRec = i_readWorktree(dataDir, id);
     const diffRoot = wtRec && wtRec.path && fs.existsSync(path.join(wtRec.path, '.git')) ? wtRec.path : root;
-    const diff = i_fileDiffText(diffRoot, p);
+    let diff = i_fileDiffText(diffRoot, p);
+    // BUG-20261224-001：受保护挂起前现场保存已把工作区改动收编进工作分支——工作区相对 HEAD
+    // 干净时按「认领基点 → HEAD」兜底读，人工看到的仍是挂起的本单改动，不误报「无差异」。
+    // 基点不是 HEAD 祖先（记录过期等）时不动，照旧呈现空差异提示。
+    if (diff != null && !String(diff).trim() && wtRec && wtRec.path === diffRoot && wtRec.baseCommit
+        && liteChildProcess.spawnSync('git', ['merge-base', '--is-ancestor', String(wtRec.baseCommit), 'HEAD'],
+          { cwd: diffRoot, encoding: 'utf8', timeout: 15000 }).status === 0) {
+      const baseDiff = i_fileDiffTextBetween(diffRoot, wtRec.baseCommit, p);
+      if (baseDiff != null && String(baseDiff).trim()) diff = baseDiff;
+    }
     // BUG-20260915-003：读取失败（null）明确报错并可重试——不冒充「无差异」（空字符串）
     // 只表示工作区与 Git 基线一致（如已补交入库）。
     if (diff == null) {

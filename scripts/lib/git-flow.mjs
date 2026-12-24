@@ -1463,6 +1463,17 @@ export function i_fileDiffText(root, p) {
   return `（新文件，未纳入版本控制）\n${'='.repeat(60)}\n${content}`;
 }
 
+// 两提交间单文件差异文本（BUG-20261224-001：受保护挂起的「查看差异」基线兜底）——受保护挂起
+// 前现场保存已把工作区改动收编进工作分支，工作区相对 HEAD 干净，i_fileDiffText 会误报「无
+// 差异」；此时按「指定基点（认领基点）→ HEAD」读该路径的完整差异，人工看到的就是挂起的本单
+// 改动。只读操作；读不到（非 git 仓库 / git 执行失败）返回 null。
+export function i_fileDiffTextBetween(root, fromRev, p) {
+  if (!f_isGitRepo(root)) return null;
+  const rel = String(p || '').replace(/^\/+/, '');
+  const r = f_gitRaw(root, ['diff', String(fromRev || 'HEAD'), 'HEAD', '--', rel]);
+  return r.status === 0 ? String(r.stdout || '') : null;
+}
+
 // 候选路径的变更类型（porcelain XY 码）：?? 新增、含 D 删除、其余修改。
 function f_changeKindOf(code) {
   if (code === '??') return '新增';

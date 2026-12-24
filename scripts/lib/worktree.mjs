@@ -1146,14 +1146,23 @@ function f_removeCleanupRef(root, branch, expected) {
 
 // ---------- REQ-20261220-004 受保护路径拦截与收口守卫版本（同步 / 异步两体共用） ----------
 
-// 私有（SPEC-06）：收口守卫配置文件判定——这些文件决定收口静态检查（lint）的松紧，本单改动集
-// 里的此类文件在合回前验证期间一律以目标分支版本为准。范围：根目录 package.json（lint 脚本
-// 声明）与任意层级的 ESLint 配置（eslint.config.* / .eslintrc*）。其余验证命令（登记用例等）
-// 不读这些文件，不在恢复范围。
+// 私有（SPEC-06 / BUG-20261224-001 修订）：收口守卫配置「暂换对象」判定——验证期间临时换成
+// 目标分支版本的文件。范围只剩根目录 package.json（lint 脚本声明；暂换版按
+// f_stagedManifestContentOf 合成依赖段）。ESLint 配置（eslint.config.* / .eslintrc*）不再暂换：
+// 往配置里加登记（规则选项清单、行内豁免清单）是合法改动，登记只存在于工作区版配置里，暂换成
+// dev 版后源码里依赖登记的写法（如已登记的行内豁免注释）必报错、条目永远无法自动合回；配置松紧
+// 改由人工确认把关（见 f_eslintConfigPathOf 与 f_protectedInterceptOf）。其余验证命令（登记用例等）
+// 不读 package.json，不在恢复范围。
 function f_guardConfigPathOf(rel) {
-  const p = String(rel || '').replace(/\\/g, '/');
-  if (p === 'package.json') return true;
-  const base = p.split('/').pop();
+  return String(rel || '').replace(/\\/g, '/') === 'package.json';
+}
+
+// 私有（BUG-20261224-001）：ESLint 配置文件判定（任意层级）——这类文件决定规则松紧，本单改动集
+// 含它们时合回一律先转人工确认差异（内置判定，不依赖项目是否配置受保护路径清单）；人工确认后
+// 合回前验证直接用工作区版配置。范围与原暂换名单一致：eslint.config.(mjs|js|cjs|ts) 与
+// .eslintrc（含带后缀变体）。
+function f_eslintConfigPathOf(rel) {
+  const base = String(rel || '').replace(/\\/g, '/').split('/').pop();
   return /^eslint\.config\.(mjs|js|cjs|ts)$/.test(base) || /^\.eslintrc(\.(js|cjs|mjs|json|yaml|yml))?$/.test(base);
 }
 
@@ -1266,26 +1275,49 @@ function f_stageGuardConfigsForVerify(wtPath, targetTip, changedPaths) {
   };
 }
 
-// 私有（SPEC-01/02/05/08）：受保护路径拦截判定——改动集逐路径与清单匹配，命中任一模式、
-// 清单文件自身被本单改动（含删除，清单内容没把自身登记进去也算），或清单存在但无法解析
-// （宁可误拦：全部改动视为命中）时，返回拦截结果；无清单或未命中返回 null。
+// 私有（SPEC-01/02/05/08 + BUG-20261224-001）：受保护路径拦截判定——改动集逐路径与清单匹配，
+// 命中任一模式、清单文件自身被本单改动（含删除，清单内容没把自身登记进去也算），或清单存在但
+// 无法解析（宁可误拦：全部改动视为命中）时，返回拦截结果；无清单或未命中返回 null。
+// BUG-20261224-001：改动集含 ESLint 配置（任意层级，f_eslintConfigPathOf）时内置转人工确认——
+// 配置就是规则松紧，不再由机器在验证期间暂换成 dev 版，改由人看过差异把关；该判定不依赖项目
+// 是否配置受保护路径清单，否则没配清单的项目里这类改动会在无人过目的情况下按工作区版配置自动
+// 合回。人工确认合回后合回前验证直接用工作区版配置（f_guardConfigPathOf 已不把它列为暂换对象）。
 // allowProtected 为人工「确认合回」重入口径：越过本拦截，其余核验照常。
+// 返回值带 listPath（命中的清单路径；内置 ESLint 判定无清单时为 null），供确认记录与界面如实
+// 区分「清单命中」与「ESLint 配置内置确认」两类来源。
 function f_protectedInterceptOf({ rec, changed, base, allowProtected = false }) {
   if (allowProtected) return null;
-  const check = i_protectedCheckOf(rec.path, changed);
-  if (!check.exists || (!check.unparsable && !check.hits.length)) return null;
+  const changedPaths = [...changed];
+  const check = i_protectedCheckOf(rec.path, changedPaths);
+  const eslintFiles = changedPaths.filter((p) => f_eslintConfigPathOf(p));
+  if (!check.exists || (!check.unparsable && !check.hits.length)) {
+    if (!eslintFiles.length) return null;
+    const files = i_protectedDiffstat(rec.path, base, eslintFiles);
+    const others = changedPaths.filter((p) => !f_eslintConfigPathOf(p));
+    const head = `本次改动触及 ESLint 配置，须人工确认差异后才能合回：${eslintFiles.slice(0, 5).join('、')}${eslintFiles.length > 5 ? ` 等 ${eslintFiles.length} 个文件` : ''}；人工确认后合回前验证按工作区版配置执行`;
+    const errorFull = [
+      head,
+      ...files.map((f) => `  ${f.path}  ${f.kind}${f.adds == null ? '' : `  +${f.adds} −${f.dels}`}`),
+      `普通改动（整体一并确认，不拆分合回）：${others.join('、') || '无'}`,
+    ].join('\n');
+    return { listPath: null, unparsable: false, reason: f_clip(head, REASON_MAX_CHARS), errorFull, files, others };
+  }
   const files = check.unparsable
     ? check.hits.map((p) => ({ path: p, adds: null, dels: null, kind: '待核对' }))
     : i_protectedDiffstat(rec.path, base, check.hits);
+  // 清单命中或清单损坏的挂起里改动集还含 ESLint 配置时，原因同样点名（确认后不再暂换配置）。
+  const eslintNote = eslintFiles.length
+    ? `；本单改动触及 ESLint 配置（${eslintFiles.slice(0, 5).join('、')}），人工确认后合回前验证按工作区版配置执行`
+    : '';
   const head = check.unparsable
-    ? `受保护路径清单无法解析（${f_clip(check.error || '清单不可读', 80)}）：按「宁可误拦、不可漏放」本次改动整体转人工确认，修复清单后再处置`
-    : `本次改动触及受保护路径（清单 ${i_protectedListRel()}），须人工确认差异后才能合回：${check.hits.slice(0, 5).join('、')}${check.hits.length > 5 ? ` 等 ${check.hits.length} 个文件` : ''}`;
+    ? `受保护路径清单无法解析（${f_clip(check.error || '清单不可读', 80)}）：按「宁可误拦、不可漏放」本次改动整体转人工确认，修复清单后再处置${eslintNote}`
+    : `本次改动触及受保护路径（清单 ${i_protectedListRel()}），须人工确认差异后才能合回：${check.hits.slice(0, 5).join('、')}${check.hits.length > 5 ? ` 等 ${check.hits.length} 个文件` : ''}${eslintNote}`;
   const errorFull = [
     head,
     ...files.map((f) => `  ${f.path}  ${f.kind}${f.adds == null ? '' : `  +${f.adds} −${f.dels}`}`),
     `普通改动（整体一并确认，不拆分合回）：${check.others.join('、') || '无'}`,
   ].join('\n');
-  return { unparsable: check.unparsable, reason: f_clip(head, REASON_MAX_CHARS), errorFull, files, others: check.others };
+  return { listPath: i_protectedListRel(), unparsable: check.unparsable, reason: f_clip(head, REASON_MAX_CHARS), errorFull, files, others: check.others };
 }
 
 // 私有：检查执行前后的输入，包括未暂存和未跟踪的本单文件。
@@ -2041,9 +2073,10 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
       const lintStep = f_targetHasLintScript(root, targetTip)
         ? (i_closeoutLintStepOf(rec.path) || { command: 'npm', args: ['run', 'lint'] })
         : i_closeoutLintStepOf(rec.path);
-      // SPEC-06：本单改动过的守卫配置（package.json / ESLint 配置）在验证期间暂换为目标分支
-      // 版本——工作区把守卫改松时，合回前检查仍按原规则执行；验证后 finally 还原现场
-      //（不把恢复动作写进归因差集，恢复走内存快照 + reset，见 f_stageGuardConfigsForVerify）。
+      // SPEC-06（BUG-20261224-001 修订）：本单改动过的守卫配置只剩 package.json 在验证期间暂换为
+      // 目标分支版本（lint 脚本声明按 dev 生效、依赖段按工作区事实合成）——ESLint 配置不再暂换，
+      // 改动集含它的条目在下方受保护拦截处转人工确认；验证后 finally 还原现场（不把恢复动作写进
+      // 归因差集，恢复走内存快照 + reset，见 f_stageGuardConfigsForVerify）。
       const guardStage = f_stageGuardConfigsForVerify(rec.path, targetTip, f_reportedChangeSet(rec.path, targetTip, reportedDirty));
       try {
         if (cases.size || lintStep) {
@@ -2100,8 +2133,10 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
       const failed = f_fail(protectedHit.reason, protectedHit.errorFull, protectedHit.files.map((f) => f.path));
       // 挂起记录补受保护块（f_fail 已按「合回失败」落盘；受保护块随工作区记录保存供看板呈现
       // 受保护文件与差异摘要），并把同一结构随返回值带给收口编排层（→ 确认记录字段）。
+      // listPath 取拦截结果自带值：清单命中为清单路径，ESLint 配置内置判定为 null（界面据此
+      // 如实区分两类来源，不虚构清单）。
       rec.protectedBlock = {
-        listPath: i_protectedListRel(),
+        listPath: protectedHit.listPath,
         unparsable: protectedHit.unparsable,
         files: protectedHit.files,
         others: protectedHit.others,
@@ -2352,7 +2387,8 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
       }
       const cases = i_closeoutCases(rec.path, itemDir, { testDirs: i_resolveTestDirs(root), swiftTargets: i_declaredSwiftTargets(root), tsTestCommand: i_declaredTsTestCommand(root) });
       verification = null;
-      // REQ-20261220-004 SPEC-06：lintStep 与守卫配置暂换口径与同步体完全一致（两体同步维护）。
+      // REQ-20261220-004 SPEC-06：lintStep 与守卫配置暂换口径与同步体完全一致（两体同步维护；
+      // ESLint 配置不再暂换的修订同口径，见 f_guardConfigPathOf / f_protectedInterceptOf）。
       const lintStep = f_targetHasLintScript(root, targetTip)
         ? (i_closeoutLintStepOf(rec.path) || { command: 'npm', args: ['run', 'lint'] })
         : i_closeoutLintStepOf(rec.path);
@@ -2407,7 +2443,7 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     if (protectedHit) {
       const failed = f_fail(protectedHit.reason, protectedHit.errorFull, protectedHit.files.map((f) => f.path));
       rec.protectedBlock = {
-        listPath: i_protectedListRel(),
+        listPath: protectedHit.listPath,
         unparsable: protectedHit.unparsable,
         files: protectedHit.files,
         others: protectedHit.others,

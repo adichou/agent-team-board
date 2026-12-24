@@ -3071,8 +3071,13 @@ function f_renderConfirmForm(d) {
       const othersTable = (pb.others || []).length ? `
         <div class="confirm-group-head">普通改动（${(pb.others || []).length}）——整体一并确认，不拆分合回</div>
         <ul class="confirm-plain-list">${pb.others.map((p) => `<li class="mono cfile-path" title="${f_esc(p)}">${f_esc(p)}</li>`).join('')}</ul>` : '';
+      // BUG-20261224-001：ESLint 配置触发的内置人工确认没有清单，提示条如实说明来源与确认后的
+      // 验证口径，不再回退展示清单路径（避免虚构 arch/protected-paths.json）。
+      const protectedHintText = pb.listPath
+        ? `本次改动触及受保护路径（清单 ${f_esc(pb.listPath)}），需要人工确认后才能合回${pb.unparsable ? `；清单无法解析${pb.parseError ? `（${f_esc(pb.parseError)}）` : ''}——宁可误拦、不可漏放，本次改动整体转人工确认` : ''}`
+        : '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行';
       filesHtml = `
-        <div class="confirm-protected-hint" role="alert">本次改动触及受保护路径（清单 ${f_esc(pb.listPath || 'arch/protected-paths.json')}），需要人工确认后才能合回${pb.unparsable ? `；清单无法解析${pb.parseError ? `（${f_esc(pb.parseError)}）` : ''}——宁可误拦、不可漏放，本次改动整体转人工确认` : ''}</div>
+        <div class="confirm-protected-hint" role="alert">${protectedHintText}</div>
         ${protectedTable}
         ${othersTable}`;
     } else if (cm.scopeUnknown) {
