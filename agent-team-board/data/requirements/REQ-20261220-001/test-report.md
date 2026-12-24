@@ -35,8 +35,17 @@ ok 5 - SPEC-06-01 英文界面标注显示 Full test running
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-24T22:56:01.675Z · /Users/adichou/Documents/src/agent-team-board · 2dda587f07b6c7172675505f4c3624a73fcf43c6 · `node --test --test-name-pattern ^(?:SPEC-01-01 运行中已合入卡片显示全量测试中且结束后消失|SPEC-02-01 运行中详情显示全量测试中且非运行态不显示|SPEC-04-01 全量测试中标注只属于已合入条目|SPEC-05-01 失败用例重跑进行中标注保持显示|SPEC-06-01 英文界面标注显示 Full test running)$ scripts/tests/ui/board/merged-fulltest-running-req-20261220-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SPEC-01-01 运行中已合入卡片显示全量测试中且结束后消失
+ok 2 - SPEC-02-01 运行中详情显示全量测试中且非运行态不显示
+ok 3 - SPEC-04-01 全量测试中标注只属于已合入条目
+ok 4 - SPEC-05-01 失败用例重跑进行中标注保持显示
+ok 5 - SPEC-06-01 英文界面标注显示 Full test running
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261220-001/1798152338765-106c9760`。
