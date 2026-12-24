@@ -7767,15 +7767,35 @@ function f_taskSettingsAreaHtml() {
   }
   const ts = state.tasks.settings;
   // REQ-20261220-009 SPEC-01：「清单对比补充文件」分区插在「测试运行器」之后（唯一添加入口）。
-  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_rdDeclareSectionHtml() + f_litenviModeSettingsHtml() + f_protectedPathsSettingsHtml();
+  // REQ-20261224-003 SPEC-03：末尾的「受保护路径」分区迁入「项目目录」面板（f_projectDirsPanelHtml），
+  // 任务流程面板其余分区（任务设置、测试运行器、清单对比补充文件、V1 / V2 模式、完善声明）不动。
+  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_rdDeclareSectionHtml() + f_litenviModeSettingsHtml();
+}
+
+// REQ-20261224-003 「项目目录」面板（settings-dirs，骨架）：面板级标题区（标题 + 一句说明，
+// 供 REQ-20261221-004 后续在同一面板扩展其余目录 / 路径分类）+「受保护路径」只读分区迁入
+//（REQ-20261220-004 引入的分区原样随迁，展示与数据面不变）。分区内无任何编辑控件：
+// 调整保护范围仍走仓库内编辑清单文件 + git 流程。打开设置页恰读取一次（SPEC-02）：设置渲染
+// 分两阶段（先加载骨架后就绪重绘），任务设置仍在加载的阶段一只渲染分区壳（占位语、不发起
+// 读取），阶段二就绪渲染才随分区装配发起受保护路径读取——与迁移前分区挂在任务设置区
+//（加载态渲染骨架、不发请求）的口径一致。
+function f_projectDirsPanelHtml() {
+  const tasksLoading = !!state.tasks.loading;
+  return `
+    <h2 style="margin:0;font-size:15px">项目目录</h2>
+    <p class="muted small" style="margin:0">项目目录与路径类配置统一在此管理；先迁入「受保护路径」分类，其余分类后续扩展。</p>
+    ${f_protectedPathsSettingsHtml({ deferFetch: tasksLoading })}`;
 }
 
 // REQ-20261220-004 项目设置「受保护路径」只读展示（SPEC 界面设计第 3 项）：清单文件位置
 // （arch/protected-paths.json）与当前生效的路径模式；清单缺失时提示未配置（所有上报照常
 // 自动合回）。清单是仓库内随 git 管理的纯数据文件，页面只读展示、不做增删——可编辑形态
 // 由 REQ-20261221-011 分析确定。数据经 /api/protected-paths 现读（渲染后异步回填区块）。
-function f_protectedPathsSettingsHtml() {
-  void f_loadProtectedPathsView();
+// REQ-20261224-003 SPEC-02：分区整体迁入「项目目录」面板（f_projectDirsPanelHtml）——
+// 分区结构、aria-label、回填块与文案均不变，只换所在面板；deferFetch 为真时只渲染分区壳
+//（设置加载骨架阶段），不发起读取，保证打开设置页恰好读取一次。
+function f_protectedPathsSettingsHtml({ deferFetch = false } = {}) {
+  if (!deferFetch) void f_loadProtectedPathsView();
   return `
     <section class="cx-config protected-paths-settings" aria-label="受保护路径">
       <h3 style="margin:0 0 4px">受保护路径</h3>
@@ -8188,7 +8208,8 @@ function f_gitWorktreeNoteHtml() {
 // REQ-20261210-006：「官网配置」分区随页面下线移除（入口 / 面板 / 读取保存接线一并下线，
 // 历史配置数据与后端接口不动）；REQ-20261210-013 起设置页为五类分区（任务流程 / 定时发布 /
 // 上架目标 / Git 工作流 / 数据布局）；REQ-20261216-004 起「依赖库调试」分区插在
-// 「定时发布」之后（六类分区）。
+// 「定时发布」之后（六类分区）；REQ-20261224-003 起「项目目录」分区插在「任务流程」之后
+// （七类分区，「受保护路径」分区自任务流程面板迁入）。
 
 function f_dispatchSettingsAreaHtml() {
   if (!state.codex.settingsError) return '';
@@ -8206,12 +8227,14 @@ function f_paintSettingsView(view) {
   // （规则以项目 eslint.config.mjs 接线为准）。REQ-20261210-006：左栏收敛为四类分区。
   // REQ-20261210-013：「定时发布」分区插在「任务流程」之后（第五类分区）。
   // REQ-20261216-004：「依赖库调试」分区插在「定时发布」之后（第六类分区）。
+  // REQ-20261224-003：「项目目录」分区插在「任务流程」之后（第七类分区）。
   const currentPanel = view.querySelector('.settings-panel:not([hidden])')?.id;
   view.innerHTML = `
     <div class="drawer-body settings-body">
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="设置分区">
           <button type="button" class="settings-nav-item" data-panel="settings-flow">任务流程</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-dirs">项目目录</button>
           <button type="button" class="settings-nav-item" data-panel="settings-schedule">定时发布</button>
           <button type="button" class="settings-nav-item" data-panel="settings-deps">依赖库调试</button>
           <button type="button" class="settings-nav-item" data-panel="settings-target">上架目标</button>
@@ -8220,6 +8243,7 @@ function f_paintSettingsView(view) {
         </nav>
         <div class="settings-panels">
           <section class="settings-panel" id="settings-flow" hidden>${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</section>
+          <section class="settings-panel" id="settings-dirs" hidden>${f_projectDirsPanelHtml()}</section>
           <section class="settings-panel" id="settings-schedule" hidden>${f_scheduledReleaseSettingsHtml()}</section>
           <section class="settings-panel" id="settings-deps" hidden>${f_depDebugSettingsHtml()}</section>
           <section class="settings-panel" id="settings-target" hidden>${f_releaseTargetSettingsHtml()}</section>

@@ -173,6 +173,10 @@ const EN = {
   // REQ-20261031-001 设置页：左栏分类 + 单屏面板（代码规范去配置化，规则以项目 eslint.config.mjs 为准）
   "设置分区": "Settings sections",
   "任务流程": "Task workflow",
+  // REQ-20261224-003 设置页「项目目录」面板：左栏入口与面板标题同键；面板说明句随本单新增
+  //（「受保护路径」分区文案沿用既有词条）
+  "项目目录": "Project directories",
+  "项目目录与路径类配置统一在此管理；先迁入「受保护路径」分类，其余分类后续扩展。": "Project and path settings are managed here together; the protected-paths category moves in first, and more categories follow later.",
   "上架目标": "Release target",
   "Git 工作流": "Git workflow",
   "数据布局": "Data layout",
