@@ -23,3 +23,24 @@ MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / 
 未使用开源库的条目不创建该文件。
 
 ## 风险与边界
+
+## 当前线索
+
+`scripts/lib/worktree-verification.mjs` 的 `i_closeoutFailure` 在 Swift 分支取首个失败记录交给 `f_swiftFailureVerdict`。这解释了摘要为什么没有覆盖后续零匹配。分类优先级及出错时是否读到完整输出需要进一步核验。
+
+优先直接消费已存在的结构化状态和 ATB 补记的明确零匹配记录，再兼容旧插件的明确零匹配文本。保留构建失败、用例失败与未知错误分类。用完整命令参数或逐方法结果获得标识，避免从截断的命令标签反推。收口命令和待人工确认详情使用同一份分类结果。
+
+## 现场复验标识
+
+litenvi-swift REQ-20261215-002 合回前记录中的 8 条零匹配判定：
+
+- `LiteFileManagerTests.LiteFileManagerTests/testInjectWaitCancelsPendingCopy`
+- `LiteFileManagerTests.LiteFileManagerTests/testNativeFileManagerSignaturesPreserveExistingMoveDestination`
+- `LiteFileManagerTests.LiteFileManagerTests/testReplaceItemAtPublishesStagedFile`
+- `LiteFileManagerTests.LiteFileManagerTests/testNativeMoveAttributesAndSymbolicLink`
+- `LiteUITests.LiteFolderPickerTests/testLaunchFolderSelectionPathsRestoresOriginalPicker`
+- `LiteUITests.LiteFolderPickerTests/testLaunchForwardsAppDelegateCallbacksOnlyWhileHosted`
+- `LiteUITests.LiteAppTests/testClickDeliversMockSelection`
+- `LiteUITests.LiteFolderPickerTests/testGetReturnsMockUntilUnmocked`
+
+回归样本至少覆盖多条零匹配、日志同时包含构建进度和明确 zero-match、真实编译失败与零匹配同轮发生，以及摘要长度不足时仍可在详情查看完整标识。
