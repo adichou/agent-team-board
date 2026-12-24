@@ -277,8 +277,13 @@ function f_renderFeedbackBanner() {
     '</div>';
 }
 function f_readConfirmNote() { return f_$('#confirmForm #confirmNote')?.value || ''; }
+// BUG-20261224-006：end 新增 keepRendered 选项——确认动作 await 期间面板可能因详情回读重渲染
+//（renderConfirmForm 重建 #confirmFormFoot），重试被受保护拦截回写 protectedBlock 后，新按钮文案
+// 已按最新记录渲染为「确认合回」（人工的确认合回入口）；此时以 keepRendered 保留重渲染文案，
+// 不回填忙前「确认并继续」。默认仍回填忙前文案（BUG-20261204-008 SC-08 的既有确认成功即时
+// 形态：按钮文字维持原文案，不随已确认态重渲染变化），既有场景行为不变。
 function f_beginConfirmContinue(isDev) { const btn = f_$('#confirmContinueBtn'); const prev = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; } return prev; }
-function f_endConfirmContinue(prev, disabled) { const btn = f_$('#confirmContinueBtn'); if (btn) { btn.disabled = disabled; btn.textContent = prev || '确认并继续'; } }
+function f_endConfirmContinue(prev, disabled, { keepRendered = false } = {}) { const btn = f_$('#confirmContinueBtn'); if (btn) { btn.disabled = disabled; if (!keepRendered) btn.textContent = prev || '确认并继续'; } }
 
 // Status Board 前端 —— 每 2 秒轮询 /api/board；人工操作走 POST API。
 

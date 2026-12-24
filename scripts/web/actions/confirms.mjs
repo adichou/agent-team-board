@@ -372,6 +372,8 @@ function f_createConfirmInteractionActions(components) {
       setConfirmButtonsDisabled(true);
     }
     const prev = beginConfirmContinue(isDev);
+    // BUG-20261224-006：确认未通过且最新记录带受保护块时保留详情重渲染的按钮文案（见失败分支）
+    let keepRendered = false;
     try {
       const body = isDev
         ? {
@@ -434,6 +436,10 @@ function f_createConfirmInteractionActions(components) {
         confirmPanelMsg(`确认未通过，保持挂起：\n· ${(r.reasons || ['未知原因']).join('\n· ')}`, true);
         await refreshConfirms(true);
         await loadConfirmDetail(true);
+        // BUG-20261224-006：确认未通过且最新记录带受保护块（重试被受保护拦截回写）时，详情重渲染
+        // 的主按钮已是「确认合回」——收尾保留重渲染文案，不回填忙前「确认并继续」，否则人工的
+        // 确认合回入口被盖掉、记录带块也点不到；其余失败（无块）维持回填忙前文案的既有口径。
+        keepRendered = Boolean(state.confirms.detail.get(d.itemId)?.protectedBlock);
       }
     } catch (e) {
       if (stillMine()) confirmPanelMsg(`确认失败：${confirmReqErr(e)}（可重试）`, true);
@@ -441,7 +447,7 @@ function f_createConfirmInteractionActions(components) {
       if (stillMine()) {
         confirmSide.busy = false;
         setConfirmButtonsDisabled(false);
-        endConfirmContinue(prev, confirmSide.needsReverify === true);
+        endConfirmContinue(prev, confirmSide.needsReverify === true, { keepRendered });
       }
     }
   }

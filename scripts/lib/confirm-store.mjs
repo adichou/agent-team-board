@@ -844,6 +844,24 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
     // allowProtected 越过受保护路径拦截（其余核验照常）；失败保持挂起（确认记录不丢）。
     const merged = await i_mergeBackAsync({ dataDir, projectRoot: root, itemId, run, ...(rec.protectedBlock ? { allowProtected: true } : {}) });
     if (merged.status !== 'committed') {
+      // BUG-20261224-006：重试合回被受保护路径 / ESLint 配置拦截时，拦截结果同步回写确认记录
+      //（此前只落工作区运行记录，确认记录始终不带块）——记录带块后，看板既有渲染（按
+      // d.protectedBlock 出牌）自动出现受保护差异表与「确认合回」按钮，人工才有确认入口，
+      // 下一次确认合回即以 allowProtected 重入。普通失败（lint、用例红灯、冲突等）返回值不带块，
+      // 不写记录（块只在「这次失败确实是受保护拦截」时出现）；已有块的记录（首次即拦截挂起）
+      // 不被非受保护失败触碰，块原样保留。块结构与 i_declareCommitConfirm 声明口径一致，
+      // at 取拦截结果的记录时间（与工作区记录同一来源，仅落账供排查）。
+      if (merged.protectedBlock) {
+        rec.protectedBlock = {
+          listPath: merged.protectedBlock.listPath || null,
+          unparsable: Boolean(merged.protectedBlock.unparsable),
+          ...(merged.protectedBlock.parseError ? { parseError: String(merged.protectedBlock.parseError) } : {}),
+          files: (merged.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
+          others: [...(merged.protectedBlock.others || [])],
+          at: merged.protectedBlock.at || new Date().toISOString(),
+        };
+        rec.events.push(f_event('confirm-rejected', by, '本轮重试合回被受保护路径拦截，已把受保护改动清单写入确认记录'));
+      }
       reasons.push(`合回重试失败：${merged.reason || '未知原因'}`);
     } else {
       supplement = { status: 'committed', commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })) };
@@ -926,6 +944,10 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
     if (staleReason) return { ok: false, itemId, reasons: [staleReason] };
     const merged = {
       ...cur,
+      // BUG-20261224-006：显式携带内存里新回写的受保护块——cur 是盘上旧副本（本次重试拦截
+      // 之前保存、没有这个块），不显式带会被 ...cur 展开抹掉（BUG-20260922-004 的合并语义
+      // 不变，仅新增这个显式键）；内存没有块时不带键，盘上已有块（首次即拦截挂起）原样保留。
+      ...(rec.protectedBlock ? { protectedBlock: rec.protectedBlock } : {}),
       ...(supplementError ? { error: supplementError } : {}),
       verify: {
         lastCheckAt: new Date().toISOString(), ok: false, reasons,
