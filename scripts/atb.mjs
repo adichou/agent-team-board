@@ -10,6 +10,9 @@ import { i_isValidMode, i_launchModeOf, i_modeDefaultPort, i_MODE_ENV, i_stripWr
 // REQ-20261222-006 看板服务单实例互斥：serve 启动前查实例登记（异端口已有实例 / 僵死进程报错退出，
 // 同端口与残留登记放行走既有探活流程），判定与报错文案与 server.mjs 共用同一份实现
 import { i_assertSingleInstance, i_instanceGateMessage } from './lib/server-instance.mjs';
+// REQ-20261221-002 serve 打印当前版本：冷启动出口的版本取执行构建自身 package.json 的 version
+//（与 /api/health 下发的 version 同源同口径，BUG-20261218-013 构建身份），读不到按「未知」占位
+import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
 // 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 liteProcess.mock
@@ -2388,6 +2391,9 @@ async function f_serveCmd(rest) {
     if (!stale) {
       console.log(`✓ 看板已在运行（复用现有实例）：http://127.0.0.1:${port}`);
       console.log(`  项目：${projectRoot}`);
+      // REQ-20261221-002：复用时打印的是运行实例健康载荷里的 version（正在运行的看板版本，
+      // 不是本次命令所在构建的版本）；旧实例未下发 version 按「未知」占位，复用不受影响。
+      console.log(`  版本：${info && info.version ? String(info.version) : '未知'}`);
     } else {
       const oldPid = (info && Number.isFinite(Number(info.pid)) ? Number(info.pid) : null) ?? f_pidOnPort(port);
       console.log(`⚠ 看板服务版本过旧${Number.isFinite(startedAt) ? `（启动于 ${info.startedAt}，磁盘代码已更新）` : '（早于本版本，health 无启动时间）'}，正在自动重启加载新版本…`);
@@ -2443,6 +2449,9 @@ async function f_serveCmd(rest) {
     console.log(`✓ 看板服务已后台启动：http://127.0.0.1:${port}`);
     console.log(`  项目：${projectRoot}`);
     console.log(`  PID：${child.pid}（停止：kill ${child.pid}）· 日志：${logFile}`);
+    // REQ-20261221-002：冷启动出口打印本次启动构建自身的 version（版本过旧自动重启成功后走同
+    // 一出口，随本条一并满足）；清单缺失等读不到时按「未知」占位，不因版本行阻断或新增失败。
+    console.log(`  版本：${i_executingBuildIdentity().version || '未知'}`);
   }
 
   if (opts.open) {
