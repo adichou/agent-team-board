@@ -2,14 +2,27 @@
 
 - 状态：submitted（待人工接受）
 - 归属：独立 Bug（引入来源见 design.md）
+- 引入来源：BUG-20261222-014（提交 `02f713d55` 把 `node-diff3` 运行依赖多写进清单 `"//"` 键登记段）
 - 创建：2026-12-23T16:41:07.510Z
 
-## 现象
+## 问题现象
 
-2026-12-24 在条目工作区 BUG-20261222-008（已合并 dev）与 dev 主仓实测：node --test scripts/tests/config/package-fields-test.mjs 的「清单登记与真实依赖字段保持一致」失败，期望登记表两行（dependencies.litenvi-node、devDependencies.atb-eslint-plugin），实得三行——多出 dependencies.node-diff3=4.0.0。该行由 dev 提交 02f713d55（BUG-20261222-014 合回）写入 package.json 顶层「//」键的「当前写法登记」段；登记键自述该段只收生态内依赖（atb-eslint-plugin、litenvi-node）且用例按恰好两行断言（REQ-20261106-003 契约）。改动晚于 2026-12-23 的 dev 全量测试，属新引入回归：此后 dev 全量测试该例必红，也会影响后续条目合回后复验。处置建议：把 node-diff3 行移出「当前写法登记」段（或经人工确认后修订用例口径），两处择一，不要只改测试迁就现状。
+开发者运行清单守护用例时，「清单登记与真实依赖字段保持一致」报错。登记表按 REQ-20261106-003 只收 `litenvi-node` 和 `atb-eslint-plugin`，实际多出 `dependencies.node-diff3=4.0.0`。
+
+引入来源是 BUG-20261222-014 的提交 `02f713d55`。该提交在 `package.json` 添加供运行时使用的 `node-diff3` 并更新锁文件，同时把它写进了顶层 `"//"` 的生态依赖登记段。npm 忽略该说明键。仓库清单守护在测试和合回验证期间会读取它，因此安装记录正确时仍会出现断言失败。
 
 ## 复现步骤
 
-1.
+1. 使用包含提交 `02f713d55` 且仍保留上述额外登记行的 ATB 检出，准备清单锁定的 Node.js 项目依赖。本次复验用 Node.js 22.12.0。
+2. 在仓库根目录运行 `node --test --test-name-pattern='清单登记与真实依赖字段保持一致' scripts/tests/config/package.test.mjs`。若所在检出已把配置测试改名为 `package-fields-test.mjs`，使用改名后的文件。
+3. 查看测试结果。受影响版本以 `ERR_ASSERTION` 退出，断言差异指出额外的 `dependencies.node-diff3` 键。
 
-## 期望行为
+## 预期行为
+
+- **EXPECT-01 生态依赖登记准确且运行依赖完整**。顶层 `"//"` 的「当前写法登记」恰有两条结构化记录 `dependencies.litenvi-node` 和 `devDependencies.atb-eslint-plugin`，版本逐字对应真实依赖字段。修复时保留 `node-diff3` 的实际运行依赖及对应锁文件记录。验收时运行同一个配置守护用例，确认登记比对通过，且锁文件根记录和安装条目仍与真实运行依赖一致。
+
+后续若加入第三方登记行，或写错生态依赖的分组、版本、登记格式，既有用例仍须给出断言诊断。生态依赖范围若要扩大，须先由人工确认并同步更新契约。
+
+#### 界面展示
+
+不涉及界面改动。
