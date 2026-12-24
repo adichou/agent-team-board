@@ -32,8 +32,14 @@ ok 2 - SC-02 确认合回以 allowProtected 重入并成功合回
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-24T07:23:53.147Z · /Users/adichou/Documents/src/agent-team-board · 89886d67c0ec02639b60cf2f182fa704488cd5cc · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-24T07:23:57.405Z · /Users/adichou/Documents/src/agent-team-board · 89886d67c0ec02639b60cf2f182fa704488cd5cc · `node --test --test-name-pattern ^(?:SC-01 重试被 ESLint 配置拦截时确认记录带上受保护块|SC-02 确认合回以 allowProtected 重入并成功合回)$ scripts/tests/ui/tasks/confirm-retry-block-bug-20261224-006.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 重试被 ESLint 配置拦截时确认记录带上受保护块
+ok 2 - SC-02 确认合回以 allowProtected 重入并成功合回
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261224-006/1798096463015-baeff1d3`。
