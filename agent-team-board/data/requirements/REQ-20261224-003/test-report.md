@@ -62,8 +62,16 @@ ok 4 - SC-04 项目目录面板内未配置提示与只读形态
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-24T23:37:53.142Z · /Users/adichou/Documents/src/agent-team-board · ec8a4a91e2c239d99c0cf292a10b65612a3f54a9 · `node --test --test-name-pattern ^(?:SC-01 设置导航新增项目目录面板且默认面板不变|SC-02 受保护路径分类在项目目录面板展示清单与模式|SC-03 任务流程面板不再渲染受保护路径分区|SC-04 项目目录面板内未配置提示与只读形态)$ scripts/tests/ui/setting/project-dirs-panel-req-20261224-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 设置导航新增项目目录面板且默认面板不变
+ok 2 - SC-02 受保护路径分类在项目目录面板展示清单与模式
+ok 3 - SC-03 任务流程面板不再渲染受保护路径分区
+ok 4 - SC-04 项目目录面板内未配置提示与只读形态
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261224-003/1798154277942-c611c1a2`。
