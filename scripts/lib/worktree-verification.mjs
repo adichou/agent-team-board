@@ -121,7 +121,8 @@ function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran, args
 // 实际执行的实参（REQ-20261216-012 起按模式路由，结论与账本记录所用命令形态）；mode 供 V2
 // 插件范围执行的已执行证据口径（i_swiftRangeExecuted：无方法级记录时认正数轮次汇总）；
 // file 为承载方法自己的登记文件（BUG-20261222-012 起调用方按方法取登记路径传入，展示名查
-// 不到时回退按方法名确认）。
+// 不到时回退按方法名确认）。entry 为带完整原文的命令条目（BUG-20261223-005：经 judge 回调传入，
+// 截断前判定——执行记录落在 12,000 字符之后不再是零匹配）。
 function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry, args, mode, file) {
   const missing = methods.filter((method) => !i_swiftRangeExecuted(`${entry.stdout}\n${entry.stderr}`, method, mode, i_swiftDisplayNameOf(root, file, method)));
   return entry.exitCode === 0 && missing.length ? f_zeroMatchEntry(logDir, step, root, revision, expr, missing, entry, args) : null;
@@ -198,7 +199,11 @@ export function i_deletedCaseFilesReason(itemId, target, deleted, limit = Infini
 //（BUG-20261213-004）；依赖安装经调用方传 i_INSTALL_TIMEOUT_MS。超时形态（timedOut：spawnSync
 // 超时以 SIGTERM 杀进程并回 error.code = 'ETIMEDOUT'，无正常退出码）与实际时限随返回值带出、
 // 供超时结论构造使用；记录文件保持两体一致的基准字段，不随本单扩列。
-export function i_closeoutCommand(logDir, step, root, revision, command, args, { timeoutMs = VERIFY_TIMEOUT_MS } = {}) {
+// BUG-20261223-005：options.judge（可选）在输出截断前以完整原文的条目调用一次——Swift 登记用例
+// 的执行证据（✔/✘ 记录）可能落在 12,000 字符之后，证据判定必须用完整原文；账本与返回值仍保持
+// 截断上限（验证记录随工作区记录落盘，完整原文只留在命令账本 NNNN.json 里）。判定的补记条目由
+// judge 经调用方闭包带回，本函数不改返回结构。
+export function i_closeoutCommand(logDir, step, root, revision, command, args, { timeoutMs = VERIFY_TIMEOUT_MS, judge = null } = {}) {
   const at = new Date().toISOString();
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
@@ -213,6 +218,7 @@ export function i_closeoutCommand(logDir, step, root, revision, command, args, {
   };
   fs.mkdirSync(logDir, { recursive: true });
   i_writeJsonAtomic(path.join(logDir, `${String(fs.readdirSync(logDir).length + 1).padStart(4, '0')}.json`), entry);
+  if (judge) judge(entry);
   const timedOut = result.status === null && result.error?.code === 'ETIMEDOUT';
   return { ...entry, timedOut, timeoutMs, stdout: entry.stdout.slice(0, 12_000), stderr: entry.stderr.slice(0, 12_000) };
 }
@@ -275,10 +281,16 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
     for (const [method, chain] of group.chains) {
       const filter = i_swiftFilterArg(group.target, method, chain);
       const args = i_swiftRangeArgsOf(swiftMode, filter);
-      const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args);
+      // BUG-20261223-005：零匹配判定经 judge 回调在输出截断前用完整原文进行（执行记录可能落在
+      // 12,000 字符之后）；补记条目经闭包带回后随结果返回，账本与返回值仍保持截断上限。
+      let zeroMatch = null;
+      const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args, {
+        judge: (full) => {
+          // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
+          zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, full, args, swiftMode, group.paths.get(method));
+        },
+      });
       results.push(entry);
-      // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
-      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.paths.get(method));
       if (zeroMatch) results.push(zeroMatch);
     }
   }
@@ -289,8 +301,9 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
 // 循环不被阻塞，看板服务照常处理其它请求。记录文件与返回值口径与同步版一致：同一批字段写入
 // <logDir>/NNNN.json，stdout / stderr 截断后随结果返回。时限缺省与同步版同源（BUG-20261213-004）；
 // spawn 超时不发 error 事件，以 SIGTERM 关闭、无正常退出码，timedOut（随返回值，不落记录文件）
-// 标记同一超时形态，供超时结论构造使用。
-function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { timeoutMs = VERIFY_TIMEOUT_MS } = {}) {
+// 标记同一超时形态，供超时结论构造使用。judge 回调（BUG-20261223-005）与同步版同一口径：在截断前
+// 以完整原文条目调用一次，供 Swift 证据判定使用。
+function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { timeoutMs = VERIFY_TIMEOUT_MS, judge = null } = {}) {
   return new Promise((resolve) => {
     const at = new Date().toISOString();
     const env = { ...process.env };
@@ -315,6 +328,7 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
       };
       fs.mkdirSync(logDir, { recursive: true });
       i_writeJsonAtomic(path.join(logDir, `${String(fs.readdirSync(logDir).length + 1).padStart(4, '0')}.json`), entry);
+      if (judge) judge(entry);
       resolve({ ...entry, timedOut: exitCode === null && signal !== null, timeoutMs, stdout: entry.stdout.slice(0, 12_000), stderr: entry.stderr.slice(0, 12_000) });
     });
   });
@@ -353,10 +367,16 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
     for (const [method, chain] of group.chains) {
       const filter = i_swiftFilterArg(group.target, method, chain);
       const args = i_swiftRangeArgsOf(swiftMode, filter);
-      const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args);
+      // BUG-20261223-005：零匹配判定经 judge 回调在输出截断前用完整原文进行，口径与同步体一致
+      //（执行记录可能落在 12,000 字符之后）；补记条目经闭包带回后随结果返回。
+      let zeroMatch = null;
+      const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args, {
+        judge: (full) => {
+          // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
+          zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, full, args, swiftMode, group.paths.get(method));
+        },
+      });
       results.push(entry);
-      // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
-      const zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, entry, args, swiftMode, group.paths.get(method));
       if (zeroMatch) results.push(zeroMatch);
     }
   }

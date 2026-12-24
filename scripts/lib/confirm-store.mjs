@@ -38,7 +38,9 @@ import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 // REQ-20261216-012 SPEC-04：待人工确认的重新核验按受检目录的 Swift 执行模式路由运行器——
 // V1 `swift test --filter 目标`，V2 `swift package --disable-sandbox atb-lintest --filter 目标`。
-import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftHasCaseRecords } from './stack-support/swift/lintest-info.mjs';
+// BUG-20261223-005：目标名经 i_swiftTestTargetOf 统一推导（Package.swift 声明优先、缺省约定退化），
+// 与合回验证 i_closeoutCases 同一来源——文件子目录与目标不同名时不再按目录名错配目标。
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftHasCaseRecords, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
   i_renderConfirmDoc, i_unansweredRequired, i_answeredCount, i_questionsVersionOf,
@@ -434,9 +436,12 @@ function f_tsRuns(tsFiles, tsRunner) {
 }
 
 // 内部：包内协作——Swift 用例的运行命令（REQ-20261203-001）。SwiftPM 工程（根目录有
-// Package.swift）按路径推断 Tests/<目标名>，逐目标经受检目录模式路由的范围入口执行
+// Package.swift）推导测试目标后逐目标经受检目录模式路由的范围入口执行
 //（REQ-20261216-012 SPEC-04：V1 `swift test --filter <目标>`、V2 `swift package
-// --disable-sandbox atb-lintest --filter <目标>`）；推断不出目标、或非 SwiftPM 工程（Xcode
+// --disable-sandbox atb-lintest --filter <目标>`）；目标名经 i_swiftTestTargetOf 统一推导——
+// Package.swift 声明的测试 target（声明 path 目录含全部子目录）优先，推导不出沿缺省约定
+// Tests/<目标名>/ 退化（BUG-20261223-005：修复前只按路径首段推断，清单把 Tests 整体声明为
+// 目标源码路径时，子目录文件会错拿目录名当目标）。推断不出目标、或非 SwiftPM 工程（Xcode
 // 工程需 scheme / destination，真实工程验证见条目 README「开发阶段补充验证与人工核对维度」）
 // 时按「跳过并说明」处理，不冒充执行。
 function f_swiftRuns(projectRoot, swiftFiles, skipped) {
@@ -449,8 +454,7 @@ function f_swiftRuns(projectRoot, swiftFiles, skipped) {
   }
   const byTarget = new Map();
   for (const p of swiftFiles) {
-    const m = /(?:^|\/)Tests\/([^/]+)\//.exec(p);
-    const target = m ? m[1] : null;
+    const target = i_swiftTestTargetOf(p, { root: projectRoot });
     if (!target) { skipped.push({ path: p, reason: '跳过：无法从路径推断 SwiftPM 测试目标（应为 Tests/<目标名>/…）' }); continue; }
     if (!byTarget.has(target)) byTarget.set(target, []);
     byTarget.get(target).push(p);
