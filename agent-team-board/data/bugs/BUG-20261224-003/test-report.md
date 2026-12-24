@@ -33,8 +33,15 @@ ok 3 - SC-03 改松 lint 的条目验证期间仍按 dev 版 lint 声明核对�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-24T05:14:59.978Z · /Users/adichou/Documents/src/agent-team-board · a15d8746157a756c4e484f19d5f142c6b1878f4b · `node --test --test-name-pattern ^(?:SC-01 改测试脚本的条目验证期间按工作区 scripts 核对并自动合回|SC-02 改写法登记键的条目验证期间按工作区登记键核对并自动合回|SC-03 改松 lint 的条目验证期间仍按 dev 版 lint 声明核对且 scripts\.test 保留工作区版)$ scripts/tests/bin/agent/closeout-guard-packagejson-bug-20261224-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 改测试脚本的条目验证期间按工作区 scripts 核对并自动合回
+ok 2 - SC-02 改写法登记键的条目验证期间按工作区登记键核对并自动合回
+ok 3 - SC-03 改松 lint 的条目验证期间仍按 dev 版 lint 声明核对且 scripts.test 保留工作区版
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261224-003/1798089190823-6d4ba054`。
