@@ -1171,11 +1171,15 @@ function f_targetHasLintScript(root, targetTip) {
   }
 }
 
-// 私有（BUG-20261223-003）：package.json 的暂换版合成——dev 版整体 + 工作区版的四个依赖段
-//（dependencies / devDependencies / optionalDependencies / peerDependencies）整段覆盖：段不存在
-// 即删除（段级覆盖而非键级并集，工作区删除依赖的改动同样如实进入暂换版，源码残留 import 时
-// lint 照拦）。依赖声明是环境事实不是守卫松紧，按工作区事实核对；scripts 等其余字段仍按 dev
-// 版生效（SPEC-06 守卫语义不变）。任一版清单 JSON 解析失败（损坏或不是对象）返回 null，调用方
+// 私有（BUG-20261223-003 引入、BUG-20261224-003 反转方向）：package.json 的暂换版合成——
+// 工作区版整体 + dev 版的 lint 守卫脚本声明（scripts.lint / scripts.pretest）按 dev 覆盖：dev 的
+// scripts 对象声明了守卫键时一律取 dev 版（工作区改松或删除不能让收口检查放水，SPEC-06 守卫
+// 语义），dev 未声明的键保留工作区声明；其余一切字段（test、test:coverage、scripts 其他项、
+// 顶层 "//" 写法登记键、所有非 scripts 字段，含四个依赖段）都按工作区事实核对——守卫键是
+// 收口逻辑实际消费的封闭集合，依赖声明是环境事实不是守卫松紧（BUG-20261223-003），测试脚本
+// 与登记键同样按本单事实核对，读清单的登记用例不得在验证期间读到 dev 旧内容（BUG-20261224-003）。
+// 工作区 scripts 段不是对象（损坏形态）时按「无 scripts」参与合成：守卫键仍按 dev 版写入，
+// 其余 scripts 项为空——守卫优先。任一版清单 JSON 解析失败（损坏或不是对象）返回 null，调用方
 // 退回整文件暂换口径（守卫优先）。
 function f_stagedManifestContentOf(devRaw, workspaceRaw) {
   let dev = null;
@@ -1188,20 +1192,24 @@ function f_stagedManifestContentOf(devRaw, workspaceRaw) {
   }
   const plain = (v) => Boolean(v && typeof v === 'object' && !Array.isArray(v));
   if (!plain(dev) || !plain(workspace)) return null;
-  const merged = { ...dev };
-  for (const section of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
-    if (workspace[section] === undefined) delete merged[section];
-    else merged[section] = workspace[section];
+  const merged = { ...workspace };
+  const devScripts = plain(dev.scripts) ? dev.scripts : {};
+  const scripts = plain(merged.scripts) ? { ...merged.scripts } : {};
+  for (const key of ['lint', 'pretest']) {
+    if (devScripts[key] !== undefined) scripts[key] = devScripts[key];
   }
+  merged.scripts = scripts;
   return `${JSON.stringify(merged, null, 2)}\n`;
 }
 
 // 私有（SPEC-06）：把本单改动过的守卫配置文件在验证期间暂换成目标分支版本，验证后还原。
 // 暂换口径：目标分支上有该文件 → `git checkout <targetTip> -- 路径`（工作区与暂存区临时变为
 // dev 版）；目标分支上没有（本单新增）→ 从磁盘临时移走（dev 版语义 = 该文件不存在）。
-// 例外（BUG-20261223-003）：根目录 package.json 的暂换版按 f_stagedManifestContentOf 合成
-//「dev 版整体 + 工作区依赖段」——依赖声明按工作区事实核对，本单新增 npm 依赖不再被暂换抹掉
-// 而误报未声明依赖；清单任一版解析失败时退回整文件暂换。
+// 例外（BUG-20261223-003 引入、BUG-20261224-003 反转方向）：根目录 package.json 的暂换版按
+// f_stagedManifestContentOf 合成「工作区版整体 + dev 版 lint 守卫脚本声明」——依赖声明与本单
+// 改动的测试脚本、顶层 "//" 登记键等其他字段都按工作区事实核对，不再被暂换抹掉而误判；守卫
+// 键（scripts.lint / scripts.pretest）仍按 dev 版生效，改松不能放水；清单任一版解析失败时退回
+// 整文件暂换。
 // 还原口径：磁盘内容按验证前快照写回（或删除），再 `git reset -q HEAD -- 路径` 对齐暂存区
 // ——验证时点工作分支已被现场保存收编为干净状态，快照即 HEAD 内容，还原后工作区恢复干净。
 // 恢复必须在 finally 中执行；进程中断留下的临时形态会以「未提交改动」出现在兜底闸，由人工
@@ -1220,9 +1228,10 @@ function f_stageGuardConfigsForVerify(wtPath, targetTip, changedPaths) {
     try {
       // 目标分支上有没有该文件按 `git show <targetTip>:<路径>` 判定（读不到 = 不在那棵树里）。
       const devShow = f_gitRaw(wtPath, ['show', `${targetTip}:${snap.rel}`]);
-      // BUG-20261223-003：目标分支上有根目录 package.json 时，暂换版合成「dev 版整体 + 工作区
-      // 依赖段」（合成不了任一版清单解析失败时为 null，退回整文件暂换）；目标分支上没有
-      // package.json（本单新增整个清单）维持「dev 版语义 = 文件不存在」的暂移口径不变。
+      // BUG-20261223-003 / BUG-20261224-003：目标分支上有根目录 package.json 时，暂换版合成
+      //「工作区版整体 + dev 版 lint 守卫脚本声明」（合成不了任一版清单解析失败时为 null，退回
+      // 整文件暂换）；目标分支上没有 package.json（本单新增整个清单）维持「dev 版语义 = 文件
+      // 不存在」的暂移口径不变。
       const synthesized = devShow.status === 0 && snap.rel === 'package.json'
         ? f_stagedManifestContentOf(devShow.stdout, snap.content)
         : null;
