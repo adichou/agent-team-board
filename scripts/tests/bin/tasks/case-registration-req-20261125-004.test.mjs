@@ -76,7 +76,10 @@ const f_LEGACY_HISTORY = [{ from: 'planned', to: 'in-progress', at: '2026-11-20T
 
 // 私有：样本用例正文——回调具名，经真实 CLI 帮助命令取得退出码后断言；expected 为断言期望的退出码。
 function f_sampleCase({ title, name, scene, expected = 1 }) {
-  return `/** 场景：${f_ID} ${scene} */
+  return `/** 场景：${f_ID} ${scene}
+ * 输入：经宿主终端执行 atb 帮助命令（node atb.mjs --help）。
+ * 预期：帮助命令的退出码等于用例期望（${expected}）。
+ */
 test('${title}', async function ${name}(t) {
   child.t_mock();
   t_install();

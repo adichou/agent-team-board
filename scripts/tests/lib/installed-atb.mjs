@@ -9,16 +9,31 @@ const f_PREFIX = '/mock/atb-test-install';
 const f_LITENVI_DIR = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs'))); // <依赖根>/litenvi-node/scripts
 
 // 内部：依赖实际所在的那份 node_modules。litenvi-node 落在哪份 node_modules，本仓声明的依赖就在
-// 哪份：主仓布局是源码根内那一份；条目工作区布局（REQ-20261125-005 SPEC-01，BUG-20261212-011 起
-// 链接建在工作区存放根）解析沿父目录逐级向上命中存放根链接，落到主仓那份。钩子夹具的依赖符号链
-// 与 fs 模拟的依赖排除都以这份为准（BUG-20261221-012）。
+// 哪份：自源码根（f_ROOT）沿父目录逐级向上找装有本仓声明依赖的那份（检查 <目录>/node_modules/
+// litenvi-node 存在，existsSync 跟随符号链接）——主仓布局命中源码根内那一份；条目工作区布局
+//（REQ-20261125-005 SPEC-01，BUG-20261212-011 起链接建在工作区存放根）命中存放根链接那份
+//（BUG-20261221-012 既有约定保持）。不走 import.meta.resolve 解析结果推导：litenvi-node 以
+// package.json「//」登记的本地链接工作流安装时，解析对符号链接取真实路径，「向上推两级」会落到
+// 依赖包检出目录的上级——不是任何 node_modules，守卫夹具的依赖符号链随之悬空，守卫副本的裸导入
+//（espree）解析失败、钩子按放行处理，拦截类用例整体失真（BUG-20261224-005）。推导与文件卷 mock
+// 状态无关：首个候选就在源码根内，任何测试世界的排除清单都含源码根（共享助手 i_sourceExcludeRoots
+// 或显式 f_REPOSITORY），源码根子树读真实盘，首步即得到真实答案；逐级向上未命中时兜底返回源码根
+// 内那份（依赖未安装的布局里本仓测试本就无法启动，兜底只让报错路径可预期）。
 export function i_dependencyRoot() {
-  return path.resolve(f_LITENVI_DIR, '..', '..');
+  let directory = f_ROOT;
+  for (;;) {
+    const candidate = path.join(directory, 'node_modules');
+    if (fs.existsSync(path.join(candidate, 'litenvi-node'))) return candidate;
+    const parent = path.dirname(directory);
+    if (parent === directory) return path.join(f_ROOT, 'node_modules');
+    directory = parent;
+  }
 }
 
-// 内部：工作区布局下 fs 模拟须额外排除的依赖路径。npm 依赖检查沿源码根逐级向上找依赖，工作区
-// 布局的依赖在存放根链接里；该链接路径不在既有排除清单内时会被内存卷遮住，已装依赖被误判缺失
-// （BUG-20261221-012）。主仓布局依赖本就在被排除的源码根内，返回空数组。
+// 内部：工作区布局下 fs 模拟须额外排除的依赖路径。npm 依赖检查沿源码根逐级向上找依赖（与
+// i_dependencyRoot 同一套逐级向上口径），工作区布局的依赖在存放根链接里；该链接路径不在既有
+// 排除清单内时会被内存卷遮住，已装依赖被误判缺失（BUG-20261221-012）。主仓布局依赖本就在被
+// 排除的源码根内，返回空数组。
 export function i_dependencyExcludeRoots(source = f_ROOT) {
   if (i_dependencyRoot() === path.join(path.resolve(source), 'node_modules')) return [];
   return [path.resolve(path.resolve(source), '..', 'node_modules')];

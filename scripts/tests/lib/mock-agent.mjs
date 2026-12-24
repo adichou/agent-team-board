@@ -52,7 +52,8 @@ function f_ensureHookFixture() {
   const pluginRoot = path.join(tmpRoot, 'plugin');
   // 守卫 import 闭包：state-guard → lib/commit-store（lite 门面 + task-settings/core-base）
   // + lib/publish-flow（node:crypto），裸 specifier 经临时根挂依赖所在的那份 node_modules 符号链
-  // 解析（i_dependencyRoot：工作区布局命中存放根链接指向的主仓那份，BUG-20261221-012）。
+  // 解析（i_dependencyRoot：自源码根逐级向上命中装有声明依赖的那份——主仓布局源码根内、工作区
+  // 布局存放根链接那份，BUG-20261221-012 / BUG-20261224-005）。
   // 副本清单须跟守卫的传递 import 链同步维护：副本缺失时钩子进程启动即失败，宿主按「钩子
   // 运行失败」放行，拦截类用例会整体失真（BUG-20261204-001 修复记录；BUG-20261222-011 复发
   // 记录：swift/lintest-info 相对导入 ../../code-scan.mjs 进入闭包，清单漏拷致 26 例失真）。

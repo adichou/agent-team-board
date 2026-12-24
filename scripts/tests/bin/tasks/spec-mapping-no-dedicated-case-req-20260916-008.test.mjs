@@ -61,6 +61,8 @@ import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
 // 私有：样本用例正文——回调具名，经真实 CLI 帮助命令取得退出码后断言。
 function f_sampleCase({ title, name, scene }) {
   return `/** 场景：${scene}
+ * 输入：经宿主终端执行 atb 帮助命令（node atb.mjs --help）。
+ * 预期：帮助命令的退出码等于用例期望（1）。
  * 单号：REQ-20260916-008。
  */
 test('${title}', async function ${name}(t) {
