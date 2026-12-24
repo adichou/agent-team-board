@@ -31,8 +31,13 @@ ok 1 - 清单登记与真实依赖字段保持一致
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-24T05:17:46.013Z · /Users/adichou/Documents/src/agent-team-board · 6cb69114f01aaf49f71b55cd77ccb51a22d5ecab · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-24T05:17:47.077Z · /Users/adichou/Documents/src/agent-team-board · 6cb69114f01aaf49f71b55cd77ccb51a22d5ecab · `node --test --test-name-pattern ^(?:清单登记与真实依赖字段保持一致)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 清单登记与真实依赖字段保持一致
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261224-002/1798089350986-99f06c54`。
