@@ -4638,8 +4638,13 @@ async function f_shutdownServer() {
       if (process.platform === 'win32') child.kill('SIGKILL');
       else process.kill(-child.pid, 'SIGKILL');
     } catch {
-      // eslint-disable-next-line atb/no-silent-catch -- 关停兜底强退阶段的清理 catch：子进程多半已自行退出（ESRCH），静默即预期语义，退出路径既无法上抛也无渠道呈现
-      try { child.kill('SIGKILL'); } catch { /* 已退出 */ }
+      // 进程组 kill 失败多半是子进程已自行退出（ESRCH）：退回单独 kill 再试一次；仍失败时
+      // 记录 stderr 供排障，不上抛——关停强退路径不因清理失败中断，退出时限照旧兜底。
+      try {
+        child.kill('SIGKILL');
+      } catch (e) {
+        console.error(`关停兜底强退：终止核验/确认测试子进程（pid=${child.pid}）失败：${e && e.message ? e.message : e}`);
+      }
     }
   }
   i_killActiveCronChildren(); // BUG-20261204-006：运行中的定时测试子进程随服务关停一并整组结束（句柄在 cron-tasks 模块内，经此入口清理，不留孤儿）
