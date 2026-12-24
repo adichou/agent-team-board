@@ -355,6 +355,10 @@ const EN = {
   '（无主题）': '(no subject)',
   // REQ-20261215-003：两个面板副标题词条随候选口径改「已合入」整体更新，
   // 新词条见上方「暂无已合入的条目…」区块（旧待测试口径词条移除）
+  // REQ-20261220-001：合回后全量测试运行中的条目标注（列表卡片与详情抽屉状态行同款）
+  // 及其悬停提示——标注文案与 title 都是静态整词，中英各一条；结果留痕后标注消失，词条保留
+  '全量测试中': 'Full test running',
+  '合回后的全量测试正在运行：结果留痕后本标注消失': 'Full test after merge-back is running; this badge disappears once the result is recorded',
   // REQ-20260923-004：删除同步提交反馈的兜底短句（server reason 缺省时前端兜底文案）
   '同步提交失败：请在终端人工补提交该删除差异': 'Sync commit failed: please commit the deletion manually in the terminal',
   '已跳过同步提交': 'sync commit skipped',

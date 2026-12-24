@@ -3654,6 +3654,21 @@ async function f_handleApi(req, res, u, pathname) {
       try { i_migrateLegacyMergedItems(dataDir); } catch (error) { console.warn(`存量已合入迁移失败（不阻塞看板读取）：${error.message}`); }
     }
     const data = i_boardData(root);
+    // REQ-20261220-001：合回后全量测试「运行中」随看板载荷下发——事实源 runtime/dispatch/loop.json
+    // 的 fulltestRun.status === "running"，与 atb loop check 的既有口径一致（不做陈旧性判定：
+    // 测试进程中断遗留的 running 留痕如实显示，直到重新发起合回产生新留痕或按真实结果留痕为止）。
+    // 轻量直读（单文件一次 readFileSync）：文件不存在 / 解析失败 / 无 fulltestRun 字段都不下发
+    // 字段；纯只读派生，读取失败按「无本轮运行」处理，不阻断看板读取。
+    if (dataDir) {
+      try {
+        const loopState = JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime', 'dispatch', 'loop.json'), 'utf8'));
+        if (loopState?.fulltestRun?.status === 'running') data.fulltestRunning = true;
+      } catch (error) {
+        // 无 loop 账本（ENOENT）属常态：按「无本轮运行」处理（REQ-20261220-001 SPEC-03）；
+        // 其余读取 / 解析失败同样不阻断看板读取，但留痕以便排查。
+        if (error?.code !== 'ENOENT') console.warn(`全量测试运行状态读取失败（不阻塞看板读取，按无本轮运行处理）：${error.message}`);
+      }
+    }
     // REQ-20261211-009 SPEC-03b：深链登记等未经 f_registerProject 的项目首次看板请求也把
     // 服务端补做定时器补齐（幂等 ensure，已在跑则原样返回）。
     if (dataDir) i_ensureIdleCatchUpLoop({ projectRoot: root, dataDir });

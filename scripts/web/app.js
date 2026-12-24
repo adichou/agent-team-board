@@ -1977,6 +1977,7 @@ function f_reqRowEl(it) {
       ${f_refineBadgeHtml(it)}
       ${f_commitBadgeHtml(it)} <!-- BUG-20260912-003 → BUG-20261129-010：卡片只留「未提交」标记与重试按钮，不再直显短提交号 -->
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
+      ${it.status === 'merged' && state.board?.fulltestRunning ? '<span class="flag info-flag" data-fulltest-flag title="合回后的全量测试正在运行：结果留痕后本标注消失">全量测试中</span>' : ''} <!-- REQ-20261220-001：合回后全量测试运行中的临时标注（纯展示，结果留痕后消失） -->
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
       ${im.confirmWaiting ? `<span class="flag confirm-flag${im.confirmProtected ? ' confirm-protected-flag' : ''}" title="${im.confirmProtected ? '本次改动触及受保护路径，须人工确认差异后才能合回：' : im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmProtected ? '等待确认受保护改动' : im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
@@ -3571,7 +3572,7 @@ function f_renderDrawer() {
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
       <section class="meta-grid">
-        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}</div>
+        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}${it.status === 'merged' && state.board?.fulltestRunning ? '<span class="flag info-flag" data-fulltest-flag title="合回后的全量测试正在运行：结果留痕后本标注消失">全量测试中</span>' : ''}</div> <!-- REQ-20261220-001：已合入条目在全量测试运行中于状态行旁显示临时标注（与完善徽标同级，纯展示） -->
         <div><label>类型</label><span>${im.isRequirement ? '需求' : 'Bug'}</span></div>
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>

@@ -1841,7 +1841,9 @@ function f_createAppActions(components) {
     // BUG-20261204-004：工作区标注（独立工作区 / 已停放 / 已合回清理待处理）同理进签名——解除清理记录
     // 只写工作区记录、不动条目数据（updatedAt 不变），签名缺工作区字段时卡片会一直显示旧的「已合回」
     // 标注；标注同为纯展示派生，state + reason 摘要进签名即可在下一拍重绘。
-    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.worktree ? `${it.worktree.state || ''}:${it.worktree.reason || ''}` : ''])]);
+    // REQ-20261220-001：「全量测试中」标注同为纯展示派生，事实源是看板级字段（/api/board 的
+    // fulltestRunning，条目字段不变）——不进签名时标注出现 / 消失的那一拍列表不会重绘。
+    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], state.board?.fulltestRunning === true, commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.worktree ? `${it.worktree.state || ''}:${it.worktree.reason || ''}` : ''])]);
     return sig;
   }
   function i_apiUrl(pathname, project = state.project) {
