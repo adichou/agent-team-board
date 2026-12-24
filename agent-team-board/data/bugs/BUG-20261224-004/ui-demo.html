@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261224-004 界面演示 — 设置页「受保护路径」分区回填形态</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f6f8fa; color: #1f2328; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { color: #59636e; font-size: 14px; margin: 0 0 16px; }
+  .demo-bar { margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .demo-bar button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid #d1d9e0; border-radius: 6px; background: #fff; cursor: pointer; }
+  .demo-bar button:hover { background: #f0f3f6; }
+  .demo-bar button.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  .stage { max-width: 720px; background: #fff; border: 1px solid #d1d9e0; border-radius: 8px; padding: 20px; }
+  /* —— 以下分区结构、类名与文案对齐 scripts/web/app.js 的 f_protectedPathsSettingsHtml / f_loadProtectedPathsView —— */
+  section.cx-config.protected-paths-settings h3 { margin: 0 0 4px; font-size: 16px; }
+  section.cx-config.protected-paths-settings > p.muted { color: #59636e; font-size: 12px; margin: 2px 0 8px; }
+  .ts-block { border: 1px solid #d1d9e0; border-radius: 6px; padding: 10px 12px; background: #fafbfc; }
+  .muted.small { color: #59636e; font-size: 12px; margin: 0; }
+  ul.confirm-plain-list { margin: 4px 0 0; padding-left: 20px; }
+  ul.confirm-plain-list li.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #eff2f5; border-radius: 4px; padding: 1px 4px; font-size: 12px; }
+  .edit-error-text { color: #cf222e; font-size: 12px; margin: 0; }
+  .shape-note { margin-top: 14px; font-size: 12px; color: #59636e; }
+</style>
+</head>
+<body>
+<h1>BUG-20261224-004 界面演示</h1>
+<p class="lead">设置页「任务流程」面板的「受保护路径」分区：修复前分区永远停在占位语①；修复后按 <code>GET /api/protected-paths</code> 的结果原地回填为②～⑤四种形态之一。点按钮切换形态。</p>
+
+<div class="demo-bar" role="group" aria-label="接口形态切换">
+  <button type="button" data-shape="init" class="active">① 打开面板（占位语）</button>
+  <button type="button" data-shape="list">② 正常返回（有模式）</button>
+  <button type="button" data-shape="missing">③ 清单未配置</button>
+  <button type="button" data-shape="broken">④ 清单损坏</button>
+  <button type="button" data-shape="error">⑤ 读取失败</button>
+</div>
+
+<div class="stage">
+  <section class="cx-config protected-paths-settings" aria-label="受保护路径">
+    <h3>受保护路径</h3>
+    <p class="muted small">清单里的文件被 AI 改动后不自动合回 dev，转人工确认差异；清单文件随仓库 git 管理。</p>
+    <div class="ts-block" id="protectedPathsBlock"><p class="muted small">正在读取受保护路径清单…</p></div>
+  </section>
+  <p class="shape-note" id="shapeNote">打开任务流程面板时的初始占位语。缺陷形态：无论接口结果如何，分区都停留在这里。</p>
+</div>
+
+<script>
+  // 形态文案与 f_loadProtectedPathsView 的四个渲染分支逐字一致（占位语为渲染壳初始文案）。
+  var SHAPES = {
+    init:   { note: '打开任务流程面板时的初始占位语。缺陷形态：无论接口结果如何，分区都停留在这里。', html: '<p class="muted small">正在读取受保护路径清单…</p>' },
+    list:   { note: '对应 EXPECT-01 / SC-01：接口 200、清单合法且 paths 非空。显示清单文件位置与生效模式列表。', html: '<p class="muted small" style="margin:0 0 4px">清单文件：<code>arch/protected-paths.json</code> · 当前生效 2 条模式：</p><ul class="confirm-plain-list"><li class="mono">hooks/**</li><li class="mono">arch/**</li></ul>' },
+    missing:{ note: '对应 EXPECT-02 / SC-02：接口 200、exists=false（仓库根没有清单）。行为与没有本机制完全一致。', html: '<p class="muted small">未配置（仓库根没有 arch/protected-paths.json）：所有上报照常自动合回，不新增任何环节。</p>' },
+    broken: { note: '对应 EXPECT-03 / SC-03：接口 200、清单存在但 JSON 无法解析（ok=false）。按「宁可误拦、不可漏放」提示修复。', html: '<p class="edit-error-text">清单无法解析：JSON 解析失败：Unexpected end of JSON input——收口时按「宁可误拦、不可漏放」把改动整体转人工确认；请修复 arch/protected-paths.json 后再看板重试。</p>' },
+    error:  { note: '对应 EXPECT-04 / SC-04：接口失败（如 503）。分区内显示「读取失败：原因」，不再静默停留占位语。', html: '<p class="muted small">读取失败：受保护路径清单暂不可读</p>' }
+  };
+  var buttons = document.querySelectorAll('.demo-bar button');
+  buttons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var shape = SHAPES[btn.dataset.shape];
+      document.getElementById('protectedPathsBlock').innerHTML = shape.html;
+      document.getElementById('shapeNote').textContent = shape.note;
+      buttons.forEach(function (b) { b.classList.toggle('active', b === btn); });
+    });
+  });
+</script>
+</body>
+</html>
