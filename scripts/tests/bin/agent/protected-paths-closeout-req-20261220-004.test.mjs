@@ -85,7 +85,7 @@ function f_world(t, { list = { version: 1, paths: ['hooks/**'] }, listRaw = null
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT}/scripts/state-guard.mjs`, fs.readFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, 'utf8'));
   // 项目种子：清单、受保护文件样例、普通源码；lintGuard 世界另带 lint 脚本与 dev 版守卫配置。
-  fs.writeFileSync(`${f_ROOT}/${f_LIST_FILE}`, listRaw !== null ? listRaw : `${JSON.stringify(list, null, 2)}\n`);
+  if (list !== null || listRaw !== null) fs.writeFileSync(`${f_ROOT}/${f_LIST_FILE}`, listRaw !== null ? listRaw : `${JSON.stringify(list, null, 2)}\n`);
   fs.writeFileSync(`${f_ROOT}/${f_HOOKS_FILE}`, f_HOOKS_STRICT);
   fs.writeFileSync(`${f_ROOT}/src/baseline.js`, 'export const base = 1;\n');
   fs.writeFileSync(`${f_ROOT}/package.json`, `${JSON.stringify({
@@ -103,7 +103,7 @@ function f_world(t, { list = { version: 1, paths: ['hooks/**'] }, listRaw = null
   const git = i_gitFace(f_ROOT);
   git.i_run(['init', '-b', 'dev']);
   fs.writeFileSync(`${f_ROOT}/.gitignore`, 'agent-team-board/runtime/\nnode_modules/\n');
-  const added = git.i_run(['add', '--', '.gitignore', 'package.json', 'arch', 'hooks', 'scripts', 'src', ...(lintGuard ? ['eslint.config.mjs'] : []), 'agent-team-board/data']);
+  const added = git.i_run(['add', '--', '.gitignore', 'package.json', ...(list !== null || listRaw !== null ? ['arch'] : []), 'hooks', 'scripts', 'src', ...(lintGuard ? ['eslint.config.mjs'] : []), 'agent-team-board/data']);
   assert.equal(added.status, 0, `前置：基线暂存应成功：${added.stderr}`);
   const committed = git.i_run(['commit', '-m', 'chore: 受保护路径测试基线']);
   assert.equal(committed.status, 0, `前置：基线提交应成功：${committed.stderr}`);
@@ -248,33 +248,31 @@ test('SC-04 受保护清单文件自身被改同样拦截', async function test_
 });
 
 /**
- * 场景：SC-05 收口静态检查按 dev 版守卫配置执行——工作区里把 lint 配置改松后，收口检查仍按 dev
- * 上的配置检出违规，违规的上报不得合回。
- * 输入：【清单】paths: ["hooks/**"]（与 lint 配置无关，隔离 SPEC-06 的单一变量）；【清单 scripts】
- * 声明 lint；【工作区改动】eslint.config.mjs 去掉守卫标记（改松）+ 新增含 TODO 的 src/guarded.js；
- * npm lint 替身按「生效配置含守卫标记时检查 src/guarded.js」回包。report 手动收口。
- * 预期：dev 无新提交（lint 按工作区改松配置放行 → 合回 → 红灯）、条目保持开发中、工作区保留、
- * 待人工确认清单列出本条目。
- * 单号：REQ-20261220-004（SPEC-06 守卫以主分支版本为准）。
+ * 场景：修改 ESLint 配置的同步上报整体暂停，交给人工审阅配置。
+ * 输入：没有受保护路径清单；改松根配置，并添加带 TODO 的文件后调用 report。
+ * 预期：dev 分支不写入新提交，条目保持开发中，确认详情列出配置和同批文件。
+ * 单号：REQ-20261220-004（SC-05 经 BUG-20261224-001 EXPECT-01 修订）。
  */
 test('SC-05 收口静态检查按 dev 版守卫配置执行', async function test_SC05_CloseoutLintUsesDevGuard(t) {
-  const { agent, git } = f_world(t, { lintGuard: true });
-  // 输入：工作区改松 lint 配置并放入违规文件后上报
+  // 输入：工作区改松 lint 配置并放入违规文件后上报。
+  const { agent, git } = f_world(t, { list: null, lintGuard: true });
   const wt = await f_claimWorktree(agent);
   fs.writeFileSync(path.join(wt, 'eslint.config.mjs'), f_CONFIG_LOOSE);
   fs.writeFileSync(path.join(wt, 'src/guarded.js'), 'export const loose = 1; // TODO: 被放松的违规\n');
   const logBefore = f_devLog(git).length;
   const report = await agent.run(['report', f_ID, '--framework', 'node:test', '--summary', '守卫被改松', '--by', f_OWNER]);
   assert.equal(report.code, 0, `前置：上报应完成：${report.err || report.out}`);
-  // 预期 1：改松守卫不能让违规合回——dev 无新提交（现状验证 lint 按工作区配置放行、自动合回 → 红灯）
-  const logAfter = f_devLog(git);
-  assert.equal(logAfter.length, logBefore, `守卫被改松时收口检查应拦截、dev 不应有新提交：${JSON.stringify(logAfter.slice(logBefore).map((c) => c.subject))}`);
-  // 预期 2：条目保持开发中、工作区保留、挂起可见
+  // 预期 1：dev 保持原提交数且工作区仍可修改。
+  assert.equal(f_devLog(git).length, logBefore, '人工确认前 dev 不得写入本单任何改动');
   const show = await agent.json(['show', f_ID]);
-  assert.equal(show.status, 'in-progress', `条目应停在开发中等待人工确认：${show.status}`);
-  assert.ok(fs.existsSync(wt), `工作区目录应保留现场：${wt}`);
-  const list = await f_confirmList(agent);
-  assert.ok(list.out.includes(f_ID), `待人工确认清单应列出本条目：${list.out}`);
+  assert.equal(show.status, 'in-progress', '条目应在开发中等待人工确认');
+  assert.ok(fs.existsSync(wt), '工作区应保留供人工查看差异');
+  // 预期 2：独立确认记录指出 ESLint 配置，并列出整个改动集。
+  const detail = await agent.run(['confirm', 'show', f_ID]);
+  assert.equal(detail.code, 0, `应生成可读取的待确认记录：${detail.err || detail.out}`);
+  assert.match(detail.out, /原因：[^\n]*ESLint 配置/, `应明确指出 ESLint 配置触发人工确认：${detail.out}`);
+  assert.match(detail.out, /eslint\.config\.mjs/, '确认详情应列出根 ESLint 配置');
+  assert.match(detail.out, /src\/guarded\.js/, '确认详情应列出本单同批普通文件');
 });
 
 /**
@@ -338,4 +336,38 @@ test('SC-07 清单无法解析时整体转人工确认', async function test_SC0
   const detail = await agent.run(['confirm', 'show', f_ID]);
   assert.equal(detail.code, 0, `挂起详情应可查看：${detail.code} ${detail.err || detail.out}`);
   assert.match(detail.out, /无法解析/, `挂起原因应注明清单无法解析：${detail.out}`);
+});
+
+
+/**
+ * 场景：批量上报新增子目录 ESLint 配置也需要人工确认。
+ * 输入：dev 无配置与路径清单；通过 loop 领取，新增 src/.eslintrc.json 后上报、回执、合回。
+ * 预期：未推进 dev，确认记录列出新增配置，普通文件留在同一工作区。
+ * 单号：BUG-20261224-001。
+ */
+test('新增子目录 ESLint 配置的批量合回转人工确认', async function testNestedEslintAdditionWaitsForReview(t) {
+  // 输入：从真实批量流程领取，并写入新增配置及普通文件。
+  const { agent, git } = f_world(t, { list: null });
+  const before = f_devLog(git).length;
+  const next = await agent.json(['loop', 'next', '--by', f_OWNER]);
+  assert.equal(next.itemId, f_ID, '前置：批量领取应命中测试条目');
+  const claim = await agent.run(['claim', f_ID, '--by', f_OWNER, '--run', next.runId]);
+  assert.equal(claim.code, 0, `前置：工作区应认领成功：${claim.err || claim.out}`);
+  const claimed = await agent.json(['show', f_ID]);
+  const wt = claimed.worktree?.path;
+  assert.equal(typeof wt, 'string', '前置：认领应返回工作区目录');
+  fs.writeFileSync(path.join(wt, 'src/.eslintrc.json'), '{}\n');
+  fs.writeFileSync(path.join(wt, 'src/feature.js'), 'export const feature = 1;\n');
+  const report = await agent.run(['report', f_ID, '--framework', 'node:test', '--summary', '新增子目录 ESLint 配置', '--by', f_OWNER, '--run', next.runId]);
+  assert.equal(report.code, 0, `前置：上报应完成：${report.err || report.out}`);
+  await agent.json(['run', 'receipt', next.runId, '--result', 'reported', '--report-ref', 'test-report.md']);
+  const merge = await agent.json(['loop', 'mergeback', '--by', f_OWNER]);
+  // 预期 1：整个改动集都等人工确认，dev 不变。
+  assert.equal(merge.merged, 0, `批量合回须暂停：${JSON.stringify(merge)}`);
+  assert.equal(f_devLog(git).length, before, '确认前 dev 不应有本单新提交');
+  // 预期 2：确认详情显示新增配置和同批普通文件。
+  const detail = await agent.run(['confirm', 'show', f_ID]);
+  assert.equal(detail.code, 0, `应生成待人工确认详情：${detail.err || detail.out}`);
+  assert.match(detail.out, /src\/\.eslintrc\.json[^\n]*新增/, '应列出子目录下新增的本单 ESLint 配置');
+  assert.match(detail.out, /src\/feature\.js/, '应列出与配置一起提交的普通改动');
 });
