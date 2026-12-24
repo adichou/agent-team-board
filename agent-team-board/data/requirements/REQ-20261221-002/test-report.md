@@ -33,8 +33,15 @@ ok 3 - SC-03 复用旧实例无版本字段按未知占位
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-24T23:06:48.143Z · /Users/adichou/Documents/src/agent-team-board · 2d355a8ecb08b718d6a95d83bbc819e8b386abfc · `node --test --test-name-pattern ^(?:SC-01 冷启动成功输出当前版本|SC-02 复用已有实例输出运行实例版本|SC-03 复用旧实例无版本字段按未知占位)$ scripts/tests/bin/tasks/serve-version-print-req-20261221-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 冷启动成功输出当前版本
+ok 2 - SC-02 复用已有实例输出运行实例版本
+ok 3 - SC-03 复用旧实例无版本字段按未知占位
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261221-002/1798152978927-0c22b61d`。
