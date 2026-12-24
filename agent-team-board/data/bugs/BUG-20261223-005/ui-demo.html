@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Swift 核验演示</title>
+<style>
+:root { color-scheme: light dark; font: 16px/1.55 system-ui, sans-serif; }
+body { margin: 0; padding: 24px; background: light-dark(#f5f7fa,#141923); color: light-dark(#162133,#e7ecf3); }
+main { max-width: 700px; margin: auto; background: light-dark(#fff,#1f2734); border: 1px solid #76829766; border-radius: 12px; padding: clamp(14px,4vw,32px); }
+h1,h2 { line-height: 1.2; } h2 { font-size: 1.12rem; }
+fieldset { display: flex; gap: 12px; flex-wrap: wrap; border: 0; padding: 0; margin-block: 16px; }
+label { display: flex; gap: 8px; align-items: center; }
+select,button { font: inherit; padding: .3rem .55rem; border-radius: 6px; border: 1px solid #768297; }
+button { cursor: pointer; color: white; background: #3459a5; } button:disabled { opacity: .65; cursor: wait; }
+section { border-block: 1px solid #76829766; padding-block: 8px 16px; margin-block: 20px; }
+#status[data-state="passed"] { color: light-dark(#156846,#90e4b9); }
+#status[data-state="failed"] { color: light-dark(#a31e34,#ff9aa9); }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+<h1>待人工确认提交</h1>
+<p>选择一个 Swift 核验场景，查看修复前后的结论。</p>
+<fieldset>
+<label>场景
+<select id="scenario">
+<option value="target">重新核验 · 清单自定义目标</option>
+<option value="long">重试合回 · 长输出尾部通过</option>
+<option value="missing">重试合回 · 缺少执行记录</option>
+</select>
+</label>
+<label>版本
+<select id="version">
+<option value="fixed">期望修复</option>
+<option value="current">缺陷现象</option>
+</select>
+</label>
+</fieldset>
+<section aria-labelledby="latest">
+<h2 id="latest">最近核验</h2>
+<p id="status" role="status">尚未核验</p>
+<details id="details" hidden><summary>查看命令和诊断</summary><pre id="output"></pre></details>
+</section>
+<button id="verify" type="button">重新核验</button>
+</main>
+<script>
+const scenario = document.querySelector('#scenario');
+const version = document.querySelector('#version');
+const verify = document.querySelector('#verify');
+const status = document.querySelector('#status');
+const details = document.querySelector('#details');
+const output = document.querySelector('#output');
+const prefix = 'swift package --disable-sandbox atb-lintest --filter ';
+const method = 'commandPluginFilterRunsSingleProbeWithPrerequisites';
+function buttonText() {
+  return scenario.value === 'target' ? '重新核验' : '重试合回';
+}
+function reset() {
+  status.textContent = '尚未核验';
+  delete status.dataset.state;
+  details.hidden = true;
+  details.open = false;
+  verify.textContent = buttonText();
+}
+scenario.addEventListener('change', reset);
+version.addEventListener('change', reset);
+verify.addEventListener('click', () => {
+  const isTarget = scenario.value === 'target';
+  const isFixed = version.value === 'fixed';
+  const missing = scenario.value === 'missing';
+  const passed = !missing && isFixed;
+  verify.disabled = scenario.disabled = version.disabled = true;
+  verify.textContent = '正在核验提交与测试…';
+  status.textContent = '正在核验提交与测试…';
+  status.dataset.state = 'running';
+  details.hidden = true;
+  details.open = false;
+  setTimeout(() => {
+    const target = isFixed ? 'ATBSwiftLintTests' : 'Plugin';
+    const filter = isTarget ? target : 'ATBSwiftLintTests.' + method;
+    const diagnostic = isTarget && !isFixed ? '退出码 1 · 找不到测试目标 Plugin'
+      : missing ? '退出码 0 · 仅有轮次汇总，缺少登记方法的执行记录'
+      : !isTarget && !isFixed ? '退出码 0 · 逐用例通过行在展示摘要之后，错误判定零匹配'
+      : '退出码 0 · ✔ Test ' + method + ' passed';
+    output.textContent = prefix + filter + '\n' + diagnostic;
+    status.textContent = passed ? (isTarget ? '测试核验通过' : '合回前验证与合回后复验通过') : '测试核验未通过';
+    status.dataset.state = passed ? 'passed' : 'failed';
+    details.hidden = false;
+    verify.disabled = scenario.disabled = version.disabled = false;
+    verify.textContent = buttonText();
+  }, 550);
+});
+</script>
+</body>
+</html>
