@@ -48,8 +48,16 @@ ok 4 - SC-04 读取失败时分区内显示失败原因
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-24T04:49:23.331Z · /Users/adichou/Documents/src/agent-team-board · 9244aabef6fe5fb61ca9dfe04980b24ba4943d0c · `node --test --test-name-pattern ^(?:SC-01 清单正常返回时分区显示文件位置与模式列表|SC-02 清单未配置时分区显示未配置提示|SC-03 清单损坏时分区显示解析错误与修复指引|SC-04 读取失败时分区内显示失败原因)$ scripts/tests/ui/setting/protected-paths-settings-render-bug-20261224-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 清单正常返回时分区显示文件位置与模式列表
+ok 2 - SC-02 清单未配置时分区显示未配置提示
+ok 3 - SC-03 清单损坏时分区显示解析错误与修复指引
+ok 4 - SC-04 读取失败时分区内显示失败原因
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261224-004/1798087589006-e37b67be`。
