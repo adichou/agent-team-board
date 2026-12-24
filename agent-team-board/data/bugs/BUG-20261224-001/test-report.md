@@ -39,8 +39,21 @@ ok 2 - 默认保护的 ESLint 配置可带原因退回修改
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-24T05:19:56.626Z · /Users/adichou/Documents/src/agent-team-board · 88ea682961bbeb19526e717df2bea59ef6ae0514 · `node --test --test-name-pattern ^(?:SC-05 收口静态检查按 dev 版守卫配置执行|新增子目录 ESLint 配置的批量合回转人工确认)$ scripts/tests/bin/agent/protected-paths-closeout-req-20261220-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-05 收口静态检查按 dev 版守卫配置执行
+ok 2 - 新增子目录 ESLint 配置的批量合回转人工确认
+````
+
+- 2026-12-24T05:19:57.752Z · /Users/adichou/Documents/src/agent-team-board · 88ea682961bbeb19526e717df2bea59ef6ae0514 · `node --test --test-name-pattern ^(?:确认合回后使用工作区 ESLint 配置和合成依赖清单|默认保护的 ESLint 配置可带原因退回修改)$ scripts/tests/ui/tasks/eslint-review-bug-20261224-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 确认合回后使用工作区 ESLint 配置和合成依赖清单
+ok 2 - 默认保护的 ESLint 配置可带原因退回修改
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261224-001/1798089477953-b60f4fc5`。
