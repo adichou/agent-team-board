@@ -543,3 +543,31 @@ test('SC-10 插件拒绝范围契约分类能力缺失且不回退', async funct
   // 预期 3：拒绝文案含「插件能力缺失」分类（修复前无分类措辞 → 断言红灯）
   assert.match(verdict, /插件能力缺失/, `诊断应分类插件能力缺失并注明所用命令与参数：${verdict.slice(0, 500)}`);
 });
+
+/**
+ * 场景：CLI 合回前验证及合回后复验识别 Swift 插件长输出末尾的登记用例记录。
+ * 输入：【文件】登记一个 Swift 用例；【命令】插件在索引和检查日志之后输出登记方法的通过行，退出码为 0。
+ * 预期：条目合回成功，合回前后均以登记方法运行。
+ * 单号：BUG-20261223-005。
+ */
+test('SC-02 CLI 合回识别长输出末尾的登记方法', async function testMergebackRecognizesLateSwiftEvidence(t) {
+  // 输入：插件先输出约 18 KB 索引和检查日志，最后才报告测试结果。
+  const noise = '构建索引任务 macos（编译 SwiftPM 测试并生成 macOS 索引）…\n'
+    + '/checkout/Sources/Checkers/CheckerRunner.swift:416:1: warning: File Length Violation (file_length)\n'.repeat(185);
+  const passed = f_passResponse([f_METHOD]);
+  const { agent, swiftCalls } = f_loopWorld(t, {
+    root: f_prepareRoots(t, 1, 'atb-swift-long-merge-')[0],
+    packageSwift: f_MANIFEST_LINTEST_DEP,
+    seedFiles: [[f_SWIFT_FILE, f_swiftSample(f_SUITE, [f_METHOD])]],
+    slots: { range: { ...passed, stdout: noise + '运行测试任务 macos…\n' + passed.stdout } },
+  });
+  const docs = f_itemDocs([f_ref(f_SWIFT_FILE, f_METHOD)]);
+  const { claim } = await f_reportCycle(agent, 'w1', [['README.md', docs.readme], ['test-cases.md', docs.cases]]);
+  assert.ok(claim, '装配：应成功领取并上报条目');
+  const merge = await f_mergeback(agent);
+  // 预期 1：有效的末尾记录允许正常合回。
+  assert.equal(merge.merged, 1, `完整输出含已登记用例的通过记录，应合回成功：${JSON.stringify(merge.results).slice(-800)}`);
+  // 预期 2：合回前后都按登记方法过滤。
+  assert.deepEqual(f_filterArgsOf(f_pluginRangeCalls(swiftCalls)), [f_EXPECTED_ARG, f_EXPECTED_ARG],
+    '合回前验证与合回后复验均应执行已登记 Swift 方法');
+});

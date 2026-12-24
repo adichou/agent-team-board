@@ -15,7 +15,10 @@ import { expect } from '@playwright/test';
 import path from 'node:path';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteOs from 'litenvi-node/lite-os.mjs';
+import child from 'litenvi-node/lite-child_process.mjs';
 import liteHttp from 'litenvi-node/lite-http.mjs';
+import liteServer from 'litenvi-node/lite-server.mjs';
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
@@ -127,7 +130,7 @@ function f_installCommandStubs(t, state) {
     state.swiftCalls.push({ argv: [...argv], cwd: ctx && ctx.options ? String(ctx.options.cwd ?? '') : '' });
     if (argv[0] !== 'test' || !argv.includes('--filter')) return { status: 1, stdout: '', stderr: '样例世界只装配了 swift test --filter\n' };
     const arg = String(argv[argv.indexOf('--filter') + 1] ?? '');
-    if (arg === f_ARG_A) return { status: 0, stdout: `✔ Test ${f_METHOD_A} passed (0.001 seconds)\n✔ Test run with 1 test passed\n`, stderr: '' };
+    if (arg === f_ARG_A) return { status: 0, stdout: `${state.swiftLogPrefix ?? ''}✔ Test ${f_METHOD_A} passed (0.001 seconds)\n✔ Test run with 1 test passed\n`, stderr: '' };
     if (arg === f_ARG_B) return { status: 0, stdout: `✔ Test "${f_TITLE_B}" passed after 0.001 seconds.\n`, stderr: '' };
     return { status: 1, stdout: '', stderr: `未装配的过滤实参：${arg}\n` };
   };
@@ -148,7 +151,23 @@ function f_installCommandStubs(t, state) {
 // Package.swift 与两测试文件）。世界装配与启动等待由共享 i_ensureServer 承接，本文件只在 setup
 // 里播种特有夹具（夹具项目不在 exclude 清单里，写入落在内存卷）。
 async function f_startBoard(t, state) {
+  // 同文件多个看板世界逐例装配（与 mergeback-depdebug-restore-bug-20261218-005 的 f_startBoard
+  // 同一口径）：先交还上一世界的全部门面（未 mock 时为安全空操作）再建根——lite-fs 内存实现未覆盖
+  // mkdtempSync，且上一世界的虚拟 serve 与门面 mock 态不交还会污染本世界装配；真实临时根用完即删。
+  liteServer.t_unmock();
+  liteHttp.t_unmock();
+  child.t_unmock();
+  liteProcess.t_unmock();
+  liteFs.t_unmock();
   const root = liteFs.realpathSync(liteFs.mkdtempSync(path.join(liteOs.tmpdir(), 'swift-display-async-')));
+  t.after(() => {
+    child.t_unmock();
+    liteServer.t_unmock();
+    liteHttp.t_unmock();
+    liteFs.t_unmock();
+    liteProcess.t_unmock();
+    liteFs.rmSync(root, { recursive: true, force: true });
+  });
   liteTimer.t_mock({ now: f_EPOCH });
   t.after(() => { liteTimer.t_unmock(); });
   const registryFile = path.join(root, 'projects.json');
@@ -257,4 +276,43 @@ test('SC-02 确认并继续重试合回时带显示名用例按登记文件确�
   // 预期 2：合回前验证与合回后复验两阶段的过滤实参均为逐方法带链形态（异步体同样按登记文件推导）
   const filterArgs = f_filterArgsOf(state.swiftCalls);
   assert.deepEqual(filterArgs, [f_ARG_A, f_ARG_B, f_ARG_A, f_ARG_B], `两阶段过滤实参应为 ${f_ARG_A}、${f_ARG_B} 各两条，实际 ${JSON.stringify(filterArgs)}`);
+});
+
+/**
+ * 场景：看板确认继续的后台合回在验证和复验中识别 Swift 长输出末尾的登记用例。
+ * 输入：【文件】工作区登记一个 Swift 方法；【命令】首轮 lint 失败形成确认任务，重试时 Swift 输出先打印长日志。
+ * 预期：后台任务成功、dev 前进，两个阶段都按登记方法执行。
+ * 单号：BUG-20261223-005。
+ */
+test('SC-03 后台重试合回识别长输出末尾的登记方法', async function testAsyncMergebackRecognizesLateSwiftEvidence(t) {
+  const state = { lintFails: true, swiftCalls: [],
+    swiftLogPrefix: '运行检查任务 macos（检查包源码和测试）…\n'
+      + '/checkout/Sources/Checkers/CheckerRunner.swift:416:1: warning: File Length Violation (file_length)\n'.repeat(185) };
+  const board = await f_startBoard(t, state);
+  f_installCommandStubs(t, state);
+  // 输入：上报登记方法，首轮 lint 失败后从人工确认入口重试。
+  await board.agent.call(['claim', f_ITEM_ID, '--by', f_OWNER]);
+  const workspace = JSON.parse(liteFs.readFileSync(board.workspaceFile, 'utf8'));
+  const itemRel = path.join('agent-team-board', 'data', 'requirements', f_ITEM_ID);
+  const ref = '\`\`\`code-ref-swift\n' + JSON.stringify({ path: f_FILE_A, method: f_METHOD_A }) + '\n\`\`\`';
+  liteFs.writeFileSync(path.join(workspace.path, itemRel, 'test-cases.md'), `# 测试用例\n\n${ref}\n`);
+  const devBefore = board.git.i_run(['rev-parse', 'dev']).stdout.trim();
+  const report = await board.agent.call(['report', f_ITEM_ID, '--framework', 'swift test', '--summary', '完成', '--by', f_OWNER]);
+  assert.match(String(report), /确认|失败|挂起/, '装配：首轮 lint 应触发人工确认');
+  const confirmPath = `/api/confirms/${encodeURIComponent(f_ITEM_ID)}`;
+  const detail = await f_request(board.port, 'GET', `${confirmPath}${board.q}`);
+  state.lintFails = false;
+  const posted = await f_request(board.port, 'POST', `${confirmPath}/continue${board.q}`,
+    { fingerprint: detail.json.fingerprint, note: '', include: [] });
+  assert.equal(posted.json?.ok, true, `确认并继续应受理：${posted.text}`);
+  await expect.poll(async () => {
+    const task = await f_request(board.port, 'GET', `${confirmPath}/task${board.q}`);
+    return task.json?.task?.status;
+  }, { timeout: 30_000, message: '等待后台核验及合回结束' }).toBe('done');
+  // 预期 1：任务确认真实的执行证据，dev 前进。
+  const finished = await f_request(board.port, 'GET', `${confirmPath}/task${board.q}`);
+  assert.equal(finished.json?.task?.result?.ok, true, `后台合回应接受末尾用例执行记录：${finished.text.slice(-800)}`);
+  assert.notEqual(board.git.i_run(['rev-parse', 'dev']).stdout.trim(), devBefore, '后台合回通过后 dev 应前进');
+  // 预期 2：后台的合回前验证及合回后复验均执行登记方法。
+  assert.deepEqual(f_filterArgsOf(state.swiftCalls), [f_ARG_A, f_ARG_A], '前置验证与合回后复验均应跑登记方法');
 });
