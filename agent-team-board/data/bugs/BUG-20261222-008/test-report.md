@@ -31,8 +31,13 @@ ok 1 - SC-01 自建排除清单世界下模拟 Agent 可启动 ATB 并读取空�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-24T04:46:07.559Z · /Users/adichou/Documents/src/agent-team-board · ce2ae1eba69932804edab68758fd384fbe6ae96c · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-24T04:46:09.054Z · /Users/adichou/Documents/src/agent-team-board · ce2ae1eba69932804edab68758fd384fbe6ae96c · `node --test --test-name-pattern ^(?:SC-01 自建排除清单世界下模拟 Agent 可启动 ATB 并读取空看板)$ scripts/tests/bin/agent/mock-agent-plain-exclude-bug-20261222-008.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 自建排除清单世界下模拟 Agent 可启动 ATB 并读取空看板
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261222-008/1798087440748-310905bf`。
