@@ -7776,7 +7776,7 @@ function f_protectedPathsSettingsHtml() {
 async function f_loadProtectedPathsView() {
   const readBlock = () => document.getElementById('protectedPathsBlock');
   try {
-    const r = await window.ATBActions.settings.fetchProtectedPaths();
+    const r = await window.ATBActions.settings.fetchProtectedPaths({ state });
     const block = readBlock();
     if (!block) return; // 分区已随页面重绘移除：迟到回包丢弃
     if (!r.exists) {
