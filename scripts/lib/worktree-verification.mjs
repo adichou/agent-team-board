@@ -749,12 +749,24 @@ function f_swiftCloseoutLabel(verdict) {
   return verdict.category === 'zero-match' ? '筛选零匹配' : verdict.label;
 }
 
+// 私有（BUG-20261225-003）：聚合分组的原始输出尾巴——选取与裁剪沿 f_swiftFailureVerdict 的
+// 既有输出尾巴口径（error / stderr / stdout 依次取首个非空，保留末尾 400 字符），供渲染在空间
+// 允许时附在分类与标识清单之后，让编译错误标记（ATB-SAMPLE-COMPILE-ERROR）与断言错误详情
+//（ATB-SAMPLE-ASSERT-FAIL）可直接从原因定位（REQ-20261215-002 SPEC-02-3 的可定位能力在聚合
+// 形态下找回）。筛选零匹配组不带尾巴：其输出里的筛选标识已在标识清单列出，附尾巴会在原因区
+// 重复展示同一标识（BUG-20261224-007 详情契约：完整标识只列一次）。
+function f_swiftOutputTailOf(entry) {
+  const original = [entry.error, entry.stderr.trim(), entry.stdout.trim()].find(Boolean);
+  return original ? String(original).slice(-400) : '';
+}
+
 // 私有（BUG-20261224-007）：swift 收口失败的聚合分类——同一阶段的全部逐方法 swift 失败记录
 //（批量调用相关条目除外，见 f_swiftBatchEntryOf）逐条归类再分组计数，不再只取首条（首条编译
 // 失败会遮住后续零匹配，即本单修复的缺陷）。标识从 --filter 实参取完整筛选参数（目标.类型链/
 // 方法），不从截断的命令标签反推；同阶段重复标识只计一次。旧插件输出的明确零匹配文本
 //（No matching test cases were run）在构建/未知形态前优先按零匹配归类；断言失败 / 部分未执行 /
-// 插件能力缺失的既有判定优先级更高，不被该文本改写。
+// 插件能力缺失的既有判定优先级更高，不被该文本改写。各组附首条记录的原始输出尾巴
+//（f_swiftOutputTailOf，BUG-20261225-003），筛选零匹配组除外。
 function f_swiftCloseoutGroups(entries) {
   const groups = [];
   const byLabel = new Map();
@@ -774,7 +786,8 @@ function f_swiftCloseoutGroups(entries) {
     const identifier = filterArg || i_swiftLabel(args);
     let group = byLabel.get(label);
     if (!group) {
-      group = { label, ids: [], seen: new Set(), detail: label === '筛选零匹配' ? '' : verdict.detail };
+      const isZeroMatch = label === '筛选零匹配';
+      group = { label, ids: [], seen: new Set(), detail: isZeroMatch ? '' : verdict.detail, tail: isZeroMatch ? '' : f_swiftOutputTailOf(entry) };
       byLabel.set(label, group);
       groups.push(group);
     }
@@ -786,16 +799,41 @@ function f_swiftCloseoutGroups(entries) {
   return groups;
 }
 
-// 私有（BUG-20261224-007）：聚合分类的摘要渲染——每类「分类 N 条」先行（受限预览至少显示
-// 总数），完整标识逐行列出；空间不足时只保留计数头并注明完整清单的查看入口（待人工确认详情
-// 的原因区读完整原因）。
+// 私有（BUG-20261224-007；BUG-20261225-003 扩展输出尾巴）：聚合分类的摘要渲染——每类「分类
+// N 条」先行（受限预览至少显示总数），完整标识逐行列出，分类带原始输出尾巴时（筛选零匹配组
+// 除外）再附「附：」尾巴让错误标记可定位。空间优先级：全文（含尾巴）→ 完整标识清单 + 按剩余
+// 空间裁剪的尾巴（保留输出末尾，沿 f_swiftFailureVerdict 的既有口径）→ 只保完整标识清单 →
+// 计数头并注明完整清单的查看入口（待人工确认详情的原因区读完整原因）→ 截断的计数头。
 function f_renderSwiftCloseout(groups, limit) {
   const head = group => `${group.label} ${group.ids.length} 条${group.detail ? `（${group.detail}）` : ''}`;
-  const full = groups.map(group => (group.ids.length ? `${head(group)}：\n${group.ids.join('\n')}` : head(group))).join('\n');
+  const body = group => (group.ids.length ? `${head(group)}：\n${group.ids.join('\n')}` : head(group));
+  const full = groups.map(group => (group.tail ? `${body(group)}\n附：${group.tail}` : body(group))).join('\n');
   if ([...full].length <= limit) return full;
+  const compact = groups.map(body).join('\n');
+  const tailed = f_fitSwiftTails(compact, groups, limit);
+  if (tailed) return tailed;
+  if ([...compact].length <= limit) return compact;
   const heads = `${groups.map(head).join('；')}\n（完整标识清单见待人工确认详情）`;
   if ([...heads].length <= limit) return heads;
   return [...heads].slice(0, Math.max(0, limit)).join('');
+}
+
+// 私有（BUG-20261225-003）：受限空间下在完整标识清单之后按剩余空间附各组的输出尾巴——尾巴
+// 保留末尾（沿既有输出尾巴裁剪口径），空间不够的组舍弃尾巴（标识清单是主定位，不因尾巴挤占
+// 而缺失）；一个字符都放不下时返回空，由调用方回退到无尾巴形态。
+function f_fitSwiftTails(compact, groups, limit) {
+  if ([...compact].length > limit) return '';
+  let room = limit - [...compact].length;
+  const parts = [];
+  for (const group of groups) {
+    const available = room - 4; // 「\n附：」固定占用 4 字符
+    if (!group.tail || available <= 0) continue;
+    const tail = [...group.tail].slice(-available).join('');
+    parts.push(`\n附：${tail}`);
+    room -= 4 + [...tail].length;
+  }
+  const tailed = compact + parts.join('');
+  return [...tailed].length <= limit ? tailed : '';
 }
 
 // 内部：短原因优先保留用例，完整原因另附标准错误输出。任何用例红灯都算合回前验证失败。

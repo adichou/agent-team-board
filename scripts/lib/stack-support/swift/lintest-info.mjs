@@ -556,8 +556,11 @@ function f_categoryLabel(category) {
 //   · assertion 断言失败——输出有请求方法的 ✘ 执行记录（用例已执行且断言/测试失败）；
 //   · capability 插件能力缺失——无用例记录且输出点名拒绝范围契约（Unknown option /
 //     unexpected argument / unrecognized / 点名 --filter 的参数拒绝），诊断注明所用命令；
-//   · build 编译失败——无用例记录且输出呈索引/构建阶段失败（error: + build/compil/clang/
-//     swiftc/link 词形），诊断注明失败阶段；
+//   · build 编译失败——无用例记录且输出呈索引/构建阶段失败（error:/warning: 诊断词形 +
+//     build/compil/clang/swiftc/link 词形），诊断注明失败阶段；诊断词形不限行首：swiftc /
+//     xcodebuild 常见诊断是「文件路径:行:列: error: 描述」（error: 在行中），标记前缀形态
+//    （如 ATB-SAMPLE-COMPILE-ERROR:）同样计入（BUG-20261225-003）；
+
 //   · partial 部分未执行——请求多个用例、部分有记录部分没有（一个请求内请求的用例未全部执行）；
 //   · zero-match 零匹配——其余形态（请求的用例标识没有匹配或没有执行记录）。
 // 返回 { category, label, detail }：label 为中文分类名，detail 附可定位诊断（原始输出尾部由
@@ -586,7 +589,11 @@ export function i_swiftRangeVerdict(output, { methods = [], displayNameOf = null
     if (rejected) {
       return { category: 'capability', label: f_categoryLabel('capability'), detail: `插件拒绝范围契约或结构化结果不可解析${commandText ? `（所用命令：${commandText}）` : ''}` };
     }
-    if (/(?:^|\n)\s*(?:error|fatal error|warning):/i.test(text) && /build|compil|clang|swiftc|linking|linker|xcodebuild/i.test(text)) {
+    // BUG-20261225-003：诊断词形不再要求行首——「文件路径:行:列: error: 描述」这类中位词形
+    // （swiftc / xcodebuild 真实输出）与样例标记前缀此前都被误归零匹配。零匹配输出（构建进度、
+    // 零用例汇总）不含这些词形，不受放宽影响；构建进度仍不误报（需 error:/warning: 与 build 类
+    // 词形同时出现）。
+    if (/(?:error|fatal error|warning):/i.test(text) && /build|compil|clang|swiftc|linking|linker|xcodebuild/i.test(text)) {
       return { category: 'build', label: f_categoryLabel('build'), detail: '索引/构建阶段失败（未进入用例执行）' };
     }
     return { category: 'zero-match', label: f_categoryLabel('zero-match'), detail: `请求的用例标识没有匹配或没有执行记录${names.length ? `（${names.join('、')}）` : ''}` };
