@@ -32,8 +32,14 @@ ok 2 - 夹具世界 apply_patch 改写状态文件被拦截且不冒补丁解析
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T06:12:58.491Z · /Users/adichou/Documents/src/agent-team-board · 82cdf0ef2c038804f242e2afee8da6a4919a3636 · `node --test --test-name-pattern ^(?:拷贝清单补齐 commit-store 新依赖链且夹具世界拦截状态直写|夹具世界 apply_patch 改写状态文件被拦截且不冒补丁解析错误)$ scripts/tests/bin/agent/guard-fixture-dep-chain-bug-20261225-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 拷贝清单补齐 commit-store 新依赖链且夹具世界拦截状态直写
+ok 2 - 夹具世界 apply_patch 改写状态文件被拦截且不冒补丁解析错误
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261225-005/1798179070615-c8af8c64`。
