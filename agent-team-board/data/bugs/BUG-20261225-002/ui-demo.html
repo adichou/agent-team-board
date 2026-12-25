@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261225-002 界面演示 — 设置页左栏八分区（含「模块开关」）与过时断言对照</title>
+<style>
+  /* 本演示为单文件离线页，无外网依赖。设置页结构、类名与文案对照 scripts/web/app.js 的
+     f_paintSettingsView / f_moduleFlagsSettingsHtml / f_bindModuleFlagSettings（REQ-20261219-004），
+     主题变量取自 scripts/web/style.css 的 :root。 */
+  :root {
+    --accent: #2563eb;            /* 主强调（同应用 --primary） */
+    --accent-soft: rgba(79, 70, 229, 0.1);
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --danger: #dc2626; --ok: #16a34a; --ok-bg: #ecfdf5; --ok-text: #047857;
+    --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lead { color: var(--muted); font-size: 14px; margin: 0 0 16px; max-width: 900px; }
+  .demo-bar { margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .demo-bar button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); cursor: pointer; color: var(--text); }
+  .demo-bar button:hover { background: #f0f3f6; }
+  .demo-bar button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .stage { max-width: 980px; }
+  .note { margin: 12px 0 0; font-size: 12px; color: var(--muted); max-width: 900px; }
+  .note b { color: var(--text); }
+  code { font-family: var(--mono); background: #eff2f5; border-radius: 4px; padding: 1px 4px; font-size: 12px; }
+
+  /* —— 缺陷对照视图 —— */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .compare { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .card h3 { margin: 0 0 8px; font-size: 14px; }
+  .card ol.sect-list { margin: 0; padding-left: 22px; font-size: 13px; line-height: 1.9; }
+  .card ol.sect-list li.missing { color: var(--danger); }
+  .card ol.sect-list li.new-item { background: var(--accent-soft); border-radius: 6px; font-weight: 600; }
+  .tag-new { display: inline-block; font-size: 11px; color: #fff; background: var(--ok); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
+  .tag-stale { display: inline-block; font-size: 11px; color: #fff; background: var(--danger); border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
+  .assert-box { margin: 14px 0 0; background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--danger); border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+  .assert-box .err-line { font-family: var(--mono); color: var(--danger); font-size: 12px; margin: 4px 0 0; word-break: break-all; }
+  .assert-box ul { margin: 6px 0 0; padding-left: 20px; font-size: 12px; color: var(--muted); }
+  .fix-box { margin: 14px 0 0; background: var(--ok-bg); color: var(--ok-text); border: 1px solid #bbe7cd; border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+  .why-box { margin: 14px 0 0; background: var(--info-bg); color: var(--info-text); border: 1px solid #c3d9f7; border-radius: 8px; padding: 12px 14px; font-size: 13px; }
+
+  /* —— 设置页复刻（对照真实 DOM 结构与样式） —— */
+  .app-frame { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px 20px; }
+  .module-nav { display: flex; gap: 4px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 16px; }
+  .view-tab { appearance: none; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--text); }
+  .view-tab[aria-current="true"] { background: var(--accent-soft); color: var(--accent); }
+  .settings-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
+  @media (max-width: 760px) { .settings-layout { display: block; } .settings-nav { margin-bottom: 14px; } }
+  .settings-nav { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .settings-nav-item { appearance: none; border: 0; background: none; text-align: left; padding: 10px 12px; border-radius: 8px; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .settings-nav-item:hover { background: var(--bg); color: var(--accent); }
+  .settings-nav-item[aria-current="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  .settings-nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .settings-panel > .cx-config { margin: 0; padding: 20px 24px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+  .cx-config h4 { margin: 2px 0 8px; font-size: 15px; }
+  .ts-block { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; background: #fafbfc; }
+  .module-flag-item { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; }
+  .module-flag-item input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: none; margin-top: 2px; }
+  .muted { color: var(--muted); }
+  .muted.small { font-size: 12px; display: block; margin: 2px 0 0; }
+  #moduleFlagMsg.fail { color: var(--danger); }
+  .panel-placeholder { margin: 0; font-size: 13px; color: var(--muted); }
+  .demo-controls { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; }
+  .demo-controls label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>BUG-20261225-002 界面演示</h1>
+<p class="lead">设置页左栏在 REQ-20261219-004 之后是<b>八类分区</b>（第八类「模块开关」插在「数据布局」之后，任何模式下恒有）。
+页面本身没有坏——坏的是三个存量用例仍断言「恰好七类入口」，于是稳定红灯 <code>8 !== 7</code>。
+本演示先对照「过时断言的期待」与「页面实际」，再可交互地演练修复后验收口径下的布局、开关交互、失败回弹与英文界面。</p>
+
+<div class="demo-bar" role="group" aria-label="演示状态切换">
+  <button type="button" data-view="defect" class="active">① 缺陷对照（过时断言 vs 页面实际）</button>
+  <button type="button" data-view="normal">② 正常：八分区布局与面板切换</button>
+  <button type="button" data-view="toggle">③ 开关交互：发布页签随开关显隐</button>
+  <button type="button" data-view="failure">④ 失败回弹：存储写入失败不假成功</button>
+  <button type="button" data-view="english">⑤ 英文界面：八入口含 Module flags</button>
+</div>
+
+<div class="stage" id="stage"></div>
+<p class="note" id="viewNote"></p>
+
+<script>
+  // 分区清单与英文对照逐字来自 scripts/web/app.js f_paintSettingsView 与 scripts/web/i18n.js。
+  var SECTIONS = ['任务流程', '项目目录', '定时发布', '依赖库调试', '上架目标', 'Git 工作流', '数据布局', '模块开关'];
+  var SECTIONS_EN = ['Task workflow', 'Project directories', 'Scheduled release', 'Dependency debug', 'Release target', 'Git workflow', 'Data layout', 'Module flags'];
+  var STALE_SECTIONS = SECTIONS.slice(0, 7); // 过时断言只认得前七项
+  var PANEL_IDS = ['settings-flow', 'settings-dirs', 'settings-schedule', 'settings-deps', 'settings-target', 'settings-git', 'settings-layout', 'settings-modules'];
+  var COPY = {
+    zh: { navLabel: '设置分区', panelTitle: '模块开关', flagLabel: '发布模块',
+          flagDesc: '发布模块特性开关。标准模式默认关，调试模式默认开；关闭后顶栏不显示发布页签。',
+          tabs: ['需求', '发布', '任务', '命令', '设置'], releaseTab: '发布' },
+    en: { navLabel: 'Settings sections', panelTitle: 'Module flags', flagLabel: 'Build module',
+          flagDesc: 'Feature flag for the build module. Off by default in standard mode, on in beta mode; when off, the release tab does not appear in the top navigation.',
+          tabs: ['Requirements', 'Release', 'Tasks', 'Commands', 'Settings'], releaseTab: 'Release' }
+  };
+
+  var el = document.getElementById('stage');
+  var noteEl = document.getElementById('viewNote');
+  var buttons = document.querySelectorAll('.demo-bar button');
+
+  // —— 视图一：缺陷对照（静态） ——
+  function defectView() {
+    var staleItems = STALE_SECTIONS.map(function (n) { return '<li>' + n + '</li>'; }).join('')
+      + '<li class="missing">（断言在此止步——「模块开关」不在期待清单里）</li>';
+    var realItems = SECTIONS.map(function (n) {
+      return '<li' + (n === '模块开关' ? ' class="new-item"' : '') + '>' + n
+        + (n === '模块开关' ? '<span class="tag-new">REQ-20261219-004 新增</span>' : '') + '</li>';
+    }).join('');
+    el.innerHTML =
+      '<div class="compare">' +
+        '<div class="card"><h3>过时断言的期待（七入口）<span class="tag-stale">三个存量用例</span></h3>' +
+          '<ol class="sect-list">' + staleItems + '</ol></div>' +
+        '<div class="card"><h3>页面实际（八入口）——修复后用例按此断言</h3>' +
+          '<ol class="sect-list">' + realItems + '</ol></div>' +
+      '</div>' +
+      '<div class="assert-box"><b>红灯现象（dev 全量 4 红中的 3 个，同根因）</b>' +
+        '<div class="err-line">AssertionError [ERR_ASSERTION]: 8 !== 7 设置分区应恰为七类入口，实际 8 个：任务流程 / 项目目录 / 定时发布 / 依赖库调试 / 上架目标 / Git 工作流 / 数据布局 / 模块开关</div>' +
+        '<ul>' +
+          '<li>scripts/tests/ui/setting/project-dirs-panel-req-20261224-003.test.mjs — SC-01</li>' +
+          '<li>scripts/tests/ui/setting/settings-homepage-offline-req-20261210-006.test.mjs — HP-OFFLINE-01</li>' +
+          '<li>scripts/tests/ui/setting/settings-layout-req-20261031-001.test.mjs — SC-SETTINGS-LAYOUT-01</li>' +
+        '</ul></div>' +
+      '<div class="fix-box"><b>修复后口径（EXPECT-01）</b>：只把「分区计数与清单」这一过时事实如实更新为八入口——计数断言 7→8、清单按实现顺序在「数据布局」后补「模块开关」（英文清单补 <code>Module flags</code>）。仍为精确计数，不改成「至少 7 个」之类的放宽断言；面板内容、无官网入口、草稿保留等其余断言逐字保留。</div>' +
+      '<div class="why-box"><b>为什么页面不用改</b>：八分区正是 REQ-20261219-004 SPEC-04 的确认交付（「模块开关」分区插在「数据布局」之后，任何模式下恒有），实现为设计内行为；红灯是那批用例的断言没随该单测试提交（74b998dc5）同步修订。</div>';
+    noteEl.innerHTML = '对照要点：左边少的一项就是右边新增的第八项；断言事实过时（7→8），页面行为正确。';
+  }
+
+  // —— 视图二～五：设置页复刻（可交互） ——
+  // state：lang（zh/en）、flagOn（发布模块开关当前生效值，同步顶栏「发布」页签）、faultOn（演示用故障开关）。
+  var state = { lang: 'zh', flagOn: true, faultOn: false, currentPanel: 'settings-modules' };
+
+  function topBarHtml(c) {
+    var tabs = c.tabs.filter(function (t) { return state.flagOn || t !== c.releaseTab; });
+    return tabs.map(function (t) {
+      return '<button type="button" class="view-tab"' + (t === c.tabs[0] ? ' aria-current="true"' : '') + '>' + t + '</button>';
+    }).join('');
+  }
+
+  function navHtml(c) {
+    var names = state.lang === 'en' ? SECTIONS_EN : SECTIONS;
+    return names.map(function (n, i) {
+      return '<button type="button" class="settings-nav-item" data-panel="' + PANEL_IDS[i] + '"' +
+        (PANEL_IDS[i] === state.currentPanel ? ' aria-current="true"' : '') + '>' + n + '</button>';
+    }).join('');
+  }
+
+  function panelHtml(c) {
+    if (state.currentPanel !== 'settings-modules') {
+      return '<p class="panel-placeholder">「' + (state.lang === 'en' ? SECTIONS_EN[PANEL_IDS.indexOf(state.currentPanel)] : SECTIONS[PANEL_IDS.indexOf(state.currentPanel)]) + '」面板——本演示只装配「' + c.panelTitle + '」面板内容，其余面板请回真实页面查看。</p>';
+    }
+    return '<section class="cx-config module-flags">' +
+        '<h4>' + c.panelTitle + '</h4>' +
+        '<div class="ts-block">' +
+          '<label class="module-flag-item">' +
+            '<input type="checkbox" id="demoFlag"' + (state.flagOn ? ' checked' : '') + '>' +
+            '<span><b>' + c.flagLabel + '</b><span class="muted small">' + c.flagDesc + '</span></span>' +
+          '</label>' +
+          '<span class="muted small" id="moduleFlagMsg" role="status"></span>' +
+        '</div>' +
+      '</section>';
+  }
+
+  function renderReplica() {
+    var c = COPY[state.lang];
+    el.innerHTML =
+      '<div class="app-frame">' +
+        '<div class="module-nav" aria-label="模块页签（复刻）">' + topBarHtml(c) + '</div>' +
+        '<div class="settings-layout">' +
+          '<nav class="settings-nav" aria-label="' + c.navLabel + '">' + navHtml(c) + '</nav>' +
+          '<div class="settings-panels"><section class="settings-panel" id="panelHost">' + panelHtml(c) + '</section></div>' +
+        '</div>' +
+      '</div>' +
+      (state.view === 'failure'
+        ? '<div class="demo-controls"><label><input type="checkbox" id="faultSwitch"' + (state.faultOn ? ' checked' : '') + '> 模拟存储写入失败（演示开关：勾选后拨动「' + c.flagLabel + '」会走失败回弹）</label></div>'
+        : '');
+    bindReplica(c);
+  }
+
+  function bindReplica(c) {
+    // 左栏点按切换：对照 f_bindSettingsNav——只翻可见性，不重绘。
+    el.querySelectorAll('.settings-nav-item').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.currentPanel = btn.dataset.panel;
+        renderReplica();
+      });
+    });
+    var sw = el.querySelector('#demoFlag');
+    if (sw) {
+      // 开关绑定：对照 f_bindModuleFlagSettings——成功路径重绘顶栏页签；失败路径回弹原值并就近提示，不假成功。
+      sw.addEventListener('change', function () {
+        var msg = el.querySelector('#moduleFlagMsg');
+        if (state.faultOn) {
+          sw.checked = !sw.checked; // 回弹：以落盘结果为准，界面显示与存储一致
+          if (msg) { msg.textContent = '保存失败：模拟演示——存储写入被禁用（真实场景为 localStorage 异常的具体原因）'; msg.classList.add('fail'); }
+          return;
+        }
+        state.flagOn = sw.checked;
+        if (msg) { msg.textContent = ''; msg.classList.remove('fail'); }
+        renderReplica();
+      });
+    }
+    var faultSwitch = el.querySelector('#faultSwitch');
+    if (faultSwitch) faultSwitch.addEventListener('change', function () { state.faultOn = faultSwitch.checked; });
+  }
+
+  var VIEWS = {
+    defect: { note: '本视图为静态对照，无交互。三个红灯用例的完整修订口径见条目 README 的 EXPECT-01 / EXPECT-02。', render: defectView },
+    normal: { note: '<b>正常态</b>：左栏恒为八类分区，点任意入口切换面板；「' + SECTIONS[7] + '」面板展示发布模块开关一行项，勾选态如实反映当前生效值（本视图以发布模块开启为初始口径）。', render: function () { state = { lang: 'zh', flagOn: true, faultOn: false, currentPanel: 'settings-modules', view: 'normal' }; renderReplica(); } },
+    toggle: { note: '<b>标准模式默认关</b>：初始无「发布」页签。勾选「发布模块」→ 顶栏立即出现「发布」页签（写入生效，无需刷新）；再取消勾选 → 页签随即消失。对照真实交互：切换即写 localStorage 并重绘顶栏，停在发布模块时被关闭还会回落需求模块。', render: function () { state = { lang: 'zh', flagOn: false, faultOn: false, currentPanel: 'settings-modules', view: 'toggle' }; renderReplica(); } },
+    failure: { note: '<b>失败回弹</b>：先勾选下方「模拟存储写入失败」，再拨动「发布模块」——开关回弹为原值并就近提示「保存失败：…」，不出现假成功；取消勾选故障后开关恢复正常生效。对照真实代码路径：写入异常时回弹 + 就近提示，以落盘结果为准。', render: function () { state = { lang: 'zh', flagOn: true, faultOn: true, currentPanel: 'settings-modules', view: 'failure' }; renderReplica(); } },
+    english: { note: '<b>英文界面</b>：导航 aria-label 为 Settings sections，八入口依次为 Task workflow / Project directories / Scheduled release / Dependency debug / Release target / Git workflow / Data layout / <b>Module flags</b>——第八项与中文界面一一对应（i18n 两语言同步）。开关交互与中文界面一致。', render: function () { state = { lang: 'en', flagOn: true, faultOn: false, currentPanel: 'settings-modules', view: 'english' }; renderReplica(); } }
+  };
+
+  function show(view) {
+    buttons.forEach(function (b) { b.classList.toggle('active', b.dataset.view === view); });
+    VIEWS[view].render();
+    noteEl.innerHTML = VIEWS[view].note;
+  }
+  buttons.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.view); }); });
+  show('defect');
+</script>
+</body>
+</html>
