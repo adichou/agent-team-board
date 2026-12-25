@@ -245,10 +245,22 @@ function f_isSharedConfigLoose(p) {
   return i_isSharedConfigPath(p) && !/(^|\/)\.(?:atb-lintest|swiftlint)\.ya?ml$/i.test(p);
 }
 
+// 私有：看板条目数据目录（仓库根 agent-team-board/data）路径判定（BUG-20261225-009，与
+// release-inspect 的 f_isBoardDataPath 同口径，REQ-20261218-017 SPEC-01 先例）。条目数据
+// 不属项目源码面，配置默认谓词的匹配口径与 f_SKIP_DIRS 的枚举口径保持一致——枚举跳过、
+// 匹配也不命中，避免「枚举清单不含、谓词却照常命中」的两个口径。
+function f_isBoardDataPath(p) {
+  const s = String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  return s === 'agent-team-board/data' || s.startsWith('agent-team-board/data/');
+}
+
 // 私有：配置文件默认规则谓词（现行清单对比 config 判定的并集，分类结果零回归）：根级精确
 // 名（JS 清单锁文件等 + .gitignore）、eslint.config.*、.prettierrc* 与共享扩展名清单；
 // SwiftPM 清单条目（Package.swift / Package.resolved 等）与 atb-lintest / .swiftlint.yml
 // 例外（只在 Swift 清单声明 atb-lintest 依赖时计入）经调用方注入的 swiftConfig 生效。
+// BUG-20261225-009：看板数据目录先行排除——共享扩展名分支不限目录，agent-team-board/data
+// 下的 .json/.yaml 会借谓词命中配置分类（手动条目在 i_matchProjectDir 里先于默认谓词匹配，
+// 不受本排除影响，catalog 正向能力不变）。
 function f_configDefaultPredicate(swiftConfig) {
   const rootExact = new Set([
     'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock',
@@ -257,6 +269,7 @@ function f_configDefaultPredicate(swiftConfig) {
   const swiftPaths = new Set(Array.isArray(swiftConfig?.paths) ? swiftConfig.paths.filter((x) => typeof x === 'string' && x) : []);
   const lintestDeclared = swiftConfig?.lintestDeclared === true;
   return (p) => {
+    if (f_isBoardDataPath(p)) return false;
     if (rootExact.has(p) || swiftPaths.has(p)) return true;
     if (/^eslint\.config\.[a-z]+$/i.test(p)) return true;
     if (/^\.prettierrc(\.[a-z0-9]+)?$/i.test(p)) return true;

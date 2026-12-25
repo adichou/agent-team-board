@@ -286,6 +286,16 @@ function f_isProductDoc(p) {
   return /^[^/]+\.md$/i.test(p) || /^skills\/.+\.md$/i.test(p);
 }
 
+// 私有：看板条目数据目录（仓库根 agent-team-board/data）路径判定（BUG-20261225-009，与
+// release-inspect 的 f_isBoardDataPath 同口径，REQ-20261218-017 SPEC-01 先例）。条目说明 /
+// 用例 / 附件是任务管理数据，不属项目源码面：catalog 默认谓词按共享扩展名命中任意目录的
+// .json/.yaml 且 catalogHit 分支排在条目目录排除之前，看板附件（含其他条目的 attachments）
+// 会借捷径漏进检视归类，须先于 catalogHit 与共享扩展名分支整目录排除。
+function f_isBoardDataPath(p) {
+  const s = String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  return s === 'agent-team-board/data' || s.startsWith('agent-team-board/data/');
+}
+
 // 外部：生成条目开发代码变更报告——枚举关联提交（排除 doc 组分析/文档轮），分类归档
 // 配置变更 / 依赖引入 / 测试用例变更 / 公开接口变更 / 需求说明文档变更 / 产品文档变更 /
 // 其它代码变更，写条目目录 dev-changes.md 并留痕提交。永不抛错：非仓库按 skipped 返回；
@@ -595,6 +605,14 @@ export function i_runDevChanges({ root, itemDir, itemId, dataDir }, deps = {}) {
     const entry = { short: c.short, subject: c.subject, config: [], tests: [], skills: [], api: [], docs: [], productDocs: [], entryFields: [] };
     for (const file of c.files) {
       const p = file.path;
+      // BUG-20261225-009：看板数据目录（agent-team-board/data）整目录先于 catalogHit 与共享
+      // 扩展名分支排除——REQ-20261221-004 起 catalog config 默认谓词按共享扩展名命中任意目录
+      // .json/.yaml，且 catalogHit 分支排在下方条目目录排除（itemRel 行）之前，看板附件
+      //（含其他条目的 attachments）借捷径漏进逐笔配置清单；对齐 release-inspect 先例
+      //（REQ-20261218-017 SPEC-01），排除覆盖整个看板数据目录而非仅当前条目目录。条目 README
+      // 除外：继续走 f_isItemDoc 归需求说明文档变更（docs 通道保留）。聚合路径已有 byPath
+      // 层看板过滤（含条目 README 例外），逐笔此处补同一口径。
+      if (f_isBoardDataPath(p) && !f_isItemDoc(p)) continue;
       const before = file.existedBefore ? f_fileAt(root, parentHash, p) : null;
       const after = file.existsAfter ? f_fileAt(root, c.hash, p) : null;
       const lines = f_configLineChanges(before, after);
