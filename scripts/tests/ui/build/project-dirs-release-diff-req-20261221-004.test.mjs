@@ -74,19 +74,20 @@ async function f_fetchDiff(f) {
 }
 
 /** 场景：页签分四组并按分类条目匹配归组——手动目录/文件条目命中各自分组；配置默认规则命中
- * package.json；测试代码条目命中的变更整笔不进四组、也不进「添加文件」候选（README SPEC-06
- * 只排除测试代码）；bin 入口与内部实现未命中任何条目，不进四组、照旧留在候选 extra（页签不再
- * 按技术栈内置规则自动归类公开接口的落点，与 design 风险节及既有 015-004 / 021「未归类文件
+ * package.json；package.json bin 入口按默认清单（REQ-20261225-005 SPEC-01/06）归对外接口组；
+ * 测试代码条目命中的变更整笔不进四组、也不进「添加文件」候选（README SPEC-06 只排除测试代码）；
+ * 内部实现未命中任何条目，不进四组、照旧留在候选 extra（与既有 015-004 / 021「未归类文件
  * 如实留候选」口径一致）。
  * 输入：【数据】预置 catalog（docs 目录 docs/guide、api 文件 api/iface.json、skills 目录
- * skills-ext、tests 目录 my-tests），dev 一笔提交触碰 docs/guide/index.md、api/iface.json、
- * skills-ext/g.md、my-tests/a.test.mjs、package.json、bin/cli.mjs、scripts/lib/inner.mjs；
- * 【界面】先经生产接口核对分组与候选，再打开清单对比页签看渲染。
- * 预期：分组恰为四组；docs/guide/index.md 在产品使用文档组（手动标记）、api/iface.json 在对外
- * 接口组、skills-ext/g.md 在 SKILLS 文件组、package.json 在配置文件组；my-tests/a.test.mjs
- * 不在任何分组也不在候选 extra；bin/cli.mjs 与 scripts/lib/inner.mjs 不进四组、候选 extra
- * 恰含这两个未归类文件。
- * 单号：REQ-20261221-004（SPEC-06）
+ * skills-ext、tests 目录 my-tests），package.json bin 指向 bin/cli.mjs；dev 一笔提交触碰
+ * docs/guide/index.md、api/iface.json、skills-ext/g.md、my-tests/a.test.mjs、package.json、
+ * bin/cli.mjs、scripts/lib/inner.mjs；【界面】先经生产接口核对分组与候选，再打开清单对比页签
+ * 看渲染。
+ * 预期：分组恰为四组；docs/guide/index.md 在产品使用文档组（手动标记）、api/iface.json 与
+ * bin/cli.mjs（bin 入口，默认清单）在对外接口组、skills-ext/g.md 在 SKILLS 文件组、package.json
+ * 在配置文件组；my-tests/a.test.mjs 不在任何分组也不在候选 extra；scripts/lib/inner.mjs 不进
+ * 四组、候选 extra 恰含这一个未归类文件。
+ * 单号：REQ-20261221-004（SPEC-06）；bin 入口归组预期随 REQ-20261225-005（SPEC-06）修订
  */
 test('SC-09 页签四组按条目归组且测试代码不列入候选', async function testDiffTabFourGroups(t) {
   const f = await i_openBoard(t, i_boardData({
@@ -116,7 +117,7 @@ test('SC-09 页签四组按条目归组且测试代码不列入候选', async fu
   const payload = await f_fetchDiff(f);
   assert.deepEqual(Object.keys(payload.groups), ['skills', 'config', 'docs', 'api'], `分组应为四组，实得：${JSON.stringify(Object.keys(payload.groups))}`);
   assert.deepEqual(payload.groups.docs.map((r) => r.path), ['docs/guide/index.md'], '产品使用文档组应按手动目录条目命中 docs/guide/index.md');
-  assert.deepEqual(payload.groups.api.map((r) => r.path), ['api/iface.json'], '对外接口组应按手动文件条目命中 api/iface.json');
+  assert.deepEqual(payload.groups.api.map((r) => r.path), ['api/iface.json', 'bin/cli.mjs'], '对外接口组应含手动条目 api/iface.json 与 package.json bin 入口 bin/cli.mjs（REQ-20261225-005 默认清单）');
   assert.deepEqual(payload.groups.skills.map((r) => r.path), ['skills-ext/g.md'], 'SKILLS 文件组应按手动目录条目命中 skills-ext/g.md');
   assert.ok(payload.groups.config.some((r) => r.path === 'package.json'), '配置文件组应按默认规则命中 package.json');
   const extraPaths = payload.extra.map((r) => r.path);
@@ -124,12 +125,12 @@ test('SC-09 页签四组按条目归组且测试代码不列入候选', async fu
   // 预期 1b：测试代码条目命中的变更整笔不进四组、也不进候选 extra（README SPEC-06）
   assert.ok(!groupedPaths.includes('my-tests/a.test.mjs'), `my-tests/a.test.mjs 不应出现在四组中（实得分组：${JSON.stringify(payload.groups)}）`);
   assert.ok(!extraPaths.includes('my-tests/a.test.mjs'), `my-tests/a.test.mjs 不应出现在「添加文件」候选 extra（实得：${JSON.stringify(extraPaths)}）`);
-  // 预期 1c：bin 入口与内部实现未命中任何条目——不进四组，照旧留在候选 extra（清单对比不再按
-  // 内置规则自动归类公开接口；README SPEC-06 不排除它们，015-004 / 021 同口径守护）
-  assert.ok(!groupedPaths.includes('bin/cli.mjs') && !groupedPaths.includes('scripts/lib/inner.mjs'),
-    `bin 入口与内部实现不应出现在四组中（实得分组：${JSON.stringify(payload.groups)}）`);
-  assert.deepEqual([...extraPaths].sort(), ['bin/cli.mjs', 'scripts/lib/inner.mjs'],
-    `未命中条目的 bin 入口与内部实现应如实留在候选 extra，实得：${JSON.stringify(extraPaths)}`);
+  // 预期 1c：内部实现未命中任何条目——不进四组，照旧留在候选 extra（015-004 / 021 同口径守护；
+  // bin 入口自 REQ-20261225-005 起按 package.json 默认清单归对外接口组，不再落候选）
+  assert.ok(!groupedPaths.includes('scripts/lib/inner.mjs'),
+    `内部实现不应出现在四组中（实得分组：${JSON.stringify(payload.groups)}）`);
+  assert.deepEqual([...extraPaths].sort(), ['scripts/lib/inner.mjs'],
+    `未命中条目的内部实现应如实留在候选 extra，实得：${JSON.stringify(extraPaths)}`);
   // 预期 2：页签渲染四组且标题顺序一致；手动条目行带「补充」标记
   await f_openDiffTab(f);
   const titles = await f.page.locator('.bld-diff-grp-h span').allInnerTexts();

@@ -92,12 +92,13 @@ test('SC-01 项目目录导航与七行分类表', async function testProjectDir
 });
 
 /** 场景：条目显示与两行结构——目录显示「目录/*」、文件显示具体路径；文件类分默认行与手动行；
- * 对外接口默认行显示自动判定说明；空行不显示占位文字。
- * 输入：【数据】预置 catalog 手动条目（产品使用文档目录 docs/guide、配置文件 config/extra.ini）；
- * 【界面】打开项目目录面板。
+ * 对外接口默认行在未识别出入口时显示说明句（REQ-20261225-005 换新文案）；空行不显示占位文字。
+ * 输入：【数据】预置 catalog 手动条目（产品使用文档目录 docs/guide、配置文件 config/extra.ini），
+ * package.json 无入口字段；【界面】打开项目目录面板。
  * 预期：产品使用文档的手动目录条目显示「目录/*」形态；配置文件手动条目显示具体路径
- * 且带 ×；配置文件默认行含 package.json 且不带 ×；对外接口行含说明句；构建代码行无「未配置」。
- * 单号：REQ-20261221-004（SPEC-01）
+ * 且带 ×；配置文件默认行含 package.json 且不带 ×；对外接口行含「未从 package.json 识别出对外
+ * 接口入口，可手动添加」说明句；构建代码行无「未配置」。
+ * 单号：REQ-20261221-004（SPEC-01）；说明句文案随 REQ-20261225-005（SPEC-05）修订
  */
 test('SC-02 条目显示形态与默认手动两行', async function testRowDisplayRules(t) {
   const { panel } = await f_openDirsPanel(t, i_boardData({
@@ -118,8 +119,11 @@ test('SC-02 条目显示形态与默认手动两行', async function testRowDisp
   await expect(f_row(panel, 'config').locator('[data-pd-default="package.json"]'), '默认行应含 package.json').toBeVisible();
   assert.equal(await f_row(panel, 'config').locator('[data-pd-remove="package.json"]').count(), 0, '默认行条目不能带 ×');
   assert.equal(await f_row(panel, 'config').locator('[data-pd-remove="config/extra.ini"]').count(), 1, '手动条目应带 ×');
-  // 预期 3：对外接口默认行显示自动判定说明句；构建代码空行不显示「未配置」占位
-  await expect(f_row(panel, 'api'), '对外接口行应显示自动判定说明').toContainText('默认规则按代码符号自动判定，没有固定清单');
+  // 预期 3：对外接口默认行在未识别出入口时显示说明句（REQ-20261225-005 新文案，行渲染后即时
+  // 读取）；构建代码空行不显示「未配置」占位
+  await f_row(panel, 'api').waitFor();
+  const apiRowText = await f_row(panel, 'api').innerText();
+  assert.match(apiRowText, /未从 package\.json 识别出对外接口入口，可手动添加/, '对外接口行应显示未识别出入口的说明句（REQ-20261225-005 新文案）');
   assert.equal(await f_row(panel, 'build').getByText('未配置').count(), 0, '构建代码空行不应显示「未配置」占位文字');
 });
 
