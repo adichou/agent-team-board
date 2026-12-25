@@ -131,6 +131,13 @@ function f_syncWorld(t, { libs, dropDevDir = false } = {}) {
     scripts: { lint: 'node lint.js', test: 'node --test' },
     dependencies: Object.fromEntries(libs.map((n) => [n, '1.0.0'])),
   }, null, 2)}\n`);
+  // 锁文件基线（REQ-20261218-005 修订）：SC-01 / SC-02 的依赖安装触发源改为锁文件单独改动——
+  // REQ-20261224-004 起 package.json 改动在合回前转人工确认，CLI（loop mergeback）通道没有确认
+  // 入口、原「bump package.json 版本号」的条目合不回；锁文件不触发内置确认（SPEC-04），改动锁
+  // 文件同样经 i_dependenciesChanged 触发合回后依赖安装，恢复场景回归保持可达。
+  fs.writeFileSync(`${f_ROOT}/package-lock.json`, `${JSON.stringify({
+    name: 'demo', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'demo', version: '1.0.0' } },
+  }, null, 2)}\n`);
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_BOARD}/runtime/status/${f_SYNC_ITEM}.json`, JSON.stringify({ id: f_SYNC_ITEM, type: 'requirement', status: 'planned', title: '依赖恢复条目', createdAt: '2026-12-18T00:01:00Z', history: [] }));
   const doc = `${f_BOARD}/data/requirements/${f_SYNC_ITEM}`;
@@ -140,7 +147,7 @@ function f_syncWorld(t, { libs, dropDevDir = false } = {}) {
   const git = i_gitFace(f_ROOT);
   git.i_run(['init', '-b', 'dev']);
   fs.writeFileSync(`${f_ROOT}/.gitignore`, 'agent-team-board/runtime/\nnode_modules/\n');
-  git.i_run(['add', '--', '.gitignore', 'package.json', 'hooks', 'scripts/atb.mjs', 'scripts/state-guard.mjs', 'agent-team-board/data']);
+  git.i_run(['add', '--', '.gitignore', 'package.json', 'package-lock.json', 'hooks', 'scripts/atb.mjs', 'scripts/state-guard.mjs', 'agent-team-board/data']);
   git.i_run(['commit', '-m', 'chore: 测试基线 BUG-20261218-005']);
   // 依赖调试夹具：父目录开发目录 + node_modules 本地调试链接 + 任务设置父目录配置
   for (const name of libs) {
@@ -195,13 +202,14 @@ function f_isDebugLinked(world, name) {
 }
 
 /**
- * 场景：CLI 串行合回（同步执行面）改了依赖清单后，合回后复验的依赖安装把两个调试库的本地链接
+ * 场景：CLI 串行合回（同步执行面）改了依赖锁文件后，合回后复验的依赖安装把两个调试库的本地链接
  * 换回 npm 版本且不做任何恢复（EXPECT-01 / EXPECT-02 / SC-01）。修复前安装后链接全部丢失、
  * 没有任何恢复命令，atb deps list 显示调试关闭，静默不一致。
  * 输入：【文件】内存 Git 世界 1 条已计划条目，项目根 package.json 声明 demo-lib-a / demo-lib-b，
  * 两库均为本地调试链接（node_modules 符号链接指向父目录开发目录，任务设置配置父目录）；
- * 工作区里登记一条样例用例并 bump 清单版本号（触发依赖安装）；【命令】mock agent 真实执行
- * loop next → claim → report → receipt → loop mergeback → deps list。
+ * 工作区里登记一条样例用例并 bump 锁文件版本号（触发依赖安装；REQ-20261224-004 起 package.json
+ * 改动在合回前转人工确认、CLI 通道没有确认入口，夹具改经锁文件单独改动触发同一安装路径）；
+ * 【命令】mock agent 真实执行 loop next → claim → report → receipt → loop mergeback → deps list。
  * 预期：SC-01 合回后依赖安装自动恢复调试链接且恢复先于复验（下列各项逐条成立）。
  * 预期 1（基线）：合回真实完成且依赖安装恰好一条无参数 npm install 在项目根执行。
  * 预期 2（红灯断言）：安装完成后两个库自动恢复为本地链接（node_modules 符号链接且可解析到
@@ -212,7 +220,7 @@ function f_isDebugLinked(world, name) {
  */
 test('SC-01 合回后依赖安装自动恢复调试链接且恢复先于复验', async function testSyncMergebackRestoresDebugLinks(t) {
   const { agent, git, world: w } = f_syncWorld(t, { libs: ['demo-lib-a', 'demo-lib-b'] });
-  // 输入：真实认领建工作区，写登记用例并 bump 清单版本号（触发依赖安装），上报回执后串行合回
+  // 输入：真实认领建工作区，写登记用例并 bump 锁文件版本号（触发依赖安装），上报回执后串行合回
   const claimed = await agent.run(['loop', 'next', '--by', 'w1', '--json']);
   assert.equal(claimed.code, 0, `装配：loop next 应成功：${claimed.err || claimed.out}`);
   const claim = JSON.parse(claimed.out.trim());
@@ -221,9 +229,10 @@ test('SC-01 合回后依赖安装自动恢复调试链接且恢复先于复验',
   const worktree = (await agent.json(['show', claim.itemId])).worktree;
   assert.ok(worktree?.path, '装配：认领后应给出工作区路径');
   f_registerCase(worktree.path, f_SYNC_ITEM);
-  const manifest = JSON.parse(fs.readFileSync(`${worktree.path}/package.json`, 'utf8'));
-  manifest.version = '1.0.1';
-  fs.writeFileSync(`${worktree.path}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+  const lock = JSON.parse(fs.readFileSync(`${worktree.path}/package-lock.json`, 'utf8'));
+  lock.version = '1.0.1';
+  lock.packages[''].version = '1.0.1';
+  fs.writeFileSync(`${worktree.path}/package-lock.json`, `${JSON.stringify(lock, null, 2)}\n`);
   const devBefore = git.i_run(['rev-parse', 'dev']).stdout.trim();
   const report = await agent.run(['report', claim.itemId, '--framework', 'node --test', '--summary', '样例上报', '--by', 'w1', '--run', claim.runId]);
   assert.equal(report.code, 0, `装配：上报应成功：${report.err || report.out}`);
@@ -269,10 +278,11 @@ test('SC-01 合回后依赖安装自动恢复调试链接且恢复先于复验',
  * 合回后复验应按失败留痕：清理待处理、原因点名库，且不在 npm 版本的 node_modules 上继续复验。
  * 修复前没有任何恢复动作，合回复验静默跑在 npm 版本上并正常清理，开发者无从得知。
  * 输入：【文件】同 SC-01 的世界但只声明 demo-lib-a，且其开发目录已删除（node_modules 链接为
- * 残链，lstat 仍为链接、统一通道识别不到开发目录）；工作区登记样例用例并 bump 清单版本号；
- * 【命令】mock agent 真实执行 loop next → claim → report → receipt → loop mergeback。
+ * 残链，lstat 仍为链接、统一通道识别不到开发目录）；工作区登记样例用例并 bump 锁文件版本号
+ * （REQ-20261224-004 起 package.json 改动在合回前转人工确认，夹具改经锁文件单独改动触发同一
+ * 安装路径）；【命令】mock agent 真实执行 loop next → claim → report → receipt → loop mergeback。
  * 预期：SC-02 恢复失败时清理待处理点名库且复验不继续（下列各项逐条成立）。
- * 预期 1（基线）：依赖安装已执行（清单已变，链接被安装步骤换回 npm 版本目录）。
+ * 预期 1（基线）：依赖安装已执行（锁文件已变，链接被安装步骤换回 npm 版本目录）。
  * 预期 2（红灯断言）：恢复失败后清理记录保留（不静默清理成功），状态停留清理待处理。
  * 预期 3（红灯断言）：失败原因点名 demo-lib-a。
  * 预期 4（红灯断言）：复验不继续——项目根没有 node --test 复验调用（不跑在 npm 版本上）。
@@ -280,7 +290,7 @@ test('SC-01 合回后依赖安装自动恢复调试链接且恢复先于复验',
  */
 test('SC-02 恢复失败时清理待处理点名库且复验不继续', async function testSyncMergebackRestoreFailureNamed(t) {
   const { agent, git, world: w } = f_syncWorld(t, { libs: ['demo-lib-a'], dropDevDir: true });
-  // 输入：真实认领建工作区，写登记用例并 bump 清单版本号，上报回执后串行合回
+  // 输入：真实认领建工作区，写登记用例并 bump 锁文件版本号，上报回执后串行合回
   const claimed = await agent.run(['loop', 'next', '--by', 'w1', '--json']);
   assert.equal(claimed.code, 0, `装配：loop next 应成功：${claimed.err || claimed.out}`);
   const claim = JSON.parse(claimed.out.trim());
@@ -289,9 +299,10 @@ test('SC-02 恢复失败时清理待处理点名库且复验不继续', async fu
   const worktree = (await agent.json(['show', claim.itemId])).worktree;
   assert.ok(worktree?.path, '装配：认领后应给出工作区路径');
   f_registerCase(worktree.path, f_SYNC_ITEM);
-  const manifest = JSON.parse(fs.readFileSync(`${worktree.path}/package.json`, 'utf8'));
-  manifest.version = '1.0.1';
-  fs.writeFileSync(`${worktree.path}/package.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+  const lock = JSON.parse(fs.readFileSync(`${worktree.path}/package-lock.json`, 'utf8'));
+  lock.version = '1.0.1';
+  lock.packages[''].version = '1.0.1';
+  fs.writeFileSync(`${worktree.path}/package-lock.json`, `${JSON.stringify(lock, null, 2)}\n`);
   const report = await agent.run(['report', claim.itemId, '--framework', 'node --test', '--summary', '样例上报', '--by', 'w1', '--run', claim.runId]);
   assert.equal(report.code, 0, `装配：上报应成功：${report.err || report.out}`);
   const receipt = await agent.run(['run', 'receipt', claim.runId, '--result', 'reported', '--report-ref', 'test-report.md', '--json']);
@@ -402,8 +413,9 @@ async function f_startBoard(t, lintState) {
  * 恢复调试链接（EXPECT-01 / EXPECT-02 / SC-03）。修复前安装把链接换回 npm 版本且无恢复命令，
  * 随后的后台复验跑在 npm 版本的库上。
  * 输入：【文件】内存 Git 世界 1 条已计划条目（清单声明 demo-lib 且为本地调试链接），工作区登记
- * 样例用例并 bump 清单版本号；首轮 lint 装配失败让上报收口真实挂起「待人工确认提交」；【接口】
- * 放行 lint 后人工经确认接口「确认并继续」触发后台异步合回。
+ * 样例用例并 bump 清单版本号（REQ-20261224-004 起该改动本身让上报收口在合回前验证之前因
+ * package.json 内置确认挂起）；首轮 lint 装配为失败态，人工确认后放行再重试合回；【接口】
+ * 人工经确认接口「确认并继续」触发后台异步合回（受保护确认以 allowProtected 重入，其余核验照常）。
  * 预期：SC-03 确认并继续异步合回后依赖安装自动恢复调试链接（下列各项逐条成立）。
  * 预期 1（基线）：确认任务真实完成、工作区记录清理、dev 前进，依赖安装在项目根执行。
  * 预期 2（红灯断言）：demo-lib 恢复为本地链接。预期 3（红灯断言）：恢复经统一应用通道恰好一条
@@ -413,7 +425,7 @@ async function f_startBoard(t, lintState) {
 test('SC-03 确认并继续异步合回后依赖安装自动恢复调试链接', async function testAsyncMergebackRestoresDebugLinks(t) {
   const lintState = { lintFails: true };
   const board = await f_startBoard(t, lintState);
-  // 输入：mock agent 真实认领建工作区，bump 清单并写登记用例；首轮 lint 失败装配上报挂起确认
+  // 输入：mock agent 真实认领建工作区，bump 清单并写登记用例；上报收口因 package.json 内置确认挂起
   await board.agent.call(['claim', f_ASYNC_ITEM, '--by', f_ASYNC_OWNER]);
   const workspace = JSON.parse(fs.readFileSync(board.workspaceFile, 'utf8'));
   assert.ok(workspace.path, `装配：认领应登记工作区路径：${JSON.stringify(workspace).slice(0, 200)}`);
@@ -423,7 +435,7 @@ test('SC-03 确认并继续异步合回后依赖安装自动恢复调试链接',
   fs.writeFileSync(path.join(workspace.path, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   const devBefore = board.git.i_run(['rev-parse', 'dev']).stdout.trim();
   const report = await board.agent.call(['report', f_ASYNC_ITEM, '--framework', 'node --test', '--summary', '完成', '--by', f_ASYNC_OWNER]);
-  assert.match(String(report), /确认|失败|挂起/, `装配：首轮收口应因 lint 失败挂起确认：${String(report).slice(0, 300)}`);
+  assert.match(String(report), /确认|失败|挂起/, `装配：首轮收口应因 package.json 内置确认挂起待人工确认：${String(report).slice(0, 300)}`);
   const pendingList = await f_request(board.port, 'GET', `/api/confirms${board.q}`);
   const pending = (pendingList.json?.items || []).find((it) => it.itemId === f_ASYNC_ITEM);
   assert.ok(pending, `装配：应挂起待人工确认条目：${pendingList.text.slice(0, 300)}`);

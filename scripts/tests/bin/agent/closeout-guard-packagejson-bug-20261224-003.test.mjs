@@ -1,13 +1,17 @@
 // BUG-20261224-003 合回前验证的 package.json 暂换版合成口径（BUG-20261223-003 引入的
-// f_stagedManifestContentOf：「dev 版整体 + 工作区依赖段」）把 scripts 段与顶层 "//" 写法登记键
-// 也按 dev 版生效——条目改测试脚本或登记键时，登记用例在验证期间读到 dev 旧内容必然失败，
-// 条目无法合回（红灯用例：预期合回成功）。修复方向（分析阶段选定）：合成方向反转为
-// 「工作区版整体 + dev 版 lint 守卫脚本声明（scripts.lint / scripts.pretest）」，其余字段
-// 与依赖段都按工作区事实核对。现场装配同 BUG-20261223-003：模拟 Agent 经宿主终端工具执行
-// 完整 atb.mjs（claim → 工作区改清单 → 登记读清单的关联用例 → report → 自动合回），内存卷 +
-// 真 Git（lite-cmd-git）；外部命令边界承接——npm 替身对 `npm run lint` 读执行目录生效清单并
-// 记账（lintViews），node 替身按登记用例的核对谓词读执行目录生效清单、返回真实判定的 TAP 并
-// 记账（caseViews），两个观测面互为印证，不模拟真实 ESLint / Node 测试进程。
+// f_stagedManifestContentOf）：条目改测试脚本或登记键时，「验证生效清单 ≠ 本单清单」会让登记
+// 用例在验证期间读到 dev 旧内容而失败、条目无法合回。该问题经 BUG-20261224-003（合成方向反转为
+// 「工作区版整体 + dev 版守卫键」）缓解后，REQ-20261224-004 作出最终修订：package.json 改动在
+// 合回前验证之前整体转人工确认、取消验证期暂换——「验证读到哪份清单」的问题随暂换机制一并消失，
+// 确认后验证按工作区版清单执行（由 REQ-20261224-004 的看板用例
+// scripts/tests/ui/tasks/manifest-confirm-review-req-20261224-004.test.mjs 覆盖）。本文件三例随之
+// 修订（REQ-20261224-004 既有用例影响）：改 scripts 段、改 "//" 登记键、改松守卫键的条目上报后均
+// 转人工确认，确认前 lint 与登记用例零执行、dev 零写入、工作区现场保留；方法名保留原登记引用。
+// 现场装配同 BUG-20261223-003：模拟 Agent 经宿主终端工具执行完整 atb.mjs（claim → 工作区改清单
+// → 登记读清单的关联用例 → report），内存卷 + 真 Git（lite-cmd-git）；外部命令边界承接——npm
+// 替身对 `npm run lint` 读执行目录生效清单并记账（lintViews），node 替身按登记用例的核对谓词读
+// 执行目录生效清单、返回真实判定的 TAP 并记账（caseViews），两个观测面在人工确认前都应为空，
+// 不模拟真实 ESLint / Node 测试进程。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -249,20 +253,18 @@ function f_registryPredicate(manifest) {
 }
 
 /**
- * 场景：SC-01（EXPECT-01）改 scripts 段非守卫键（test、test:coverage）与依赖写法的条目自动合回成功，
- * 暂换版保留工作区 scripts 与依赖段——现状合成口径把 scripts 按 dev 版生效，登记用例读到 dev 旧
- * 内容必败，合回被拦（红灯来源）。
+ * 场景：SC-01（EXPECT-01，经 REQ-20261224-004 修订）改 scripts 段非守卫键（test、test:coverage）与
+ * 依赖写法的条目上报后转人工确认——package.json 改动在合回前验证之前整体挂起，确认前 lint 与登记
+ * 用例零执行、dev 零写入、工作区现场保留。「验证期间按工作区 scripts 核对并自动合回」由确认后
+ * 流程承接（REQ-20261224-004 看板用例），本用例钉住确认前的挂起形态。
  * 输入：【清单】dev 基线声明 lint / pretest / test / test:coverage、依赖 cron-parser 带 ^ 前缀；
  * 【工作区改动】package.json 的 test 与 test:coverage 各加 *-test.mjs 匹配（BUG-20261222-008 现场）、
- * cron-parser 写法收精确版本；【登记用例】读清单 scripts 段的配置守护用例；report 手动收口触发自动合回。
- * 预期：条目自动合回成功（dev 新提交 + 已合入，红灯来源——现状登记用例在验证期间读到 dev 版
- * scripts 而失败、合回挂起）；验证时点 lint 与登记用例读到的清单 scripts.test / test:coverage 均为
- * 工作区版；依赖段按工作区事实（cron-parser 精确版本，BUG-20261223-003 口径不回退）；dev 清单含
- * 本单 scripts 与依赖改动。分项：① 合回成功；② scripts.test 为工作区版（lint 视角）；③
- * test:coverage 为工作区版（登记用例视角）；④ 依赖段为工作区事实；⑤ 已合入 + dev 清单含改动。
- * 单号：BUG-20261224-003（EXPECT-01 / EXPECT-04）。
+ * cron-parser 写法收精确版本；【登记用例】读清单 scripts 段的配置守护用例；report 手动收口。
+ * 预期：dev 无新提交（红灯来源——现状验证自动合回产出提交）、条目保持开发中（现状验证置为已合入
+ * → 红灯）、待人工确认清单列出本条目、lint 与登记用例零执行、工作区保留。
+ * 单号：BUG-20261224-003（EXPECT-01）· REQ-20261224-004（SPEC-02 / SPEC-03 既有用例修订）。
  */
-test('SC-01 改测试脚本的条目验证期间按工作区 scripts 核对并自动合回', async function test_SC01_StagingKeepsWorkspaceTestScripts(t) {
+test('SC-01 改测试脚本的条目上报转人工确认，确认前验证零执行', async function test_SC01_StagingKeepsWorkspaceTestScripts(t) {
   const { agent, git, lintViews, caseViews } = f_world(t, { id: 'BUG-20261224-901', predicate: f_scriptsPredicate });
   const wt = await f_claimChangeAndRegister(t, {
     agent,
@@ -276,41 +278,36 @@ test('SC-01 改测试脚本的条目验证期间按工作区 scripts 核对并�
     caseMethod: f_CASE_METHOD_SCRIPTS,
   });
   const logBefore = git.i_log().length;
-  // 输入：上报触发自动合回，合回前验证暂换 package.json 后先 lint、再跑登记用例
+  // 输入：上报触发自动合回——package.json 改动应在验证前转人工确认
   const report = await agent.run(['report', 'BUG-20261224-901', '--framework', 'node:test', '--summary', '改测试脚本上报', '--by', f_OWNER]);
-  // 预期 1（EXPECT-01，红灯来源）：改 scripts 非守卫键的条目应自动合回成功——现状暂换版把
-  // scripts 按 dev 版生效，登记用例在验证期间读到 dev 旧内容而失败，合回挂起、dev 无新提交。
-  assert.ok(git.i_log().length > logBefore, '改 scripts.test 的条目应自动合回、dev 应有新提交（验证期间暂换版应保留工作区 scripts）：' + String(report.out || report.err).split('\n').filter((line) => line.includes('合回')).join(' / '));
-  // 预期 2（EXPECT-01）：验证时点 lint 与登记用例读到的清单均保留工作区 scripts.test
-  assert.ok(lintViews.length >= 1, '收口 lint 应在合回前验证执行（收到 ' + lintViews.length + ' 次）');
-  assert.equal(lintViews[0]?.scripts?.test, f_TEST_NEW, '验证时点 lint 读到的清单 scripts.test 应为工作区版：' + JSON.stringify(lintViews[0]?.scripts));
-  assert.ok(caseViews.length >= 1, '登记用例应在合回前验证执行（收到 ' + caseViews.length + ' 次）');
-  assert.equal(caseViews[0]?.scripts?.['test:coverage'], f_COVERAGE_NEW, '验证时点登记用例读到的清单 test:coverage 应为工作区版：' + JSON.stringify(caseViews[0]?.scripts));
-  // 预期 3（EXPECT-04）：依赖段按工作区事实核对（BUG-20261223-003 口径不回退）
-  assert.equal(lintViews[0]?.dependencies?.['cron-parser'], '5.10.6', '验证时点生效清单依赖段应保留工作区事实（cron-parser 精确版本）：' + JSON.stringify(lintViews[0]?.dependencies));
-  // 预期 4（EXPECT-01）：条目自动置为已合入，dev 清单含本单改动
-  const showDone = await agent.json(['show', 'BUG-20261224-901']);
-  assert.equal(showDone.status, 'merged', '改 scripts 非守卫键的条目应自动合入：' + showDone.status);
-  const devShow = git.i_run(['show', 'dev:package.json']);
-  assert.equal(devShow.status, 0, '前置：dev 清单应可读取：' + devShow.stderr);
-  const devManifest = JSON.parse(devShow.stdout);
-  assert.equal(devManifest.scripts.test, f_TEST_NEW, 'dev 清单应含本单 scripts.test 改动：' + devManifest.scripts.test);
-  assert.equal(devManifest.dependencies['cron-parser'], '5.10.6', 'dev 清单应含本单依赖写法改动：' + devManifest.dependencies['cron-parser']);
+  // 预期 1（REQ-20261224-004 SPEC-02，红灯来源）：不自动合回——dev 无新提交
+  assert.equal(git.i_log().length, logBefore, '改 scripts.test 的条目确认前 dev 不应有新提交（应转人工确认）：' + String(report.out || report.err).split('\n').filter((line) => line.includes('合回')).join(' / '));
+  // 预期 2（REQ-20261224-004 SPEC-03，红灯来源）：确认前 lint 与登记用例零执行
+  assert.equal(lintViews.length, 0, '人工确认前收口 lint 不应执行（收到 ' + lintViews.length + ' 次）');
+  assert.equal(caseViews.length, 0, '人工确认前登记用例不应执行（收到 ' + caseViews.length + ' 次）');
+  // 预期 3（REQ-20261224-004 SPEC-02，红灯来源）：条目保持开发中并进入待人工确认
+  const show = await agent.json(['show', 'BUG-20261224-901']);
+  assert.equal(show.status, 'in-progress', '条目应停在开发中等待人工确认：' + show.status);
+  const list = await agent.run(['confirm', 'list']);
+  assert.ok(list.out.includes('BUG-20261224-901'), '待人工确认清单应列出本条目：' + list.out);
+  // 预期 4：工作区现场保留
   assert.equal(typeof wt, 'string', '前置：工作区路径应有效');
+  assert.ok(fs.existsSync(wt), '工作区目录应保留现场：' + wt);
 });
 
 /**
- * 场景：SC-02（EXPECT-02）改顶层 "//" 依赖写法登记键的条目自动合回成功，暂换版保留工作区登记键
- * ——现状合成口径把 "//" 键按 dev 版生效，登记用例读到 dev 版多写的登记行必败（红灯来源）。
+ * 场景：SC-02（EXPECT-02，经 REQ-20261224-004 修订）改顶层 "//" 依赖写法登记键的条目上报后转
+ * 人工确认——package.json 改动在合回前验证之前整体挂起，确认前登记用例零执行、dev 零写入、
+ * 工作区现场保留。「验证期间按工作区登记键核对并自动合回」由确认后流程承接
+ * （REQ-20261224-004 看板用例），本用例钉住确认前的挂起形态。
  * 输入：【清单】dev 基线登记键多写一行 dependencies.node-diff3=4.0.0（BUG-20261224-002 现场）；
  * 【工作区改动】package.json 的 "//" 登记键删掉多写的一行；【登记用例】读清单登记键的配置守护
- * 用例；report 手动收口触发自动合回。
- * 预期：条目自动合回成功（dev 新提交 + 已合入，红灯来源——现状登记用例读到 dev 版多写的行而
- * 失败、合回挂起）；验证时点登记用例读到的登记键条目行恰好两行（工作区版）；dev 清单登记键不再
- * 含多写的行。分项：① 合回成功；② 登记键为工作区版；③ 已合入 + dev 登记键不含多写的行。
- * 单号：BUG-20261224-003（EXPECT-02）。
+ * 用例；report 手动收口。
+ * 预期：dev 无新提交（红灯来源——现状验证自动合回产出提交）、条目保持开发中（现状验证置为已合入
+ * → 红灯）、待人工确认清单列出本条目、登记用例零执行、工作区保留。
+ * 单号：BUG-20261224-003（EXPECT-02）· REQ-20261224-004（SPEC-02 / SPEC-03 既有用例修订）。
  */
-test('SC-02 改写法登记键的条目验证期间按工作区登记键核对并自动合回', async function test_SC02_StagingKeepsWorkspaceRegistryKey(t) {
+test('SC-02 改写法登记键的条目上报转人工确认，确认前验证零执行', async function test_SC02_StagingKeepsWorkspaceRegistryKey(t) {
   const { agent, git, caseViews } = f_world(t, { id: 'BUG-20261224-902', extraDiff3Line: true, predicate: f_registryPredicate });
   const wt = await f_claimChangeAndRegister(t, {
     agent,
@@ -322,69 +319,64 @@ test('SC-02 改写法登记键的条目验证期间按工作区登记键核对�
     caseMethod: f_CASE_METHOD_REGISTRY,
   });
   const logBefore = git.i_log().length;
-  // 输入：上报触发自动合回，合回前验证暂换 package.json 后跑登记用例
+  // 输入：上报触发自动合回——package.json 改动应在验证前转人工确认
   const report = await agent.run(['report', 'BUG-20261224-902', '--framework', 'node:test', '--summary', '改登记键上报', '--by', f_OWNER]);
-  // 预期 1（EXPECT-02，红灯来源）：改 "//" 登记键的条目应自动合回成功——现状暂换版把登记键按
-  // dev 版生效，登记用例在验证期间读到 dev 版多写的行而失败，合回挂起、dev 无新提交。
-  assert.ok(git.i_log().length > logBefore, '改 "//" 登记键的条目应自动合回、dev 应有新提交（验证期间暂换版应保留工作区登记键）：' + String(report.out || report.err).split('\n').filter((line) => line.includes('合回')).join(' / '));
-  // 预期 2（EXPECT-02）：验证时点登记用例读到的登记键为工作区版（恰好两行生态依赖登记）
-  assert.ok(caseViews.length >= 1, '登记用例应在合回前验证执行（收到 ' + caseViews.length + ' 次）');
-  const note = typeof caseViews[0]?.['//'] === 'string' ? caseViews[0]['//'] : '';
-  const registry = note.split('\n').map((line) => /^(\w+)\.([\w-]+)=(\S+)$/.exec(line.trim())).filter(Boolean).map((entry) => entry[1] + '.' + entry[2]).sort();
-  assert.deepEqual(registry, ['dependencies.litenvi-node', 'devDependencies.atb-eslint-plugin'],
-    '验证时点读到的清单登记键应保留工作区版本（恰好两行）：' + JSON.stringify(registry));
-  // 预期 3（EXPECT-02）：条目自动置为已合入，dev 清单登记键不再含多写的行
-  const showDone = await agent.json(['show', 'BUG-20261224-902']);
-  assert.equal(showDone.status, 'merged', '改登记键的条目应自动合入：' + showDone.status);
-  const devShow = git.i_run(['show', 'dev:package.json']);
-  assert.equal(devShow.status, 0, '前置：dev 清单应可读取：' + devShow.stderr);
-  assert.doesNotMatch(JSON.parse(devShow.stdout)['//'], /dependencies\.node-diff3=4\.0\.0/, 'dev 清单登记键应为本单工作区版本（不再含多写的行）');
+  // 预期 1（REQ-20261224-004 SPEC-02，红灯来源）：不自动合回——dev 无新提交
+  assert.equal(git.i_log().length, logBefore, '改 "//" 登记键的条目确认前 dev 不应有新提交（应转人工确认）：' + String(report.out || report.err).split('\n').filter((line) => line.includes('合回')).join(' / '));
+  // 预期 2（REQ-20261224-004 SPEC-03，红灯来源）：确认前登记用例零执行
+  assert.equal(caseViews.length, 0, '人工确认前登记用例不应执行（收到 ' + caseViews.length + ' 次）');
+  // 预期 3（REQ-20261224-004 SPEC-02，红灯来源）：条目保持开发中并进入待人工确认
+  const show = await agent.json(['show', 'BUG-20261224-902']);
+  assert.equal(show.status, 'in-progress', '条目应停在开发中等待人工确认：' + show.status);
+  const list = await agent.run(['confirm', 'list']);
+  assert.ok(list.out.includes('BUG-20261224-902'), '待人工确认清单应列出本条目：' + list.out);
+  // 预期 4：工作区现场保留
   assert.equal(typeof wt, 'string', '前置：工作区路径应有效');
+  assert.ok(fs.existsSync(wt), '工作区目录应保留现场：' + wt);
 });
 
 /**
- * 场景：SC-03（EXPECT-03 / EXPECT-01）守卫语义不回退——同一工作区把 scripts.lint 改松并同时改
- * scripts.test：合回前验证实际执行的 lint 仍按 dev 版 scripts.lint 声明（改松不能让收口检查放水），
- * 同时登记用例读到的 scripts.test 仍是工作区版（本单核心修复，红灯来源——现状 scripts.test 按
- * dev 版生效使登记用例必败）。
+ * 场景：SC-03（EXPECT-03 / EXPECT-01，经 REQ-20261224-004 修订）守卫语义随人工确认口径更新——
+ * 同一工作区把 scripts.lint 改松并同时改 scripts.test：package.json 改动在合回前验证之前整体转
+ * 人工确认，改松的守卫键在确认前没有任何执行机会（验证时点 scripts.lint 按哪份声明执行的旧口径
+ * 随暂换取消而废止：确认后按工作区版清单验证，由 REQ-20261224-004 看板用例覆盖；dev 声明了
+ * lint 而工作区删除时收口 lint 仍按 dev 声明存在，删键放水路径不变地被封死）。本用例钉住挂起形态。
  * 输入：【清单】dev 基线声明 lint（eslint 规范形态）；【工作区改动】scripts.lint 改松为 echo 命令，
- * scripts.test 与 test:coverage 各加 *-test.mjs 匹配（BUG-20261222-008 现场：登记用例按两键核对，
- * 真实条目改测试脚本时两键同步改，夹具单改 test 会让登记用例在工作区自败、与「合回成功」互斥
- * ——20261224 开发轮交回重析修订）；【登记用例】读清单 scripts 段的配置守护用例；report 触发自动合回。
- * 预期：条目自动合回成功（dev 新提交 + 已合入，红灯来源——现状登记用例读到 dev 版 scripts.test
- * 而失败、合回挂起）；验证时点 lint 读到的清单 scripts.lint 等于 dev 版声明（守卫不放松）；同一
- * 清单的 scripts.test 为工作区版（守卫键之外按工作区事实）。分项：① 合回成功；② scripts.lint 为
- * dev 版（lint 视角）；③ scripts.test 为工作区版（lint 与登记用例两视角）；④ 已合入。
- * 单号：BUG-20261224-003（EXPECT-03 / EXPECT-01）。
+ * scripts.test 与 test:coverage 各加 *-test.mjs 匹配（登记用例按两键核对，两键同步改）；【登记用例】
+ * 读清单 scripts 段的配置守护用例；report 手动收口。
+ * 预期：dev 无新提交（红灯来源——现状验证自动合回产出提交）、条目保持开发中（现状验证置为已合入
+ * → 红灯）、待人工确认清单列出本条目、lint 与登记用例零执行（改松不能在人工确认前生效）、
+ * 工作区现场保留且改松声明原样可核对。
+ * 单号：BUG-20261224-003（EXPECT-03 / EXPECT-01）· REQ-20261224-004（SPEC-01 / SPEC-03 既有用例修订）。
  */
-test('SC-03 改松 lint 的条目验证期间仍按 dev 版 lint 声明核对且 scripts.test 保留工作区版', async function test_SC03_GuardLintStaysDevWhileTestScriptsKept(t) {
+test('SC-03 改松 lint 并改测试脚本的条目上报转人工确认，改松声明确认前不生效', async function test_SC03_GuardLintStaysDevWhileTestScriptsKept(t) {
   const { agent, git, lintViews, caseViews } = f_world(t, { id: 'BUG-20261224-903', predicate: f_scriptsPredicate });
   const wt = await f_claimChangeAndRegister(t, {
     agent,
     id: 'BUG-20261224-903',
     applyManifest(manifest) {
-      manifest.scripts.lint = f_LINT_LOOSE; // 同时改松守卫：对照验证 lint 仍按 dev 版生效（EXPECT-03）
-      manifest.scripts.test = f_TEST_NEW; // 本单核心改动：红灯来源（EXPECT-01）
-      manifest.scripts['test:coverage'] = f_COVERAGE_NEW; // 登记用例核对谓词按两键核对，工作区两键同步改（否则用例在工作区自败、合回必挂）
+      manifest.scripts.lint = f_LINT_LOOSE; // 同时改松守卫：放行关口是人工确认差异（REQ-20261224-004）
+      manifest.scripts.test = f_TEST_NEW; // 本单核心改动场景：登记用例按两键核对，两键同步改
+      manifest.scripts['test:coverage'] = f_COVERAGE_NEW; // 工作区两键同步改（否则用例在工作区自败）
     },
     caseFile: f_CASE_FILE_SCRIPTS,
     caseMethod: f_CASE_METHOD_SCRIPTS,
   });
   const logBefore = git.i_log().length;
-  // 输入：上报触发自动合回，合回前验证暂换 package.json 后先 lint、再跑登记用例
+  // 输入：上报触发自动合回——package.json 改动应在验证前转人工确认
   const report = await agent.run(['report', 'BUG-20261224-903', '--framework', 'node:test', '--summary', '改松守卫并改测试脚本上报', '--by', f_OWNER]);
-  // 预期 1（EXPECT-01，红灯来源）：同时改 scripts.test 的条目应自动合回成功——现状登记用例在
-  // 验证期间读到 dev 版 scripts.test 而失败，合回挂起、dev 无新提交。
-  assert.ok(git.i_log().length > logBefore, '改松 lint 并改 scripts.test 的条目应自动合回、dev 应有新提交（登记用例应读到工作区 scripts.test）：' + String(report.out || report.err).split('\n').filter((line) => line.includes('合回')).join(' / '));
-  // 预期 2（EXPECT-03）：验证时点 lint 读到的清单 scripts.lint 应为 dev 版（工作区改松无效）
-  assert.ok(lintViews.length >= 1, '收口 lint 应在合回前验证执行（收到 ' + lintViews.length + ' 次）');
-  assert.equal(lintViews[0]?.scripts?.lint, f_LINT_DEV, '验证时点 scripts.lint 应按 dev 版（工作区改松不能让收口检查放水）：' + JSON.stringify(lintViews[0]?.scripts));
-  // 预期 3（EXPECT-01）：同一验证时点的 scripts.test 应为工作区版（守卫键之外按工作区事实）
-  assert.equal(lintViews[0]?.scripts?.test, f_TEST_NEW, '验证时点 scripts.test 应为工作区版（合成不得回退非守卫键）：' + JSON.stringify(lintViews[0]?.scripts));
-  assert.ok(caseViews.length >= 1, '登记用例应在合回前验证执行（收到 ' + caseViews.length + ' 次）');
-  assert.equal(caseViews[0]?.scripts?.test, f_TEST_NEW, '登记用例读到的清单 scripts.test 应为工作区版：' + JSON.stringify(caseViews[0]?.scripts));
-  // 预期 4（EXPECT-01）：条目自动置为已合入
-  const showDone = await agent.json(['show', 'BUG-20261224-903']);
-  assert.equal(showDone.status, 'merged', '同时改松 lint 与 scripts.test 的条目应自动合入：' + showDone.status);
+  // 预期 1（REQ-20261224-004 SPEC-02，红灯来源）：不自动合回——dev 无新提交
+  assert.equal(git.i_log().length, logBefore, '改松 lint 并改 scripts.test 的条目确认前 dev 不应有新提交（应转人工确认）：' + String(report.out || report.err).split('\n').filter((line) => line.includes('合回')).join(' / '));
+  // 预期 2（REQ-20261224-004 SPEC-03，红灯来源）：确认前 lint 与登记用例零执行——改松声明无执行机会
+  assert.equal(lintViews.length, 0, '人工确认前收口 lint 不应执行（收到 ' + lintViews.length + ' 次）');
+  assert.equal(caseViews.length, 0, '人工确认前登记用例不应执行（收到 ' + caseViews.length + ' 次）');
+  // 预期 3（REQ-20261224-004 SPEC-02，红灯来源）：条目保持开发中并进入待人工确认
+  const show = await agent.json(['show', 'BUG-20261224-903']);
+  assert.equal(show.status, 'in-progress', '条目应停在开发中等待人工确认：' + show.status);
+  const list = await agent.run(['confirm', 'list']);
+  assert.ok(list.out.includes('BUG-20261224-903'), '待人工确认清单应列出本条目：' + list.out);
+  // 预期 4：工作区现场保留，改松声明原样可核对
   assert.equal(typeof wt, 'string', '前置：工作区路径应有效');
+  const kept = JSON.parse(fs.readFileSync(path.join(wt, 'package.json'), 'utf8'));
+  assert.equal(kept.scripts.lint, f_LINT_LOOSE, '确认前工作区清单应原样保留（等待人工核对差异）：' + kept.scripts.lint);
 });

@@ -78,11 +78,13 @@ async function f_seedReport(t, { protectedList, addDependency = false }) {
 
 /**
  * 场景：人工展开配置差异后确认合回，验证读取工作区版 ESLint 配置。
- * 输入：基线配置检查 TODO，工作区改变检查项并新增依赖，受保护路径清单使上报转人工确认。
- * 预期：合回核验解析工作区配置和依赖，沿用 dev lint 脚本，dev 落工作区配置，确认留痕。
- * 单号：BUG-20261224-001。
+ * 输入：基线配置检查 TODO，工作区改变检查项并新增依赖（REQ-20261224-004 起 package.json 改动
+ * 让上报在合回前验证之前转人工确认），受保护路径清单与内置确认共同使上报挂起。
+ * 预期：确认前工作区 lint 零执行（先确认后验证）；确认后合回核验解析工作区配置和整份工作区
+ * 清单（取消暂换合成，scripts.lint 按工作区版执行，不再回退 dev 版），dev 落工作区配置，确认留痕。
+ * 单号：BUG-20261224-001 · REQ-20261224-004（SPEC-01 / SPEC-03 既有用例修订）。
  */
-test('确认合回后使用工作区 ESLint 配置和合成依赖清单', async function testReviewUsesWorkspaceEslintConfig(t) {
+test('确认合回后使用工作区 ESLint 配置和工作区清单', async function testReviewUsesWorkspaceEslintConfig(t) {
   // 输入：作成待审阅记录，展开配置差异并授权合回。
   const { f, item, worktreePath, report, claim, baseline, before, lintCalls } = await f_seedReport(t, {
     protectedList: true, addDependency: true,
@@ -90,20 +92,22 @@ test('确认合回后使用工作区 ESLint 配置和合成依赖清单', async 
   assert.equal(baseline.status, 0, `前置：基线应提交成功：${baseline.stderr}`);
   assert.equal(claim.code, 0, `前置：应认领成功：${claim.err || claim.out}`);
   assert.equal(report.code, 0, `前置：应上报成功：${report.err || report.out}`);
+  // 预期 0（REQ-20261224-004 SPEC-03）：确认前合回前验证零执行——package.json 改动先转人工确认。
+  assert.equal(lintCalls.filter((call) => call.cwd === worktreePath).length, 0, '人工确认前收口 lint 不应在条目工作区执行');
   assert.equal(f.environment.git.i_log().length, before, '前置：人工确认前 dev 应保持原提交数');
   await f.page.locator(`[data-confirm-panel="${item.id}"]`).click();
   await f.page.locator(`[data-confirm-diff="${f_CONFIG}"]`).click();
   await expect(f.page.locator('#confirmDiffBox'), '应打开所选配置文件的差异区域').toContainText(f_CONFIG);
   const beforeApproval = lintCalls.length;
   await f.page.locator('#confirmContinueBtn').click();
-  // 预期 1：合回前 lint 读取工作区 ESLint 配置，同时保留 dev 脚本和工作区依赖。
+  // 预期 1：合回前 lint 读取工作区 ESLint 配置和整份工作区清单（scripts.lint 不再按 dev 版覆盖）。
   await expect.poll(() => lintCalls.slice(beforeApproval).filter((call) => call.cwd === worktreePath).length, {
     message: '确认后应在条目工作区执行合回前 lint',
   }).toBeGreaterThan(0);
   const staged = lintCalls.slice(beforeApproval).find((call) => call.cwd === worktreePath);
   assert.deepEqual(staged.config, f_NEW_CONFIG, '合回前 lint 应读取工作区 ESLint 配置');
-  assert.equal(staged.manifest.scripts.lint, f_LINT, '合回前 lint 脚本应取 dev 版');
-  assert.deepEqual(staged.manifest.dependencies, { 'demo-new-lib': '1.0.0' }, '合成清单应携带工作区依赖');
+  assert.equal(staged.manifest.scripts.lint, 'echo workspace', '合回前 lint 脚本应按工作区版清单执行（取消暂换合成，不得回退 dev 版）');
+  assert.deepEqual(staged.manifest.dependencies, { 'demo-new-lib': '1.0.0' }, '验证时点清单应携带工作区依赖');
   // 预期 2：条目和 dev 的独立记录都表明本单已合回。
   await expect.poll(() => i_readState(f, item.id).status, { message: '合回成功后应落已合入状态' }).toBe('merged');
   const config = f.environment.git.i_run(['show', `dev:${f_CONFIG}`]);

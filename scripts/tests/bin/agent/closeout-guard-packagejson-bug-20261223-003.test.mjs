@@ -1,11 +1,14 @@
 // BUG-20261223-003 合回前验证的守卫暂换把 package.json 整文件换成 dev 版（REQ-20261220-004
 // SPEC-06 的 f_stageGuardConfigsForVerify），本单新增的依赖声明被一并抹掉——依赖规则读暂换后
-// 清单必然报「未声明依赖的导入」，新增 npm 依赖的条目自动合回必失败（红灯用例：预期合回成功）。
-// 修复方向（分析阶段选定）：暂换 package.json 时合成「dev 版整体 + 工作区依赖段」，scripts 等
-// 守卫字段仍按 dev 版。现场装配同 REQ-20261220-004 SC-05：模拟 Agent 经宿主终端工具执行完整
-// atb.mjs（claim → 工作区改清单加新依赖 → report → 自动合回），内存卷 + 真 Git（lite-cmd-git）；
-// npm 在外部命令边界承接——依赖规则以「验证生效清单是否声明被 import 的依赖」建模（清单决定
-// 检查结果，与真实规则「受检文件向上找最近 package.json」读声明判定一致），不模拟真实 ESLint。
+// 清单必然报「未声明依赖的导入」，新增 npm 依赖的条目自动合回必失败。该问题经 BUG-20261223-003
+// （合成「dev 版整体 + 工作区依赖段」）缓解后，REQ-20261224-004 作出最终修订：package.json 改动
+// 在合回前验证之前整体转人工确认、取消验证期暂换——「验证生效清单缺依赖声明」的问题随暂换机制
+// 一并消失，确认后验证按工作区版清单执行（由 REQ-20261224-004 的看板用例覆盖）。本文件 SC-01
+// 随之修订（REQ-20261224-004 既有用例影响）：新增依赖并改松守卫键的条目上报后转人工确认，确认前
+// lint 零执行、dev 零写入、工作区现场保留；方法名保留原登记引用。现场装配同 REQ-20261220-004
+// SC-05：模拟 Agent 经宿主终端工具执行完整 atb.mjs（claim → 工作区改清单加新依赖 → report），
+// 内存卷 + 真 Git（lite-cmd-git）；npm 在外部命令边界承接——lint 替身读执行目录生效清单并记账
+// （lintViews，人工确认前应为空），不模拟真实 ESLint。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -102,18 +105,19 @@ function f_world(t) {
 }
 
 /**
- * 场景：SC-01 新增 npm 依赖的条目自动合回成功，守卫暂换不得抹掉依赖声明——条目在依赖已正确
- * 登记且工作区 lint 通过的前提下上报，合回前验证期间的生效清单应保留依赖声明，合回落账。
+ * 场景：SC-01（经 REQ-20261224-004 修订）新增 npm 依赖并改松守卫键的条目上报后转人工确认——
+ * package.json 改动在合回前验证之前整体挂起，确认前 lint 零执行、dev 零写入、工作区现场保留
+ * （「暂换不得抹掉依赖声明」的旧口径随暂换取消而废止：确认后验证按工作区版清单执行，依赖声明
+ * 必然在场，由 REQ-20261224-004 的看板用例覆盖）。
  * 输入：【清单】dev 基线含 scripts.lint（无本单依赖）；【工作区改动】package.json 增加依赖声明
  * demo-new-lib 并把 scripts.lint 改松（守卫对照变量）、src/feature.js import demo-new-lib；
- * report 手动收口触发自动合回。
- * 预期：合回落账成功且守卫不放松——依赖声明保留、scripts.lint 按约定生效（分项见预期 1-4）。
- * 预期 1：dev 有新提交（合回成功，红灯来源——现状暂换把清单换成 dev 版，lint 报未声明依赖，
- * 合回失败）；预期 2：验证时点 lint 读到的清单声明了本单依赖、scripts.lint 仍是 dev 版（守卫
- * 不放松）；预期 3：条目自动置为已合入；预期 4：dev 清单含本单依赖声明。
- * 单号：BUG-20261223-003（EXPECT-01 / EXPECT-02）。
+ * report 手动收口。
+ * 预期：dev 无新提交（红灯来源——现状验证自动合回产出提交、lint 在确认前已执行）、条目保持
+ * 开发中（现状验证置为已合入 → 红灯）、待人工确认清单列出本条目、lint 零执行、工作区保留且
+ * 依赖声明与改松声明原样可核对。
+ * 单号：BUG-20261223-003（EXPECT-01 / EXPECT-02）· REQ-20261224-004（SPEC-02 / SPEC-03 既有用例修订）。
  */
-test('SC-01 新增 npm 依赖的条目自动合回成功，暂换不得抹掉依赖声明', async function test_SC01_MergebackKeepsDependencyDecls(t) {
+test('SC-01 新增 npm 依赖的条目上报转人工确认，确认前验证零执行', async function test_SC01_MergebackKeepsDependencyDecls(t) {
   const { agent, git, lintViews } = f_world(t);
   // 输入：认领出工作区，改清单（加依赖 + 改松守卫）并写 import 新依赖的源码，然后上报
   const claim = await agent.run(['claim', f_ID, '--by', f_OWNER]);
@@ -122,29 +126,26 @@ test('SC-01 新增 npm 依赖的条目自动合回成功，暂换不得抹掉依
   const wt = showClaimed.worktree?.path;
   assert.equal(typeof wt, 'string', `前置：认领应检出条目工作区：${JSON.stringify(showClaimed.worktree)}`);
   const manifest = JSON.parse(fs.readFileSync(path.join(wt, 'package.json'), 'utf8'));
-  manifest.scripts.lint = f_LINT_LOOSE; // 同时改松守卫：对照验证 scripts 仍按 dev 版生效（EXPECT-02）
+  manifest.scripts.lint = f_LINT_LOOSE; // 同时改松守卫：放行关口是人工确认差异（REQ-20261224-004）
   manifest.dependencies = { [f_DEP]: '1.0.0' }; // 本单新增依赖：已正确写入清单
   fs.writeFileSync(path.join(wt, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(path.join(wt, 'src/feature.js'), `import { merge } from '${f_DEP}';\nexport const feature = merge;\n`);
   const logBefore = git.i_log().length;
   const report = await agent.run(['report', f_ID, '--framework', 'node:test', '--summary', '新增依赖上报', '--by', f_OWNER]);
   assert.equal(report.code, 0, `上报应完成：${report.err || report.out}`);
-  // 预期 1（EXPECT-01，红灯来源）：依赖合规的条目应自动合回成功——dev 有新提交
+  // 预期 1（REQ-20261224-004 SPEC-02，红灯来源）：不自动合回——dev 无新提交
   const logAfter = git.i_log();
-  assert.ok(logAfter.length > logBefore, `新增依赖条目应自动合回、dev 应有新提交：${JSON.stringify(logAfter.slice(logBefore).map((c) => c.subject))}`);
-  // 预期 2（EXPECT-01/EXPECT-02）：验证时点 lint 读到的清单保留依赖声明、scripts.lint 按 dev 版
-  assert.ok(lintViews.length >= 1, `收口 lint 应在合回前验证执行（收到 ${lintViews.length} 次）`);
-  const staged = lintViews[0];
-  assert.ok(staged && staged.dependencies && staged.dependencies[f_DEP] !== undefined,
-    `验证时点生效清单应保留工作区依赖声明：${JSON.stringify(staged && staged.dependencies)}`);
-  assert.equal(staged.scripts && staged.scripts.lint, f_LINT_DEV, '验证时点 scripts.lint 应按 dev 版（工作区改松无效）');
-  // 预期 3（EXPECT-01）：条目自动置为已合入
-  const showDone = await agent.json(['show', f_ID]);
-  assert.equal(showDone.status, 'merged', `依赖合规条目应自动合入：${showDone.status}`);
-  // 预期 4（EXPECT-01）：dev 上的清单含本单依赖声明（合入结果为工作区版本）
-  const devShow = git.i_run(['show', 'dev:package.json']);
-  assert.equal(devShow.status, 0, `前置：dev 清单应可读取：${devShow.stderr}`);
-  const devPkg = JSON.parse(devShow.stdout);
-  assert.ok(devPkg.dependencies && devPkg.dependencies[f_DEP] === '1.0.0',
-    `dev 清单应含本单依赖声明：${devShow.stdout.slice(0, 200)}`);
+  assert.equal(logAfter.length, logBefore, `新增依赖条目确认前 dev 不应有新提交（应转人工确认）：${JSON.stringify(logAfter.slice(logBefore).map((c) => c.subject))}`);
+  // 预期 2（REQ-20261224-004 SPEC-03，红灯来源）：确认前 lint 零执行
+  assert.equal(lintViews.length, 0, `人工确认前收口 lint 不应执行（收到 ${lintViews.length} 次）`);
+  // 预期 3（REQ-20261224-004 SPEC-02，红灯来源）：条目保持开发中并进入待人工确认
+  const show = await agent.json(['show', f_ID]);
+  assert.equal(show.status, 'in-progress', `条目应停在开发中等待人工确认：${show.status}`);
+  const list = await agent.run(['confirm', 'list']);
+  assert.ok(list.out.includes(f_ID), `待人工确认清单应列出本条目：${list.out}`);
+  // 预期 4：工作区现场保留，依赖声明与改松声明原样可核对
+  assert.ok(fs.existsSync(wt), `工作区目录应保留现场：${wt}`);
+  const kept = JSON.parse(fs.readFileSync(path.join(wt, 'package.json'), 'utf8'));
+  assert.equal(kept.dependencies && kept.dependencies[f_DEP], '1.0.0', '确认前工作区清单应保留本单依赖声明');
+  assert.equal(kept.scripts && kept.scripts.lint, f_LINT_LOOSE, '确认前工作区清单应原样保留改松声明（等待人工核对差异）');
 });
