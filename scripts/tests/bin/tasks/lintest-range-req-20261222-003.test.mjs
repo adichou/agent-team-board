@@ -106,27 +106,63 @@ function f_itemDocs(refs) {
   };
 }
 
+// 真实插件协议的结构化结果文件（atb-lintest-filter-result/1，上游 FilterResultReport.Document 形态；
+// BUG-20261225-001 起夹具按真实契约装配）：identifier 保留请求原始实参形态（点号）、resolved 为斜杠
+// 规范形态；缺省全通过。本文件世界为单一测试目标，任务统一 macos。
+const f_slashOf = (arg) => {
+  const at = arg.indexOf('.');
+  return at < 0 ? arg : `${arg.slice(0, at)}/${arg.slice(at + 1)}`;
+};
+const f_realReport = (filters) => ({
+  schema: 'atb-lintest-filter-result/1',
+  outcome: 'passed',
+  requested: filters,
+  tasks: [{ task: 'macos', engine: 'swiftpm', destination: '' }],
+  counts: { passed: filters.length, failed: 0, skipped: 0, 'not-executed': 0, 'not-found': 0 },
+  cases: filters.map((id) => ({
+    identifier: id,
+    resolved: f_slashOf(id),
+    task: 'macos',
+    engine: 'swiftpm',
+    destination: '',
+    framework: 'swift-testing',
+    status: 'passed',
+    displayName: null,
+    failure: null,
+  })),
+});
+// 真实插件终端摘要（digestLines 形态）：只有筛选用例定性与逐用例行，无 ✔/✘ 逐条通过行。
+const f_realDigest = (filters) => [
+  '筛选用例定性：passed',
+  ...filters.map((id) => `筛选用例 ${id} → ${f_slashOf(id)}：passed（任务 macos，引擎 swiftpm，框架 swift-testing）`),
+].join('\n') + '\n';
+
 // swift 命令边界：每次调用记入账本（argv、cwd），响应由槽位提供（槽位可为函数，入参 argv）。装配
 // i_runSync 与 i_run 两种形态（同步合回验证 / 异步红灯核验与手动执行两条执行面都要拿到响应）。
-// REQ-20261224-005 起合回验证的 Swift 登记方法合并为一次批量调用（带多个 --filter 与
-// --filter-result-json 结果文件实参）：批量调用优先走 batch 槽；静态 range 槽原样回放（SC-07 ～ SC-09
+// REQ-20261224-005 起合回验证的 Swift 登记方法合并为一次批量调用（带多个 --filter 与结果文件实参；
+// BUG-20261225-001 起按真实插件契约修订：结果文件实参为 --result-json、结果文件为对象协议
+// atb-lintest-filter-result/1；原登记的 --filter-result-json 并非插件支持参数，真实插件对未知参数按
+// 配置错误拒绝，夹具照实装配）：批量调用优先走 batch 槽；静态 range 槽原样回放（SC-07 ～ SC-09
 // 的阻断场景夹具不写结果文件，按无可信证据 / 执行失败阻断）；函数型 range 槽是逐方法响应形态、不认作
-// 批量槽，缺省按请求写全通过的结构化结果文件（最小消费夹具契约 id/executed/passed/task）并回任务日志
-// 输出（插件从 .xcresult 取证、终端可无逐条通过行的现场形态）。字段形态以上游插件实际协议为准。
+// 批量槽，缺省按请求写全通过的结构化结果文件并回终端摘要输出（插件从 .xcresult 取证、终端可无逐条
+// 通过行的现场形态）。
 function f_installSwift(calls, slots) {
   const handle = (argv, ctx) => {
     calls.push({ argv: [...argv], cwd: ctx && ctx.options ? String(ctx.options.cwd ?? '') : '' });
-    if (argv.includes('--filter-result-json')) {
+    if (argv.includes('--result-json')) {
       const filters = [];
       for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--filter' && i + 1 < argv.length) filters.push(String(argv[i + 1]));
       }
-      const resultPath = String(argv[argv.indexOf('--filter-result-json') + 1] ?? '');
+      const resultPath = String(argv[argv.indexOf('--result-json') + 1] ?? '');
       const batchSlot = slots.batch ?? (typeof slots.range === 'function' ? null : slots.range);
       if (batchSlot) return typeof batchSlot === 'function' ? batchSlot({ argv: [...argv], filters, resultPath }) : batchSlot;
       fs.mkdirSync(path.dirname(resultPath), { recursive: true });
-      fs.writeFileSync(resultPath, JSON.stringify(filters.map((id) => ({ id, executed: true, passed: true, task: 'macos' }))), 'utf8');
-      return { status: 0, stdout: '生成索引任务 macos、ios…\n运行测试任务 macos、ios…\n', stderr: '' };
+      fs.writeFileSync(resultPath, JSON.stringify(f_realReport(filters)), 'utf8');
+      return { status: 0, stdout: f_realDigest(filters), stderr: '' };
+    }
+    if (argv.includes('--filter-result-json')) {
+      return { status: 1, stdout: '', stderr: 'error: 新版配置使用 lint [任务名]、test [任务名]、test [任务名] --only-testing <用例> 或 --filter <用例标识>。（outcome=config-error）\n' };
     }
     const filtered = argv.includes('--filter');
     const slot = filtered ? slots.range : argv[0] === 'package' ? slots.lintest : argv[0] === 'test' ? slots.fulltest : null;
@@ -362,8 +398,8 @@ test('SC-01 分析核验对 atb-swift-lint 依赖项目走插件范围入口', a
  * swift 范围槽装配为通过；loop next → claim → report → receipt → mergeback。
  * 预期：SC-02 合回验证对 atb-swift-lint 依赖项目走插件范围入口（下列各项逐条成立）。
  * 预期 1（基线）：合回前验证与合回后复验通过、条目正常合回；预期 2：两阶段各一次批量调用，实参携带
- * 「目标.suite/方法」字面量与 --filter-result-json 结果文件实参（路径在运行记录目录内；REQ-20261224-005
- * 合并前的逐方法四段实参形态已随本单批量合并修订）。
+ * 「目标.suite/方法」字面量与 --result-json 结果文件实参（路径在运行记录目录内；REQ-20261224-005
+ * 合并前的逐方法四段实参形态已随批量合并修订，BUG-20261225-001 起结果文件实参按插件真实契约）。
  * 单号：REQ-20261222-003（SPEC-01 / SPEC-06）；实参形态修订登记：REQ-20261224-005（SPEC-01）。
  */
 test('SC-02 合回验证对 atb-swift-lint 依赖项目走插件范围入口', async function testMergebackRoutesPluginEntryForLintestDependency(t) {
@@ -380,12 +416,12 @@ test('SC-02 合回验证对 atb-swift-lint 依赖项目走插件范围入口', a
   assert.equal(merge.merged, 1, `装配基线：合回应成功，实际 ${JSON.stringify(merge.results)}`);
   const pluginCalls = f_pluginRangeCalls(swiftCalls);
   assert.equal(pluginCalls.length, 2, `合回前后两阶段各应一次插件范围调用（合并后），实际账本 ${JSON.stringify(swiftCalls)}`);
-  // 预期 2：两阶段实参携带「目标.suite/方法」字面量与独立结果文件实参（REQ-20261224-005 批量合并形态；
-  // 逐方法四段实参的旧断言随本单合并修订）
+  // 预期 2：两阶段实参携带「目标.suite/方法」字面量与独立结果文件实参（REQ-20261224-005 批量合并形态，
+  // BUG-20261225-001 起结果文件实参为插件真实支持的 --result-json；逐方法四段实参的旧断言已随合并修订）
   for (const call of pluginCalls) {
     assert.deepEqual(call.argv.slice(0, 5), ['package', '--disable-sandbox', 'atb-lintest', '--filter', f_EXPECTED_ARG], `范围入口应携带登记方法字面量实参：${JSON.stringify(call.argv)}`);
-    const resultAt = call.argv.indexOf('--filter-result-json');
-    assert.ok(resultAt >= 0 && typeof call.argv[resultAt + 1] === 'string' && call.argv[resultAt + 1].includes(path.join('runtime', 'commits', 'verification')), `批量调用应携带运行记录目录下的独立结果文件实参：${JSON.stringify(call.argv)}`);
+    const resultAt = call.argv.indexOf('--result-json');
+    assert.ok(resultAt >= 0 && typeof call.argv[resultAt + 1] === 'string' && call.argv[resultAt + 1].includes(path.join('runtime', 'commits', 'verification')), `批量调用应携带运行记录目录下的独立结果文件实参（--result-json）：${JSON.stringify(call.argv)}`);
   }
 });
 
@@ -583,7 +619,7 @@ test('SC-02 CLI 合回识别长输出末尾的登记方法', async function test
     slots: {
       batch: ({ filters, resultPath }) => {
         fs.mkdirSync(path.dirname(resultPath), { recursive: true });
-        fs.writeFileSync(resultPath, JSON.stringify(filters.map((id) => ({ id, executed: true, passed: true, task: 'macos' }))), 'utf8');
+        fs.writeFileSync(resultPath, JSON.stringify(f_realReport(filters)), 'utf8');
         return { ...passed, stdout: noise + '运行测试任务 macos…\n' + passed.stdout };
       },
     },
@@ -616,7 +652,7 @@ test('Swift 合回 CLI 分别列出编译失败及后续零匹配', async functi
     packageSwift: f_MANIFEST_BOTH,
     seedFiles: [[f_SWIFT_FILE, f_swiftSample(f_SUITE, methods)]],
     slots: {
-      batch: { status: 1, stdout: '', stderr: 'error: Unknown option --filter-result-json（样例旧版插件不支持批量筛选）\n' },
+      batch: { status: 1, stdout: '', stderr: 'error: Unknown option --result-json（样例旧版插件不支持结果文件参数）\n' },
       range: f_rangeByArg((method) => method === build
         ? { status: 1, stdout: 'Building for debugging...\n', stderr: 'error: compilation terminated\n' }
         : { status: 0, stdout: 'Building for debugging...\n✔ Test run with 0 tests passed after 0.001 seconds\n', stderr: '' }),

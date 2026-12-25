@@ -6,10 +6,12 @@
 // 证据阻断且不回退（SC-04）、真实断言失败保留失败且不解释成版本不兼容自动重跑（SC-06）；旧插件明确
 // 拒绝批量参数回退既有逐方法路径并留痕（SC-05）。
 // 业务真实执行：看板数据与项目文件落 lite 内存卷，Git 用真 Git（lite-cmd-git）；swift 在外部命令边界
-// 承接——批量调用（带 --filter-result-json）写结构化结果文件并回任务日志输出（插件从 .xcresult 取证、
-// 终端可无逐条通过行的现场形态），逐方法调用按 --filter 实参回 ✔ 记录；命令账本（argv、cwd）作批量
-// 形态与留痕观测面，结构化结果文件内容作逐方法证据观测面。结构化结果文件为最小消费夹具契约
-//（id/executed/passed/task），字段形态以上游 atb-lintest 实际协议为准（README「待确认」）。
+// 承接——批量调用（带 --result-json，BUG-20261225-001 起按真实插件契约修订：原登记的
+// --filter-result-json 并非插件支持参数）写对象形态结构化结果文件（atb-lintest-filter-result/1）并回
+// 终端摘要输出（插件从 .xcresult 取证、终端无逐条 ✔ 通过行的现场形态），逐方法调用按 --filter 实参回
+// ✔ 记录；命令账本（argv、cwd）作批量形态与留痕观测面，结构化结果文件内容作逐方法证据观测面。
+// 结构化结果文件字段形态按上游 atb-lintest 实际协议装配（FilterResultReport.Document：identifier 保
+// 原始实参形态、resolved 为斜杠规范形态、status 为 passed/failed/skipped/not-executed/not-found）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -117,20 +119,59 @@ function f_itemDocs(refs) {
   };
 }
 
-// swift 命令边界：每次调用记入账本（argv、cwd）。批量调用（带 --filter-result-json）优先走 batch 槽——
-// 缺省按请求标识写全通过的结构化结果文件（最小消费夹具契约，task 按目标形态标注）并回任务日志输出
-//（无逐条通过行，凭结构化结果放行的现场形态）；逐方法调用走 range 槽（按 --filter 实参回 ✔ 记录）；
-// 全量验证走 lintest / fulltest 槽。装配 i_runSync 与 i_run 两种形态（同步 / 异步两条执行面都要拿到响应）。
+// 真实插件协议的结构化结果文件（atb-lintest-filter-result/1，上游 FilterResultReport.Document 形态）：
+// identifier 保留请求原始实参形态（点号）、resolved 为斜杠规范形态；caseOverrides 可逐标识覆盖
+// status / failure 等字段，outcome 可整体覆盖定性。counts 按状态词形计数（真实契约字段）。
+const f_realReport = (filters, { outcome = 'passed', caseOverrides = {} } = {}) => {
+  const cases = filters.map((id) => ({
+    identifier: id,
+    resolved: f_slashOf(id),
+    task: id.includes(f_TARGET_B) ? 'ios' : 'macos',
+    engine: 'swiftpm',
+    destination: '',
+    framework: 'swift-testing',
+    status: 'passed',
+    displayName: null,
+    failure: null,
+    ...(caseOverrides[id] ?? {}),
+  }));
+  const counts = { passed: 0, failed: 0, skipped: 0, 'not-executed': 0, 'not-found': 0 };
+  for (const record of cases) counts[record.status] += 1;
+  return {
+    schema: 'atb-lintest-filter-result/1',
+    outcome,
+    requested: filters,
+    tasks: [...new Set(cases.map((record) => record.task))].map((task) => ({ task, engine: 'swiftpm', destination: '' })),
+    counts,
+    cases,
+  };
+};
+
+// 真实插件终端摘要（FilterResultReport.digestLines 形态）：只有筛选用例定性与逐用例行，无 ✔/✘ 逐条
+// 通过行——插件从 .xcresult 取证、终端可无逐条通过行的现场形态。
+const f_realDigest = (filters) => [
+  '筛选用例定性：passed',
+  ...filters.map((id) => `筛选用例 ${id} → ${f_slashOf(id)}：passed（任务 ${id.includes(f_TARGET_B) ? 'ios' : 'macos'}，引擎 swiftpm，框架 swift-testing）`),
+].join('\n') + '\n';
+
+// swift 命令边界：每次调用记入账本（argv、cwd）。批量调用（带 --result-json，BUG-20261225-001 起按
+// 真实插件契约）优先走 batch 槽——缺省按请求标识写对象形态结构化结果文件并回终端摘要输出；真实插件
+// 对未知参数按配置错误拒绝（带旧参数名 --filter-result-json 的调用即此形态，BUG-20261225-001 现场），
+// 夹具照实装配；逐方法调用走 range 槽（按 --filter 实参回 ✔ 记录）；全量验证走 lintest / fulltest 槽。
+// 装配 i_runSync 与 i_run 两种形态（同步 / 异步两条执行面都要拿到响应）。
 function f_installSwift(calls, slots) {
   const handle = (argv, ctx) => {
     calls.push({ argv: [...argv], cwd: ctx && ctx.options ? String(ctx.options.cwd ?? '') : '' });
-    if (argv.includes('--filter-result-json')) {
+    if (argv.includes('--result-json')) {
       const filters = f_filterArgsOf(argv);
-      const resultPath = String(argv[argv.indexOf('--filter-result-json') + 1] ?? '');
+      const resultPath = String(argv[argv.indexOf('--result-json') + 1] ?? '');
       if (slots.batch) return typeof slots.batch === 'function' ? slots.batch({ argv, filters, resultPath }) : slots.batch;
       fs.mkdirSync(path.dirname(resultPath), { recursive: true });
-      fs.writeFileSync(resultPath, JSON.stringify(filters.map((id) => ({ id: f_slashOf(id), executed: true, passed: true, task: id.includes(f_TARGET_B) ? 'ios' : 'macos' }))), 'utf8');
-      return { status: 0, stdout: '生成索引任务 macos、ios…\n运行测试任务 macos、ios…\n', stderr: '' };
+      fs.writeFileSync(resultPath, JSON.stringify(f_realReport(filters)), 'utf8');
+      return { status: 0, stdout: f_realDigest(filters), stderr: '' };
+    }
+    if (argv.includes('--filter-result-json')) {
+      return { status: 1, stdout: '', stderr: 'error: 新版配置使用 lint [任务名]、test [任务名]、test [任务名] --only-testing <用例> 或 --filter <用例标识>。（outcome=config-error）\n' };
     }
     const slot = argv.includes('--filter') ? slots.range : argv[0] === 'package' ? slots.lintest : argv[0] === 'test' ? slots.fulltest : null;
     if (slot) return typeof slot === 'function' ? slot(argv) : slot;
@@ -163,10 +204,10 @@ function f_filterArgsOf(argv) {
   return args;
 }
 
-// 观测面：批量调用（带 --filter-result-json）/ 逐方法调用（带 --filter 且不带结果文件实参）。
-const f_batchCalls = (calls) => calls.filter((c) => c.argv.includes('--filter-result-json'));
-const f_perMethodCalls = (calls) => calls.filter((c) => c.argv.includes('--filter') && !c.argv.includes('--filter-result-json'));
-const f_resultPathOf = (argv) => String(argv[argv.indexOf('--filter-result-json') + 1] ?? '');
+// 观测面：批量调用（带 --result-json）/ 逐方法调用（带 --filter 且不带结果文件实参）。
+const f_batchCalls = (calls) => calls.filter((c) => c.argv.includes('--result-json'));
+const f_perMethodCalls = (calls) => calls.filter((c) => c.argv.includes('--filter') && !c.argv.includes('--result-json'));
+const f_resultPathOf = (argv) => String(argv[argv.indexOf('--result-json') + 1] ?? '');
 const f_sorted = (arr) => [...arr].sort();
 
 // 观测面：读运行记录目录里的命令账本条目（step / args / exitCode / stderr 等字段的命令条目形态）。
@@ -271,8 +312,9 @@ const f_mergeback = (agent) => agent.json(['loop', 'mergeback', '--by', 'merger'
  * 输入：【文件】f_MANIFEST_ONE 清单 + struct ConfigTests 三条 @Test 方法并登记引用；【命令】批量槽缺省
  * 写全通过结果文件、逐方法槽回 ✔ 记录；loop 上报后 mergeback。
  * 预期：SC-01 批量合并与结构化证据放行（下列各项逐条成立）。
- * 预期 1：两阶段各恰好一次批量调用，携带全部三条登记标识的 --filter 实参与一个 --filter-result-json
- * 实参（路径在运行记录目录内）——修复前逐方法每阶段 3 次、从不带结果文件实参（断言红灯）；
+ * 预期 1：两阶段各恰好一次批量调用，携带全部三条登记标识的 --filter 实参与一个 --result-json
+ * 结果文件实参（路径在运行记录目录内；真实插件契约，BUG-20261225-001 起）——修复前逐方法每阶段
+ * 3 次、从不带结果文件实参（断言红灯）；
  * 预期 2：结果文件真实存在、三条记录与请求标识一一对应且全为通过；预期 3：终端无逐条通过行仍放行
  * 合回（merged 1）；预期 4：账本留存两阶段批量调用条目，root 覆盖两个执行目录、revision 为受检提交。
  * 单号：REQ-20261224-005（SPEC-01 / SPEC-02 / SPEC-04 / SPEC-05）。
@@ -296,18 +338,21 @@ test('SC-01 合回验证同提交登记方法合并为一次插件批量调用',
   for (const call of batch) {
     assert.deepEqual(call.argv.slice(0, 3), ['package', '--disable-sandbox', 'atb-lintest'], `批量调用应为插件入口形态：${JSON.stringify(call.argv)}`);
     assert.deepEqual(f_sorted(f_filterArgsOf(call.argv)), f_sorted(f_ARGS_A), `批量调用应携带全部登记标识实参且不合并：${JSON.stringify(call.argv)}`);
+    assert.ok(call.argv.includes('--result-json'), `批量调用应带插件真实支持的结果文件参数 --result-json（真实插件契约）：${JSON.stringify(call.argv)}`);
+    assert.ok(!call.argv.includes('--filter-result-json'), `批量调用不得再发出插件不认识的 --filter-result-json：${JSON.stringify(call.argv)}`);
     const resultPath = f_resultPathOf(call.argv);
     assert.ok(resultPath.includes(path.join('runtime', 'commits', 'verification')), `结果文件应保存在该次验证的运行记录目录内：${JSON.stringify(call.argv)}`);
-    // 预期 2：结构化结果逐方法记录且与请求一一对应（记录标识为插件斜杠规范形态）、全为通过
-    const records = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
-    assert.equal(records.length, 3, `结构化结果应逐方法记录三条，实际 ${JSON.stringify(records)}`);
-    assert.deepEqual(f_sorted(records.map((r) => r.id)), f_sorted(f_ARGS_A.map(f_slashOf)), `结果记录应与请求标识一一对应（斜杠规范形态）：${JSON.stringify(records)}`);
-    assert.ok(records.every((r) => r.executed === true && r.passed === true), `三条登记方法都应有通过证据：${JSON.stringify(records)}`);
+    // 预期 2：结构化结果按真实协议逐方法记录且与请求一一对应（identifier 保原始实参形态）、全为通过
+    const report = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
+    assert.equal(report.schema, 'atb-lintest-filter-result/1', `结果文件应为插件真实协议对象（schema atb-lintest-filter-result/1），实际 ${JSON.stringify(report)}`);
+    assert.equal(report.cases.length, 3, `结构化结果应逐方法记录三条，实际 ${JSON.stringify(report)}`);
+    assert.deepEqual(f_sorted(report.cases.map((r) => r.identifier)), f_sorted(f_ARGS_A), `结果记录应与请求标识一一对应（identifier 原始形态）：${JSON.stringify(report)}`);
+    assert.ok(report.cases.every((r) => r.status === 'passed'), `三条登记方法都应有通过证据：${JSON.stringify(report)}`);
   }
   // 预期 3：终端输出无逐条通过行，凭结构化结果确认执行并放行合回（修复前零匹配拦截 → 断言红灯）
   assert.equal(merge.merged, 1, `结构化结果齐全时应放行合回，实际 ${JSON.stringify(merge.results)}`);
   // 预期 4：账本保留原命令、工作目录与受检提交（两阶段各自的 root 与 revision）
-  const entries = f_ledgerEntriesOf(world.board, f_ID).filter((e) => e.args.includes('--filter-result-json'));
+  const entries = f_ledgerEntriesOf(world.board, f_ID).filter((e) => e.args.includes('--result-json'));
   assert.ok(entries.length >= 2, `批量调用应随命令账本留痕：${JSON.stringify(entries)}`);
   assert.ok(new Set(entries.map((e) => e.root)).size >= 2, `两阶段批量调用应分别记录各自的工作目录：${JSON.stringify(entries.map((e) => e.root))}`);
   assert.ok(entries.every((e) => /^[0-9a-f]{40}$/.test(String(e.revision))), `每条账本应记录受检提交，实际 ${JSON.stringify(entries.map((e) => e.revision))}`);
@@ -347,12 +392,12 @@ test('SC-02 跨目标登记方法并入同一次批量调用并按标识绑定�
     assert.deepEqual(f_sorted(f_filterArgsOf(call.argv)), f_sorted(f_ARGS_TWO), `两个目标的登记方法应并入同一次调用：${JSON.stringify(call.argv)}`);
   }
   // 预期 2：结构化结果按标识绑定任务（pick → ios，ConfigTests 两条 → macos），逐方法证据可回查
-  //（记录标识为插件斜杠规范形态，登记标识按等价映射比对）
-  const records = JSON.parse(fs.readFileSync(f_resultPathOf(batch[0].argv), 'utf8'));
-  const byId = new Map(records.map((r) => [r.id, r]));
-  assert.equal(byId.get(f_slashOf(f_ARG_PICK)).task, 'ios', `iOS 目标方法的记录应绑定 ios 任务：${JSON.stringify(records)}`);
-  assert.equal(byId.get(f_slashOf(`${f_TARGET_A}.${f_SUITE_A}/first`)).task, 'macos', `ConfigTests 方法记录应绑定 macos 任务：${JSON.stringify(records)}`);
-  assert.ok([...byId.values()].every((r) => r.executed === true && r.passed === true), `三条登记方法都应有通过证据：${JSON.stringify(records)}`);
+  //（记录 identifier 保留原始实参形态，resolved 为斜杠规范形态，真实协议字段）
+  const report = JSON.parse(fs.readFileSync(f_resultPathOf(batch[0].argv), 'utf8'));
+  const byId = new Map(report.cases.map((r) => [r.identifier, r]));
+  assert.equal(byId.get(f_ARG_PICK).task, 'ios', `iOS 目标方法的记录应绑定 ios 任务：${JSON.stringify(report)}`);
+  assert.equal(byId.get(`${f_TARGET_A}.${f_SUITE_A}/first`).task, 'macos', `ConfigTests 方法记录应绑定 macos 任务：${JSON.stringify(report)}`);
+  assert.ok([...byId.values()].every((r) => r.status === 'passed'), `三条登记方法都应有通过证据：${JSON.stringify(report)}`);
   // 预期 3：合回放行
   assert.equal(merge.merged, 1, `跨目标批量调用结果齐全时应放行合回，实际 ${JSON.stringify(merge.results)}`);
 });
@@ -380,8 +425,8 @@ test('SC-03 结构化结果缺记录只对缺失方法报告并阻断合回', as
     slots: {
       batch: ({ filters, resultPath }) => {
         fs.mkdirSync(path.dirname(resultPath), { recursive: true });
-        fs.writeFileSync(resultPath, JSON.stringify(filters.filter((id) => id !== missing).map((id) => ({ id: f_slashOf(id), executed: true, passed: true, task: 'macos' }))), 'utf8');
-        return { status: 0, stdout: '生成索引任务 macos…\n运行测试任务 macos…\n', stderr: '' };
+        fs.writeFileSync(resultPath, JSON.stringify(f_realReport(filters.filter((id) => id !== missing))), 'utf8');
+        return { status: 0, stdout: f_realDigest(filters.filter((id) => id !== missing)), stderr: '' };
       },
     },
   });
@@ -400,9 +445,9 @@ test('SC-03 结构化结果缺记录只对缺失方法报告并阻断合回', as
   const reason = JSON.stringify(merge.results);
   assert.match(reason, /third/, `失败结论应点名缺失方法 third：${reason}`);
   assert.match(reason, /未执行|零匹配/, `失败结论应注明无执行证据类别：${reason}`);
-  // 预期 4：通过方法的证据保留在结果文件中（两条通过记录，斜杠规范形态标识）
-  const records = JSON.parse(fs.readFileSync(f_resultPathOf(batch[0].argv), 'utf8'));
-  assert.deepEqual(f_sorted(records.map((r) => r.id)), f_sorted([`${f_TARGET_A}.${f_SUITE_A}/first`, `${f_TARGET_A}.${f_SUITE_A}/second`].map(f_slashOf)), `通过方法的证据应保留：${JSON.stringify(records)}`);
+  // 预期 4：通过方法的证据保留在结果文件中（两条通过记录，identifier 原始形态标识）
+  const report = JSON.parse(fs.readFileSync(f_resultPathOf(batch[0].argv), 'utf8'));
+  assert.deepEqual(f_sorted(report.cases.map((r) => r.identifier)), f_sorted([`${f_TARGET_A}.${f_SUITE_A}/first`, `${f_TARGET_A}.${f_SUITE_A}/second`]), `通过方法的证据应保留：${JSON.stringify(report)}`);
 });
 
 // ---------- SC-04：结果文件缺失无可信证据阻断，不回退逐方法 ----------
@@ -449,7 +494,7 @@ test('SC-04 结果文件缺失无可信证据阻断且不回退逐方法', async
 // ---------- SC-05：旧插件明确拒绝批量参数 → 回退逐方法路径并留痕 ----------
 
 /**
- * 场景：SC-05 旧版插件明确拒绝批量筛选参数（Unknown option --filter-result-json，可确认为旧版本能力
+ * 场景：SC-05 旧版插件明确拒绝批量筛选参数（Unknown option --result-json，可确认为旧版本能力
  * 不足）——先发起批量调用被拒，回退既有逐方法路径（每方法一条范围命令、按输出核对），合回放行；被拒
  * 调用原文随命令账本留痕。
  * 输入：【文件】f_MANIFEST_ONE 清单 + 三条登记方法；【命令】批量槽回参数拒绝（退出码 1）、逐方法槽回
@@ -466,7 +511,7 @@ test('SC-05 旧插件拒绝批量参数回退逐方法路径并留痕', async fu
     packageSwift: f_MANIFEST_ONE,
     seedFiles: [[f_FILE_A, f_swiftSample(f_SUITE_A, ['first', 'second', 'third'])]],
     slots: {
-      batch: { status: 1, stdout: '', stderr: 'error: Unknown option --filter-result-json（样例旧版插件不支持批量筛选）\n' },
+      batch: { status: 1, stdout: '', stderr: 'error: Unknown option --result-json（样例旧版插件不支持结果文件参数）\n' },
     },
   });
   const docs = f_itemDocs(['first', 'second', 'third'].map((m) => f_ref(f_FILE_A, m)));
@@ -484,7 +529,7 @@ test('SC-05 旧插件拒绝批量参数回退逐方法路径并留痕', async fu
   }
   assert.equal(merge.merged, 1, `回退路径全部通过时应放行合回，实际 ${JSON.stringify(merge.results)}`);
   // 预期 3：被拒调用原文随命令账本留痕（退出码 1、stderr 含 Unknown option）
-  const entries = f_ledgerEntriesOf(world.board, f_ID).filter((e) => e.args.includes('--filter-result-json'));
+  const entries = f_ledgerEntriesOf(world.board, f_ID).filter((e) => e.args.includes('--result-json'));
   assert.ok(entries.length >= 2, `被拒的批量调用应随命令账本留痕：${JSON.stringify(entries)}`);
   assert.ok(entries.every((e) => e.exitCode === 1 && String(e.stderr).includes('Unknown option')), `留痕应保留被拒原文（退出码与 stderr）：${JSON.stringify(entries)}`);
 });
@@ -513,7 +558,12 @@ test('SC-06 批量下真实断言失败保留失败且不自动重跑', async fu
     slots: {
       batch: ({ filters, resultPath }) => {
         fs.mkdirSync(path.dirname(resultPath), { recursive: true });
-        fs.writeFileSync(resultPath, JSON.stringify(filters.map((id) => ({ id: f_slashOf(id), executed: true, passed: id !== failed, task: 'macos' }))), 'utf8');
+        fs.writeFileSync(resultPath, JSON.stringify(f_realReport(filters, {
+          outcome: 'assertion-failure',
+          caseOverrides: {
+            [failed]: { status: 'failed', failure: { kind: 'assertion', message: 'ATB-SAMPLE-ASSERT-FAIL', location: `${f_FILE_A}:9` } },
+          },
+        })), 'utf8');
         return { status: 1, stdout: `✘ Test ${failed} recorded an issue after 0.001 seconds\n✘ Test run with 3 tests failed after 0.001 seconds\n`, stderr: '' };
       },
     },
@@ -533,11 +583,11 @@ test('SC-06 批量下真实断言失败保留失败且不自动重跑', async fu
   assert.match(reason, /third/, `断言失败结论应点名 third：${reason}`);
   // 预期 4：失败不得解释成版本不兼容、不自动回退逐方法重跑（修复前全为逐方法调用 → 断言红灯）
   assert.equal(f_perMethodCalls(world.swiftCalls).length, 0, `真实失败不得自动回退逐方法重跑，实际 ${JSON.stringify(world.swiftCalls)}`);
-  // 预期 5：结果文件保留两条通过记录与一条失败记录（通过方法证据保留；记录标识为斜杠规范形态）
-  const records = JSON.parse(fs.readFileSync(f_resultPathOf(batch[0].argv), 'utf8'));
-  assert.equal(records.length, 3, `结构化结果应逐方法记录三条，实际 ${JSON.stringify(records)}`);
-  assert.ok(records.filter((r) => r.id === f_slashOf(failed)).every((r) => r.passed === false), `失败方法的记录应为失败：${JSON.stringify(records)}`);
-  assert.ok(records.filter((r) => r.id !== f_slashOf(failed)).every((r) => r.passed === true), `通过方法的证据应保留：${JSON.stringify(records)}`);
+  // 预期 5：结果文件保留两条通过记录与一条失败记录（通过方法证据保留；identifier 原始形态、真实协议字段）
+  const report = JSON.parse(fs.readFileSync(f_resultPathOf(batch[0].argv), 'utf8'));
+  assert.equal(report.cases.length, 3, `结构化结果应逐方法记录三条，实际 ${JSON.stringify(report)}`);
+  assert.ok(report.cases.filter((r) => r.identifier === failed).every((r) => r.status === 'failed'), `失败方法的记录应为失败（真实协议 status failed）：${JSON.stringify(report)}`);
+  assert.ok(report.cases.filter((r) => r.identifier !== failed).every((r) => r.status === 'passed'), `通过方法的证据应保留：${JSON.stringify(report)}`);
 });
 
 // ---------- SC-07：litenvi-swift iOS 执行证据误判回归（显示名逐条行缺失凭结构化结果放行） ----------
@@ -579,7 +629,7 @@ test('SC-07 litenvi-swift iOS 实况凭结构化结果放行且零匹配为 0', 
     slots: {
       batch: ({ filters, resultPath }) => {
         fs.mkdirSync(path.dirname(resultPath), { recursive: true });
-        fs.writeFileSync(resultPath, JSON.stringify(filters.map((id) => ({ id: f_slashOf(id), executed: true, passed: true, task: 'ios', framework: 'swift-testing' }))), 'utf8');
+        fs.writeFileSync(resultPath, JSON.stringify(f_realReport(filters)), 'utf8');
         return { status: 0, stdout: `筛选 ${filters.map(f_slashOf).join('、')} → passed\n4 条测试通过\n`, stderr: '' };
       },
     },
@@ -594,12 +644,12 @@ test('SC-07 litenvi-swift iOS 实况凭结构化结果放行且零匹配为 0', 
   for (const call of batch) {
     assert.deepEqual(f_sorted(f_filterArgsOf(call.argv)), f_sorted(f_IOS_ARGS), `批量调用应携带两条点号形态登记标识：${JSON.stringify(call.argv)}`);
   }
-  // 预期 2：结果文件两条记录与请求按点号 ↔ 斜杠等价映射一一对应（task ios、框架 swift-testing）
-  const records = JSON.parse(fs.readFileSync(f_resultPathOf(batch[0].argv), 'utf8'));
-  assert.deepEqual(f_sorted(records.map((r) => r.id)), f_sorted(f_IOS_ARGS.map(f_slashOf)), `结果记录应与登记标识按形态映射一一对应：${JSON.stringify(records)}`);
-  assert.ok(records.every((r) => r.task === 'ios' && r.framework === 'swift-testing' && r.executed === true && r.passed === true), `两条登记方法都应有 iOS 通过证据：${JSON.stringify(records)}`);
+  // 预期 2：结果文件两条记录与请求一一对应（identifier 保原始实参形态、resolved 斜杠规范形态；真实协议字段）
+  const report = JSON.parse(fs.readFileSync(f_resultPathOf(batch[0].argv), 'utf8'));
+  assert.deepEqual(f_sorted(report.cases.map((r) => r.identifier)), f_sorted(f_IOS_ARGS), `结果记录应与登记标识一一对应（identifier 原始形态）：${JSON.stringify(report)}`);
+  assert.ok(report.cases.every((r) => r.task === 'ios' && r.framework === 'swift-testing' && r.status === 'passed'), `两条登记方法都应有 iOS 通过证据：${JSON.stringify(report)}`);
   // 预期 3：合回放行且账本无零匹配补记条目（修复前实况两次命令各被误补一次零匹配 → 断言红灯）
   assert.equal(merge.merged, 1, `结构化结果齐全时应放行合回，实际 ${JSON.stringify(merge.results)}`);
-  const zeroMatch = f_ledgerEntriesOf(world.board, f_ID).filter((e) => e.args.includes('--filter-result-json') && (e.exitCode !== 0 || String(e.stderr).includes('零匹配')));
+  const zeroMatch = f_ledgerEntriesOf(world.board, f_ID).filter((e) => e.args.includes('--result-json') && (e.exitCode !== 0 || String(e.stderr).includes('零匹配')));
   assert.equal(zeroMatch.length, 0, `结构化结果齐全时不得补记零匹配条目，实际 ${JSON.stringify(zeroMatch)}`);
 });

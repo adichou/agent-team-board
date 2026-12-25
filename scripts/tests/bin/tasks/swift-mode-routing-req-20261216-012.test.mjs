@@ -130,26 +130,62 @@ function f_disposeWorld() {
   fs.t_unmock();
 }
 
+// 真实插件协议的结构化结果文件（atb-lintest-filter-result/1，上游 FilterResultReport.Document 形态；
+// BUG-20261225-001 起夹具按真实契约装配）：identifier 保留请求原始实参形态（点号）、resolved 为斜杠
+// 规范形态；缺省全通过。本文件世界为单一测试目标，任务统一 macos。
+const f_slashOf = (arg) => {
+  const at = arg.indexOf('.');
+  return at < 0 ? arg : `${arg.slice(0, at)}/${arg.slice(at + 1)}`;
+};
+const f_realReport = (filters) => ({
+  schema: 'atb-lintest-filter-result/1',
+  outcome: 'passed',
+  requested: filters,
+  tasks: [{ task: 'macos', engine: 'swiftpm', destination: '' }],
+  counts: { passed: filters.length, failed: 0, skipped: 0, 'not-executed': 0, 'not-found': 0 },
+  cases: filters.map((id) => ({
+    identifier: id,
+    resolved: f_slashOf(id),
+    task: 'macos',
+    engine: 'swiftpm',
+    destination: '',
+    framework: 'swift-testing',
+    status: 'passed',
+    displayName: null,
+    failure: null,
+  })),
+});
+// 真实插件终端摘要（digestLines 形态）：只有筛选用例定性与逐用例行，无 ✔/✘ 逐条通过行。
+const f_realDigest = (filters) => [
+  '筛选用例定性：passed',
+  ...filters.map((id) => `筛选用例 ${id} → ${f_slashOf(id)}：passed（任务 macos，引擎 swiftpm，框架 swift-testing）`),
+].join('\n') + '\n';
+
 // swift 命令边界：每次调用记入账本（argv、cwd）。slots.filter = swift test --filter 响应；
 // slots.lintest = swift package atb-lintest 响应；slots.fulltest = swift test 全量响应；槽位可为
 // 函数（入参 argv，按调用序返回，用于「首轮失败、其后通过」）。装配 i_runSync 与 i_run 两种形态。
-// REQ-20261224-005 起合回验证的 Swift 登记方法合并为一次批量调用（带多个 --filter 与
-// --filter-result-json 结果文件实参）：批量调用缺省按请求写全通过的结构化结果文件（最小消费夹具契约
-// id/executed/passed/task）并回任务日志输出（插件从 .xcresult 取证、终端可无逐条通过行的现场形态）；
-// 本文件现有槽位均面向逐方法 / 全量形态，批量分支恒走缺省装配，字段形态以上游插件实际协议为准。
+// REQ-20261224-005 起合回验证的 Swift 登记方法合并为一次批量调用（带多个 --filter 与结果文件实参；
+// BUG-20261225-001 起按真实插件契约修订：结果文件实参为 --result-json、结果文件为对象协议
+// atb-lintest-filter-result/1；原登记的 --filter-result-json 并非插件支持参数，真实插件对未知参数按
+// 配置错误拒绝，夹具照实装配）：批量调用缺省按请求写全通过的结构化结果文件并回终端摘要输出（插件从
+// .xcresult 取证、终端可无逐条通过行的现场形态）；本文件现有槽位均面向逐方法 / 全量形态，批量分支
+// 恒走缺省装配。
 function f_installSwift(calls, slots) {
   const handle = (argv, ctx) => {
     calls.push({ argv: [...argv], cwd: ctx && ctx.options ? String(ctx.options.cwd ?? '') : '' });
-    if (argv.includes('--filter-result-json')) {
+    if (argv.includes('--result-json')) {
       const filters = [];
       for (let i = 0; i < argv.length; i++) {
         if (argv[i] === '--filter' && i + 1 < argv.length) filters.push(String(argv[i + 1]));
       }
-      const resultPath = String(argv[argv.indexOf('--filter-result-json') + 1] ?? '');
+      const resultPath = String(argv[argv.indexOf('--result-json') + 1] ?? '');
       if (slots.batch) return typeof slots.batch === 'function' ? slots.batch({ argv: [...argv], filters, resultPath }) : slots.batch;
       fs.mkdirSync(path.dirname(resultPath), { recursive: true });
-      fs.writeFileSync(resultPath, JSON.stringify(filters.map((id) => ({ id, executed: true, passed: true, task: 'macos' }))), 'utf8');
-      return { status: 0, stdout: '生成索引任务 macos、ios…\n运行测试任务 macos、ios…\n', stderr: '' };
+      fs.writeFileSync(resultPath, JSON.stringify(f_realReport(filters)), 'utf8');
+      return { status: 0, stdout: f_realDigest(filters), stderr: '' };
+    }
+    if (argv.includes('--filter-result-json')) {
+      return { status: 1, stdout: '', stderr: 'error: 新版配置使用 lint [任务名]、test [任务名]、test [任务名] --only-testing <用例> 或 --filter <用例标识>。（outcome=config-error）\n' };
     }
     const slot = argv[0] === 'test' && argv.includes('--filter') ? slots.filter
       : argv[0] === 'package' ? slots.lintest
