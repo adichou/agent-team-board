@@ -3077,11 +3077,20 @@ function f_renderConfirmForm(d) {
       const othersTable = (pb.others || []).length ? `
         <div class="confirm-group-head">普通改动（${(pb.others || []).length}）——整体一并确认，不拆分合回</div>
         <ul class="confirm-plain-list">${pb.others.map((p) => `<li class="mono cfile-path" title="${f_esc(p)}">${f_esc(p)}</li>`).join('')}</ul>` : '';
-      // BUG-20261224-001：ESLint 配置触发的内置人工确认没有清单，提示条如实说明来源与确认后的
-      // 验证口径，不再回退展示清单路径（避免虚构 arch/protected-paths.json）。
+      // BUG-20261224-001 / REQ-20261224-004：内置人工确认（无清单命中）按命中的来源如实标注
+      // ——ESLint 配置 / package.json（可同时命中，两句都点名），不再回退只写 ESLint 配置
+      // （历史记录无 builtins 字段时按旧口径回退）；package.json 确认后合回前验证按工作区版
+      // 清单执行。两句各成一行，保持整句可翻译。
+      const builtins = Array.isArray(pb.builtins) && pb.builtins.length
+        ? pb.builtins
+        : (pb.listPath ? [] : ['eslint']);
+      const builtinHints = [
+        builtins.includes('eslint') ? '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行' : null,
+        builtins.includes('manifest') ? '本次改动触及 package.json，需要人工确认后才能合回；确认后合回前验证按工作区版清单执行' : null,
+      ].filter(Boolean);
       const protectedHintText = pb.listPath
         ? `本次改动触及受保护路径（清单 ${f_esc(pb.listPath)}），需要人工确认后才能合回${pb.unparsable ? `；清单无法解析${pb.parseError ? `（${f_esc(pb.parseError)}）` : ''}——宁可误拦、不可漏放，本次改动整体转人工确认` : ''}`
-        : '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行';
+        : builtinHints.join('<br>');
       filesHtml = `
         <div class="confirm-protected-hint" role="alert">${protectedHintText}</div>
         ${protectedTable}

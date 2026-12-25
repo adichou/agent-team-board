@@ -1981,11 +1981,23 @@ async function f_confirmCmd(rest) {
       // 普通改动一并呈现；人工按 Status Board 的「确认合回 / 退回修改」处置。
       if (d.protectedBlock) {
         const pb = d.protectedBlock;
-        // BUG-20261224-001：listPath 为空 = ESLint 配置触发的内置人工确认（项目没有清单），
-        // 如实标注来源，不虚构清单路径。
+        // BUG-20261224-001 / REQ-20261224-004：listPath 为空 = 内置人工确认（项目没有清单）——
+        // 按命中的内置来源如实标注（ESLint 配置 / package.json，可同时命中），不虚构清单路径。
+        // 历史记录无 builtins 字段时按旧口径回退为 ESLint 配置（当时唯一的内置来源）。
+        const builtins = Array.isArray(pb.builtins) && pb.builtins.length
+          ? pb.builtins
+          : (pb.listPath ? [] : ['eslint']);
+        const hasEslint = builtins.includes('eslint');
+        const hasManifest = builtins.includes('manifest');
+        const sourceLabel = hasEslint && hasManifest
+          ? 'ESLint 配置与 package.json'
+          : (hasManifest ? 'package.json' : 'ESLint 配置');
+        const policyLabel = hasEslint && hasManifest
+          ? '按工作区版配置与清单执行'
+          : (hasManifest ? '按工作区版清单执行' : '按工作区版配置执行');
         console.log(pb.listPath
-          ? `  受保护改动（清单 ${pb.listPath}${pb.unparsable ? `，无法解析${pb.parseError ? `：${pb.parseError}` : ''}——宁可误拦，整体转确认` : ''}）：`
-          : '  受保护改动（ESLint 配置，内置人工确认；确认后合回前验证按工作区版配置执行）：');
+          ? `  受保护改动（清单 ${pb.listPath}${pb.unparsable ? `，无法解析${pb.parseError ? `：${pb.parseError}` : ''}——宁可误拦，整体转确认` : ''}${hasEslint ? '；含 ESLint 配置内置确认' : ''}${hasManifest ? '；含 package.json 内置确认' : ''}）：`
+          : `  受保护改动（${sourceLabel}，内置人工确认；确认后合回前验证${policyLabel}）：`);
         for (const f of pb.files || []) {
           console.log(`    - ${f.path}  ${f.kind}${f.adds == null ? '  行数待核对' : `  +${f.adds} −${f.dels}`}`);
         }

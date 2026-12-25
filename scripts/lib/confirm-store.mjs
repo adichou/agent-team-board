@@ -176,11 +176,14 @@ export function i_declareCommitConfirm(dataDir, { run, batch, autoCommit, projec
       : null,
     // REQ-20261220-004：受保护路径拦截挂起（SPEC-02）——受保护文件与差异摘要、普通改动清单
     // 随记录保存，供看板「等待确认受保护改动」呈现与人工逐文件核对；没有该字段即为普通挂起。
+    // REQ-20261224-004：builtins 随记录保存命中的内置来源（'eslint' / 'manifest'，可并存），
+    // 看板与 CLI 据此如实标注来源（package.json 内置确认不虚构清单路径）。
     ...(autoCommit.protectedBlock
       ? {
         protectedBlock: {
           listPath: autoCommit.protectedBlock.listPath || null,
           unparsable: Boolean(autoCommit.protectedBlock.unparsable),
+          builtins: [...(autoCommit.protectedBlock.builtins || [])],
           ...(autoCommit.protectedBlock.parseError ? { parseError: String(autoCommit.protectedBlock.parseError) } : {}),
           files: (autoCommit.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
           others: [...(autoCommit.protectedBlock.others || [])],
@@ -855,6 +858,7 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
         rec.protectedBlock = {
           listPath: merged.protectedBlock.listPath || null,
           unparsable: Boolean(merged.protectedBlock.unparsable),
+          builtins: [...(merged.protectedBlock.builtins || [])],
           ...(merged.protectedBlock.parseError ? { parseError: String(merged.protectedBlock.parseError) } : {}),
           files: (merged.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
           others: [...(merged.protectedBlock.others || [])],
@@ -1347,10 +1351,13 @@ function f_viewRecord(dataDir, rec, { projectRoot = null } = {}) {
       supplementCommits: supplementHashes,
       // REQ-20261220-004：受保护路径挂起呈现（SPEC-02 界面）——受保护文件与 +/− 差异摘要、
       // 普通改动清单随视图带出；null = 普通挂起（非受保护路径拦截）。
+      // REQ-20261224-004：builtins 带出命中的内置来源（'eslint' / 'manifest'），呈现层据此
+      // 标注来源；历史记录无该字段时呈现层按 listPath 回退（无清单 = ESLint 配置）。
       protectedBlock: rec.protectedBlock
         ? {
           listPath: rec.protectedBlock.listPath || null,
           unparsable: Boolean(rec.protectedBlock.unparsable),
+          builtins: [...(rec.protectedBlock.builtins || [])],
           parseError: rec.protectedBlock.parseError || null,
           files: (rec.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
           others: [...(rec.protectedBlock.others || [])],

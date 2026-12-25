@@ -2545,6 +2545,9 @@ const EN_CLI = {
   '退回原因必填：请写明为什么退回（人工看过差异后的处置说明）': 'Return reason is required: state why you are returning it (the reviewer\'s disposition after reading the diff)',
   // BUG-20261224-001 确认面板提示条（ESLint 配置内置人工确认形态，无清单；清单命中形态带插值见 EN_DYNAMIC）
   '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行': 'This change touches the ESLint config; a human must review the diff before it can merge back. After confirmation, the pre-merge check runs with the workspace version of the config',
+  // REQ-20261224-004 确认面板提示条（package.json 内置人工确认形态，无清单；两类内置确认同时
+  // 命中时两句各自成行，分别命中下方两个整句词条）
+  '本次改动触及 package.json，需要人工确认后才能合回；确认后合回前验证按工作区版清单执行': 'This change touches package.json; a human must review the diff before it can merge back. After confirmation, the pre-merge check runs with the workspace version of the manifest',
   // REQ-20261220-004 项目设置「受保护路径」只读分区（清单缺失 / 损坏形态的整句与带插值计数见 EN_DYNAMIC）
   '受保护路径': 'Protected paths',
   // REQ-20261221-011 SPEC-06：代码检视弹层与发布清单对比的「受保护」徽标、清单对比
