@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261219-004 发布模块特性开关 · 界面演示</title>
+<style>
+  :root { --bd:#d0d7de; --mut:#57606a; --acc:#0969da; --ok:#1a7f37; --warn:#9a6700; --bg:#f6f8fa; }
+  * { box-sizing:border-box; }
+  body { font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; margin:0; color:#1f2328; background:#fff; }
+  header { display:flex; align-items:center; gap:16px; padding:10px 20px; border-bottom:1px solid var(--bd); background:var(--bg); }
+  header h1 { font-size:16px; margin:0; }
+  .badge { font-size:12px; padding:2px 8px; border:1px solid var(--bd); border-radius:10px; color:var(--mut); }
+  nav { display:flex; gap:4px; padding:8px 20px; border-bottom:1px solid var(--bd); }
+  nav button { border:1px solid transparent; background:none; padding:6px 14px; border-radius:6px; cursor:pointer; font-size:14px; }
+  nav button.active { background:var(--acc); color:#fff; }
+  nav button:hover:not(.active) { background:var(--bg); }
+  main { padding:24px 20px; }
+  .view { display:none; }
+  .view.active { display:block; }
+  .card { border:1px solid var(--bd); border-radius:8px; padding:16px 20px; max-width:720px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin:0 0 8px; }
+  .muted { color:var(--mut); }
+  .mode-row { display:flex; gap:12px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+  .switch-row { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:10px 0; border-top:1px solid var(--bd); }
+  .switch-row:first-of-type { border-top:none; }
+  .switch { position:relative; width:40px; height:22px; flex:none; }
+  .switch input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+  .switch span { position:absolute; inset:0; background:#c6ccd2; border-radius:11px; transition:.15s; }
+  .switch span::after { content:""; position:absolute; top:2px; left:2px; width:18px; height:18px; border-radius:50%; background:#fff; transition:.15s; }
+  .switch input:checked + span { background:var(--ok); }
+  .switch input:checked + span::after { left:20px; }
+  .msg { min-height:20px; font-size:13px; }
+  .msg.ok { color:var(--ok); } .msg.err { color:#cf222e; }
+  .fallback { border:1px dashed var(--warn); background:#fff8c5; padding:8px 12px; border-radius:6px; margin-top:10px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>智能体团队看板</h1>
+  <span class="badge" id="modeBadge">模式：default（标准模式）</span>
+  <span class="muted">REQ-20261219-004 界面演示（模拟数据，非真实看板）</span>
+</header>
+
+<nav id="nav">
+  <button data-view="status" class="active">需求</button>
+  <button data-view="build" id="buildTab">发布</button>
+  <button data-view="runs">任务</button>
+  <button data-view="commands">命令</button>
+  <button data-view="settings">设置</button>
+</nav>
+
+<main>
+  <section class="view active" id="view-status">
+    <div class="card"><h2>需求模块</h2><p class="muted">开关关闭（含深链回落）时落在本模块。</p></div>
+    <div class="fallback" id="fallbackTip">已按 SPEC-03 回落：目标为发布模块（页签 / 深链 / 搜索命中 / 「去发布」），但发布模块开关当前为关。</div>
+  </section>
+  <section class="view" id="view-build">
+    <div class="card"><h2>发布模块</h2><p class="muted">版本计划 → 关联 → 文档 → 合并 → 正式发布（演示占位；开关开启时与现状一致，SPEC-06）。</p></div>
+  </section>
+  <section class="view" id="view-runs">
+    <div class="card"><h2>任务模块</h2><p class="muted">演示占位。</p></div>
+  </section>
+  <section class="view" id="view-commands">
+    <div class="card"><h2>命令模块</h2><p class="muted">演示占位。</p></div>
+  </section>
+  <section class="view" id="view-settings">
+    <div class="card">
+      <h2>设置 · 模块开关（新增分区，SPEC-04）</h2>
+      <div class="mode-row">
+        模拟启动形态：
+        <label><input type="radio" name="mode" value="default" checked> 标准模式（default）</label>
+        <label><input type="radio" name="mode" value="beta"> 调试模式（beta）</label>
+        <button id="resetChoice" type="button">清除显式选择（回到跟随模式默认）</button>
+      </div>
+      <p class="muted">显式选择保存在本页 localStorage（键 atb.moduleFlags.build）；键不存在 = 按上方模式默认（SPEC-01 / SPEC-02），显式选择持久并覆盖默认（SPEC-05）。</p>
+      <div class="switch-row">
+        <div><strong>发布模块</strong><div class="muted">发布模块特性开关。标准模式默认关，调试模式默认开；关闭后顶栏不显示发布页签。</div></div>
+        <label class="switch"><input type="checkbox" id="buildFlag" data-module-flag="build"><span></span></label>
+      </div>
+      <div class="msg" id="msg"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var nav = document.getElementById('nav');
+  var msg = document.getElementById('msg');
+  var flag = document.getElementById('buildFlag');
+  var fallback = document.getElementById('fallbackTip');
+  var KEY = 'atb.moduleFlags.build';
+  var mode = 'default';
+
+  function explicit() { return localStorage.getItem(KEY); }
+  function enabled() {
+    var v = explicit();
+    if (v === 'on') return true;
+    if (v === 'off') return false;
+    return mode === 'beta'; // 未显式选择：标准模式默认关、调试模式默认开
+  }
+  function paintNav() {
+    var tab = document.getElementById('buildTab');
+    if (enabled()) { if (!tab) nav.insertAdjacentHTML('beforeend', '<button data-view="build" id="buildTab">发布</button>'); }
+    else if (tab) tab.remove();
+  }
+  function show(view) {
+    if (view === 'build' && !enabled()) { view = 'status'; fallback.style.display = 'block'; } // SPEC-03 守卫回落
+    else fallback.style.display = 'none';
+    document.querySelectorAll('.view').forEach(function (el) { el.classList.toggle('active', el.id === 'view-' + view); });
+    nav.querySelectorAll('button').forEach(function (b) { b.classList.toggle('active', b.dataset.view === view); });
+  }
+  function paintFlag() { flag.checked = enabled(); }
+  function badge() { document.getElementById('modeBadge').textContent = '模式：' + mode + (mode === 'beta' ? '（调试模式）' : '（标准模式）'); }
+
+  nav.addEventListener('click', function (e) { if (e.target.dataset.view) show(e.target.dataset.view); });
+  flag.addEventListener('change', function () {
+    try { localStorage.setItem(KEY, flag.checked ? 'on' : 'off'); } catch (err) { flag.checked = !flag.checked; msg.className = 'msg err'; msg.textContent = '保存失败：' + err.message; return; }
+    paintNav();
+    if (!enabled() && document.getElementById('view-build').classList.contains('active')) show('status'); // 即时回落
+    msg.className = 'msg ok'; msg.textContent = '已保存：发布模块已' + (flag.checked ? '开启' : '关闭') + '（显式选择，刷新后仍生效）。';
+  });
+  document.querySelectorAll('input[name=mode]').forEach(function (r) {
+    r.addEventListener('change', function () { mode = r.value; badge(); paintNav(); paintFlag(); show('status'); });
+  });
+  document.getElementById('resetChoice').addEventListener('click', function () { localStorage.removeItem(KEY); paintNav(); paintFlag(); msg.className = 'msg'; msg.textContent = '已清除显式选择，回到跟随模式默认。'; });
+  // 模拟深链：?view=build（可用 URL 参数体验 SPEC-03 回落）
+  var deep = new URLSearchParams(location.search).get('view');
+  paintNav(); paintFlag(); badge();
+  show(deep === 'build' ? 'build' : 'status');
+})();
+</script>
+</body>
+</html>
