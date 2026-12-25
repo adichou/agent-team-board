@@ -74,4 +74,6 @@ ok 4 - SC-04 项目目录面板内未配置提示与只读形态
 ````
 
 
+已合回，复验未完成：复验期间 dev 已前进（本次选定 244d63f6819074ddf284c06638064d9eda017c6e，现为 1d3a08dde675085a3d3a2388f15fe3ff308827f4），本次结果作废，请重新选定版本后再复验
+
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261224-003/1798154277942-c611c1a2`。
