@@ -22,7 +22,7 @@ function f_commit(git, subject, files) {
 /**
  * 场景：从待测试条目的基本信息生成逐笔代码检视。
  * 输入：【文件】条目 README、eslint.config.mjs、公开入口 index.mjs；【Git】分析轮新增临时测试，文档轮更新临时测试，纯报告留痕，混合提交删除临时测试；【界面】点击「代码检视」并打开测试变化详情。
- * 预期：五个分类可见且保留各自提交标识（REQ-20261215-005 第五分类「产品文档变更」加入摘要区），测试新增、修改和删除按时间展示，纯报告被过滤且混合提交的测试仍在。
+ * 预期：六个分类可见且保留各自提交标识（REQ-20261215-005 第五分类「产品文档变更」、REQ-20261221-004 第六分类「SKILLS 文件变更」加入摘要区，BUG-20261225-008 同步本用例行数断言），测试新增、修改和删除按时间展示，纯报告被过滤且混合提交的测试仍在。
  * 单号：REQ-20261201-002。
  */
 test('SC-PER-COMMIT-01 保留临时测试及分析与混合提交', async function testPerCommitReview(t) {
@@ -72,8 +72,10 @@ test('SC-PER-COMMIT-01 保留临时测试及分析与混合提交', async functi
 
   // 预期 3：从真实分类入口打开详情，测试提交顺序从旧到新。
   const changes = fixture.page.locator('#reportSummary .report-row');
-  // REQ-20261215-005：第五分类「产品文档变更」行加入后，新报告摘要共五行
-  await expect(changes, '检视应提供五个分类').toHaveCount(5);
+  // REQ-20261221-004：第六分类「SKILLS 文件变更」行加入后（BUG-20261225-008 同步行数断言，
+  // 第五分类见 REQ-20261215-005），新报告摘要共六行；本夹具无 SKILLS 文件条目，该行显示空态「无变更」
+  await expect(changes, '检视应提供六个分类').toHaveCount(6);
+  await expect(changes.filter({ hasText: 'SKILLS 文件变更' }), '第六分类 SKILLS 文件变更行应显示空态「无变更」').toContainText('无变更');
   await changes.filter({ hasText: '测试用例变更' }).getByRole('button', { name: '详情' }).click();
   const details = await fixture.page.getByRole('dialog').innerText();
   assert.ok(details.indexOf(added) >= 0 && details.indexOf(added) < details.indexOf(changed) && details.indexOf(changed) < details.indexOf(mixed), '测试详情应按新增、修改、删除的提交顺序显示');
