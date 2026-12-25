@@ -16,11 +16,10 @@ import { i_AtbError, i_writeJsonAtomic } from './core-base.mjs';
 import { i_isSharedConfigPath } from './config-scope.mjs';
 import { i_lintConfigDirValues } from './stack-support/js/lintest-info.mjs';
 
-// 八个分类键与中文名（依次对应界面八行：所有代码 / 测试代码 / 构建代码 / 界面代码 /
+// 七个分类键与中文名（依次对应界面七行：测试代码 / 构建代码 / 界面代码 /
 // SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件；README SPEC-01 固定顺序）。
 // 文件私有（分类表只在本模块与前端展示各有一份，跨文件无消费方）。
 const f_PROJECT_DIR_CATEGORIES = [
-  ['allCode', '所有代码'],
   ['tests', '测试代码'],
   ['build', '构建代码'],
   ['ui', '界面代码'],
@@ -57,7 +56,7 @@ function f_validateRelPath(raw) {
   return s;
 }
 
-// 私有：空手动条目表（八键齐全）。
+// 私有：空手动条目表（七键齐全）。
 function f_emptyManual() {
   const manual = {};
   for (const key of f_CATEGORY_KEYS) manual[key] = [];
@@ -145,7 +144,7 @@ function f_migrateLegacy(dataDir) {
 
 // 内部：归一读 + 首读迁移。catalog 文件不存在 → 迁移一次并落盘（migratedAt 置位）；文件已
 // 存在（含损坏）不再迁移——损坏按空清单返回、不回写，避免覆盖人工修复，旧数据仍在旧文件里。
-// 返回 { migratedAt, manual }（manual 八键齐全，条目 { path, type } 已归一去重）。
+// 返回 { migratedAt, manual }（manual 七键齐全，条目 { path, type } 已归一去重）。
 export function i_readProjectDirs(dataDir) {
   const text = dataDir ? f_readCatalogText(dataDir) : null;
   if (text === null) {
@@ -340,7 +339,6 @@ export function i_projectDirsCatalog(dataDir, root, swiftConfig = null) {
   const eslint = i_lintConfigDirValues(root);
   const f_dirEntry = (dir) => (dir ? [{ path: dir, type: 'dir' }] : []);
   const defaults = {
-    allCode: { entries: [], match: null },
     tests: { entries: eslint.present ? f_dirEntry(eslint.testDir) : [], match: null },
     build: { entries: eslint.present ? f_dirEntry(eslint.buildToolDir) : [], match: null },
     ui: { entries: eslint.present ? f_dirEntry(eslint.browserDir) : [], match: null },
@@ -358,7 +356,7 @@ export function i_projectDirsCatalog(dataDir, root, swiftConfig = null) {
 }
 
 // 内部：单路径匹配分类键（统一优先级，SPEC-06 / design 第 5 节）：手动条目整体优先于默认
-// 规则；同级内文件条目（精确相等）优先于目录条目，多条目录条目命中取路径最长（同长按八
+// 规则；同级内文件条目（精确相等）优先于目录条目，多条目录条目命中取路径最长（同长按七
 // 分类固定顺序取先者）；默认行文件类按谓词或清单命中；全不命中返回 null。catalog 为
 // i_projectDirsCatalog 的返回。
 export function i_matchProjectDir(catalog, relPath) {
@@ -401,7 +399,7 @@ export function i_matchProjectDir(catalog, relPath) {
 
 // 内部：设置面板「项目目录」读取数据（GET /api/project-dirs 的数据层）：eslint 识别结果
 //（present + 四键值，未显式写的取插件工厂缺省值：测试目录默认 scripts/tests、其余为空）、
-// 八分类行（readonly = 有 eslint 且属四项目录类；defaults 为文件类默认行；对外接口文件带
+// 七分类行（readonly = 有 eslint 且属四项目录类；defaults 为文件类默认行；对外接口文件带
 // defaultsNote）与迁移标记。swiftConfig 同 i_projectDirsCatalog（面板数据层按调用方注入的
 // SwiftPM 清单事实并入配置默认行）。只读现算，不写 catalog。
 export function i_projectDirsView(dataDir, root, swiftConfig = null) {

@@ -7889,7 +7889,7 @@ function f_taskSettingsAreaHtml() {
   return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_litenviModeSettingsHtml();
 }
 
-// 「项目目录」面板：面板级标题区（REQ-20261224-003 引入）+ 分类目录八行表（REQ-20261221-004
+// 「项目目录」面板：面板级标题区（REQ-20261224-003 引入）+ 分类目录七行表（REQ-20261221-004
 // SPEC-01～04、09，f_pdSectionHtml）+「受保护路径」只读分区迁入（REQ-20261220-004 引入、
 // REQ-20261224-003 SPEC-03 迁入，展示与数据面不变；调整保护范围仍走仓库内编辑清单文件 +
 // git 流程）。打开设置页恰读取一次（003 SPEC-02）：任务设置仍在加载的阶段一只渲染分区壳
@@ -8022,7 +8022,7 @@ function f_testRunnerSettingsHtml() {
 }
 
 /* ---------- 设置「项目目录」分区（REQ-20261221-004 SPEC-01 ～ SPEC-05 / SPEC-09） ----------
-   分类目录的唯一维护入口：面板按八行固定顺序展示分类表（目录条目显示「目录/*」、文件条目
+   分类目录的唯一维护入口：面板按七行固定顺序展示分类表（目录条目显示「目录/*」、文件条目
    显示具体路径），文件类三行分默认行（服务端现算、不可改）与手动行（可增删）两行。添加、
    删除都只是未保存的更改，点「保存」才落盘（POST /api/project-dirs/save 整份草稿提交，服务
    端校验跨分类重复与路径），点「取消」回到上次保存的样子；页签「移出」与面板 × 走同一
@@ -8030,10 +8030,10 @@ function f_testRunnerSettingsHtml() {
    有 eslint.config.mjs 时四项目录类只读且取值来自该文件（SPEC-04）。数据随面板加载异步取：
    加载中显示占位、失败显示原因与「重试」，不阻塞面板其他分区。 */
 
-// 八个分类（与服务端八行固定顺序、project-dirs-store 分类表同源）。
-const PD_CATEGORIES = [['allCode', '所有代码'], ['tests', '测试代码'], ['build', '构建代码'], ['ui', '界面代码'], ['skills', 'SKILLS 文件'], ['config', '配置文件'], ['docs', '产品使用文档'], ['api', '对外接口文件']];
-// 目录类五行：添加弹窗默认选中「按目录」，条目渲染为「路径/*」形态。
-const PD_DIR_CATEGORIES = new Set(['allCode', 'tests', 'build', 'ui', 'skills']);
+// 七个分类（与服务端七行固定顺序、project-dirs-store 分类表同源）。
+const PD_CATEGORIES = [['tests', '测试代码'], ['build', '构建代码'], ['ui', '界面代码'], ['skills', 'SKILLS 文件'], ['config', '配置文件'], ['docs', '产品使用文档'], ['api', '对外接口文件']];
+// 目录类四行：添加弹窗默认选中「按目录」，条目渲染为「路径/*」形态。
+const PD_DIR_CATEGORIES = new Set(['tests', 'build', 'ui', 'skills']);
 // 有 eslint.config.mjs 时只读的四项目录类（取值来自该文件）。
 const PD_ESLINT_READONLY = new Set(['tests', 'build', 'ui', 'skills']);
 
@@ -8042,7 +8042,7 @@ function f_pdState() {
   if (!state.pd) {
     state.pd = {
       project: null, seq: 0, loadPending: false, phase: 'loading', error: null,
-      data: null,          // GET /api/project-dirs 响应（eslint 识别 + 八分类行）
+      data: null,          // GET /api/project-dirs 响应（eslint 识别 + 七分类行）
       draft: null,         // 手动条目草稿 { <分类键>: [{ path, type }] }
       dirty: false,        // 草稿是否有未保存的更改（保存 / 取消后复位）
       status: '已加载设置',
@@ -8061,7 +8061,7 @@ window.addEventListener?.('atb:project-dirs-changed', () => {
   s.phase = 'loading';
 });
 
-// 从服务端响应取手动条目草稿（八键齐全的深拷贝，与展示数据解耦）。
+// 从服务端响应取手动条目草稿（七键齐全的深拷贝，与展示数据解耦）。
 function f_pdManualOf(data) {
   const manual = {};
   for (const [key] of PD_CATEGORIES) {
@@ -8145,7 +8145,7 @@ function f_pdDialogHtml(s) {
   </div>`;
 }
 
-// 分类目录表分区 HTML（加载中占位 / 失败重试 / 就绪三分态；就绪态含 eslint 提示、八行表与
+// 分类目录表分区 HTML（加载中占位 / 失败重试 / 就绪三分态；就绪态含 eslint 提示、七行表与
 // 保存栏）。标题与说明由面板级 f_projectDirsPanelHtml 提供，分区不再重复。分区不用 cx-config：
 // 「项目目录」面板内「受保护路径」分区（REQ-20261224-003 迁入）保留 cx-config 并被既有用例
 // 锁定为面板内唯一配置卡，本分区用专有类 project-dirs-settings 承载同一卡片样式（style.css
@@ -8163,7 +8163,7 @@ function f_pdSectionHtml() {
   const eslintPresent = s.data.eslint.present === true;
   const hint = eslintPresent
     ? '已读取 eslint.config.mjs：其中已声明的目录项（测试代码、构建代码、界面代码、SKILLS 文件）以该文件为准，这里只读；要改这些项，请编辑该文件；其余各行可以在下面修改或补充。'
-    : '未检测到 eslint.config.mjs：八行都可以在下面修改或补充。';
+    : '未检测到 eslint.config.mjs：七行都可以在下面修改或补充。';
   const rows = PD_CATEGORIES.map(([key, title]) => f_pdRowHtml(s, key, title)).join('');
   return `<section class="project-dirs-settings" aria-label="项目目录">
       <p class="pd-eslint-hint muted small" data-pd-eslint-hint role="note">${f_esc(hint)}</p>

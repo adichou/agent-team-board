@@ -4929,7 +4929,7 @@ dl.bld-beta-facts dd { margin: 0; }
 }
 .confirm-return-block.hidden { display: none; }
 
-/* 设置模块「项目目录」分区（REQ-20261221-004）：八行分类表、默认/手动两行、条目 × 与弹窗。
+/* 设置模块「项目目录」分区（REQ-20261221-004）：七行分类表、默认/手动两行、条目 × 与弹窗。
    容器沿用 ts-block / dep-toolbar 既有类；卡片样式经 project-dirs-settings 专有类与 .cx-config
    同组规则承载（面板内「受保护路径」分区保留 cx-config 且被既有用例锁定为面板唯一配置卡，
    见 app.js f_pdSectionHtml 注释）。 */
