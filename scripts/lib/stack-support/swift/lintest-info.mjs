@@ -507,6 +507,36 @@ function f_escapeRe(text) {
   return String(text ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// 私有（BUG-20261225-010）：V2 插件范围执行的逐用例摘要行（终端摘要 digestLines，atb-swift-lint
+// REQ-20261222-001 起）的状态解析——行形「筛选用例 <请求标识> → <规范标识>：passed|failed|
+// not-executed|not-found（任务 …，引擎 …，显示名 …）」。iOS xcodebuild 任务的逐用例结果经结果包
+// 取证后只以此形态向终端回显（无 ✔/✘ 原生行）。返回行内状态词形，非逐用例摘要行返回 null；
+// 「筛选用例定性：…」总行与「筛选用例整体定性 …」汇总行不带「：状态（」词形，不误命中。
+function f_swiftDigestStatusOf(line) {
+  const m = /筛选用例\s+\S.*[：:]\s*(passed|failed|not-executed|not-found)\s*（/.exec(String(line ?? ''));
+  return m ? m[1] : null;
+}
+
+// 私有（BUG-20261225-010）：该方法 failed 摘要行随附的断言信息——摘要行之后、下一条摘要行或
+// 非缩进行之前的首条「失败（assertion）：<断言信息>」缩进行内容（超 300 字符截断留「…」）；
+// 没有随附断言行返回 null。
+function f_swiftDigestAssertionOf(text, method) {
+  const lines = String(text ?? '').split('\n');
+  for (let at = 0; at < lines.length; at++) {
+    if (f_swiftDigestStatusOf(lines[at]) !== 'failed' || !lines[at].includes(method)) continue;
+    for (let k = at + 1; k < lines.length; k++) {
+      const line = lines[k];
+      if (!line.trim() || !/^\s/.test(line) || f_swiftDigestStatusOf(line)) break;
+      const m = /^失败（assertion）：\s*(.+?)\s*$/.exec(line.trim());
+      if (m) {
+        const message = m[1];
+        return message.length > 300 ? `${message.slice(0, 300)}…` : message;
+      }
+    }
+  }
+  return null;
+}
+
 // 内部：范围执行输出是否确认方法已执行（退出码 0 的放行前提，零匹配不假通过）：认该方法的
 // ✔/✘ 执行记录（方法名行内匹配，或中文显示名关联——BUG-20261222-005 口径不变）。REQ-20261222-003
 // SPEC-07 起移除 V2「正数轮次汇总放行」过渡分支：插件结果中没有该登记用例的执行记录时，不得以
@@ -518,6 +548,10 @@ function f_escapeRe(text) {
 //   ✘ Test "展示名" failed / ✘ Test "展示名" with N test cases failed
 // 「已执行」与「通过与否」解耦，失败由命令退出码表达；整行前缀精确比对，N 为正整数，
 // `✘ Test case … recorded an issue` 单条行不满足任何前缀、不误当整例执行确认。
+// BUG-20261225-010 起第三形态：插件逐用例摘要行（f_swiftDigestStatusOf）同样构成执行记录——
+// passed / failed 都算已执行（解耦口径不变，failed 也算已执行）；not-executed / not-found 是
+// 插件对请求的处理记录、不是已执行证据，不计（零匹配不假通过的既有口径不变）。方法名行内匹配，
+// 与 i_swiftCaseExecuted 同口径，不引入跨用例串认。
 export function i_swiftRangeExecuted(output, method, mode, displayName = null) {
   const text = String(output ?? '');
   if (i_swiftCaseExecuted(text, method)) return true;
@@ -529,7 +563,10 @@ export function i_swiftRangeExecuted(output, method, mode, displayName = null) {
     );
     if (text.split('\n').some((line) => summary.test(line.trimStart()))) return true;
   }
-  return false;
+  return text.split('\n').some((line) => {
+    const status = f_swiftDigestStatusOf(line);
+    return (status === 'passed' || status === 'failed') && line.includes(method);
+  });
 }
 
 // ---------- REQ-20261222-003 SPEC-08：五类结论分类（断言失败 / 编译失败 / 零匹配 / 部分未执行 / 插件能力缺失）----------
@@ -553,7 +590,8 @@ function f_categoryLabel(category) {
 
 // 内部（SPEC-08）：插件范围执行失败结论的五类分类——按输出形态归类（结构化结果字段随上游
 // atb-swift-lint REQ-20261222-001 契约定案后优先接入，当前按可观测输出判定）：
-//   · assertion 断言失败——输出有请求方法的 ✘ 执行记录（用例已执行且断言/测试失败）；
+//   · assertion 断言失败——输出有请求方法的 ✘ 执行记录或 failed 摘要行记录（用例已执行且
+//     断言/测试失败；BUG-20261225-010 起 detail 附摘要行随附断言信息，排查直接定位断言本身）；
 //   · capability 插件能力缺失——无用例记录且输出点名拒绝范围契约（Unknown option /
 //     unexpected argument / unrecognized / 点名 --filter 的参数拒绝），诊断注明所用命令；
 //   · build 编译失败——无用例记录且输出呈索引/构建阶段失败（error:/warning: 诊断词形 +
@@ -571,19 +609,30 @@ export function i_swiftRangeVerdict(output, { methods = [], displayNameOf = null
   const executed = (name) => i_swiftRangeExecuted(text, name, 'v2', displayNameOf ? displayNameOf(name) : null);
   const hit = names.filter(executed);
   const missing = names.filter((name) => !executed(name));
-  // 断言失败：请求方法里有 ✘ 执行记录（方法名或中文显示名关联）——用例已执行且断言/测试失败。
+  // 断言失败：请求方法里有 ✘ 执行记录（方法名或中文显示名关联）或 failed 摘要行记录
+  //（BUG-20261225-010）——用例已执行且断言/测试失败。
   const failedRecorded = hit.filter((name) => {
     const display = displayNameOf ? displayNameOf(name) : null;
     return text.split('\n').some((line) => {
       if (/^\s*✘/.test(line) && line.includes(name)) return true;
-      return Boolean(display) && line.trimStart().startsWith(`✘ Test "${display}" failed`);
+      if (Boolean(display) && line.trimStart().startsWith(`✘ Test "${display}" failed`)) return true;
+      return f_swiftDigestStatusOf(line) === 'failed' && line.includes(name);
     });
   });
   if (failedRecorded.length) {
-    return { category: 'assertion', label: f_categoryLabel('assertion'), detail: `用例 ${failedRecorded.join('、')} 已执行且断言/测试失败` };
+    // BUG-20261225-010：detail 附摘要行随附的断言信息（如 Caught error: .deliveryTimedOut(…)），
+    // 排查可直接定位断言本身；单一失败用例不重复点名，多个失败用例逐个冠名区分。
+    const assertionParts = failedRecorded.map((name) => {
+      const message = f_swiftDigestAssertionOf(text, name);
+      return message ? (failedRecorded.length > 1 ? `${name}：${message}` : message) : null;
+    }).filter(Boolean);
+    const assertionText = assertionParts.length ? `；断言信息：${assertionParts.join('；')}` : '';
+    return { category: 'assertion', label: f_categoryLabel('assertion'), detail: `用例 ${failedRecorded.join('、')} 已执行且断言/测试失败${assertionText}` };
   }
   if (!hit.length) {
     // 无任何请求方法的执行记录：先判插件能力缺失（拒绝范围契约），再判编译失败，其余零匹配。
+    // BUG-20261225-010：有 passed/failed 摘要行记录的方法已在 hit 里、不再落入本分支——用例已
+    // 执行的输出不再因构建进度与「error: 测试任务 …」汇总词形被误归编译失败。
     const rejected = /unknown option|unexpected argument|unrecognized|unsupported|does not support/i.test(text)
       || (/--filter/.test(text) && /\berror\b|不支持|无法|invalid|reject/i.test(text));
     if (rejected) {
