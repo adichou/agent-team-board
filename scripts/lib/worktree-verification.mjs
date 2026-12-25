@@ -692,6 +692,8 @@ function f_timeoutVerdict(entry) {
 // REQ-20261224-005：批量调用条目（带 --filter-result-json）的失败结论改按结构化结果逐方法核对
 //（SPEC-02，f_swiftBatchVerdictOf：失败 / 缺失 / 歧义逐方法点名，文件不可用且非零退出时既有五类
 // 分类优先）；批量补记的结论条目（synthetic）直接取其结论文本。
+// BUG-20261224-007 合并 REQ-20261224-005：收口摘要里逐方法条目改走 f_swiftCloseoutGroups 聚合
+// 分组，本函数在收口摘要处只服务批量调用相关条目（原条目 / 补记结论）的结构化结论。
 function f_swiftFailureVerdict(entry) {
   const args = Array.isArray(entry.args) ? entry.args : [];
   if (entry.synthetic) return String(entry.stderr || '').trim() || '批量调用结构化结果逐方法核对失败';
@@ -713,9 +715,75 @@ function f_swiftFailureVerdict(entry) {
     + `${original ? `：${String(original).slice(-400)}` : ''}`;
 }
 
+// 私有（BUG-20261224-007）：批量调用相关条目判定——批量原条目（带 --filter-result-json 实参）与
+// 批量补记的结论条目（synthetic）由 f_swiftFailureVerdict 生成结构化结论（逐方法点名确切标识，
+// 通过方法不得误列进失败类别），不并入逐方法聚合分组；被拒批量调用回退留痕条目退出码 0，
+// 不会进入失败集合。
+function f_swiftBatchEntryOf(entry) {
+  return entry.synthetic === true
+    || (Array.isArray(entry.args) && entry.args.includes('--filter-result-json'));
+}
+
+// 私有（BUG-20261224-007）：swift 收口失败条目的展示分类——五类判定沿用 i_swiftRangeVerdict，
+// 零匹配在收口摘要与确认详情里称「筛选零匹配」（与补记原因、EXPECT-01/02 口径一致），其余类别
+// 名称不变（构建失败、用例失败等既有分类保留）。
+function f_swiftCloseoutLabel(verdict) {
+  return verdict.category === 'zero-match' ? '筛选零匹配' : verdict.label;
+}
+
+// 私有（BUG-20261224-007）：swift 收口失败的聚合分类——同一阶段的全部逐方法 swift 失败记录
+//（批量调用相关条目除外，见 f_swiftBatchEntryOf）逐条归类再分组计数，不再只取首条（首条编译
+// 失败会遮住后续零匹配，即本单修复的缺陷）。标识从 --filter 实参取完整筛选参数（目标.类型链/
+// 方法），不从截断的命令标签反推；同阶段重复标识只计一次。旧插件输出的明确零匹配文本
+//（No matching test cases were run）在构建/未知形态前优先按零匹配归类；断言失败 / 部分未执行 /
+// 插件能力缺失的既有判定优先级更高，不被该文本改写。
+function f_swiftCloseoutGroups(entries) {
+  const groups = [];
+  const byLabel = new Map();
+  for (const entry of entries) {
+    const args = Array.isArray(entry.args) ? entry.args : [];
+    const at = args.indexOf('--filter');
+    const filterArg = at >= 0 ? String(args[at + 1] ?? '') : '';
+    const method = filterArg ? filterArg.split('/').pop().split('.').pop() : '';
+    const output = `${entry.stdout}\n${entry.stderr}`;
+    const verdict = i_swiftRangeVerdict(output, {
+      methods: method ? [method] : [],
+      commandText: i_swiftLabel(args),
+    });
+    const explicitZeroMatch = /no matching test cases were run/i.test(output)
+      && ['build', 'zero-match'].includes(verdict.category);
+    const label = explicitZeroMatch ? '筛选零匹配' : f_swiftCloseoutLabel(verdict);
+    const identifier = filterArg || i_swiftLabel(args);
+    let group = byLabel.get(label);
+    if (!group) {
+      group = { label, ids: [], seen: new Set(), detail: label === '筛选零匹配' ? '' : verdict.detail };
+      byLabel.set(label, group);
+      groups.push(group);
+    }
+    if (!group.seen.has(identifier)) {
+      group.seen.add(identifier);
+      group.ids.push(identifier);
+    }
+  }
+  return groups;
+}
+
+// 私有（BUG-20261224-007）：聚合分类的摘要渲染——每类「分类 N 条」先行（受限预览至少显示
+// 总数），完整标识逐行列出；空间不足时只保留计数头并注明完整清单的查看入口（待人工确认详情
+// 的原因区读完整原因）。
+function f_renderSwiftCloseout(groups, limit) {
+  const head = group => `${group.label} ${group.ids.length} 条${group.detail ? `（${group.detail}）` : ''}`;
+  const full = groups.map(group => (group.ids.length ? `${head(group)}：\n${group.ids.join('\n')}` : head(group))).join('\n');
+  if ([...full].length <= limit) return full;
+  const heads = `${groups.map(head).join('；')}\n（完整标识清单见待人工确认详情）`;
+  if ([...heads].length <= limit) return heads;
+  return [...heads].slice(0, Math.max(0, limit)).join('');
+}
+
 // 内部：短原因优先保留用例，完整原因另附标准错误输出。任何用例红灯都算合回前验证失败。
-// REQ-20261222-003 SPEC-08：swift 条目的失败结论按五类分类（f_swiftFailureVerdict），node
-// 条目行为不变。
+// REQ-20261222-003 SPEC-08：swift 条目的失败结论按五类分类；BUG-20261224-007 起同一阶段全部
+// 逐方法 swift 失败记录聚合分类列出（不再只取首条），批量调用条目与批量补记结论条目
+//（REQ-20261224-005）按结构化结论列出，node 条目行为不变。
 export function i_closeoutFailure(entries, limit = Infinity) {
   const failed = entries.filter(entry => entry.exitCode !== 0);
   if (!failed.length) return null;
@@ -725,10 +793,27 @@ export function i_closeoutFailure(entries, limit = Infinity) {
     const extra = failed.map(entry => entry.stderr.trim()).filter(Boolean).join('\n');
     return limit === Infinity && extra ? `${summary}\n附：${extra}` : summary;
   }
+  const timeout = failed.map(f_timeoutVerdict).find(Boolean);
+  if (timeout) return timeout;
+  const swiftFailed = failed.filter(entry => entry.command === 'swift');
+  if (swiftFailed.length) {
+    // REQ-20261224-005：批量调用条目与批量补记结论条目走 f_swiftFailureVerdict 的结构化结论
+    //（逐方法点名确切标识，通过方法不误列进失败类别）；BUG-20261224-007：其余逐方法条目按
+    // 全部失败记录聚合分类（首条编译失败不再遮住后续零匹配）。
+    const batchEntries = swiftFailed.filter(f_swiftBatchEntryOf);
+    const perMethod = swiftFailed.filter(entry => !f_swiftBatchEntryOf(entry));
+    const summary = [
+      perMethod.length ? f_renderSwiftCloseout(f_swiftCloseoutGroups(perMethod), limit) : '',
+      ...batchEntries.map(f_swiftFailureVerdict),
+    ].filter(Boolean).join('\n');
+    // 同阶段还有非 Swift 失败（如 Node/TS 用例进程异常退出、无 TAP 失败明细可提取）时原文随后
+    // 附上，不因 Swift 聚合丢失；受限预览放不下时省略（完整原因里仍带）。
+    const extra = failed.filter(entry => entry.command !== 'swift')
+      .map(entry => [entry.error, entry.stderr.trim(), entry.stdout.trim(), `退出码 ${entry.exitCode ?? '无'}`].find(Boolean))
+      .filter(Boolean).join('\n');
+    return limit === Infinity && extra ? `${summary}\n附：${extra}` : summary;
+  }
   const [first] = failed;
-  const verdict = f_timeoutVerdict(first);
-  if (verdict) return verdict;
-  if (first.command === 'swift') return f_swiftFailureVerdict(first);
   return [first.error, first.stderr.trim(), first.stdout.trim(), `退出码 ${first.exitCode ?? '无'}`].find(Boolean);
 }
 

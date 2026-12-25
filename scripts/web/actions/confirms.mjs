@@ -154,6 +154,24 @@ function f_classifySuspendReason(text, lockProbe, staleLockCleared) {
       hint: '查看失败用例和完整输出，修复后重新核验。',
     };
   }
+  // BUG-20261224-007：Swift 收口失败聚合分类（编译失败 / 断言失败 / 筛选零匹配等五类计数头，
+  // 同一阶段全部失败记录聚合列出）——结论条按类别给出数量，只有零匹配时不因构建进度误报
+  // 编译失败；完整标识清单由详情原因区按完整原因逐行展示。causeParts 逐类拆开，供界面按
+  // 整词节点命中翻译词条。
+  const headLine = raw.split('\n', 1)[0] || '';
+  if (/^(?:自动提交失败：)?(?:合回前验证失败：|已合回，复验失败：)?(?:编译失败|断言失败|筛选零匹配|部分未执行|插件能力缺失)\s+\d+\s+条/u.test(headLine)) {
+    const parts = [...headLine.matchAll(/(编译失败|断言失败|筛选零匹配|部分未执行|插件能力缺失)\s+(\d+)\s+条/gu)]
+      .map(([, label, count]) => `${label} ${count} 条`);
+    const zeroOnly = parts.length === 1 && parts[0].startsWith('筛选零匹配');
+    return {
+      kind: 'swift-closeout',
+      cause: parts.join(' · '),
+      causeParts: parts,
+      hint: zeroOnly
+        ? '登记的 Swift 用例筛选没有匹配到执行记录：核对测试目标与方法名登记后重新上报，或交回分析修订用例。'
+        : '按各失败类别处理后重新上报；完整标识清单在详情原因区逐行列出。',
+    };
+  }
   // BUG-20261212-011 误提交的依赖软链接挡住合回：合回前验证对「不是常规文件」的路径
   // 直接抛错（scripts/lib/worktree.mjs），必须先在工作区移除该软链接再重试，反复重试无效。
   if (/不是可安全回带的常规文件：[\s\S]*[\\/]node_modules\s*$/u.test(raw)) {

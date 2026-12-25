@@ -2765,10 +2765,15 @@ function f_confirmKindChip(c) {
 
 // BUG-20260915-004 归类结论条（琥珀条，默认展示层）：归类输入优先 error.full（完整原始
 // stderr）→ error.summary → reason；侧拉面板的完整输出折叠区由 Git 失败错误块提供，不重复。
+// BUG-20261224-007：Swift 收口聚合的结论按类别拆成独立节点（causeParts）——每类「分类 N 条」
+// 各自整词命中翻译词条；单一类别与旧记录沿用整段 cause，渲染结果视觉不变。
 function f_confirmClassifyBarHtml(c) {
   const { classification: cls } = f_applicationActions().app.confirmReasonModel(c);
   if (!cls) return '';
-  return `<p class="confirm-classify k-${f_esc(cls.kind)}"><span class="cls-mark" aria-hidden="true">⚠ </span><span class="cls-cause">${f_esc(cls.cause)}</span><span class="cls-hint">${f_esc(cls.hint)}</span></p>`;
+  const causeHtml = Array.isArray(cls.causeParts) && cls.causeParts.length
+    ? cls.causeParts.map((part) => `<span class="cls-cause-part">${f_esc(part)}</span>`).join('<span class="cls-cause-sep"> · </span>')
+    : f_esc(cls.cause);
+  return `<p class="confirm-classify k-${f_esc(cls.kind)}"><span class="cls-mark" aria-hidden="true">⚠ </span><span class="cls-cause">${causeHtml}</span><span class="cls-hint">${f_esc(cls.hint)}</span></p>`;
 }
 
 // BUG-20260915-004 挂起原因分层块（任务页卡片 / 队列横幅共用）：默认一行归类结论 +
@@ -3116,10 +3121,16 @@ function f_renderConfirmForm(d) {
         <table class="confirm-files"><thead><tr><th>文件</th><th>变更</th><th>状态</th><th>差异</th><th>归属处理</th></tr></thead><tbody>${undet.map((f) => fileRow(f, true)).join('')}</tbody></table>` : '';
       filesHtml = ownTable + undetTable;
     }
+    // BUG-20261224-007：Swift 收口失败的详情呈现——完整标识清单常超短原因预算（200 字），原因区
+    // 改用完整原因渲染（分类计数头 + 逐行完整标识，每条只显示一次）；错误块省去会重复标识的摘要
+    // 行，原始输出仍保留在下方可展开区域。其余挂起维持短原因与既有错误块。
+    const swiftCloseout = Boolean(d.error)
+      && f_applicationActions().app.confirmReasonModel(d).classification?.kind === 'swift-closeout';
+    const reasonText = swiftCloseout && d.error.full ? d.error.full : (d.reason || '');
     // Git 失败错误区：摘要 + 可折叠全文 + 复制；历史截断错误（无全文）明确说明信息不足。
     const errBlock = d.error ? `
       <div class="confirm-err-block" role="alert">
-        <p class="confirm-err-summary">Git 失败摘要：${f_esc(d.error.summary || '（无摘要）')}</p>
+        ${swiftCloseout ? '' : `<p class="confirm-err-summary">Git 失败摘要：${f_esc(d.error.summary || '（无摘要）')}</p>`}
         ${d.error.full ? `
           <details class="confirm-err-full"><summary>完整错误（点击展开 · 原始输出保留用于诊断）</summary><pre>${f_esc(d.error.full)}</pre></details>
           <div class="confirm-err-actions"><button type="button" class="btn small" id="confirmCopyErrBtn">复制完整错误</button><span class="muted small">摘要可折叠，全文可展开 / 复制</span></div>`
@@ -3142,7 +3153,7 @@ function f_renderConfirmForm(d) {
     // 身份稳定），视觉位置保持处理说明下方、按钮区上方。
     form.innerHTML = `
       ${d.error ? f_confirmClassifyBarHtml(d) : ''}
-      <p class="confirm-reason">${f_esc(d.reason || '')}${d.legacy ? '（历史账本恢复）' : ''}</p>
+      <p class="confirm-reason">${f_esc(reasonText)}${d.legacy ? '（历史账本恢复）' : ''}</p>
       <p class="confirm-counts">${countsLine}</p>
       ${errBlock}
       ${filesHtml}

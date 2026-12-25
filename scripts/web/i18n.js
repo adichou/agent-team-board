@@ -1086,6 +1086,10 @@ const EN = {
   '「重新核验」或「确认并继续」即可重试补交': '"Re-verify" or "Confirm & continue" retries the supplement commit',
   '关联用例未通过': 'Related tests failed',
   '查看失败用例和完整输出，修复后重新核验。': 'Review the failed tests and full output, then recheck after fixing the failures.',
+  // BUG-20261224-007 挂起原因归类新增 Swift 收口聚合类：各类计数（动态插值）见 EN_DYNAMIC；
+  // 结论与指引整句在此精确命中
+  '登记的 Swift 用例筛选没有匹配到执行记录：核对测试目标与方法名登记后重新上报，或交回分析修订用例。': 'The registered Swift test case filter matched no execution record: check the test target and method name registration and report again, or return the item to analysis for case revision.',
+  '按各失败类别处理后重新上报；完整标识清单在详情原因区逐行列出。': 'Handle each failure class and report again; the full identifier list is shown line by line in the detail reason area.',
   '原因未知（未匹配已知失败归类）': 'Cause unknown (no known failure class matched)',
   '展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起': 'Expand the full raw output and judge by the scene, then Re-verify / Confirm & continue / Keep suspended',
   // BUG-20261013-001 挂起原因归类按失败形态细分：权限/身份类与残留锁（重试无效，红色警示，
@@ -2603,6 +2607,13 @@ const EN_DYNAMIC = {
   // BUG-20261212-012 确认面板挂起原因归类「非常规文件」类：带路径插值的归类结论整句
   //（路径是 Git 原因数据，原样透传不翻译；处理指引的静态整句见上方 EN 词典）
   '工作区存在无法按内容回带的非常规文件（软链接/目录）：◇': 'Workspace contains a non-regular file (symlink/directory) that cannot be carried back by content: $1',
+  // BUG-20261224-007 确认面板挂起原因归类「Swift 收口聚合」类：逐类「分类 N 条」计数插值
+  //（界面按类别拆节点各自命中；五类名称沿用 Swift 验证记录既有口径，零匹配在收口摘要称筛选零匹配）
+  '编译失败 ◇ 条': 'Build failure: $1',
+  '断言失败 ◇ 条': 'Assertion failure: $1',
+  '筛选零匹配 ◇ 条': 'Swift filter zero-match: $1',
+  '部分未执行 ◇ 条': 'Partially executed: $1',
+  '插件能力缺失 ◇ 条': 'Plugin capability missing: $1',
   // BUG-20261129-008：重新复验确认框里带提交号的两行
   // REQ-20261206-001 强制收尾：确认框的身份行、字数、成功提示，与运行记录的人工收尾标注
   '条目：◇ · 运行：◇ · 占用者：◇': 'Item: $1 · Run: $2 · Owner: $3',
