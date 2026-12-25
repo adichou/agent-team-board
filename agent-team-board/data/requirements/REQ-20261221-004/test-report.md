@@ -106,8 +106,54 @@ ok 1 - SC-03 无变更时说明如实表述
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T04:28:08.029Z · /Users/adichou/Documents/src/agent-team-board · 4a31c4a9bc6c83fcf3ae1ab87767a2cd4cb1cc8a · `node --test --test-name-pattern ^(?:SC-01 项目目录导航与八行分类表|SC-02 条目显示形态与默认手动两行|SC-03 保存才生效与取消回滚|SC-04 添加弹窗模式与路径校验|SC-05 eslint 配置优先与只读行|SC-06 跨分类重复被拒与范围重叠允许)$ scripts/tests/ui/setting/project-dirs-panel-req-20261221-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 项目目录导航与八行分类表
+ok 2 - SC-02 条目显示形态与默认手动两行
+ok 3 - SC-03 保存才生效与取消回滚
+ok 4 - SC-04 添加弹窗模式与路径校验
+ok 5 - SC-05 eslint 配置优先与只读行
+ok 6 - SC-06 跨分类重复被拒与范围重叠允许
+````
+
+- 2026-12-25T04:28:12.075Z · /Users/adichou/Documents/src/agent-team-board · 4a31c4a9bc6c83fcf3ae1ab87767a2cd4cb1cc8a · `node --test --test-name-pattern ^(?:SC-07 旧数据首读迁移一次且旧文件保留|SC-08 任务流程面板移除分区与测试目录输入框)$ scripts/tests/ui/setting/project-dirs-migration-req-20261221-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-07 旧数据首读迁移一次且旧文件保留
+ok 2 - SC-08 任务流程面板移除分区与测试目录输入框
+````
+
+- 2026-12-25T04:28:13.999Z · /Users/adichou/Documents/src/agent-team-board · 4a31c4a9bc6c83fcf3ae1ab87767a2cd4cb1cc8a · `node --test --test-name-pattern ^(?:SC-14 旧任务设置测试目录不再是来源|SC-12 检视五检查项按条目映射且未命中走现有规则|SC-13 设置保存后检视按新条目分类)$ scripts/tests/ui/requirements/project-dirs-review-req-20261221-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-12 检视五检查项按条目映射且未命中走现有规则
+ok 2 - SC-13 设置保存后检视按新条目分类
+ok 3 - SC-14 旧任务设置测试目录不再是来源
+````
+
+- 2026-12-25T04:28:16.586Z · /Users/adichou/Documents/src/agent-team-board · 4a31c4a9bc6c83fcf3ae1ab87767a2cd4cb1cc8a · `node --test --test-name-pattern ^(?:SC-09 页签四组按条目归组且测试代码不列入候选|SC-10 文件条目优先与目录最长匹配|SC-11 设置保存同步页签且页签移出回写存储)$ scripts/tests/ui/build/project-dirs-release-diff-req-20261221-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-09 页签四组按条目归组且测试代码不列入候选
+ok 2 - SC-10 文件条目优先与目录最长匹配
+ok 3 - SC-11 设置保存同步页签且页签移出回写存储
+````
+
+- 2026-12-25T04:28:19.407Z · /Users/adichou/Documents/src/agent-team-board · 4a31c4a9bc6c83fcf3ae1ab87767a2cd4cb1cc8a · `node --test --test-name-pattern ^(?:SC-01 提示词清单带手动条目归类且与页签一致|SC-02 已发布版本提示词同样带手动条目归类)$ scripts/tests/ui/build/release-diff-prompt-declares-bug-20261221-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 提示词清单带手动条目归类且与页签一致
+ok 2 - SC-02 已发布版本提示词同样带手动条目归类
+````
+
+- 2026-12-25T04:28:21.039Z · /Users/adichou/Documents/src/agent-team-board · 4a31c4a9bc6c83fcf3ae1ab87767a2cd4cb1cc8a · `node --test --test-name-pattern ^(?:SC-03 无变更时说明如实表述)$ scripts/tests/ui/build/release-check-diff-coverage-bug-20261220-015.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 无变更时说明如实表述
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261221-004/1798172754755-778a52ef`。
