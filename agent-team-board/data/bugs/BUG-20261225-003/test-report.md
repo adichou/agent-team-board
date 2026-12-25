@@ -32,8 +32,14 @@ ok 2 - SC-02 断言失败被拒原因保留用例名与断言错误详情
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T04:53:23.107Z · /Users/adichou/Documents/src/agent-team-board · 77200b8b0aecc282fcf6470e3280df5cd0a9b515 · `node --test --test-name-pattern ^(?:SC-01 编译失败被拒原因分类编译失败且含编译错误输出|SC-02 断言失败被拒原因保留用例名与断言错误详情)$ scripts/tests/bin/tasks/swift-closeout-bug-20261225-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 编译失败被拒原因分类编译失败且含编译错误输出
+ok 2 - SC-02 断言失败被拒原因保留用例名与断言错误详情
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261225-003/1798174288693-602d9b5c`。
