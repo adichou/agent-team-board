@@ -598,3 +598,41 @@ test('SC-02 CLI 合回识别长输出末尾的登记方法', async function test
   assert.deepEqual(f_filterArgsOf(f_pluginRangeCalls(swiftCalls)), [f_EXPECTED_ARG, f_EXPECTED_ARG],
     '合回前验证与合回后复验均应执行已登记 Swift 方法');
 });
+
+/**
+ * 场景：Swift 合回前验证的编译失败与多条零匹配同轮发生。
+ * 输入：使用真实 loop 合回，批量调用槽装配为旧插件参数拒绝（REQ-20261224-005 起先试批量调用，
+ * 明确拒绝后回退既有逐方法路径——本单的混合失败场景即逐方法路径），回退后首个方法的 Swift 命令
+ * 返回构建错误，另外两个返回零用例及构建进度。
+ * 预期：阻断合回，CLI 结果分别列出编译失败与零匹配，且完整列出两个零匹配筛选标识。
+ * 单号：BUG-20261224-007；夹具装配修订登记：REQ-20261224-005（先试批量、旧插件拒绝回退逐方法）。
+ */
+test('Swift 合回 CLI 分别列出编译失败及后续零匹配', async function testMergebackListsMixedSwiftFailures(t) {
+  const build = 'testFirstBuildFailure';
+  const missing = ['testCopy', 'testMove'];
+  const methods = [build, ...missing];
+  const { agent, swiftCalls } = f_loopWorld(t, {
+    root: f_prepareRoots(t, 1, 'atb-swift-mixed-')[0],
+    packageSwift: f_MANIFEST_BOTH,
+    seedFiles: [[f_SWIFT_FILE, f_swiftSample(f_SUITE, methods)]],
+    slots: {
+      batch: { status: 1, stdout: '', stderr: 'error: Unknown option --filter-result-json（样例旧版插件不支持批量筛选）\n' },
+      range: f_rangeByArg((method) => method === build
+        ? { status: 1, stdout: 'Building for debugging...\n', stderr: 'error: compilation terminated\n' }
+        : { status: 0, stdout: 'Building for debugging...\n✔ Test run with 0 tests passed after 0.001 seconds\n', stderr: '' }),
+    },
+  });
+  const docs = f_itemDocs(methods.map((method) => f_ref(f_SWIFT_FILE, method)));
+  const { claim } = await f_reportCycle(agent, 'w1', [['README.md', docs.readme], ['test-cases.md', docs.cases]]);
+  assert.ok(claim, '前置：模拟条目应成功领取和上报');
+  const merge = await f_mergeback(agent);
+  const identifiers = missing.map((method) => `${f_TARGET}.${f_SUITE}/${method}`);
+  assert.ok(identifiers.every((identifier) => f_filterArgsOf(swiftCalls).includes(identifier)), '前置：零匹配用例都应实际发起范围核验');
+  assert.equal(merge.merged, 0, '同轮 Swift 核验失败应继续阻断合回');
+  const verdict = JSON.stringify(merge.results);
+  assert.match(verdict, /编译失败/, `应保留真实编译失败分类：${verdict}`);
+  assert.match(verdict, /筛选零匹配/, `首条编译失败不应遮住零匹配类别：${verdict}`);
+  for (const identifier of identifiers) {
+    assert.ok(verdict.includes(identifier), `CLI 应显示完整零匹配标识 ${identifier}：${verdict}`);
+  }
+});
