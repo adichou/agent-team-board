@@ -71,6 +71,11 @@ function f_ensureHookFixture() {
     // swift/lintest-info 再相对导入 ../../code-scan.mjs（BUG-20261221-011 引入）；该模块
     // 自身无任何导入是叶子，补一项即闭合闭包（BUG-20261222-001 / BUG-20261222-006 / BUG-20261222-011）。
     'scripts/lib/code-scan.mjs',
+    // commit-store 再相对导入 ./project-dirs-store.mjs（REQ-20261221-004 提交 4a31c4a9b 引入）；
+    // 该模块内部再相对导入 ./config-scope.mjs 叶子与清单内已有的 core-base、js/lintest-info，
+    // 补两项即闭合闭包（BUG-20261225-005 复发记录：清单漏拷致 bin/agent 29 例拦截类用例失真）。
+    'scripts/lib/project-dirs-store.mjs',
+    'scripts/lib/config-scope.mjs',
   ];
   for (const rel of MODULE_COPIES) {
     const dest = path.join(pluginRoot, rel);
