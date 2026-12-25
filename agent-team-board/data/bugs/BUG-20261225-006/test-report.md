@@ -31,8 +31,13 @@ ok 1 - BUG-20261225-006 受影响文件清单条目全部真实存在
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T06:09:13.931Z · /Users/adichou/Documents/src/agent-team-board · 9c8203edcce09ed4f6234916bdc316a353291528 · `node --test --test-name-pattern ^(?:BUG-20261225-006 受影响文件清单条目全部真实存在)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - BUG-20261225-006 受影响文件清单条目全部真实存在
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261225-006/1798178847209-ad96b887`。
