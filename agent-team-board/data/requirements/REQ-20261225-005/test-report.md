@@ -77,8 +77,38 @@ ok 1 - SC-09 页签四组按条目归组且测试代码不列入候选
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T08:09:14.467Z · /Users/adichou/Documents/src/agent-team-board · 5e871b40d15a5c0406081d9bb500f887b8896648 · `node --test --test-name-pattern ^(?:SC-01 四字段全形态识别入口清单|SC-02 通配按实际文件展开且空展开不产条目|SC-03 扩展名白名单存在性与目录条目过滤|SC-04 默认行只读展示且旧说明句下线|SC-05 无入口三态说明句与手动添加照常可用|SC-06 默认与手动重复面板只显示一次且保存不拒|SC-07 英文界面说明句中英文同步)$ scripts/tests/ui/setting/project-dirs-api-defaults-req-20261225-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 四字段全形态识别入口清单
+ok 2 - SC-02 通配按实际文件展开且空展开不产条目
+ok 3 - SC-03 扩展名白名单存在性与目录条目过滤
+ok 4 - SC-04 默认行只读展示且旧说明句下线
+ok 5 - SC-05 无入口三态说明句与手动添加照常可用
+ok 6 - SC-06 默认与手动重复面板只显示一次且保存不拒
+ok 7 - SC-07 英文界面说明句中英文同步
+````
+
+- 2026-12-25T08:09:19.487Z · /Users/adichou/Documents/src/agent-team-board · 5e871b40d15a5c0406081d9bb500f887b8896648 · `node --test --test-name-pattern ^(?:SC-02 条目显示形态与默认手动两行)$ scripts/tests/ui/setting/project-dirs-panel-req-20261221-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 条目显示形态与默认手动两行
+````
+
+- 2026-12-25T08:09:21.128Z · /Users/adichou/Documents/src/agent-team-board · 5e871b40d15a5c0406081d9bb500f887b8896648 · `node --test --test-name-pattern ^(?:SC-08 清单对比按入口清单归组且手动条目照旧优先|SC-09 已发布版本按版本标签侧当时清单归组)$ scripts/tests/ui/build/release-diff-api-manifest-req-20261225-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-08 清单对比按入口清单归组且手动条目照旧优先
+ok 2 - SC-09 已发布版本按版本标签侧当时清单归组
+````
+
+- 2026-12-25T08:09:23.298Z · /Users/adichou/Documents/src/agent-team-board · 5e871b40d15a5c0406081d9bb500f887b8896648 · `node --test --test-name-pattern ^(?:SC-09 页签四组按条目归组且测试代码不列入候选)$ scripts/tests/ui/build/project-dirs-release-diff-req-20261221-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-09 页签四组按条目归组且测试代码不列入候选
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261225-005/1798186022597-e6fa3e0e`。
