@@ -1386,18 +1386,13 @@ const f_AFFECTED_FILES = [
   'scripts/tests/ui/build/release-check-auto-accept-req-20261218-013.test.mjs',
   'scripts/tests/ui/build/release-check-diff-coverage-bug-20261220-015.test.mjs',
   'scripts/tests/ui/build/release-devtest-debug-restore-bug-20261218-016.test.mjs',
-  'scripts/tests/ui/build/release-diff-add-files-req-20261216-018.test.mjs',
-  'scripts/tests/ui/build/release-diff-bug-20261216-018.test.mjs',
   'scripts/tests/ui/build/release-diff-config-scope-bug-20261217-024.test.mjs',
-  'scripts/tests/ui/build/release-diff-entry-move-req-20261220-009.test.mjs',
   'scripts/tests/ui/build/release-diff-layout-req-20261216-016.test.mjs',
   'scripts/tests/ui/build/release-diff-prompt-declares-bug-20261221-001.test.mjs',
   'scripts/tests/ui/build/release-diff-prompt-req-20261216-017.test.mjs',
   'scripts/tests/ui/build/release-diff-prompt-ui-req-20261216-017.test.mjs',
   'scripts/tests/ui/build/release-diff-released-bug-20261218-021.test.mjs',
   'scripts/tests/ui/build/release-diff-req-20261215-004.test.mjs',
-  'scripts/tests/ui/build/release-diff-rules-req-20261216-018.test.mjs',
-  'scripts/tests/ui/build/release-diff-wrapper-bin-bug-20261220-013.test.mjs',
   'scripts/tests/ui/build/release-info-tabs-req-20261215-004.test.mjs',
   'scripts/tests/ui/build/release-items-detail-req-20261216-015.test.mjs',
   'scripts/tests/ui/build/release-main-pack-install-bug-20261219-014.test.mjs',
@@ -1420,7 +1415,6 @@ const f_AFFECTED_FILES = [
   'scripts/tests/ui/requirements/code-changes-config-scope-bug-20261217-024.test.mjs',
   'scripts/tests/ui/requirements/coverage-copy-align-bug-20261127-003.test.mjs',
   'scripts/tests/ui/requirements/create-trace.test.mjs',
-  'scripts/tests/ui/requirements/declare-config-review-req-20261220-009.test.mjs',
   'scripts/tests/ui/requirements/detail-commit-req-20261130-005.test.mjs',
   'scripts/tests/ui/requirements/drawer-accepted-return-req-20261204-005.test.mjs',
   'scripts/tests/ui/requirements/drawer-tabs-row.test.mjs',
@@ -1460,7 +1454,6 @@ const f_AFFECTED_FILES = [
   'scripts/tests/ui/setting/dep-debug-off-link-bug-20261217-020.test.mjs',
   'scripts/tests/ui/setting/dep-debug-settings-req-20261216-004.test.mjs',
   'scripts/tests/ui/setting/i18n-toast.test.mjs',
-  'scripts/tests/ui/setting/release-diff-declare-settings-req-20261220-009.test.mjs',
   'scripts/tests/ui/setting/scheduled-release-req-20261210-013.test.mjs',
   'scripts/tests/ui/setting/settings.test.mjs',
   'scripts/tests/ui/site/disabled-controls.test.mjs',
@@ -1625,6 +1618,30 @@ test('REQ-20261215-007 SC-03 受影响文件用例注释全部四段式', async 
   // 预期：清单内全部用例四要素齐备、零缺项（现状缺项 → 红灯；整改后转绿）
   assert.equal(violations.length, 0, `还有 ${violations.length} 个用例缺四要素标注（前 8 条：${violations.slice(0, 8).join('；')}）`);
   // 配置读取证据：根配置真实产出以 error 接线测试注释规则（检查在位是本断言的前提）
+  assert.equal(config.some(block => block.rules?.['atb/no-missing-test-comment']), true, '根配置应接线测试注释规则（根配置真实读取证据）');
+});
+
+// ---------- BUG-20261225-006：镜像基线清单的陈旧条目守护（本轮新行为，当前红灯） ----------
+// REQ-20261221-004 的测试提交 8b662d95e 删除 7 个 release-diff / declare 存量测试文件时，未同步
+// 清理上方 f_AFFECTED_FILES，SC-03 对清单逐个 liteFs.readFileSync 遇到第一个缺失文件即以 ENOENT
+// 崩溃（用例没有跑到断言就失败，缺项统计也出不来）。本组用例把「清单条目指向的文件必须真实
+// 存在」固化为独立断言：清单混入陈旧条目时以断言失败点名全部缺失路径（先清清单再扩清单），
+// 清单合规后转绿；今后删除清单内文件时本用例红灯提示，不再由 SC-03 的 ENOENT 崩溃暴露同类问题。
+
+/** 场景：SC-03 的受影响文件清单（镜像基线）只登记真实存在的测试文件——清单混入已删除文件的
+ * 路径时，以断言失败点名全部陈旧条目，而不是让 SC-03 在 readFileSync 处以 ENOENT 崩溃。
+ * 输入：【文件】f_AFFECTED_FILES 清单条目逐个做仓库根相对路径的存在性检查（lite-fs 默认透传
+ *       原生，本用例不装 mock；只查存在性，不读文件内容、不做四要素扫描）。
+ * 预期：清单内每个条目在仓库中都真实存在（stale 为空数组）；存在陈旧条目时断言失败，诊断
+ *       消息列出全部缺失路径供清理。
+ * 单号：BUG-20261225-006 */
+test('BUG-20261225-006 受影响文件清单条目全部真实存在', function test_受影响文件清单条目全部真实存在() {
+  // 输入：清单条目逐个做真实存在性检查（只读存在性，不触发四要素扫描）
+  const stale = f_AFFECTED_FILES.filter((rel) => !liteFs.existsSync(path.join(f_REPO, rel)));
+  // 预期 1：清单没有指向已删除文件的陈旧条目（红灯时列出全部缺失路径，供清理清单参照）
+  assert.deepEqual(stale, [], `f_AFFECTED_FILES 含 ${stale.length} 条指向不存在文件的陈旧条目，先清理清单再登记新条目（缺失路径：${stale.join('、')}）`);
+  // 预期 2（配置读取证据）：根配置真实产出以 error 接线测试注释规则——清单守护的前提是清单
+  // 服务的四要素检查仍在位（与 SC-03 的接线断言同口径）
   assert.equal(config.some(block => block.rules?.['atb/no-missing-test-comment']), true, '根配置应接线测试注释规则（根配置真实读取证据）');
 });
 
