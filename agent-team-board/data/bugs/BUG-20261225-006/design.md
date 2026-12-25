@@ -4,22 +4,26 @@
 
 ## 引入来源（源单）
 
-本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+- 引入来源：REQ-20261221-004（设置新增「项目目录」分区统一管理分类路径；状态 merged，经 `atb list` 核验存在）。
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+引入提交：`8b662d95e`（test: 设置新增「项目目录」分区统一管理分类路径，发布清单对比与代码检视从该处读取 REQ-20261221-004，2026-12-25 12:28 +0800，与功能提交 4a31c4a9b 同批合回）。`git show 8b662d95e --stat` 显示该提交删除了 6 个测试文件：
 
-## 根因分析
+1. `scripts/tests/ui/build/release-diff-add-files-req-20261216-018.test.mjs`（-99 行）
+2. `scripts/tests/ui/build/release-diff-bug-20261216-018.test.mjs`（-233 行）
+3. `scripts/tests/ui/build/release-diff-entry-move-req-20261220-009.test.mjs`（-63 行）
+4. `scripts/tests/ui/build/release-diff-rules-req-20261216-018.test.mjs`（-578 行）
+5. `scripts/tests/ui/build/release-diff-wrapper-bin-bug-20261220-013.test.mjs`（-216 行）
+6. `scripts/tests/ui/setting/release-diff-declare-settings-req-20261220-009.test.mjs`（-203 行）
 
-## 方案
+### 证据链
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+1. `scripts/tests/config/eslint.config.test.mjs:1322` 起的 `f_AFFECTED_FILES` 数组仍逐条包含上述 6 个路径（现文件第 1389、1390、1392、1399、1400、1463 行）；6 个路径 `ls` 全部不存在。
+2. SC-03 用例（同文件 1609 行起）对 `f_AFFECTED_FILES` 逐个 `liteFs.readFileSync(path.join(f_REPO, rel), 'utf8')` 后跑四要素扫描——第一个缺失文件（按数组顺序为 release-diff-add-files-req-20261216-018）即抛 ENOENT，用例以 testCodeFailure 崩溃。
+3. 失败日志：`agent-team-board/runtime/dispatch/fulltest-2026-12-25T05-06-00-919Z.log` 行 5491（`not ok 1002`），错误消息与堆栈指向 `eslint.config.test.mjs:1616` 的 readFileSync。
+4. 主仓单跑 2 遍：均 `not ok 39 - REQ-20261215-007 SC-03 …`（40 pass / 1 fail），失败稳定。
+5. 时间线：上一轮（fulltest-2026-12-25T04-25-32-634Z.log，8b662d95e 合回前）全量无此失败；8b662d95e 合回后本轮出现。
+6. 排除项：4a31c4a9b（同批功能提交）不动该清单与这 6 个文件之外的测试文件；BUG-20261225-001/002/003 三个合回不触及 eslint.config.test.mjs（`git show --stat` 核对）。
 
-## 风险与边界
+### 修复落点
+
+`scripts/tests/config/eslint.config.test.mjs` f_AFFECTED_FILES 清理 6 条陈旧条目；是否把 REQ-20261221-004 新增用例纳入镜像基线由人工按该清单登记口径定；建议补「清单条目文件存在」前置断言防复发。
