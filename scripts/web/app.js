@@ -236,13 +236,14 @@ function f_renderModuleNav(health) {
   if (existing) existing.remove();
 }
 
-// 设置页「模块开关」面板（REQ-20261219-004）：发布模块开关一行项，勾选态如实反映当前生效值
+// 设置页「特性开关」面板（REQ-20261219-004 交付时名「模块开关」，BUG-20261225-004 改名）：
+// 发布模块开关一行项，勾选态如实反映当前生效值
 // （显式选择或模式默认）；说明文字标注默认口径。切换与失败回弹绑定见 f_bindModuleFlagSettings。
 function f_moduleFlagsSettingsHtml() {
   const checked = f_moduleFlagEnabled() ? ' checked' : '';
   return `
     <section class="cx-config module-flags">
-      <h4>模块开关</h4>
+      <h4>特性开关</h4>
       <div class="ts-block">
         <label class="module-flag-item" style="display:flex;align-items:flex-start;gap:8px;margin:4px 0">
           <input type="checkbox" data-module-flag="build"${checked}>
@@ -253,7 +254,7 @@ function f_moduleFlagsSettingsHtml() {
     </section>`;
 }
 
-// 「模块开关」面板开关项绑定（REQ-20261219-004）：切换即写 localStorage 并立即生效（重绘顶栏
+// 「特性开关」面板开关项绑定（REQ-20261219-004 交付时名「模块开关」，BUG-20261225-004 改名）：切换即写 localStorage 并立即生效（重绘顶栏
 // 页签；当前停在发布模块且被关闭时回落需求模块）——无需刷新页面。写入失败（存储被禁用等）
 // 开关回弹为原值并就近提示「保存失败：<原因>」，不出现假成功。
 function f_bindModuleFlagSettings(view) {
@@ -8462,7 +8463,7 @@ function f_paintSettingsView(view) {
           <button type="button" class="settings-nav-item" data-panel="settings-target">上架目标</button>
           <button type="button" class="settings-nav-item" data-panel="settings-git">Git 工作流</button>
           <button type="button" class="settings-nav-item" data-panel="settings-layout">数据布局</button>
-          <button type="button" class="settings-nav-item" data-panel="settings-modules">模块开关</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-modules">特性开关</button>
         </nav>
         <div class="settings-panels">
           <section class="settings-panel" id="settings-flow" hidden>${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</section>
@@ -8490,7 +8491,7 @@ function f_paintSettingsView(view) {
   f_pdEnsureLoaded();
   f_bindReleaseTargetSettings(view);
   f_bindDepDebugSettings();
-  f_bindModuleFlagSettings(view); // REQ-20261219-004：「模块开关」面板切换与失败回弹绑定
+  f_bindModuleFlagSettings(view); // REQ-20261219-004 交付、BUG-20261225-004 改名：「特性开关」面板切换与失败回弹绑定
   // REQ-20261216-004：每次全新设置渲染（阶段一，state.tasks.loading 置位期间）都把「依赖库
   // 调试」分区模型复位——上一设置会话 / 上一项目的清单、草稿与反馈不残留（切项目重开设置
   // 同样复位）；在途取数经 seq 递增失效。首帧即预取清单（打开面板时行内容即刻可用，不在

@@ -2421,9 +2421,10 @@ const EN_CLI = {
   '检测到定时发布计划尚未发布，建议先完成发布再继续。本次启动不受影响。': 'A scheduled release plan has not been released yet; consider finishing its release before continuing. This launch is not affected.',
   '去发布': 'Go release',
   '知道了': 'Got it',
-  // REQ-20261219-004 发布模块特性开关：设置页「模块开关」分区（左栏入口 / 面板标题 / 开关项
+  // REQ-20261219-004 发布模块特性开关：设置页分区（左栏入口 / 面板标题 / 开关项
   // 名称与说明）。顶栏「发布」页签文本沿用既有词条；保存失败提示「保存失败：◇」沿用既有词条。
-  '模块开关': 'Module flags',
+  // BUG-20261225-004：分区名「模块开关」改为「特性开关」（REQ-20261219-004 交付时名「模块开关」），
+  // 英文直接复用 REQ-20261211-007 既有词条 '特性开关': 'Feature flags'，不再单列 Module flags 词条。
   '发布模块': 'Build module',
   '发布模块特性开关。标准模式默认关，调试模式默认开；关闭后顶栏不显示发布页签。': 'Feature flag for the build module. Off by default in standard mode, on in beta mode; when off, the release tab does not appear in the top navigation.',
   // REQ-20261214-004 设置页「任务流程」面板「V1 / V2 模式」分区（三个单选 / 生效标注 /
