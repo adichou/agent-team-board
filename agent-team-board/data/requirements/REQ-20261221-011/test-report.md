@@ -52,8 +52,34 @@ ok 1 - SC-07 新增受保护文案中英文同步
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T01:02:33.356Z · /Users/adichou/Documents/src/agent-team-board · 4d1c7b31a852f22e51146bfab3cdaed39996db1b · `node --test --test-name-pattern ^(?:SC-01 本仓库受保护路径清单文件存在且形状合法|SC-02 清单登记 arch/\*\* 保护全部架构文件)$ scripts/tests/bin/commands/protected-paths-arch-req-20261221-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 本仓库受保护路径清单文件存在且形状合法
+ok 2 - SC-02 清单登记 arch/** 保护全部架构文件
+````
+
+- 2026-12-25T01:03:04.417Z · /Users/adichou/Documents/src/agent-team-board · 4d1c7b31a852f22e51146bfab3cdaed39996db1b · `node --test --test-name-pattern ^(?:SC-03 检视报告配置变更标出受保护文件（数据/落盘/摘要/弹层）|SC-05 项目自己的清单（hooks/\*\*）在检视报告同样生效|SC-06 无清单项目检视报告与现在完全一致)$ scripts/tests/ui/requirements/dev-changes-protected-req-20261221-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-03 检视报告配置变更标出受保护文件（数据/落盘/摘要/弹层）
+ok 2 - SC-05 项目自己的清单（hooks/**）在检视报告同样生效
+ok 3 - SC-06 无清单项目检视报告与现在完全一致
+````
+
+- 2026-12-25T01:03:58.925Z · /Users/adichou/Documents/src/agent-team-board · 4d1c7b31a852f22e51146bfab3cdaed39996db1b · `node --test --test-name-pattern ^(?:SC-04 清单对比标出受保护文件并可只看受保护)$ scripts/tests/ui/build/release-diff-protected-req-20261221-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 清单对比标出受保护文件并可只看受保护
+````
+
+- 2026-12-25T01:04:57.138Z · /Users/adichou/Documents/src/agent-team-board · 4d1c7b31a852f22e51146bfab3cdaed39996db1b · `node --test --test-name-pattern ^(?:SC-07 新增受保护文案中英文同步)$ scripts/tests/ui/site/i18n-protected-req-20261221-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-07 新增受保护文案中英文同步
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261221-011/1798159441721-214a94f6`。
