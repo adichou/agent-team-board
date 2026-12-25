@@ -56,8 +56,20 @@ ok 1 - SC-04 设置页特性开关分区与切换立即生效
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T06:14:51.026Z · /Users/adichou/Documents/src/agent-team-board · f09e4a48840f7a12805003e2430caa9d4e63c7c4 · `node --test --test-name-pattern ^(?:SC-01 设置页分区入口与面板标题为特性开关|SC-02 英文界面分区入口为 Feature flags)$ scripts/tests/ui/setting/feature-flag-copy-bug-20261225-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 设置页分区入口与面板标题为特性开关
+ok 2 - SC-02 英文界面分区入口为 Feature flags
+````
+
+- 2026-12-25T06:14:52.735Z · /Users/adichou/Documents/src/agent-team-board · f09e4a48840f7a12805003e2430caa9d4e63c7c4 · `node --test --test-name-pattern ^(?:SC-04 设置页特性开关分区与切换立即生效)$ scripts/tests/ui/build/build-flag-default-req-20261219-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-04 设置页特性开关分区与切换立即生效
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261225-004/1798179180150-0b91a048`。
