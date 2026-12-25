@@ -8,7 +8,10 @@ import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf, i_swiftDisplayNa
 // REQ-20261216-012 SPEC-05：合回前验证与合回后复验按实际受检工作区（root）的清单判定 Swift
 // 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
-import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted, i_swiftRangeVerdict } from './stack-support/swift/lintest-info.mjs';
+// REQ-20261224-005：V2 已接入 atb-lintest 的登记方法合并为一次批量调用（多个 --filter +
+// --filter-result-json 结果文件），并按结构化结果逐方法核对证据；i_swiftHasCaseRecords 供
+// 「输出无用例记录时按既有零匹配词形归类」判定。
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted, i_swiftRangeVerdict, i_swiftHasCaseRecords } from './stack-support/swift/lintest-info.mjs';
 import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
 // BUG-20261218-011：JS 关联用例运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器时前置
 // 同一加载器，否则裸 node --test），合回前验证 / 合回后复验与 npm test 口径一致。
@@ -128,6 +131,174 @@ function f_swiftZeroMatch(logDir, step, root, revision, methods, expr, entry, ar
   return entry.exitCode === 0 && missing.length ? f_zeroMatchEntry(logDir, step, root, revision, expr, missing, entry, args) : null;
 }
 
+// 内部（REQ-20261224-005 SPEC-02）：登记标识（点号形态「目标.类型链/方法」）与结构化结果记录标识
+//（斜杠规范形态「目标/类型链/方法」）的等价形态映射键——首个点号 ↔ 斜杠，两侧同键比对，不因形态
+// 差异判歧义或缺失（无点号的退化实参原样作键）。
+function f_swiftIdKeyOf(id) {
+  const text = String(id ?? '');
+  const at = text.indexOf('.');
+  return at < 0 ? text : `${text.slice(0, at)}/${text.slice(at + 1)}`;
+}
+
+// 私有：从命令实参里提取全部 --filter 值（批量调用承载多个登记标识，逐方法调用恰一个）。
+function f_swiftFilterValuesOf(args) {
+  const values = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--filter' && i + 1 < args.length) values.push(String(args[i + 1]));
+  }
+  return values;
+}
+
+// 私有（REQ-20261224-005 SPEC-01）：合回验证 Swift 登记方法的批量调用展开清单——跨目标按登记顺序
+// 稳定展开「方法 → 过滤实参」（i_swiftFilterArg 口径不变，不同测试目标的同名方法不合并混淆），
+// 同一标识重复登记时稳定去重、保留其登记记录（group / method 供回退路径取展示名的登记文件）。
+function f_swiftBatchTargetsOf(cases) {
+  const targets = [];
+  for (const group of cases.swift.values()) {
+    for (const [method, chain] of group.chains) {
+      const filter = i_swiftFilterArg(group.target, method, chain);
+      if (!targets.some((item) => item.filter === filter)) targets.push({ filter, method, group });
+    }
+  }
+  return targets;
+}
+
+// 私有（REQ-20261224-005 SPEC-01）：V2 批量调用实参——插件入口 + 全部登记标识的 --filter 实参
+//（每个登记标识一个实参、互不合并）+ 本次调用的独立结果文件实参（结果文件保存在该次验证的运行
+// 记录目录内，与命令账本同源留痕；命名避开账本 NNNN.json 形态）。
+function f_swiftBatchArgsOf(targets, resultPath) {
+  const args = ['package', '--disable-sandbox', 'atb-lintest'];
+  for (const item of targets) args.push('--filter', item.filter);
+  args.push('--filter-result-json', resultPath);
+  return args;
+}
+
+// 私有（REQ-20261224-005 SPEC-02）：读一次批量调用的结构化结果文件（最小消费夹具契约：JSON 数组，
+// 记录含 id / executed / passed，字段形态以受支持插件实际协议为准）并按等价形态逐登记标识核对。
+// 返回 { state, perFilter }：state 取 'ok' / 'missing'（文件未写出）/ 'unparsable'（非 JSON 或解析
+// 失败）/ 'mismatch'（结果含登记标识之外的记录，返回与请求不符）；perFilter 为 Map<登记标识,
+// 'pass' | 'failed' | 'missing' | 'unexecuted' | 'ambiguous'>。state 非 'ok' 时各登记标识一律无可信
+// 通过证据（SPEC-02：缺失、损坏或与请求不符不给逐方法放行）。
+function f_swiftStructuredCheck(resultPath, filters) {
+  const noEvidence = new Map(filters.map((filter) => [filter, 'missing']));
+  let text;
+  try { text = fs.readFileSync(resultPath, 'utf8'); } catch { return { state: 'missing', perFilter: noEvidence }; }
+  let records;
+  try { records = JSON.parse(text); } catch { return { state: 'unparsable', perFilter: noEvidence }; }
+  if (!Array.isArray(records)) return { state: 'unparsable', perFilter: noEvidence };
+  const byKey = new Map();
+  let unmatched = 0;
+  for (const record of records) {
+    const key = record && typeof record === 'object' && record.id != null && record.id !== '' ? f_swiftIdKeyOf(record.id) : null;
+    if (!key) { unmatched += 1; continue; }
+    byKey.set(key, [...(byKey.get(key) ?? []), record]);
+  }
+  const perFilter = new Map();
+  for (const filter of filters) {
+    const hits = byKey.get(f_swiftIdKeyOf(filter)) ?? [];
+    if (hits.length > 1) perFilter.set(filter, 'ambiguous');
+    else if (hits.length === 0) perFilter.set(filter, 'missing');
+    else {
+      const record = hits[0];
+      perFilter.set(filter, record.executed !== true ? 'unexecuted' : record.passed === true ? 'pass' : 'failed');
+    }
+  }
+  const requested = new Set(filters.map(f_swiftIdKeyOf));
+  const extras = unmatched + [...byKey.keys()].filter((key) => !requested.has(key)).length;
+  return { state: extras > 0 ? 'mismatch' : 'ok', perFilter };
+}
+
+// 私有（REQ-20261224-005 SPEC-03）：批量调用的输出呈既有「插件能力缺失」形态（点名拒绝批量筛选或
+// 结构化结果参数，如 Unknown option / unexpected argument）→ 判定旧版本能力不足，回退既有逐方法
+// 路径。识别口径与 i_swiftRangeVerdict 的 capability 分类一致；实际用例失败、编译失败、零匹配与
+// 结果文件缺失、损坏均不命中本形态，不回退、不自动重跑（SPEC-03 口径）。
+function f_swiftBatchRejectedOf(text) {
+  return /unknown option|unexpected argument|unrecognized|unsupported|does not support/i.test(text)
+    || (/--filter/.test(text) && /\berror\b|不支持|无法|invalid|reject/i.test(text));
+}
+
+// 私有（REQ-20261224-005 SPEC-01/02/03）：一次批量调用的证据判定——先判旧插件回退（SPEC-03），
+// 再按结构化结果逐登记标识核对（SPEC-02：每条登记方法有唯一对应记录且为通过才算通过；记录为失败
+// 给断言失败结论、缺失 / 未执行 / 歧义逐方法点名；结果文件缺失、损坏或与请求不符时无可信证据，
+// 输出同时无用例记录按既有零匹配词形归类、有记录按未执行归类，与真正的执行失败分别留痕；非零
+// 退出的既有五类分类优先，不解释成版本不兼容）。entry 为截断前的完整命令条目（judge 口径）。
+// 返回 { fallback, conclusionText }：fallback = 输出呈能力缺失形态需回退逐方法；conclusionText 为
+// null = 结构化结果齐全且全部唯一通过（放行，不补记零匹配）；否则为该次调用的失败结论文本。
+function f_swiftBatchVerdictOf(entry, filters, resultPath) {
+  const text = `${entry.stdout}\n${entry.stderr}`;
+  if (f_swiftBatchRejectedOf(text)) return { fallback: true, conclusionText: null };
+  const original = [entry.error, entry.stderr.trim(), entry.stdout.trim()].find(Boolean);
+  const tail = original ? `：${String(original).slice(-400)}` : '';
+  const exitText = `命令 ${i_swiftLabel(entry.args)} 退出码 ${entry.exitCode ?? '无'}`;
+  const methods = filters.map((filter) => filter.split('/').pop().split('.').pop());
+  const fiveClassOf = () => {
+    const verdict = i_swiftRangeVerdict(text, { methods, commandText: i_swiftLabel(entry.args) });
+    return `${verdict.label}（${verdict.detail}；${exitText}）${tail}`;
+  };
+  const check = f_swiftStructuredCheck(resultPath, filters);
+  if (check.state !== 'ok') {
+    // 非零退出且无能力缺失形态：既有五类分类优先（编译失败 / 断言失败词形保持，不解释成版本不兼容）。
+    if (entry.exitCode !== 0) return { fallback: false, conclusionText: fiveClassOf() };
+    const word = i_swiftHasCaseRecords(text) ? '未执行' : '零匹配';
+    const stateText = check.state === 'missing' ? '缺失（未写出）' : check.state === 'unparsable' ? '损坏（不可解析）' : '与请求不符';
+    return { fallback: false, conclusionText: `${word}（结构化结果${stateText}：${resultPath}）；登记方法 ${filters.join('、')} 未执行，无可信通过证据；${exitText}${tail}` };
+  }
+  const failed = filters.filter((filter) => check.perFilter.get(filter) === 'failed');
+  if (failed.length) {
+    return { fallback: false, conclusionText: `断言失败（用例 ${failed.join('、')} 已执行且断言/测试失败（结构化结果）；${exitText}）${tail}` };
+  }
+  const problem = filters.filter((filter) => check.perFilter.get(filter) !== 'pass');
+  if (problem.length) {
+    const detail = problem.map((filter) => {
+      const status = check.perFilter.get(filter);
+      if (status === 'ambiguous') return `${filter}（结构化结果有多条对应记录，标识歧义）`;
+      if (status === 'unexecuted') return `${filter}（结构化结果记录为未执行）`;
+      return `${filter}（无对应记录，未执行）`;
+    }).join('、');
+    return { fallback: false, conclusionText: `零匹配：登记方法 ${detail}；${exitText}；请核对测试目标与方法名登记` };
+  }
+  if (entry.exitCode !== 0) return { fallback: false, conclusionText: fiveClassOf() };
+  return { fallback: false, conclusionText: null };
+}
+
+// 私有（REQ-20261224-005 SPEC-02）：批量调用补记的失败结论条目——沿用 f_zeroMatchEntry 的账本形态
+//（随命令账本落盘、点名方法与所用命令），synthetic 标记供结论分类直接取用结论文本；通过方法保留
+// 通过证据（结果文件与原条目不动），只补缺失 / 失败方法的结论。
+function f_swiftBatchConclusionEntry(logDir, entry, conclusionText) {
+  const record = {
+    step: entry.step, at: new Date().toISOString(), root: entry.root, revision: entry.revision,
+    command: 'swift', args: [...entry.args], exitCode: 1, stdout: '', stderr: conclusionText, error: null,
+    synthetic: true,
+  };
+  fs.mkdirSync(logDir, { recursive: true });
+  i_writeJsonAtomic(path.join(logDir, `${String(fs.readdirSync(logDir).length + 1).padStart(4, '0')}.json`), record);
+  return record;
+}
+
+// 私有（REQ-20261224-005 SPEC-03）：批量调用被旧插件拒绝时的回退留痕条目——只随该次验证记录留痕
+//（回退原因与被拒调用摘录），不写命令账本：被拒调用原文已由原条目随账本留痕，本条目退出码 0 不
+// 影响阶段结论（回退路径的逐方法证据照常核对）。
+function f_swiftBatchFallbackNote(entry) {
+  const excerpt = String(entry.stderr || entry.stdout || '').trim().slice(-200);
+  return {
+    step: entry.step, at: new Date().toISOString(), root: entry.root, revision: entry.revision,
+    command: 'swift', args: [...entry.args], exitCode: 0, stdout: '',
+    stderr: `插件拒绝批量筛选参数（旧版本能力不足），回退逐方法路径执行登记方法；被拒调用随命令账本留痕（退出码 ${entry.exitCode ?? '无'}${excerpt ? `：${excerpt}` : ''}）`,
+    error: null,
+  };
+}
+
+// 私有（REQ-20261224-005）：批量调用完整条目的处置计划（judge 回调用，截断前判定）——输出呈能力
+// 缺失形态回退逐方法（带报告留痕条目）；结构化结果逐方法核对不过且命令退出码 0 时补记失败结论
+// 条目（随账本落盘，阶段因此失败）；退出码非 0 时原条目自身承载失败（结论在归类处按完整原文与
+// 结构化结果给出）。
+function f_swiftBatchPlanOf(logDir, entry, targets, resultPath) {
+  const outcome = f_swiftBatchVerdictOf(entry, targets.map((item) => item.filter), resultPath);
+  if (outcome.fallback) return { fallback: true, note: f_swiftBatchFallbackNote(entry), conclusion: null };
+  const conclusion = entry.exitCode === 0 && outcome.conclusionText ? f_swiftBatchConclusionEntry(logDir, entry, outcome.conclusionText) : null;
+  return { fallback: false, note: null, conclusion };
+}
+
 // 私有：只读 Git 查询（不抢锁），返回退出码与输出。
 function f_gitQuery(root, args) {
   const result = child.spawnSync('git', ['--no-optional-locks', ...args], { cwd: root, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
@@ -242,14 +413,17 @@ export function i_closeoutLintStepOf(root) {
 // 内部：运行合回前的项目 lint，以及各指定文件里已登记的关联用例（Node 用例按 JS 栈推导的
 // 运行器执行（BUG-20261218-011：项目口径声明加载器时前置同一加载器，否则裸 node --test）、
 // TypeScript 用例按收集时推导的运行器执行（REQ-20261216-009，与单条运行同一命令形态：
-// 加载器实参 + --test --test-name-pattern，项目根执行）、Swift 用例按受检工作区模式路由的
-// 逐方法范围入口（REQ-20261215-002 / REQ-20261216-012 SPEC-05）。
+// 加载器实参 + --test --test-name-pattern，项目根执行）、Swift 用例按受检工作区模式路由：
+// REQ-20261224-005 起已接入 atb-lintest（V2）的项目把同一验证阶段的全部登记方法合并为一次插件
+// 批量调用（每个登记标识一个 --filter 实参、互不合并 + --filter-result-json 独立结果文件落在
+// 本次验证的运行记录目录），按结构化结果逐方法核对证据，输出呈插件能力缺失形态时回退既有逐方法
+// 路径（SPEC-01 / SPEC-02 / SPEC-03）；V1 形态（非 SwiftPM 或未接入插件）保持逐方法既有形态。
 // withLint：合回后复验默认不跑 lint；人工选定当前 dev 版本重新复验时传 true，与关联用例一起重跑
 //（BUG-20261129-008）。Swift 目标名、包裹类型链与过滤实参在 i_closeoutCases 收集时已定
-//（BUG-20261215-015；链 BUG-20261221-011）：每个登记方法一条 swift 范围命令、一条字面量实参
-//（顶层用例「目标.方法」、类型内用例「目标.类型链/方法」）；退出码 0 但输出无该方法执行
-// 记录仍判零匹配失败（口径不变）。命令形态按 root 的 Package.swift 判定模式：V1 swift test
-// --filter、V2 swift package --disable-sandbox atb-lintest --filter；非 SwiftPM 目录沿 V1 形态。
+//（BUG-20261215-015；链 BUG-20261221-011）：字面量实参（顶层用例「目标.方法」、类型内用例
+//「目标.类型链/方法」）；逐方法路径退出码 0 但输出无该方法执行记录仍判零匹配失败（口径不变）。
+// 命令形态按 root 的 Package.swift 判定模式：V1 swift test --filter、V2 swift package
+// --disable-sandbox atb-lintest；非 SwiftPM 目录沿 V1 形态。
 // TS 运行器同样在收集时已定（tsRunner）：推导不可用的登记 .ts 用例在收集时即失败，不会进入本函数。
 export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withLint = false, lintStep: lintStepOverride } = {}) {
   const results = [];
@@ -268,6 +442,7 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
   // BUG-20261218-011：files 组运行器取收集时推导的 jsRunner（收集链路外直调时按项目清单现场推导），
   // 不再固定裸 node --test。
   const jsRunner = cases.jsRunner ?? i_jsTestRunnerOf(root);
+  let batchSeq = 0; // REQ-20261224-005：本次验证运行内的批量调用次序（结果文件命名序号）
   for (const [file, names] of cases.files) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
     results.push(i_closeoutCommand(logDir, step, root, revision, jsRunner.command, [...jsRunner.args, '--test-name-pattern', pattern, file]));
@@ -277,21 +452,59 @@ export function i_runCloseoutChecks(logDir, step, root, revision, cases, { withL
     const runner = cases.tsRunner;
     results.push(i_closeoutCommand(logDir, step, root, revision, runner.command, [...runner.args, '--test', '--test-name-pattern', pattern, file]));
   }
-  for (const group of cases.swift.values()) {
-    for (const [method, chain] of group.chains) {
-      const filter = i_swiftFilterArg(group.target, method, chain);
-      const args = i_swiftRangeArgsOf(swiftMode, filter);
-      // BUG-20261223-005：零匹配判定经 judge 回调在输出截断前用完整原文进行（执行记录可能落在
-      // 12,000 字符之后）；补记条目经闭包带回后随结果返回，账本与返回值仍保持截断上限。
-      let zeroMatch = null;
-      const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args, {
-        judge: (full) => {
-          // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
-          zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, full, args, swiftMode, group.paths.get(method));
-        },
-      });
+  const batchTargets = f_swiftBatchTargetsOf(cases);
+  if (swiftMode === 'v2' && batchTargets.length) {
+    // REQ-20261224-005 SPEC-01 / SPEC-04：同一验证阶段、同受检目录与提交的全部登记方法合并为一次
+    // 批量调用，结果文件按本次调用次序独立命名（结果文件先于账本条目落盘会让账本序号跳号，属
+    // 留痕噪声不影响唯一性）。
+    batchSeq += 1;
+    const resultPath = path.join(logDir, `swift-filter-result-${batchSeq}.json`);
+    fs.mkdirSync(logDir, { recursive: true });
+    const args = f_swiftBatchArgsOf(batchTargets, resultPath);
+    let plan = null;
+    const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args, {
+      // BUG-20261223-005 沿用：判定经 judge 回调在输出截断前用完整原文进行。
+      judge: (full) => { plan = f_swiftBatchPlanOf(logDir, full, batchTargets, resultPath); },
+    });
+    if (plan.fallback) {
+      // SPEC-03：旧插件明确拒绝批量 / 结构化参数 → 回退既有逐方法路径（被拒调用已随账本留痕，
+      // 回退原因随该次验证记录注明）；回退路径里的真实失败照常阻断。
+      results.push(plan.note);
+      for (const item of batchTargets) {
+        const perArgs = i_swiftRangeArgsOf(swiftMode, item.filter);
+        let zeroMatch = null;
+        const perEntry = i_closeoutCommand(logDir, step, root, revision, 'swift', perArgs, {
+          judge: (full) => {
+            // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法）。
+            zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [item.method], item.filter, full, perArgs, swiftMode, item.group.paths.get(item.method));
+          },
+        });
+        results.push(perEntry);
+        if (zeroMatch) results.push(zeroMatch);
+      }
+    } else {
+      // SPEC-02：按结构化结果逐方法核对——全部唯一通过即放行（终端无逐条通过行也按结构化结果
+      // 确认，不补记零匹配）；核对不过且命令退出码 0 时补记逐方法点名结论条目。
       results.push(entry);
-      if (zeroMatch) results.push(zeroMatch);
+      if (plan.conclusion) results.push(plan.conclusion);
+    }
+  } else {
+    for (const group of cases.swift.values()) {
+      for (const [method, chain] of group.chains) {
+        const filter = i_swiftFilterArg(group.target, method, chain);
+        const args = i_swiftRangeArgsOf(swiftMode, filter);
+        // BUG-20261223-005：零匹配判定经 judge 回调在输出截断前用完整原文进行（执行记录可能落在
+        // 12,000 字符之后）；补记条目经闭包带回后随结果返回，账本与返回值仍保持截断上限。
+        let zeroMatch = null;
+        const entry = i_closeoutCommand(logDir, step, root, revision, 'swift', args, {
+          judge: (full) => {
+            // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
+            zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, full, args, swiftMode, group.paths.get(method));
+          },
+        });
+        results.push(entry);
+        if (zeroMatch) results.push(zeroMatch);
+      }
     }
   }
   return results;
@@ -336,8 +549,9 @@ function f_closeoutCommandAsync(logDir, step, root, revision, command, args, { t
 
 // 内部：i_runCloseoutChecks 的异步版本（BUG-20261202-007）——命令改走 spawn 后台执行，阶段经
 // onStage 上报（'lint' / 'test'，进度落任务账本供页面轮询）；判定顺序与记录口径与同步版一致
-//（含 Swift 用例按受检工作区模式路由的范围命令与空匹配核对，REQ-20261215-002 /
-// REQ-20261216-012 SPEC-05；过滤实参逐方法字面量，BUG-20261215-015）。
+//（含 Swift 用例按受检工作区模式路由：REQ-20261224-005 起 V2 登记方法合并为一次批量调用并按
+// 结构化结果逐方法核对、输出呈能力缺失形态回退逐方法，V1 保持逐方法既有形态；过滤实参逐方法
+// 字面量，BUG-20261215-015）。
 export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cases, { withLint = false, onStage, lintStep: lintStepOverride } = {}) {
   const results = [];
   // BUG-20261219-016：lint 命令取自栈对象 lint 方法（f_closeoutLintStepOf），不再写死 npm run lint。
@@ -354,6 +568,7 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
   const swiftMode = swift.swiftpm ? swift.mode : 'v1';
   // BUG-20261218-011：异步体的 files 组与同步体同一运行器口径（取收集时推导的 jsRunner）。
   const jsRunner = cases.jsRunner ?? i_jsTestRunnerOf(root);
+  let batchSeq = 0; // REQ-20261224-005：本次验证运行内的批量调用次序（结果文件命名序号）
   for (const [file, names] of cases.files) {
     const pattern = `^(?:${[...names].map(f_escapePattern).join('|')})$`;
     results.push(await f_closeoutCommandAsync(logDir, step, root, revision, jsRunner.command, [...jsRunner.args, '--test-name-pattern', pattern, file]));
@@ -363,21 +578,53 @@ export async function i_runCloseoutChecksAsync(logDir, step, root, revision, cas
     const runner = cases.tsRunner;
     results.push(await f_closeoutCommandAsync(logDir, step, root, revision, runner.command, [...runner.args, '--test', '--test-name-pattern', pattern, file]));
   }
-  for (const group of cases.swift.values()) {
-    for (const [method, chain] of group.chains) {
-      const filter = i_swiftFilterArg(group.target, method, chain);
-      const args = i_swiftRangeArgsOf(swiftMode, filter);
-      // BUG-20261223-005：零匹配判定经 judge 回调在输出截断前用完整原文进行，口径与同步体一致
-      //（执行记录可能落在 12,000 字符之后）；补记条目经闭包带回后随结果返回。
-      let zeroMatch = null;
-      const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args, {
-        judge: (full) => {
-          // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
-          zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, full, args, swiftMode, group.paths.get(method));
-        },
-      });
+  const batchTargets = f_swiftBatchTargetsOf(cases);
+  if (swiftMode === 'v2' && batchTargets.length) {
+    // REQ-20261224-005 SPEC-01 / SPEC-04：批量调用与结果文件口径与同步体一致（两体同源维护）。
+    batchSeq += 1;
+    const resultPath = path.join(logDir, `swift-filter-result-${batchSeq}.json`);
+    fs.mkdirSync(logDir, { recursive: true });
+    const args = f_swiftBatchArgsOf(batchTargets, resultPath);
+    let plan = null;
+    const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args, {
+      judge: (full) => { plan = f_swiftBatchPlanOf(logDir, full, batchTargets, resultPath); },
+    });
+    if (plan.fallback) {
+      // SPEC-03：旧插件明确拒绝批量 / 结构化参数 → 回退既有逐方法路径（口径与同步体一致）。
+      results.push(plan.note);
+      for (const item of batchTargets) {
+        const perArgs = i_swiftRangeArgsOf(swiftMode, item.filter);
+        let zeroMatch = null;
+        const perEntry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', perArgs, {
+          judge: (full) => {
+            zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [item.method], item.filter, full, perArgs, swiftMode, item.group.paths.get(item.method));
+          },
+        });
+        results.push(perEntry);
+        if (zeroMatch) results.push(zeroMatch);
+      }
+    } else {
+      // SPEC-02：按结构化结果逐方法核对（口径与同步体一致）。
       results.push(entry);
-      if (zeroMatch) results.push(zeroMatch);
+      if (plan.conclusion) results.push(plan.conclusion);
+    }
+  } else {
+    for (const group of cases.swift.values()) {
+      for (const [method, chain] of group.chains) {
+        const filter = i_swiftFilterArg(group.target, method, chain);
+        const args = i_swiftRangeArgsOf(swiftMode, filter);
+        // BUG-20261223-005：零匹配判定经 judge 回调在输出截断前用完整原文进行，口径与同步体一致
+        //（执行记录可能落在 12,000 字符之后）；补记条目经闭包带回后随结果返回。
+        let zeroMatch = null;
+        const entry = await f_closeoutCommandAsync(logDir, step, root, revision, 'swift', args, {
+          judge: (full) => {
+            // BUG-20261222-012：展示名按本方法自己的登记文件查（每条命令只承载一个方法），不再用分组首条路径。
+            zeroMatch = f_swiftZeroMatch(logDir, step, root, revision, [method], filter, full, args, swiftMode, group.paths.get(method));
+          },
+        });
+        results.push(entry);
+        if (zeroMatch) results.push(zeroMatch);
+      }
     }
   }
   return results;
@@ -442,8 +689,18 @@ function f_timeoutVerdict(entry) {
 // 原始输出尾部，按输出形态归类（断言失败 / 编译失败 / 零匹配 / 部分未执行 / 插件能力缺失），
 // 诊断点名请求的用例标识与所用命令，原始输出尾部保留可定位。方法标识从 --filter 实参取末段
 // （「目标.类型链/方法」的最后一节）；零匹配补记条目（f_zeroMatchEntry）同样按此归类，口径一致。
+// REQ-20261224-005：批量调用条目（带 --filter-result-json）的失败结论改按结构化结果逐方法核对
+//（SPEC-02，f_swiftBatchVerdictOf：失败 / 缺失 / 歧义逐方法点名，文件不可用且非零退出时既有五类
+// 分类优先）；批量补记的结论条目（synthetic）直接取其结论文本。
 function f_swiftFailureVerdict(entry) {
   const args = Array.isArray(entry.args) ? entry.args : [];
+  if (entry.synthetic) return String(entry.stderr || '').trim() || '批量调用结构化结果逐方法核对失败';
+  const resultAt = args.indexOf('--filter-result-json');
+  const batchFilters = f_swiftFilterValuesOf(args);
+  if (resultAt >= 0 && batchFilters.length && String(args[resultAt + 1] ?? '')) {
+    const outcome = f_swiftBatchVerdictOf(entry, batchFilters, String(args[resultAt + 1]));
+    if (outcome.conclusionText) return outcome.conclusionText;
+  }
   const at = args.indexOf('--filter');
   const filterArg = at >= 0 ? String(args[at + 1] ?? '') : '';
   const method = filterArg ? filterArg.split('/').pop().split('.').pop() : '';
