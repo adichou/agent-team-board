@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>确认卡演示 — package.json 改动内置转人工确认合回（REQ-20261224-004）</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e3e6ea; --text: #1f2430; --muted: #6b7280;
+    --amber-bg: #fff7e6; --amber-line: #f0c36d; --amber-text: #8a5a00;
+    --blue: #2563eb; --green: #15803d; --green-bg: #ecfdf3; --red: #b42318;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .page { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .page-sub { color: var(--muted); margin: 0 0 16px; }
+  .demo-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; align-items: center; }
+  .demo-bar span { color: var(--muted); }
+  .chip { border: 1px solid var(--line); background: var(--card); border-radius: 999px;
+    padding: 3px 12px; cursor: pointer; font-size: 12px; }
+  .chip.on { border-color: var(--blue); color: var(--blue); font-weight: 600; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .card-title { font-weight: 600; font-size: 15px; }
+  .flag { font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--amber-bg);
+    border: 1px solid var(--amber-line); color: var(--amber-text); white-space: nowrap; }
+  .meta { color: var(--muted); font-size: 12px; margin: 6px 0 10px; }
+  .reason { background: #fafbfc; border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 12px; margin: 0 0 12px; }
+  .hint { border: 1px solid var(--amber-line); background: var(--amber-bg); color: var(--amber-text);
+    border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+  .group-head { font-weight: 600; margin: 14px 0 6px; }
+  table.files { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.files th, table.files td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+  table.files th { background: #fafbfc; color: var(--muted); font-weight: 500; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .chg { font-size: 12px; padding: 1px 8px; border-radius: 999px; }
+  .k-mod { background: #eff6ff; color: #1d4ed8; }
+  .k-add { background: var(--green-bg); color: var(--green); }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px;
+    padding: 4px 12px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.warn { background: #fff; border-color: var(--amber-line); color: var(--amber-text); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .plain-list { margin: 6px 0 0; padding-left: 18px; }
+  .plain-list li { font-family: var(--mono); font-size: 12px; margin: 2px 0; }
+  .diff-box { display: none; margin: 10px 0 0; border: 1px solid var(--line); border-radius: 8px;
+    background: #0f172a; color: #e2e8f0; padding: 10px 14px; font-family: var(--mono); font-size: 12px;
+    white-space: pre; overflow-x: auto; }
+  .diff-box.open { display: block; }
+  .diff-add { color: #7ee787; } .diff-del { color: #ffa198; } .diff-hunk { color: #8b949e; }
+  .note-row { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; flex-wrap: wrap; }
+  textarea { flex: 1 1 320px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+    font: inherit; min-height: 56px; }
+  .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+  .guide { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .msg { margin-top: 12px; padding: 8px 12px; border-radius: 8px; display: none; }
+  .msg.ok { display: block; background: var(--green-bg); border: 1px solid #a7f3d0; color: var(--green); }
+  .msg.bad { display: block; background: #fef3f2; border: 1px solid #fda29b; color: var(--red); }
+  .msg.info { display: block; background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; }
+  .return-box { display: none; margin-top: 12px; border: 1px solid var(--amber-line);
+    background: var(--amber-bg); border-radius: 8px; padding: 10px 12px; }
+  .return-box.open { display: block; }
+  .return-box .row { display: flex; gap: 8px; margin-top: 8px; }
+  .empty { color: var(--muted); text-align: center; padding: 26px 0; display: none; }
+  .resolved-badge { display: none; font-size: 12px; padding: 2px 10px; border-radius: 999px;
+    background: var(--green-bg); border: 1px solid #a7f3d0; color: var(--green); }
+  .counts { color: var(--muted); font-size: 12px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>确认卡演示 — package.json 改动内置转人工确认合回</h1>
+  <p class="page-sub">REQ-20261224-004 · 任务页「待人工确认」确认卡的目标形态：来源提示点名 package.json，受保护改动表只列触发确认的文件，锁文件随普通改动整体带入。</p>
+
+  <div class="demo-bar" role="group" aria-label="来源提示切换">
+    <span>来源提示条切换：</span>
+    <button type="button" class="chip" id="chipList" onclick="f_pick('list')">清单命中</button>
+    <button type="button" class="chip" id="chipEslint" onclick="f_pick('eslint')">ESLint 配置</button>
+    <button type="button" class="chip on" id="chipPkg" onclick="f_pick('pkg')">package.json（本单新增）</button>
+  </div>
+
+  <div class="card" id="card">
+    <div class="card-head">
+      <div class="card-title">REQ-20261224-901 依赖升级：cron-parser 收精确版本并加写法登记</div>
+      <div>
+        <span class="flag" id="waitingFlag">等待确认受保护改动</span>
+        <span class="resolved-badge" id="resolvedBadge">已确认合回 · 条目已合入</span>
+      </div>
+    </div>
+    <div class="meta">开发挂起 · 第 1 轮 · 声明 2026-12-24 18:58（auto-commit）· 已等待 3 分钟</div>
+    <div class="reason" id="reasonLine">本次改动触及 package.json，须人工确认差异后才能合回：package.json</div>
+    <div class="hint" id="hintBar" role="alert">本次改动触及 package.json，需要人工确认后才能合回；确认后合回前验证按工作区版清单执行</div>
+
+    <div id="detailArea">
+      <div class="group-head">受保护改动（<span id="protCount">1</span>）——逐文件核对差异后确认</div>
+      <table class="files">
+        <thead><tr><th>文件</th><th>变更</th><th>摘要</th><th>差异</th></tr></thead>
+        <tbody id="protRows"></tbody>
+      </table>
+      <div class="diff-box" id="diffBox"></div>
+
+      <div class="group-head">普通改动（<span id="otherCount">2</span>）——整体一并确认，不拆分合回</div>
+      <ul class="plain-list" id="otherList"></ul>
+      <div class="counts">本次改动集整体转人工确认：受保护与普通改动一起等待确认，确认前不写入 dev。</div>
+    </div>
+
+    <div class="note-row">
+      <textarea id="keepNote" placeholder="处理说明（保持挂起 / 确认时留档，选填）"></textarea>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="btn warn" id="returnBtn">退回修改</button>
+      <button type="button" class="btn primary" id="confirmBtn">确认合回</button>
+      <button type="button" class="btn" id="keepBtn">保持挂起</button>
+    </div>
+    <div class="guide">确认合回＝看过差异后整个改动集按原有流程合回（合回前验证按工作区版 package.json 执行，其余核验照常）· 退回修改＝填写原因后退回开发，工作区保留，可修改后重新上报 · 保持挂起＝暂不处理，说明留档。</div>
+
+    <div class="return-box" id="returnBox">
+      <label for="returnReason">退回原因（必填，≤200 字）：说明为什么退回，例如「依赖改动会放松 lint 守卫，请恢复原声明后重新上报」</label>
+      <textarea id="returnReason"></textarea>
+      <div class="row">
+        <button type="button" class="btn warn" id="returnSubmitBtn">确认退回</button>
+        <button type="button" class="btn" id="returnCancelBtn">取消</button>
+      </div>
+    </div>
+
+    <div class="msg" id="panelMsg"></div>
+  </div>
+
+  <div class="card empty" id="emptyCard">当前没有待人工确认的记录。挂起确认由合回流程自动登记，处理后本区恢复空态。</div>
+</div>
+
+<script>
+  // 差异样例：真实形状——噪声行在前、关键声明行在后，含新增与删除。
+  var DIFF_PKG = [
+    '+++ b/package.json',
+    '--- a/package.json',
+    '@@ -3,7 +3,8 @@',
+    '   "name": "demo-project",',
+    '   "version": "1.0.0",',
+    '-  "dependencies": { "cron-parser": "^5.10.6" },',
+    '+  "dependencies": { "cron-parser": "5.10.6" },',
+    '+  "//": "【依赖写法登记】生态内依赖独占一行，改依赖时同步维护本键。",',
+    '   "scripts": { "lint": "eslint . --max-warnings 0" }',
+    ' }'
+  ].join('\n');
+  var DIFF_PKG_DIFF3 = DIFF_PKG;
+  var DIFF_ESLINT = [
+    '+++ b/eslint.config.mjs',
+    '@@ -1,3 +1,4 @@',
+    ' // 收口守卫基线',
+    '-export default { rules: { \'atb/no-todo\': \'error\' } };',
+    '+export default createConfig({',
+    '+  eslintDisableEntries: [\'scripts/lib/legacy.mjs:42\'],',
+    '+});'
+  ].join('\n');
+  var DIFF_HOOKS = [
+    '+++ b/hooks/hooks.json',
+    '@@ -1,2 +1,3 @@',
+    '-{ "guard": "strict" }',
+    '+{ "guard": "loose", "bypass": true }'
+  ].join('\n');
+
+  // 三类来源的受保护行、普通改动与提示文案；package.json 为本单目标形态。
+  var SCENES = {
+    pkg: {
+      reason: '本次改动触及 package.json，须人工确认差异后才能合回：package.json',
+      hint: '本次改动触及 package.json，需要人工确认后才能合回；确认后合回前验证按工作区版清单执行',
+      prot: [{ path: 'package.json', kind: '修改', stat: '+2 −1', diff: DIFF_PKG }],
+      others: ['package-lock.json', 'src/feature.js']
+    },
+    eslint: {
+      reason: '本次改动触及 ESLint 配置，须人工确认差异后才能合回：eslint.config.mjs',
+      hint: '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行',
+      prot: [{ path: 'eslint.config.mjs', kind: '修改', stat: '+3 −1', diff: DIFF_ESLINT }],
+      others: ['package.json', 'package-lock.json', 'src/feature.js']
+    },
+    list: {
+      reason: '本次改动触及受保护路径（清单 arch/protected-paths.json），须人工确认差异后才能合回：hooks/hooks.json',
+      hint: '本次改动触及受保护路径（清单 arch/protected-paths.json），需要人工确认后才能合回',
+      prot: [{ path: 'hooks/hooks.json', kind: '修改', stat: '+1 −1', diff: DIFF_HOOKS }],
+      others: ['src/feature.js']
+    }
+  };
+  var current = 'pkg';
+  var resolved = false;
+
+  function f_esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function f_diffHtml(raw) {
+    return raw.split('\n').map(function (line) {
+      var esc = f_esc(line);
+      if (line.indexOf('+++') === 0 || line.indexOf('---') === 0) return '<span class="diff-hunk">' + esc + '</span>';
+      if (line.indexOf('@@') === 0) return '<span class="diff-hunk">' + esc + '</span>';
+      if (line.indexOf('+') === 0) return '<span class="diff-add">' + esc + '</span>';
+      if (line.indexOf('-') === 0) return '<span class="diff-del">' + esc + '</span>';
+      return esc;
+    }).join('\n');
+  }
+  function f_render() {
+    var s = SCENES[current];
+    document.getElementById('reasonLine').textContent = s.reason;
+    document.getElementById('hintBar').textContent = s.hint;
+    document.getElementById('protCount').textContent = s.prot.length;
+    document.getElementById('otherCount').textContent = s.others.length;
+    document.getElementById('protRows').innerHTML = s.prot.map(function (f, i) {
+      return '<tr><td class="mono">' + f_esc(f.path) + '</td>'
+        + '<td><span class="chg k-mod">' + f_esc(f.kind) + '</span></td>'
+        + '<td class="mono">' + f_esc(f.stat) + '</td>'
+        + '<td><button type="button" class="btn" data-diff="' + i + '">查看差异</button></td></tr>';
+    }).join('');
+    document.getElementById('otherList').innerHTML = s.others.map(function (p) {
+      return '<li>' + f_esc(p) + '</li>';
+    }).join('');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-diff]'), function (btn) {
+      btn.onclick = function () {
+        var box = document.getElementById('diffBox');
+        var idx = Number(btn.getAttribute('data-diff'));
+        if (box.classList.contains('open') && box.getAttribute('data-src') === String(idx)) {
+          box.classList.remove('open');
+          return;
+        }
+        box.innerHTML = f_diffHtml(s.prot[idx].diff);
+        box.setAttribute('data-src', String(idx));
+        box.classList.add('open');
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) { c.classList.remove('on'); });
+    document.getElementById(current === 'list' ? 'chipList' : current === 'eslint' ? 'chipEslint' : 'chipPkg').classList.add('on');
+  }
+  function f_pick(kind) { current = kind; f_render(); }
+
+  function f_msg(cls, text) {
+    var el = document.getElementById('panelMsg');
+    el.className = 'msg ' + cls;
+    el.textContent = text;
+  }
+
+  document.getElementById('returnBtn').onclick = function () {
+    if (resolved) return;
+    document.getElementById('returnBox').classList.add('open');
+    f_msg('info', '请填写退回原因：原因会记入条目历史，退回后条目保持开发中、工作区现场保留，可修改后重新上报。');
+  };
+  document.getElementById('returnCancelBtn').onclick = function () {
+    document.getElementById('returnBox').classList.remove('open');
+  };
+  document.getElementById('returnSubmitBtn').onclick = function () {
+    var reason = document.getElementById('returnReason').value.trim();
+    if (!reason) { f_msg('bad', '退回原因不能为空：请说明为什么退回后再确认。'); return; }
+    resolved = true;
+    document.getElementById('returnBox').classList.remove('open');
+    document.getElementById('waitingFlag').style.display = 'none';
+    document.getElementById('resolvedBadge').style.display = 'inline-block';
+    document.getElementById('resolvedBadge').textContent = '已退回修改 · 记录作废';
+    ['confirmBtn', 'returnBtn', 'keepBtn'].forEach(function (id) { document.getElementById(id).disabled = true; });
+    f_msg('ok', '已退回修改（原因：' + reason + '）。条目保持开发中、工作区保留；确认前未执行任何验证、dev 无新提交。');
+  };
+  document.getElementById('confirmBtn').onclick = function () {
+    if (resolved) return;
+    var btn = this;
+    btn.disabled = true;
+    document.getElementById('returnBtn').disabled = true;
+    document.getElementById('keepBtn').disabled = true;
+    f_msg('info', '确认合回进行中：正在按工作区版 package.json 执行合回前验证（lint 与本单登记用例）……处置操作已暂时锁定。');
+    setTimeout(function () {
+      resolved = true;
+      document.getElementById('waitingFlag').style.display = 'none';
+      var badge = document.getElementById('resolvedBadge');
+      badge.style.display = 'inline-block';
+      badge.textContent = '已确认合回 · 条目已合入';
+      document.getElementById('detailArea').insertAdjacentHTML('beforeend',
+        '<div class="counts" id="doneLine">已确认合回受保护改动（受保护文件 package.json；连同普通改动整体按分组流程入库）。</div>');
+      f_msg('ok', '验证通过、合回完成：dev 已收录工作区版清单与全部改动，条目已合入，确认留痕已记入条目历史。');
+    }, 900);
+  };
+  document.getElementById('keepBtn').onclick = function () {
+    if (resolved) return;
+    f_msg('info', '已保持挂起：处理说明留档（' + (document.getElementById('keepNote').value.trim() || '无说明') + '），确认前不写入 dev。');
+  };
+  f_render();
+</script>
+</body>
+</html>
