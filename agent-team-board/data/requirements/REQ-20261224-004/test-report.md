@@ -60,8 +60,42 @@ ok 1 - SC-01 新增 npm 依赖的条目上报转人工确认，确认前验证�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T01:25:42.953Z · /Users/adichou/Documents/src/agent-team-board · 6431acfed2ed8113bb32ff6da1374e0cfb19ea50 · `node --test --test-name-pattern ^(?:SC-01 确认合回后按工作区版清单验证并落已合入|SC-02 确认卡锁文件随普通改动呈现且退回修改不写 dev 不跑验证)$ scripts/tests/ui/tasks/manifest-confirm-review-req-20261224-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 确认合回后按工作区版清单验证并落已合入
+ok 2 - SC-02 确认卡锁文件随普通改动呈现且退回修改不写 dev 不跑验证
+````
+
+- 2026-12-25T01:25:47.703Z · /Users/adichou/Documents/src/agent-team-board · 6431acfed2ed8113bb32ff6da1374e0cfb19ea50 · `node --test --test-name-pattern ^(?:确认合回后使用工作区 ESLint 配置和工作区清单)$ scripts/tests/ui/tasks/eslint-review-bug-20261224-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 确认合回后使用工作区 ESLint 配置和工作区清单
+````
+
+- 2026-12-25T01:25:50.882Z · /Users/adichou/Documents/src/agent-team-board · 6431acfed2ed8113bb32ff6da1374e0cfb19ea50 · `node --test --test-name-pattern ^(?:SC-01 改 package\.json 的条目上报转人工确认且详情列出清单差异|SC-02 package\.json 条目确认前不执行合回前验证|SC-03 锁文件随清单确认整体带入不单独确认)$ scripts/tests/bin/agent/manifest-confirm-closeout-req-20261224-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 改 package.json 的条目上报转人工确认且详情列出清单差异
+ok 2 - SC-02 package.json 条目确认前不执行合回前验证
+ok 3 - SC-03 锁文件随清单确认整体带入不单独确认
+````
+
+- 2026-12-25T01:25:51.733Z · /Users/adichou/Documents/src/agent-team-board · 6431acfed2ed8113bb32ff6da1374e0cfb19ea50 · `node --test --test-name-pattern ^(?:SC-01 改测试脚本的条目上报转人工确认，确认前验证零执行|SC-02 改写法登记键的条目上报转人工确认，确认前验证零执行|SC-03 改松 lint 并改测试脚本的条目上报转人工确认，改松声明确认前不生效)$ scripts/tests/bin/agent/closeout-guard-packagejson-bug-20261224-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 改测试脚本的条目上报转人工确认，确认前验证零执行
+ok 2 - SC-02 改写法登记键的条目上报转人工确认，确认前验证零执行
+ok 3 - SC-03 改松 lint 并改测试脚本的条目上报转人工确认，改松声明确认前不生效
+````
+
+- 2026-12-25T01:25:52.723Z · /Users/adichou/Documents/src/agent-team-board · 6431acfed2ed8113bb32ff6da1374e0cfb19ea50 · `node --test --test-name-pattern ^(?:SC-01 新增 npm 依赖的条目上报转人工确认，确认前验证零执行)$ scripts/tests/bin/agent/closeout-guard-packagejson-bug-20261223-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 新增 npm 依赖的条目上报转人工确认，确认前验证零执行
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261224-004/1798159770305-36d0ef4f`。
