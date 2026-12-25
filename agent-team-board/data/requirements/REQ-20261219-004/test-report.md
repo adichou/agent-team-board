@@ -59,8 +59,23 @@ ok 2 - SC-06 调试模式显式关闭：立即生效且刷新后持久
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T02:54:57.339Z · /Users/adichou/Documents/src/agent-team-board · d4c23af2b96ddc46323a0e4359494e251114ac67 · `node --test --test-name-pattern ^(?:SC-01 标准模式默认关：导航无发布页签|SC-03 开关关闭时 view=build 深链回落需求模块|SC-04 设置页模块开关分区与切换立即生效|SC-05 显式开启持久化：刷新后仍生效)$ scripts/tests/ui/build/build-flag-default-req-20261219-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 标准模式默认关：导航无发布页签
+ok 2 - SC-03 开关关闭时 view=build 深链回落需求模块
+ok 3 - SC-04 设置页模块开关分区与切换立即生效
+ok 4 - SC-05 显式开启持久化：刷新后仍生效
+````
+
+- 2026-12-25T02:55:03.846Z · /Users/adichou/Documents/src/agent-team-board · d4c23af2b96ddc46323a0e4359494e251114ac67 · `node --test --test-name-pattern ^(?:SC-02 调试模式默认开：页签在位且开关默认勾选|SC-06 调试模式显式关闭：立即生效且刷新后持久)$ scripts/tests/ui/build/build-flag-beta-req-20261219-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 调试模式默认开：页签在位且开关默认勾选
+ok 2 - SC-06 调试模式显式关闭：立即生效且刷新后持久
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261219-004/1798167000944-c7ce2539`。
