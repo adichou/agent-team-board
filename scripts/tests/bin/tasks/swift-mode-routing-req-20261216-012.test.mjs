@@ -133,9 +133,24 @@ function f_disposeWorld() {
 // swift 命令边界：每次调用记入账本（argv、cwd）。slots.filter = swift test --filter 响应；
 // slots.lintest = swift package atb-lintest 响应；slots.fulltest = swift test 全量响应；槽位可为
 // 函数（入参 argv，按调用序返回，用于「首轮失败、其后通过」）。装配 i_runSync 与 i_run 两种形态。
+// REQ-20261224-005 起合回验证的 Swift 登记方法合并为一次批量调用（带多个 --filter 与
+// --filter-result-json 结果文件实参）：批量调用缺省按请求写全通过的结构化结果文件（最小消费夹具契约
+// id/executed/passed/task）并回任务日志输出（插件从 .xcresult 取证、终端可无逐条通过行的现场形态）；
+// 本文件现有槽位均面向逐方法 / 全量形态，批量分支恒走缺省装配，字段形态以上游插件实际协议为准。
 function f_installSwift(calls, slots) {
   const handle = (argv, ctx) => {
     calls.push({ argv: [...argv], cwd: ctx && ctx.options ? String(ctx.options.cwd ?? '') : '' });
+    if (argv.includes('--filter-result-json')) {
+      const filters = [];
+      for (let i = 0; i < argv.length; i++) {
+        if (argv[i] === '--filter' && i + 1 < argv.length) filters.push(String(argv[i + 1]));
+      }
+      const resultPath = String(argv[argv.indexOf('--filter-result-json') + 1] ?? '');
+      if (slots.batch) return typeof slots.batch === 'function' ? slots.batch({ argv: [...argv], filters, resultPath }) : slots.batch;
+      fs.mkdirSync(path.dirname(resultPath), { recursive: true });
+      fs.writeFileSync(resultPath, JSON.stringify(filters.map((id) => ({ id, executed: true, passed: true, task: 'macos' }))), 'utf8');
+      return { status: 0, stdout: '生成索引任务 macos、ios…\n运行测试任务 macos、ios…\n', stderr: '' };
+    }
     const slot = argv[0] === 'test' && argv.includes('--filter') ? slots.filter
       : argv[0] === 'package' ? slots.lintest
         : argv[0] === 'test' ? slots.fulltest : null;

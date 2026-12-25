@@ -141,9 +141,22 @@ function f_itemDocs(refs) {
 
 // swift 命令边界：每次调用记入账本（argv、cwd），响应由状态槽位提供（槽位可为函数，入参 argv 按
 // 调用序返回）；装配 i_runSync 与 i_run 两种形态（同步验证与异步合回验证两条执行面都要拿到响应）。
+// REQ-20261224-005 起合回验证的 Swift 登记方法在 V2 清单世界合并为一次批量调用（带多个 --filter 与
+// --filter-result-json 结果文件实参）：批量调用缺省按请求写全通过的结构化结果文件（最小消费夹具契约
+// id/executed/passed/task）并回任务日志输出，SC-05 的全量失败重跑仍走逐方法槽位（实参断言不受影响）。
 function f_installSwift(calls, state) {
   const handle = (argv, ctx) => {
     calls.push({ argv: [...argv], cwd: ctx && ctx.options ? String(ctx.options.cwd ?? '') : '' });
+    if (argv.includes('--filter-result-json')) {
+      const filters = [];
+      for (let i = 0; i < argv.length; i++) {
+        if (argv[i] === '--filter' && i + 1 < argv.length) filters.push(String(argv[i + 1]));
+      }
+      const resultPath = String(argv[argv.indexOf('--filter-result-json') + 1] ?? '');
+      fs.mkdirSync(path.dirname(resultPath), { recursive: true });
+      fs.writeFileSync(resultPath, JSON.stringify(filters.map((id) => ({ id, executed: true, passed: true, task: 'macos' }))), 'utf8');
+      return { status: 0, stdout: '生成索引任务 macos…\n运行测试任务 macos…\n', stderr: '' };
+    }
     const slot = argv[0] === 'test' && argv.includes('--filter') ? state.filter
       : argv[0] === 'package' ? state.lintest
         : argv[0] === 'test' ? state.fulltest : null;
