@@ -493,17 +493,26 @@ function f_createBuildActions(components) {
   }
 
   /* ---------- 清单对比手动补充（REQ-20261216-018 SPEC-07 移出；REQ-20261220-009 SPEC-02
-     起页签添加入口撤除，添加 / 改分类收敛到设置模块「清单对比补充文件」分区，经设置域
-     action 走同一 declare / undeclare 接口——共享声明存储不变） ---------- */
+     起页签添加入口撤除；REQ-20261221-004 起手动条目源改「项目目录」catalog 存储，移出走
+     /api/project-dirs/remove，与设置面板 × 同通道——删除后页签与设置读同一份存储（SPEC-08
+     三处一致），并广播 catalog 变更事件让设置面板下次进入时重读） ---------- */
 
-  // 行上「移出」：从补充清单删除，回到默认规则归类（通常不再列出）；列表随后强制刷新。
+  // 行上「移出」：删除 catalog 手动条目（该文件回到默认规则归类，通常不再列出）；列表随后
+  // 强制刷新。
   async function removeDiffDeclare(path) {
     const d = state.diff;
     if (!d) return;
     try {
-      const r = await post('/release-diff/undeclare', { paths: [String(path || '')] });
+      const project = state.project ? `?project=${encodeURIComponent(state.project)}` : '';
+      const manual = (d.manual || []).find((x) => x.path === String(path || ''));
+      const r = await fetch(`/api/project-dirs/remove${project}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: String(path || ''), ...(manual ? { category: manual.category, type: manual.type } : {}) }),
+      });
       if (!r.ok) throw new Error(await errOf(r, '移出失败'));
-      toast('✓ 已移出补充清单，该文件回到默认规则归类');
+      toast('✓ 已移出，该文件回到默认规则归类');
+      window.dispatchEvent?.(new CustomEvent('atb:project-dirs-changed'));
     } catch (e) {
       toast(`✕ 移出失败：${e.message}`, true);
       return;

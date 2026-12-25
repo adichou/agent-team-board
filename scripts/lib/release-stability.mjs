@@ -106,26 +106,27 @@ function f_lastCheckSeq(dataDir, version) {
 
 // 私有：发布检查需求说明里的「本次发布变更清单（清单对比）」节（BUG-20261220-015）。
 // diff 为 i_releaseDiffOfVersion 返回；状态 A / M / D 用「新增 / 修改 / 删除」文案，与清单
-// 对比页一致。三组均空时写「三类均无变更，按既有清单复查」并保持零条目（不虚构变更行）；
-// 带提示（锚点无法还原等）时照搬提示口径，不声称无变更。每类写明检查维度：公开接口与
-// 配置变更核路径可达性，产品文档变更核描述准确性。
+// 对比页一致。四组均空时写「四组均无变更，按既有清单复查」并保持零条目（不虚构变更行）；
+// 带提示（锚点无法还原等）时照搬提示口径，不声称无变更。REQ-20261221-004：分组名与清单
+// 对比页签四组一致（SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件），检查维度照旧：
+// 对外接口与配置核路径可达性，产品文档核描述准确性。
 function f_diffSectionText(diff, targetBranch) {
   const base = targetBranch || 'main';
   const head = [
     '### 二、本次发布变更清单（清单对比）',
     '',
-    `- 以下变更清单与清单对比页同源（未发布版本以 ${base} 为基准比较 dev），按配置变更 / 公开接口变更 / 产品文档变更三组逐项列出，每个变更项都要检查到。`,
-    '- 公开接口与配置变更逐项核对路径可达性：文件在仓库里真实存在，package.json（bin、exports 等声明入口）等清单声明能找到它。',
-    '- 产品文档变更逐项核对描述准确性：文档内容与这一版实际行为一致。',
+    `- 以下变更清单与清单对比页同源（未发布版本以 ${base} 为基准比较 dev），按 SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件四组逐项列出，每个变更项都要检查到。`,
+    '- 对外接口与配置文件逐项核对路径可达性：文件在仓库里真实存在，package.json（bin、exports 等声明入口）等清单声明能找到它。',
+    '- 产品使用文档逐项核对描述准确性：文档内容与这一版实际行为一致。',
   ];
-  const groups = diff && diff.groups ? diff.groups : { config: [], api: [], docs: [] };
+  const groups = diff && diff.groups ? diff.groups : { skills: [], config: [], docs: [], api: [] };
   const notices = (diff && diff.stack && Array.isArray(diff.stack.notices)) ? diff.stack.notices : [];
-  const total = groups.config.length + groups.api.length + groups.docs.length;
+  const total = groups.skills.length + groups.config.length + groups.docs.length + groups.api.length;
   if (total === 0) {
     if (notices.length) {
       head.push(`- ${notices.join(' ')}按既有发布文档清单复查，不虚构变更项。`);
     } else {
-      head.push('- 三类均无变更，按既有发布文档清单复查，不虚构变更项。');
+      head.push('- 四组均无变更，按既有发布文档清单复查，不虚构变更项。');
     }
     return head.join('\n');
   }
@@ -137,9 +138,10 @@ function f_diffSectionText(diff, targetBranch) {
     for (const row of list) rows.push(`- ${f_statusText(row.status)} ${row.path}`);
     rows.push('');
   };
-  f_group('配置变更', groups.config);
-  f_group('公开接口变更', groups.api);
-  f_group('产品文档变更', groups.docs);
+  f_group('SKILLS 文件', groups.skills);
+  f_group('配置文件', groups.config);
+  f_group('产品使用文档', groups.docs);
+  f_group('对外接口文件', groups.api);
   return [...head, ...rows.slice(0, -1)].join('\n');
 }
 
@@ -177,7 +179,7 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
     '',
     '### 四、处理结论留痕',
     '',
-    '- 开发完成后在本需求 test-report.md 写明：本次是第几次、依据了哪些条目或 Bug、每份文档的处理结论，以及本次发布变更清单里每个变更项的检查结论（路径可达性 / 描述准确性，按变更项逐项留痕；三类均无变更时写明已按既有清单复查）。',
+    '- 开发完成后在本需求 test-report.md 写明：本次是第几次、依据了哪些条目或 Bug、每份文档的处理结论，以及本次发布变更清单里每个变更项的检查结论（路径可达性 / 描述准确性，按变更项逐项留痕；四组均无变更时写明已按既有清单复查）。',
   ].join('\n');
 }
 

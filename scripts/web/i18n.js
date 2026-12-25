@@ -2073,6 +2073,41 @@ const EN = {
   // BUG-20261212-012 确认面板挂起原因归类「非常规文件」类：处理指引（静态整句）；带路径插值的
   // 归类结论整句见 EN_DYNAMIC（路径是 Git 原因数据，不翻译）
   '请人工移除该软链接/目录，或改为普通文件并提交后重新核验；直接重试无效。': 'Have a human remove the symlink/directory, or commit it as a regular file, then re-verify; retrying as-is will not help.',
+  // REQ-20261221-004 设置「项目目录」分区：分区名、说明句、eslint 识别提示两句、加载与
+  // 保存栏静态词（状态三句「已加载设置 / 有未保存的更改 / 已保存」沿用既有词条）、
+  // 测试运行器迁移指引与清单对比四组分组名（页签与提示词同组名）
+  '项目目录': 'Project directories',
+  '看板靠这张表决定去哪里找源码、测试、界面和文档，以及哪些文件归哪一类；清单对比与代码检视也按它归类。': 'The board uses this table to decide where to find source, tests, UI and docs, and which files count as which kind; the manifest diff and code review classify by it too.',
+  '正在加载项目目录…': 'Loading project directories…',
+  '已读取 eslint.config.mjs：其中已声明的目录项（测试代码、构建代码、界面代码、SKILLS 文件）以该文件为准，这里只读；要改这些项，请编辑该文件；其余各行可以在下面修改或补充。': 'Loaded eslint.config.mjs: the directory rows declared there (tests, build, UI, SKILLS files) follow that file and are read-only here; edit that file to change them; the other rows can be edited or extended below.',
+  '未检测到 eslint.config.mjs：八行都可以在下面修改或补充。': 'No eslint.config.mjs detected: all eight rows can be edited or extended below.',
+  '（只读，取值来自 eslint.config.mjs）': '(read-only, values come from eslint.config.mjs)',
+  '默认规则按代码符号自动判定，没有固定清单': 'Defaults are decided automatically by code symbols; there is no fixed list',
+  '+ 添加': '+ Add',
+  '删除该条目（未保存的更改，点「保存」后生效）': 'Remove this entry (an unsaved change; takes effect when you click Save)',
+  '添加方式': 'How to add',
+  '按目录（加一条「目录/*」，整个目录连子目录都算）': 'By directory (adds one "dir/*" entry; the whole directory including subdirectories counts)',
+  '按文件（填一个或多个具体文件，一行一个）': 'By file (enter one or more specific files, one per line)',
+  '目录路径（仓库根相对目录）': 'Directory path (repo-root relative)',
+  '文件路径（仓库根相对路径，一行一个）': 'File paths (repo-root relative, one per line)',
+  '如 docs/guide': 'e.g. docs/guide',
+  '如 docs/guide/setup.md': 'e.g. docs/guide/setup.md',
+  '添加': 'Add',
+  '取消': 'Cancel',
+  '请先填写至少一个路径（仓库根相对路径）': 'Enter at least one path (repo-root relative) first',
+  '路径不能为空：请填写仓库根相对路径': 'Path cannot be empty: enter a repo-root relative path',
+  '测试目录已移到项目目录的测试代码。': 'Test directories have moved to "Project directories" (tests row).',
+  'SKILLS 文件': 'SKILLS files',
+  '配置文件': 'Config files',
+  '产品使用文档': 'Product docs',
+  '对外接口文件': 'Public interface files',
+  '所有代码': 'All code',
+  '测试代码': 'Tests',
+  '构建代码': 'Build code',
+  '界面代码': 'UI code',
+  '移出该手动条目（项目目录存储同步删除，回到默认规则归类）': 'Remove this manual entry (deleted from the project-directories store; back to default classification)',
+  '✓ 已移出，该文件回到默认规则归类': '✓ Removed; the file is back to default classification',
+  '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。四组按设置 → 项目目录的分类条目（默认规则与手动条目）归类。': 'Compared against main: lists added / modified / deleted files from dev that ship with this build; internal implementation and dev-only tests are not listed. Click a file on the left to see its diff on the right. The four groups are classified by the category entries in Settings → Project directories (defaults and manual entries).',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2629,6 +2664,14 @@ const EN_DYNAMIC = {
   '本次验证的提交：◇': 'Commit to verify: $1',
   // BUG-20261211-003 已移出项目统一拒绝：服务端错误插值（项目根路径），toast / 错误条直接展示
   '项目已被移出项目列表：◇，请到「管理项目」重新导入': 'This project has been removed from the project list: $1 — re-import it under "Manage projects"',
+  // REQ-20261221-004 设置「项目目录」分区：带插值的加载失败句、添加弹窗标题（目标分类名
+  // 为数据插值）、添加 / 删除反馈与路径校验错误（具体路径插值；服务端校验错误文案原样透传
+  // 不翻译；静态控件词条见上方 EN 词典）
+  '项目目录加载失败：◇': 'Failed to load project directories: $1',
+  '往「◇」添加': 'Add to "$1"',
+  '已添加 ◇ 项': 'Added $1 entr(y/ies)',
+  '已删除 ◇': 'Removed $1',
+  '只能填仓库根相对路径（不要用绝对路径或带 .. 的路径）：◇': 'Only repo-root relative paths are accepted (no absolute paths or ".." segments): $1',
   // BUG-20261204-004：解除清理记录后卡片标注 / 提示条原因里的动态拼接句（解除原因原样透传）
   '清理记录已解除：◇': 'Pending cleanup released: $1',
   // BUG-20261212-001：详情抽屉停放提示条带原因的整句（交回原因等用户数据原样透传不翻译）

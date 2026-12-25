@@ -7882,24 +7882,24 @@ function f_taskSettingsAreaHtml() {
     </section>`;
   }
   const ts = state.tasks.settings;
-  // REQ-20261220-009 SPEC-01：「清单对比补充文件」分区插在「测试运行器」之后（唯一添加入口）。
-  // REQ-20261224-003 SPEC-03：末尾的「受保护路径」分区迁入「项目目录」面板（f_projectDirsPanelHtml），
-  // 任务流程面板其余分区（任务设置、测试运行器、清单对比补充文件、V1 / V2 模式、完善声明）不动。
-  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_rdDeclareSectionHtml() + f_litenviModeSettingsHtml();
+  // REQ-20261221-004 SPEC-05：「清单对比补充文件」分区随本单移出任务流程（手动条目改在
+  // 独立的「项目目录」面板维护）。
+  // REQ-20261224-003 SPEC-03：「受保护路径」分区在「项目目录」面板（f_projectDirsPanelHtml），
+  // 任务流程面板其余分区（任务设置、测试运行器、V1 / V2 模式）不动。
+  return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_litenviModeSettingsHtml();
 }
 
-// REQ-20261224-003 「项目目录」面板（settings-dirs，骨架）：面板级标题区（标题 + 一句说明，
-// 供 REQ-20261221-004 后续在同一面板扩展其余目录 / 路径分类）+「受保护路径」只读分区迁入
-//（REQ-20261220-004 引入的分区原样随迁，展示与数据面不变）。分区内无任何编辑控件：
-// 调整保护范围仍走仓库内编辑清单文件 + git 流程。打开设置页恰读取一次（SPEC-02）：设置渲染
-// 分两阶段（先加载骨架后就绪重绘），任务设置仍在加载的阶段一只渲染分区壳（占位语、不发起
-// 读取），阶段二就绪渲染才随分区装配发起受保护路径读取——与迁移前分区挂在任务设置区
-//（加载态渲染骨架、不发请求）的口径一致。
+// 「项目目录」面板：面板级标题区（REQ-20261224-003 引入）+ 分类目录八行表（REQ-20261221-004
+// SPEC-01～04、09，f_pdSectionHtml）+「受保护路径」只读分区迁入（REQ-20261220-004 引入、
+// REQ-20261224-003 SPEC-03 迁入，展示与数据面不变；调整保护范围仍走仓库内编辑清单文件 +
+// git 流程）。打开设置页恰读取一次（003 SPEC-02）：任务设置仍在加载的阶段一只渲染分区壳
+//（占位语、不发起读取），阶段二就绪渲染才随分区装配发起读取。
 function f_projectDirsPanelHtml() {
   const tasksLoading = !!state.tasks.loading;
   return `
     <h2 style="margin:0;font-size:15px">项目目录</h2>
-    <p class="muted small" style="margin:0">项目目录与路径类配置统一在此管理；先迁入「受保护路径」分类，其余分类后续扩展。</p>
+    <p class="muted small" style="margin:0">项目目录与路径类配置统一在此管理：看板靠这张表决定去哪里找源码、测试、界面和文档，以及哪些文件归哪一类；清单对比与代码检视也按它归类。</p>
+    ${f_pdSectionHtml()}
     ${f_protectedPathsSettingsHtml({ deferFetch: tasksLoading })}`;
 }
 
@@ -7980,16 +7980,16 @@ function f_litenviModeSettingsHtml() {
     </section>`;
 }
 
-// REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试目录等；
+// REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试运行配置；
 // REQ-20261216-009 起另有可选的 TypeScript 测试命令（留空跟随项目清单 tsx 推断）。
-// REQ-20261218-001：分区按识别到的技术栈显示配置项——测试目录对所有项目显示；识别到 Swift
-// 显示 Swift target；识别到 TypeScript 显示 TypeScript 测试命令；scheme / destination（无读取
-// 方）与 Python 命令（已下线）在任何项目下都不渲染。识别结果取设置读取接口返回的 stacks
-//（现算不落盘）；一个栈都没有时只显示测试目录并提示「未识别到技术栈，其他配置项不适用」。
+// REQ-20261218-001：分区按识别到的技术栈显示配置项——识别到 Swift 显示 Swift target；识别到
+// TypeScript 显示 TypeScript 测试命令；scheme / destination（无读取方）与 Python 命令（已下线）
+// 在任何项目下都不渲染。识别结果取设置读取接口返回的 stacks（现算不落盘）；一个栈都没有时
+// 提示「未识别到技术栈，其他配置项不适用」。REQ-20261221-004 SPEC-05：「测试目录」输入框
+// 移除（找测试改读「项目目录」的测试代码条目），原位置留一行迁移指引。
 function f_testRunnerSettingsHtml() {
   const t = (state.tasks.settings && state.tasks.settings.testing) || {};
   const stacks = Array.isArray(state.tasks.stacks) ? state.tasks.stacks : [];
-  const dirs = Array.isArray(t.testDirs) ? t.testDirs.join('\n') : '';
   const targets = Array.isArray(t.swiftTargets) ? t.swiftTargets.join(', ') : '';
   const val = (key, fallback = '') => (typeof t[key] === 'string' && t[key] ? f_esc(t[key]) : fallback);
   const showSwift = stacks.includes('swift');
@@ -8004,9 +8004,7 @@ function f_testRunnerSettingsHtml() {
       <h3 style="margin:0 0 4px">测试运行器</h3>
       <p class="muted small" style="margin:2px 0 8px">自动推断不出测试位置时，按此处声明执行。</p>
       <p class="muted small" id="trtStackHint" style="margin:2px 0 8px">${f_esc(stackHint)}</p>
-      <label class="field">测试目录（每行一个仓库根相对路径）
-        <textarea id="trtDirs" rows="3" placeholder="Tests/AppTests">${f_esc(dirs)}</textarea>
-      </label>
+      <p class="muted small" style="margin:2px 0 8px">测试目录已移到项目目录的测试代码。</p>
       ${showSwift ? `
       <label class="field">Swift target（可选，逗号分隔）
         <input id="trtSwiftTargets" value="${f_esc(targets)}" placeholder="AppTests" autocomplete="off" spellcheck="false">
@@ -8023,105 +8021,194 @@ function f_testRunnerSettingsHtml() {
     </section>`;
 }
 
-/* ---------- 设置「清单对比补充文件」分区（REQ-20261220-009 SPEC-01） ----------
-   补充清单的唯一添加入口（清单对比页签的添加入口已随 SPEC-02 撤除）。数据（未归类候选 +
-   补充清单）随面板加载异步取：加载中显示占位、失败显示原因与「重试」，不阻塞面板其他分区。
-   分类单选 / 候选勾选 / 手填与目录输入只记草稿不重绘（保持输入焦点）；预览 / 添加 / 移出 /
-   改分类成功后才局部重绘分区。声明存储与清单对比页签、检视报告共享（SPEC-04）——设置里
-   改分类或移出后，其余使用方的后续读取立即一致。 */
+/* ---------- 设置「项目目录」分区（REQ-20261221-004 SPEC-01 ～ SPEC-05 / SPEC-09） ----------
+   分类目录的唯一维护入口：面板按八行固定顺序展示分类表（目录条目显示「目录/*」、文件条目
+   显示具体路径），文件类三行分默认行（服务端现算、不可改）与手动行（可增删）两行。添加、
+   删除都只是未保存的更改，点「保存」才落盘（POST /api/project-dirs/save 整份草稿提交，服务
+   端校验跨分类重复与路径），点「取消」回到上次保存的样子；页签「移出」与面板 × 走同一
+   remove 接口，变更经 atb:project-dirs-changed 事件通知本分区重读（SPEC-08 三处读取一致）。
+   有 eslint.config.mjs 时四项目录类只读且取值来自该文件（SPEC-04）。数据随面板加载异步取：
+   加载中显示占位、失败显示原因与「重试」，不阻塞面板其他分区。 */
 
-// 三个声明分类（与清单对比面板既有分类同源）。
-const RD_DECLARE_CATEGORIES = [['config', '配置变更'], ['api', '公开接口变更'], ['docs', '产品文档变更']];
+// 八个分类（与服务端八行固定顺序、project-dirs-store 分类表同源）。
+const PD_CATEGORIES = [['allCode', '所有代码'], ['tests', '测试代码'], ['build', '构建代码'], ['ui', '界面代码'], ['skills', 'SKILLS 文件'], ['config', '配置文件'], ['docs', '产品使用文档'], ['api', '对外接口文件']];
+// 目录类五行：添加弹窗默认选中「按目录」，条目渲染为「路径/*」形态。
+const PD_DIR_CATEGORIES = new Set(['allCode', 'tests', 'build', 'ui', 'skills']);
+// 有 eslint.config.mjs 时只读的四项目录类（取值来自该文件）。
+const PD_ESLINT_READONLY = new Set(['tests', 'build', 'ui', 'skills']);
 
-// 分区状态（挂在全局 state 上，切项目随 project 标记重载）。
-function f_rdDeclareState() {
-  if (!state.rdDeclare) {
-    state.rdDeclare = {
+// 分区状态（挂在全局 state 上，切项目随 project 标记重载；draft 为手动条目草稿，保存前不落盘）。
+function f_pdState() {
+  if (!state.pd) {
+    state.pd = {
       project: null, seq: 0, loadPending: false, phase: 'loading', error: null,
-      category: 'config', checked: {}, manual: '', dir: '', dirBusy: false, dirPreview: null,
-      busy: false, extra: [], history: [], statusText: '', errorText: '',
+      data: null,          // GET /api/project-dirs 响应（eslint 识别 + 八分类行）
+      draft: null,         // 手动条目草稿 { <分类键>: [{ path, type }] }
+      dirty: false,        // 草稿是否有未保存的更改（保存 / 取消后复位）
+      status: '已加载设置',
+      feedback: '',        // 添加 / 删除后就近反馈（如「已添加 2 项」「已删除 docs/guide/*」）
+      saveError: '',       // 保存被拒的服务端原因（跨分类重复等，就近显示在保存栏）
+      dialog: null,        // 添加弹窗打开状态 { category, mode: 'dir'|'file' }
     };
   }
-  return state.rdDeclare;
+  return state.pd;
 }
 
-function f_rdCategoryTitle(key) {
-  return (RD_DECLARE_CATEGORIES.find(([v]) => v === key) || [])[1] || String(key || '');
+// 页签移出广播的 catalog 变更：置空项目标记，下次进入面板时强制重读（不再显示已移出条目）。
+window.addEventListener?.('atb:project-dirs-changed', () => {
+  const s = f_pdState();
+  s.project = null;
+  s.phase = 'loading';
+});
+
+// 从服务端响应取手动条目草稿（八键齐全的深拷贝，与展示数据解耦）。
+function f_pdManualOf(data) {
+  const manual = {};
+  for (const [key] of PD_CATEGORIES) {
+    manual[key] = JSON.parse(JSON.stringify((data && data.categories && data.categories[key] && data.categories[key].manual) || []));
+  }
+  return manual;
 }
 
-function f_rdDeclareSectionHtml() {
-  const s = f_rdDeclareState();
-  const head = `<h3 style="margin:0 0 4px">清单对比补充文件</h3>
-      <p class="muted small" style="margin:2px 0 8px">补充清单按项目跨版本沿用，供清单对比与代码检视「配置变更」检查项使用。</p>`;
+// 分类中文名。
+function f_pdCategoryTitle(key) {
+  return (PD_CATEGORIES.find(([v]) => v === key) || [])[1] || String(key || '');
+}
+
+// 手动条目渲染：目录条目显示「路径/*」，文件条目显示具体路径；手动条目带 ×。
+function f_pdEntryHtml(entry) {
+  const text = entry.type === 'dir' ? `${entry.path}/*` : entry.path;
+  return `<span class="pd-entry" data-pd-entry="${f_esc(entry.path)}"><span class="pd-entry-path">${f_esc(text)}</span>`
+    + `<button type="button" class="pd-remove" data-pd-remove="${f_esc(entry.path)}" data-pd-remove-type="${f_esc(entry.type || '')}" title="删除该条目（未保存的更改，点「保存」后生效）">×</button></span>`;
+}
+
+// 单个分类行渲染：只读行显示 eslint 值；可改目录行渲染手动条目 + 「+ 添加」；文件类三行
+// 分默认行（默认规则条目，无 ×）与手动行两行显示；对外接口文件默认行显示自动判定说明句；
+// 空行不显示「未配置」占位。
+function f_pdRowHtml(s, key, title) {
+  const cat = (s.data && s.data.categories && s.data.categories[key]) || {};
+  const readonly = cat.readonly === true;
+  const addBtn = `<button type="button" class="btn small quiet pd-add" data-pd-add="${key}">+ 添加</button>`;
+  if (readonly) {
+    const dir = String((s.data.eslint && s.data.eslint.values && s.data.eslint.values[key]) || '');
+    const shown = dir ? `${dir}/*` : '';
+    return `<div class="pd-row" data-pd-row="${key}">
+      <span class="pd-cat">${f_esc(title)}</span>
+      <span class="pd-paths">${shown ? `<span class="pd-readonly" data-pd-readonly="${f_esc(dir)}">${f_esc(shown)}</span>` : ''}<span class="muted small pd-ro-note">（只读，取值来自 eslint.config.mjs）</span></span>
+    </div>`;
+  }
+  const manual = (s.draft && s.draft[key]) || [];
+  const manualHtml = manual.map((e) => f_pdEntryHtml(e)).join('');
+  if (!PD_DIR_CATEGORIES.has(key)) {
+    // 文件类三行：默认行（默认规则识别，不能在这里改）+ 手动行（带 × 与「+ 添加」）。
+    const defaults = (cat.defaults || []).map((p) => `<span class="pd-default" data-pd-default="${f_esc(p)}">${f_esc(p)}</span>`).join('');
+    const note = cat.defaultsNote
+      ? '<span class="muted small pd-default-note">默认规则按代码符号自动判定，没有固定清单</span>'
+      : '';
+    return `<div class="pd-row pd-row-files" data-pd-row="${key}">
+      <span class="pd-cat">${f_esc(title)}</span>
+      <span class="pd-subrows">
+        <span class="pd-sub">${defaults}${note}</span>
+        <span class="pd-sub">${manualHtml}${addBtn}</span>
+      </span>
+    </div>`;
+  }
+  return `<div class="pd-row" data-pd-row="${key}">
+    <span class="pd-cat">${f_esc(title)}</span>
+    <span class="pd-paths">${manualHtml}${addBtn}</span>
+  </div>`;
+}
+
+// 添加弹窗渲染（打开时随分区局部重绘）：标题点名目标分类；模式单选按分类默认选中
+//（目录类按目录、文件类按文件）；目录输入回车等同点「添加」，Esc 关闭弹窗。
+function f_pdDialogHtml(s) {
+  const d = s.dialog;
+  if (!d) return '';
+  const title = f_pdCategoryTitle(d.category);
+  const isDir = d.mode === 'dir';
+  return `<div class="pd-dialog-wrap" data-pd-dialog>
+    <div class="pd-dialog" role="dialog" aria-label="往「${f_esc(title)}」添加">
+      <h4 style="margin:0 0 8px">往「${f_esc(title)}」添加</h4>
+      <div class="rd-declare-cats" role="radiogroup" aria-label="添加方式">
+        <label class="field-inline"><input type="radio" name="pdAddMode" value="dir"${isDir ? ' checked' : ''}> 按目录（加一条「目录/*」，整个目录连子目录都算）</label>
+        <label class="field-inline"><input type="radio" name="pdAddMode" value="file"${isDir ? '' : ' checked'}> 按文件（填一个或多个具体文件，一行一个）</label>
+      </div>
+      <label class="field">${isDir ? '目录路径（仓库根相对目录）' : '文件路径（仓库根相对路径，一行一个）'}
+        <textarea id="pdAddInput" rows="${isDir ? 1 : 3}" placeholder="${isDir ? '如 docs/guide' : '如 docs/guide/setup.md'}" autocomplete="off" spellcheck="false"></textarea>
+      </label>
+      <p class="rel-form-err" data-pd-add-error role="alert"${d.error ? '' : ' hidden'}>${f_esc(d.error || '')}</p>
+      <div class="dep-toolbar">
+        <button type="button" class="btn small" data-pd-add-cancel>取消</button>
+        <button type="button" class="btn small primary" data-pd-add-confirm>添加</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// 分类目录表分区 HTML（加载中占位 / 失败重试 / 就绪三分态；就绪态含 eslint 提示、八行表与
+// 保存栏）。标题与说明由面板级 f_projectDirsPanelHtml 提供，分区不再重复。分区不用 cx-config：
+// 「项目目录」面板内「受保护路径」分区（REQ-20261224-003 迁入）保留 cx-config 并被既有用例
+// 锁定为面板内唯一配置卡，本分区用专有类 project-dirs-settings 承载同一卡片样式（style.css
+// 与 .cx-config 同组规则）。也不用 task-settings：settings.test.mjs 以 .task-settings 全局
+// 唯一定位任务流程分区（SC-SETTING-03 错误区断言），本分区同屏并存时会破坏其 strict mode
+// 恰一语义；ts-block 间距样式经 style.css 的 .project-dirs-settings .ts-block 同组规则承载。
+function f_pdSectionHtml() {
+  const s = f_pdState();
   if (s.phase === 'loading') {
-    return `<section class="cx-config task-settings" aria-label="清单对比补充文件">${head}<p class="muted small" role="status">正在加载补充清单…</p></section>`;
+    return `<section class="project-dirs-settings" aria-label="项目目录"><p class="muted small" role="status">正在加载项目目录…</p></section>`;
   }
   if (s.phase === 'error') {
-    return `<section class="cx-config task-settings" aria-label="清单对比补充文件">${head}<div class="notice err">补充清单加载失败：${f_esc(s.error)} <button type="button" class="btn small" id="rdDeclareRetry">重试</button></div></section>`;
+    return `<section class="project-dirs-settings" aria-label="项目目录"><div class="notice err">项目目录加载失败：${f_esc(s.error)} <button type="button" class="btn small" id="pdRetry">重试</button></div></section>`;
   }
-  const cats = RD_DECLARE_CATEGORIES.map(([value, title]) =>
-    `<label class="field-inline"><input type="radio" name="rdDeclareCat" value="${value}"${s.category === value ? ' checked' : ''}> ${title}</label>`).join('');
-  const candidates = s.extra.length
-    ? s.extra.map((row) => `<label class="field-inline"><input type="checkbox" data-rd-declare-file="${f_esc(row.path)}"${s.checked[row.path] ? ' checked' : ''}> <code>${f_esc(row.path)}</code><span class="muted small">${f_esc(row.status || '')}</span></label>`).join('')
-    : '<p class="muted small">本次没有待归类的变更文件</p>';
-  const rows = s.history.length
-    ? s.history.map((x) => `<div class="rd-declare-histrow"><code>${f_esc(x.path)}</code><span class="muted small">${f_esc(f_rdCategoryTitle(x.category))}${x.exists ? '' : ' · 仓库中暂无此路径'}</span>
-        <select data-rd-declare-cat="${f_esc(x.path)}" aria-label="改分类">${RD_DECLARE_CATEGORIES.map(([value, title]) => `<option value="${value}"${x.category === value ? ' selected' : ''}>${title}</option>`).join('')}</select>
-        <button type="button" class="btn small quiet" data-rd-declare-remove="${f_esc(x.path)}">移出</button></div>`).join('')
-    : '<p class="muted small">还没有补充的文件</p>';
-  const dirRows = s.dirPreview?.paths || [];
-  return `<section class="cx-config task-settings" aria-label="清单对比补充文件">
-      ${head}
-      <div class="ts-block">
-        <div class="rd-declare-cats" role="radiogroup" aria-label="归入分类">${cats}</div>
-        <p class="muted small">本次有变更但未归类的文件</p>
-        <div class="rd-declare-cands">${candidates}</div>
-        <label class="field">没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）
-          <input id="rdDeclareManual" value="${f_esc(s.manual)}" placeholder="仓库根相对路径，如 docs/guide" autocomplete="off" spellcheck="false"></label>
-        <label class="field">目录路径（仓库根相对目录，含子目录里的变更文件）
-          <input id="rdDeclareDir" value="${f_esc(s.dir)}" placeholder="如 docs/guide" autocomplete="off" spellcheck="false"></label>
-        <div class="dep-toolbar">
-          <button type="button" class="btn small" id="rdDeclarePreview"${s.dirBusy ? ' disabled' : ''}>${s.dirBusy ? '预览中…' : '预览目录'}</button>
-          <button type="button" class="btn small primary" id="rdDeclareDirGo"${s.dirBusy || s.busy || !dirRows.length ? ' disabled' : ''}>确认添加</button>
-          <button type="button" class="btn small primary" id="rdDeclareAdd"${s.busy ? ' disabled' : ''}>${s.busy ? '添加中…' : '添加'}</button>
-        </div>
-        ${dirRows.length ? `<div class="rd-declare-dirpreview" role="region" aria-label="目录预览">
-          <p class="muted small">目录「${f_esc(s.dirPreview.directory)}」共 ${s.dirPreview.total} 个文件（确认后写入所选分类）：</p>
-          ${dirRows.map((row) => `<div class="rd-declare-histrow"><code>${f_esc(row.path)}</code><span class="muted small">${f_esc(row.status || '')}</span></div>`).join('')}
-        </div>` : ''}
-        ${s.statusText ? `<p class="muted small" id="rdDeclareStatus" role="status">${f_esc(s.statusText)}</p>` : ''}
-        ${s.errorText ? `<p class="rel-form-err" id="rdDeclareError" role="alert">${f_esc(s.errorText)}</p>` : ''}
-        <p class="muted small">已添加（跨版本沿用）：在行上改分类或「移出」，清单对比与代码检视随后即按新声明读取。</p>
-        <div id="rdDeclareHistory">${rows}</div>
+  const eslintPresent = s.data.eslint.present === true;
+  const hint = eslintPresent
+    ? '已读取 eslint.config.mjs：其中已声明的目录项（测试代码、构建代码、界面代码、SKILLS 文件）以该文件为准，这里只读；要改这些项，请编辑该文件；其余各行可以在下面修改或补充。'
+    : '未检测到 eslint.config.mjs：八行都可以在下面修改或补充。';
+  const rows = PD_CATEGORIES.map(([key, title]) => f_pdRowHtml(s, key, title)).join('');
+  return `<section class="project-dirs-settings" aria-label="项目目录">
+      <p class="pd-eslint-hint muted small" data-pd-eslint-hint role="note">${f_esc(hint)}</p>
+      <div class="ts-block pd-table">${rows}</div>
+      <div class="dep-toolbar pd-savebar">
+        <button type="button" class="btn primary" id="pdSave"${s.dirty ? '' : ' disabled'}>保存</button>
+        <button type="button" class="btn" id="pdCancel"${s.dirty ? '' : ' disabled'}>取消</button>
+        <span class="muted small" id="pdStatus" role="status">${f_esc(s.status)}</span>
+        ${s.feedback ? `<span class="pd-feedback muted small" data-pd-feedback>${f_esc(s.feedback)}</span>` : ''}
+        ${s.saveError ? `<p class="rel-form-err" data-pd-save-error role="alert">${f_esc(s.saveError)}</p>` : ''}
       </div>
+      ${f_pdDialogHtml(s)}
     </section>`;
 }
 
 // 局部重绘分区（不整面板重绘，避免打断其他分区的输入焦点）；分区不在 DOM（切换到其他
 // 设置面板）时跳过——数据仍在 state，切回面板随重建渲染。
-function f_paintRdDeclareSection() {
-  const section = document.querySelector('#settings-flow section[aria-label="清单对比补充文件"]');
+function f_paintPdSection() {
+  const section = document.querySelector('#settings-dirs section.project-dirs-settings');
   if (!section) return;
-  section.outerHTML = f_rdDeclareSectionHtml();
-  f_bindRdDeclareSection();
+  section.outerHTML = f_pdSectionHtml();
+  f_bindPdSection();
 }
 
-// 加载候选 + 历史清单（seq 防并发；迟到响应丢弃）。project 标记变更（切项目）即重载。
-function f_rdLoad() {
-  const s = f_rdDeclareState();
+// 加载分类目录（seq 防并发；迟到响应丢弃）。project 标记变更（切项目 / 页签移出广播）即重载。
+function f_pdLoad() {
+  const s = f_pdState();
   if (s.loadPending) return;
   const project = state.project;
   const seq = ++s.seq;
   s.loadPending = true;
   s.phase = 'loading';
   s.error = null;
-  f_paintRdDeclareSection();
+  f_paintPdSection();
   (async () => {
     try {
-      const r = await window.ATBActions.settings.fetchReleaseDiffDeclares({ state });
+      const r = await window.ATBActions.settings.fetchProjectDirs({ state });
       if (seq !== s.seq) return;
-      s.extra = Array.isArray(r.extra) ? r.extra : [];
-      s.history = Array.isArray(r.manual) ? r.manual : [];
+      s.data = r;
+      s.draft = f_pdManualOf(r);
+      s.dirty = false;
+      s.status = '已加载设置';
+      s.feedback = '';
+      s.saveError = '';
+      s.dialog = null;
       s.project = project;
       s.phase = 'idle';
     } catch (e) {
@@ -8131,144 +8218,161 @@ function f_rdLoad() {
     } finally {
       if (seq === s.seq) {
         s.loadPending = false;
-        f_paintRdDeclareSection();
+        f_paintPdSection();
       }
     }
   })();
 }
 
-function f_rdEnsureLoaded() {
-  const s = f_rdDeclareState();
+function f_pdEnsureLoaded() {
+  const s = f_pdState();
   if (s.loadPending) return;
-  if (s.project === state.project && (s.phase === 'idle' || s.phase === 'error')) return;
-  f_rdLoad();
+  if (s.project === state.project && s.phase === 'idle') return;
+  f_pdLoad();
 }
 
-// 成功落盘后的统一收尾：清成功反馈以外的暂态、刷新候选与历史（共享存储的其他使用方随后
-// 读取即一致，SPEC-04）。失败保留勾选与已填内容可重试（错误就近视因）。
-async function f_rdDeclarePaths(paths, successText) {
-  const s = f_rdDeclareState();
-  s.busy = true;
-  s.statusText = '';
-  s.errorText = '';
-  f_paintRdDeclareSection();
-  try {
-    await window.ATBActions.settings.declareReleaseDiffFiles({ state }, { paths, category: s.category });
-    s.busy = false;
-    s.statusText = successText;
-    s.checked = {};
-    s.manual = '';
-    f_rdLoad();
-  } catch (e) {
-    s.busy = false;
-    s.errorText = e.message;
-    f_paintRdDeclareSection();
+// 路径前端校验（与服务端存储模块同一口径与文案）：空值、绝对路径（/ 或盘符开头）与含 ..
+// 段拒绝；文案点名具体路径与该改成什么样，被拒时弹窗已填内容保留。
+function f_pdValidatePath(raw) {
+  const s0 = String(raw ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (!s0) throw new Error('路径不能为空：请填写仓库根相对路径');
+  if (s0.startsWith('/') || /^[A-Za-z]:/.test(s0) || s0.split('/').includes('..')) {
+    throw new Error(`只能填仓库根相对路径（不要用绝对路径或带 .. 的路径）：${s0}`);
   }
+  return s0;
 }
 
-// 「预览目录」：服务端按项目级 main..dev 口径过滤该目录（含子目录）的变更文件；空输入 /
-// 无匹配 / 非法路径都以 #rdDeclareError 反馈并保留输入（改完再点即重试），预览不写存储。
-async function f_rdPreviewDir() {
-  const s = f_rdDeclareState();
-  if (s.dirBusy || s.busy) return;
-  const directory = String(s.dir || '').trim();
-  s.dirPreview = null;
-  if (!directory) {
-    s.errorText = '请先填写要预览的目录路径（仓库根相对目录，如 docs/guide）';
-    f_paintRdDeclareSection();
+// 弹窗「添加」：按当前模式解析输入（按目录一条、按文件一行一个），逐条校验后进草稿
+//（去重；未保存不落盘）；被拒时错误就近显示、已填内容保留。成功关闭弹窗并重绘分区。
+function f_pdDialogConfirm() {
+  const s = f_pdState();
+  const section = document.querySelector('#settings-dirs section.project-dirs-settings');
+  if (!s.dialog || !section) return;
+  const modeInput = section.querySelector('[name="pdAddMode"]:checked');
+  const mode = modeInput ? modeInput.value : s.dialog.mode;
+  const raw = section.querySelector('#pdAddInput')?.value || '';
+  const lines = String(raw).split('\n').map((x) => x.trim()).filter(Boolean);
+  const added = [];
+  try {
+    if (!lines.length) throw new Error('请先填写至少一个路径（仓库根相对路径）');
+    for (const line of lines) {
+      const p = f_pdValidatePath(line);
+      const entry = { path: p, type: mode === 'dir' ? 'dir' : 'file' };
+      const list = s.draft[s.dialog.category] || (s.draft[s.dialog.category] = []);
+      if (list.some((e) => e.path === entry.path && e.type === entry.type)) continue;
+      list.push(entry);
+      added.push(entry);
+    }
+  } catch (e) {
+    // 被拒：只更新错误与模式（不重绘弹窗），已填内容保留，改完再点即重试。
+    s.dialog.mode = mode;
+    s.dialog.error = e.message;
+    const errEl = section.querySelector('[data-pd-add-error]');
+    if (errEl) { errEl.textContent = e.message; errEl.hidden = false; }
     return;
   }
-  s.dirBusy = true;
-  s.errorText = '';
-  f_paintRdDeclareSection();
+  s.dialog = null;
+  if (added.length) {
+    s.dirty = true;
+    s.status = '有未保存的更改';
+    s.saveError = '';
+    s.feedback = `已添加 ${added.length} 项`;
+  }
+  f_paintPdSection();
+}
+
+// 弹窗关闭（取消按钮 / Esc）。
+function f_pdDialogClose() {
+  const s = f_pdState();
+  s.dialog = null;
+  f_paintPdSection();
+}
+
+// 草稿删除单条手动条目（未保存的更改；点「保存」后才真实删除）。
+function f_pdRemoveEntry(key, path) {
+  const s = f_pdState();
+  const list = s.draft[key] || (s.draft[key] = []);
+  s.draft[key] = list.filter((e) => e.path !== path);
+  s.dirty = true;
+  s.status = '有未保存的更改';
+  s.saveError = '';
+  s.feedback = `已删除 ${path}`;
+  f_paintPdSection();
+}
+
+// 保存整份草稿（服务端校验跨分类重复与路径后原子写并回读）；成功状态「已保存」、按钮回到
+// 不可点；失败就近展示服务端原因（错误点名所在分类），草稿保留可改后重试。
+async function f_pdSave() {
+  const s = f_pdState();
+  if (!s.dirty || !s.draft) return;
+  const section = document.querySelector('#settings-dirs section.project-dirs-settings');
+  const saveBtn = section?.querySelector('#pdSave');
+  if (saveBtn) saveBtn.disabled = true;
   try {
-    const r = await window.ATBActions.settings.previewReleaseDiffDir({ state }, { directory });
-    const paths = Array.isArray(r.paths) ? r.paths : [];
-    if (paths.length) s.dirPreview = { directory: String(r.directory || directory), paths, total: Number(r.total ?? paths.length) };
-    else s.errorText = '没有符合条件的变更文件，请选择其他目录。';
+    const r = await window.ATBActions.settings.saveProjectDirs({ state }, { manual: s.draft });
+    s.data = r;
+    s.draft = f_pdManualOf(r);
+    s.dirty = false;
+    s.status = '已保存';
+    s.feedback = '';
+    s.saveError = '';
   } catch (e) {
-    s.errorText = e.message;
+    s.saveError = e.message;
   }
-  s.dirBusy = false;
-  f_paintRdDeclareSection();
+  f_paintPdSection();
 }
 
-async function f_rdConfirmDir() {
-  const s = f_rdDeclareState();
-  const paths = (s.dirPreview?.paths || []).map((row) => row.path).filter(Boolean);
-  if (s.busy || s.dirBusy || !paths.length) return;
-  await f_rdDeclarePaths(paths, `已添加 ${paths.length} 个文件`);
-  s.dirPreview = null;
+// 取消：放弃全部未保存的更改，回到上次保存的样子。
+function f_pdCancel() {
+  const s = f_pdState();
+  if (!s.dirty) return;
+  s.draft = f_pdManualOf(s.data);
+  s.dirty = false;
+  s.status = '已加载设置';
+  s.feedback = '';
+  s.saveError = '';
+  f_paintPdSection();
 }
 
-async function f_rdSubmitAdd() {
-  const s = f_rdDeclareState();
-  if (s.busy) return;
-  const manualPaths = String(s.manual || '').split(/[\n,，]/).map((x) => x.trim()).filter(Boolean);
-  const paths = [...Object.keys(s.checked), ...manualPaths];
-  if (!paths.length) {
-    s.errorText = '请先勾选文件或手填至少一个路径';
-    f_paintRdDeclareSection();
-    return;
-  }
-  await f_rdDeclarePaths(paths, `已添加 ${paths.length} 个文件`);
-}
-
-async function f_rdRemove(path) {
-  const p = String(path || '');
-  if (!p) return;
-  const s = f_rdDeclareState();
-  try {
-    await window.ATBActions.settings.undeclareReleaseDiffFiles({ state }, { paths: [p] });
-    s.statusText = '已移出 1 个文件';
-    s.errorText = '';
-  } catch (e) {
-    s.errorText = `移出失败：${e.message}`;
-  }
-  f_rdLoad();
-}
-
-// 历史行上改分类 = 重新声明（数据层按同一路径覆盖分类）；成功后刷新，其他使用方随后一致。
-async function f_rdRecategory(path, category) {
-  if (!path || !RD_DECLARE_CATEGORIES.some(([value]) => value === category)) return;
-  const s = f_rdDeclareState();
-  try {
-    await window.ATBActions.settings.declareReleaseDiffFiles({ state }, { paths: [String(path)], category });
-    s.statusText = '已更新分类';
-    s.errorText = '';
-  } catch (e) {
-    s.errorText = e.message;
-  }
-  f_rdLoad();
-}
-
-function f_bindRdDeclareSection() {
-  const section = document.querySelector('#settings-flow section[aria-label="清单对比补充文件"]');
+// 弹窗内切模式：只切默认形态描述（重绘弹窗会清输入，故只记模式不重绘；确认时按当前选中
+// 模式解析）。这里仅同步状态供确认读取，DOM 单选本身已承载选择。
+function f_bindPdSection() {
+  const section = document.querySelector('#settings-dirs section.project-dirs-settings');
   if (!section) return;
-  const s = f_rdDeclareState();
-  for (const radio of section.querySelectorAll('[name="rdDeclareCat"]')) {
-    radio.addEventListener('change', () => { s.category = radio.value; });
-  }
-  for (const box of section.querySelectorAll('[data-rd-declare-file]')) {
-    box.addEventListener('change', () => {
-      if (box.checked) s.checked[box.dataset.rdDeclareFile] = true;
-      else delete s.checked[box.dataset.rdDeclareFile];
+  const s = f_pdState();
+  section.querySelector('#pdRetry')?.addEventListener('click', () => f_pdLoad());
+  section.querySelector('#pdSave')?.addEventListener('click', () => void f_pdSave());
+  section.querySelector('#pdCancel')?.addEventListener('click', () => f_pdCancel());
+  for (const btn of section.querySelectorAll('[data-pd-add]')) {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.pdAdd;
+      s.dialog = { category: key, mode: PD_DIR_CATEGORIES.has(key) ? 'dir' : 'file', error: '' };
+      f_paintPdSection();
     });
   }
-  section.querySelector('#rdDeclareManual')?.addEventListener('input', function () { s.manual = this.value; });
-  const dirInput = section.querySelector('#rdDeclareDir');
-  dirInput?.addEventListener('input', function () { s.dir = this.value; s.dirPreview = null; });
-  dirInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') void f_rdPreviewDir(); });
-  section.querySelector('#rdDeclarePreview')?.addEventListener('click', () => void f_rdPreviewDir());
-  section.querySelector('#rdDeclareDirGo')?.addEventListener('click', () => void f_rdConfirmDir());
-  section.querySelector('#rdDeclareAdd')?.addEventListener('click', () => void f_rdSubmitAdd());
-  section.querySelector('#rdDeclareRetry')?.addEventListener('click', () => f_rdLoad());
-  for (const btn of section.querySelectorAll('[data-rd-declare-remove]')) {
-    btn.addEventListener('click', () => void f_rdRemove(btn.dataset.rdDeclareRemove));
+  for (const btn of section.querySelectorAll('[data-pd-remove]')) {
+    btn.addEventListener('click', () => {
+      const row = btn.closest('[data-pd-row]');
+      if (!row) return;
+      f_pdRemoveEntry(row.dataset.pdRow, btn.dataset.pdRemove);
+    });
   }
-  for (const sel of section.querySelectorAll('[data-rd-declare-cat]')) {
-    sel.addEventListener('change', () => void f_rdRecategory(sel.dataset.rdDeclareCat, sel.value));
+  const confirm = section.querySelector('[data-pd-add-confirm]');
+  if (confirm) {
+    confirm.addEventListener('click', () => f_pdDialogConfirm());
+    const input = section.querySelector('#pdAddInput');
+    input?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && section.querySelector('[name="pdAddMode"]:checked')?.value === 'dir') {
+        e.preventDefault();
+        f_pdDialogConfirm();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        f_pdDialogClose();
+      }
+    });
+    input?.focus();
   }
+  section.querySelector('[data-pd-add-cancel]')?.addEventListener('click', () => f_pdDialogClose());
 }
 
 function f_gitWorkflowAreaHtml() {
@@ -8380,10 +8484,10 @@ function f_paintSettingsView(view) {
   view.querySelectorAll('.settings-panel').forEach((panel) => { panel.hidden = panel.id !== activeId; });
   f_bindSettingsNav(view);
   f_bindSettingsView(view);
-  // REQ-20261220-009 SPEC-01：「清单对比补充文件」分区数据随面板异步取（加载中显示占位，
+  // REQ-20261221-004 SPEC-01：「项目目录」分区数据随设置视图异步取（加载中显示占位，
   // 失败显示错误 + 重试，不阻塞面板其他分区）；绑定与触发在整帧绑定之后。
-  f_bindRdDeclareSection();
-  f_rdEnsureLoaded();
+  f_bindPdSection();
+  f_pdEnsureLoaded();
   f_bindReleaseTargetSettings(view);
   f_bindDepDebugSettings();
   f_bindModuleFlagSettings(view); // REQ-20261219-004：「模块开关」面板切换与失败回弹绑定
@@ -8774,12 +8878,13 @@ function f_bindSettingsView(view) {
   // REQ-20261218-001：只提交当前显示的字段——scheme / destination 等隐藏字段不提交，其已保存
   // 的值由服务端合并保存原样保留；Python 命令字段随运行器下线移除。
   const trtStatus = view.querySelector('#trtStatus'), trtSave = view.querySelector('#trtSave');
-  for (const id of ['#trtDirs', '#trtSwiftTargets', '#trtTsTestCommand']) {
+  for (const id of ['#trtSwiftTargets', '#trtTsTestCommand']) {
     view.querySelector(id)?.addEventListener('input', () => { if (trtStatus) trtStatus.textContent = '有未保存的更改'; });
   }
   trtSave?.addEventListener('click', async () => {
     const testing = {
-      testDirs: (view.querySelector('#trtDirs')?.value || '').split('\n').map((s) => s.trim()).filter(Boolean),
+      // 测试目录不再由本分区提交（REQ-20261221-004 SPEC-05：字段保持可写兼容既有 API 调用方，
+      // 但找测试只读「项目目录」的测试代码条目）；保存层对省略的 testDirs 保値。
       // Swift target / TypeScript 测试命令仅在识别到对应技术栈时显示并提交（缺省保値语义不受影响）
       ...(view.querySelector('#trtSwiftTargets') ? {
         swiftTargets: (view.querySelector('#trtSwiftTargets')?.value || '').split(',').map((s) => s.trim()).filter(Boolean),
@@ -9830,11 +9935,34 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         copyLines: rowsOut.map(f_copyLineOf),
       };
     });
+    // SKILLS 文件变更逐笔条目（REQ-20261221-004 SPEC-07 新检查项，与产品文档变更同构）：
+    // 命中「项目目录」SKILLS 文件条目的变更文件，右栏为该笔相对父版本的行级差异
+    const f_skillsTimelineItems = () => f_touches('skills').map((d) => {
+      const plus = d.lines.added.length + d.lines.addedOmitted;
+      const minus = d.lines.removed.length + d.lines.removedOmitted;
+      const rowsOut = d.lines.hunks ? f_hunkRows(d.lines.hunks, d.lines) : [
+        ...d.lines.added.map((l) => ({ kind: 'add', text: l })),
+        ...d.lines.removed.map((l) => ({ kind: 'del', text: l })),
+        ...(d.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${d.lines.addedOmitted} 行省略）` }] : []),
+        ...(d.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${d.lines.removedOmitted} 行省略）` }] : []),
+      ];
+      return {
+        label: d.path,
+        status: d.status,
+        commitShort: d.commitShort,
+        commitSubject: d.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
+        rows: rowsOut,
+        emptyNote: '（无行级变更）',
+        copyTitle: `【SKILLS 文件变更】${d.path} · ${d.commitShort} （+${plus} −${minus}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    });
     // 私有：某分类的逐笔数据——commits 按从旧到新列出本单每一笔提交（该笔在此分类下没有文件也
     // 列出，展开后显示「无变更」），items 为全部文件条目的平铺清单（文件按钮的 data-split-file
     // 即其在 items 中的序号，右栏按序号取条目）。
     const f_timelineSplit = (kind) => {
-      const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : kind === 'productDocs' ? f_productDocsTimelineItems() : f_docsTimelineItems();
+      const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : kind === 'skills' ? f_skillsTimelineItems() : kind === 'productDocs' ? f_productDocsTimelineItems() : f_docsTimelineItems();
       // BUG-20261202-005 EXPECT-05：只列当前分类下有文件的提交——没有文件的提交不再出现在
       // 弹层时间线里（不再有展开后写「无变更」的提交行），计算公式（后端分类）不变
       const allCommits = timeline.map((c) => ({ short: c.short, subject: c.subject, idx: [] }));
@@ -9848,7 +9976,7 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     const f_splitOf = (kind, legacy) => (!timeline ? legacy : f_timelineSplit(kind));
     // 新报告摘要行计数取逐笔数据（每笔提交里的每个文件各算一次），与弹层文件行状态标记同源；
     // 旧报告沿用聚合计数（公开接口行按接口数）
-    const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs', 'productDocs'].map((k) => [k, f_timelineSplit(k).items])) : null;
+    const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs', 'skills', 'productDocs'].map((k) => [k, f_timelineSplit(k).items])) : null;
     // REQ-20261211-008 逐项免检结论（用户口径）：分类没有需要检视的内容时行内计数段显示「OK」，
     // 有内容时维持计数——只替换计数文字，详情按钮与弹层数据不动（SPEC-06）。判定分数据形态：
     // 新报告（timeline）按逐笔触达记录，旧报告按聚合 payload。配置 / 公开接口看该分类是否完全
@@ -9897,6 +10025,9 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
       // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
       // 旧报告无 docs 数据不补空行
       ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', perCommit.docs.length ? f_statusSummary(perCommit.docs) : '无变更', []), split: f_timelineSplit('docs') }]),
+      // SKILLS 文件变更（REQ-20261221-004 SPEC-07）：命中「项目目录」SKILLS 文件条目的变更
+      // 文件逐笔清单；空分类计数段显示「无变更」（文档类口径）；旧报告（无 skills 数据）不显示
+      ...(!timeline ? [] : [{ ...f_cat('SKILLS 文件变更', perCommit.skills.length ? f_statusSummary(perCommit.skills) : '无变更', []), split: f_timelineSplit('skills') }]),
       // 产品文档变更（REQ-20261215-005 第五分类）：仓库根第一层 .md 与 skills/ 下 .md 的逐笔
       // 变更；空分类计数段显示「无变更」（文档类口径，同需求说明文档变更行，不用 OK 冒充）；
       // 旧报告（无 timeline 逐笔数据）不显示本行

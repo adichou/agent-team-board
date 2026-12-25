@@ -1923,7 +1923,7 @@ span.state { color: var(--sc); font-weight: 650; }
 .cx-head-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .switch-line { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .switch-line input { width: 16px; height: 16px; accent-color: var(--accent, #3b82f6); }
-.cx-config, .cx-preflight, .cx-current, .cx-detail { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.cx-config, .cx-preflight, .cx-current, .cx-detail, .project-dirs-settings { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
 .cx-config h4, .cx-preflight h4, .cx-current h4, .cx-detail h4 { margin: 2px 0 8px; }
 .cx-checks { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .cx-checks .ok { color: var(--fg); }
@@ -2078,8 +2078,8 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 .settings-panels { display: grid; min-width: 0; }
 .settings-panel { min-width: 0; }
 .settings-panel:not([hidden]) { display: grid; gap: 16px; align-items: start; }
-.settings-panel > .cx-config { min-width: 0; margin: 0; padding: 20px 24px; background: var(--panel); border-radius: 12px; }
-.settings-panel > .cx-config > .dep-toolbar { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+.settings-panel > .cx-config, .settings-panel > .project-dirs-settings { min-width: 0; margin: 0; padding: 20px 24px; background: var(--panel); border-radius: 12px; }
+.settings-panel > .cx-config > .dep-toolbar, .settings-panel > .project-dirs-settings > .dep-toolbar { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
 .settings-fold { margin-top: 14px; font-size: 12px; color: var(--muted); }
 .settings-fold summary { cursor: pointer; font-weight: 600; color: var(--text); font-size: 12.5px; }
 .settings-fold summary::before { content: "▸ "; color: var(--muted); }
@@ -2092,8 +2092,8 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
   .settings-nav { position: static; grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; gap: 3px; padding: 5px; margin-bottom: 16px; box-shadow: 0 -16px 0 var(--bg); }
   .settings-nav-item { padding: 9px 12px; white-space: nowrap; border-radius: 7px; }
   .settings-nav-item[aria-current="true"] { box-shadow: inset 0 -2px 0 var(--primary); }
-  .settings-panel > .cx-config { padding: 15px 14px; }
-  .settings-panel > .cx-config > .dep-toolbar { margin-top: 16px; padding-top: 12px; }
+  .settings-panel > .cx-config, .settings-panel > .project-dirs-settings { padding: 15px 14px; }
+  .settings-panel > .cx-config > .dep-toolbar, .settings-panel > .project-dirs-settings > .dep-toolbar { margin-top: 16px; padding-top: 12px; }
 }
 
 /* ---------- 统一新建弹窗：讨论单截图附件（REQ-20260907-004） ---------- */
@@ -2196,8 +2196,10 @@ button.link.oc-req { border: none; background: none; padding: 0; font: inherit; 
 /* 批次/任务终止态徽标 */
 .chip.batch-st.s-aborted { background: rgba(107, 114, 128, 0.16); color: #6b7280; }
 
-/* 设置模块「批量任务」分区（REQ-20260909-001：两列表格 × 固定 Codex/Zcode 两行，仅隐藏开关） */
-.task-settings .ts-block { margin: 8px 0 12px; padding-left: 4px; }
+/* 设置模块「批量任务」分区（REQ-20260909-001：两列表格 × 固定 Codex/Zcode 两行，仅隐藏开关）。
+   「项目目录」分区（REQ-20261221-004）复用 ts-block 容器但不带 task-settings 类（避免与
+   .task-settings 全局唯一定位冲突），间距样式在同组规则并行承载。 */
+.task-settings .ts-block, .project-dirs-settings .ts-block { margin: 8px 0 12px; padding-left: 4px; }
 .task-settings .ts-table-wrap { overflow-x: auto; margin-top: 6px; }
 .task-settings .ts-table { width: 100%; border-collapse: collapse; font-size: 12.5px; text-align: left; }
 .task-settings .ts-table th {
@@ -4926,3 +4928,24 @@ dl.bld-beta-facts dd { margin: 0; }
   justify-items: start;
 }
 .confirm-return-block.hidden { display: none; }
+
+/* 设置模块「项目目录」分区（REQ-20261221-004）：八行分类表、默认/手动两行、条目 × 与弹窗。
+   容器沿用 ts-block / dep-toolbar 既有类；卡片样式经 project-dirs-settings 专有类与 .cx-config
+   同组规则承载（面板内「受保护路径」分区保留 cx-config 且被既有用例锁定为面板唯一配置卡，
+   见 app.js f_pdSectionHtml 注释）。 */
+.pd-table { display: grid; gap: 2px; }
+.pd-row { display: grid; grid-template-columns: 9em 1fr; gap: 8px; align-items: start; padding: 3px 0; }
+.pd-row-files { grid-template-rows: auto auto; }
+.pd-cat { color: var(--text); font-size: 13px; padding-top: 2px; }
+.pd-paths, .pd-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-width: 0; }
+.pd-subrows { display: grid; gap: 4px; }
+.pd-entry { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; background: var(--bg-soft, rgba(127,127,127,.12)); border-radius: 5px; padding: 1px 6px; }
+.pd-entry-path { word-break: break-all; }
+.pd-remove { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; }
+.pd-remove:hover { color: var(--danger, #d33); }
+.pd-default, .pd-readonly { font-size: 12.5px; word-break: break-all; }
+.pd-ro-note, .pd-default-note, .pd-feedback { font-size: 12px; }
+.pd-add { white-space: nowrap; }
+.pd-savebar { margin-top: 8px; flex-wrap: wrap; gap: 8px; }
+.pd-dialog-wrap { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 90; }
+.pd-dialog { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; width: min(520px, 92vw); }

@@ -51,7 +51,10 @@ import { i_assertOnDev, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_l
 import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
 import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedContext, i_mergedScope, i_registerMergeStabilityRefreshOnMerged, i_sweepVersionStability } from './lib/release-stability.mjs';
-import { i_changelogSection, i_declareFiles, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfProject, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPreviewDirOfProject, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
+import { i_changelogSection, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPrompt } from './lib/release-inspect.mjs';
+// REQ-20261221-004：「项目目录」分区读写接口的数据层（设置面板唯一维护入口；清单对比与
+// 代码检视读同一份 catalog 存储）。
+import { i_projectDirsView, i_removeProjectDir, i_saveProjectDirs } from './lib/project-dirs-store.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -1330,22 +1333,16 @@ const refineRunners = new Map(); // 项目根 → runner
 //                                    CHANGELOG_en.md）对应段；没有该版本号段返回 missing:true
 //   GET  /api/build/release-diff      REQ-20261215-004（SPEC-17 / SPEC-18）：?id= 版本计划编号；
 //                                    以 main 为基准列 dev 相对 main 的发布文件对比，按
-//                                    配置变更 / 公开接口变更 / 产品文档变更三类分组；
-//                                    REQ-20261216-018：三类识别改为技术栈默认规则（读项目
-//                                    package.json / Package.swift）+ 手动补充，另返回
-//                                    extra（未归类变更文件）/ manual（补充清单）/ stack（识别
-//                                    结果与提示）；可选 &path= 取单文件行内差异
+//                                    SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件
+//                                    四组分组（REQ-20261221-004：分类判定统一读「项目目录」
+//                                    存储，页签不再自带技术栈内置规则），另返回
+//                                    extra（未归类变更文件候选）/ manual（手动条目清单）/
+//                                    stack（识别结果与提示）；可选 &path= 取单文件行内差异
 //   POST /api/build/release-diff/prompt  REQ-20261216-017（SPEC-02）：body { id=版本计划编号 }；
 //                                    服务端按版本计划生成变更分析提示词，返回 { prompt }
 //                                    （前端不自行拼装业务事实；编号非法 / 不存在 → 400）
-//   POST /api/build/release-diff/declare    REQ-20261216-018：补充 / 改分类（{ paths, category }）；
-//                                    REQ-20261218-017：看板条目数据目录（agent-team-board/data）
-//                                    下的路径拒绝（400）
-//   POST /api/build/release-diff/undeclare  REQ-20261216-018：移出补充清单（{ paths }）
-//   POST /api/build/release-diff/preview-dir REQ-20261218-017（SPEC-02 / SPEC-03）：按目录
-//                                    预览变更文件（{ id, directory } → { directory, paths,
-//                                    total }，含子目录；清单对比同源、看板数据目录已排除；
-//                                    无匹配返回空清单，不写任何数据）
+//   （REQ-20261221-004：release-diff/declare、undeclare、preview-dir、declares 四个补充声明
+//    端点随「清单对比补充文件」分区下线撤除，未命中统一 404；手动条目改经 /api/project-dirs*）
 //   GET  /api/build/feature-flags     REQ-20261211-007 特性开关登记清单（只读）：登记文件缺失按
 //                                    空清单（{ flags: [] }）；损坏返回 200 + { error }（面板
 //                                    失败态，不阻断版本计划创建）
@@ -1507,47 +1504,10 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     return f_sendJson(res, 200, i_releaseDiffPrompt(board, root, String(body.id || '')));
   }
 
-  // REQ-20261216-018（SPEC-05 ～ SPEC-07）：清单对比手动补充声明——按项目落盘、跨版本沿用。
-  //   POST /api/build/release-diff/declare    { paths: [...], category } 添加 / 改分类
-  //   POST /api/build/release-diff/undeclare  { paths: [...] } 移出补充清单
-  // 路径只收仓库根相对（绝对 / 含 .. 拒绝 400）；补充清单不绑定版本计划，与已发布校验无关。
-  if (req.method === 'POST' && pathname === '/api/build/release-diff/declare') {
-    return runPost((body) => {
-      const board = requireBoard();
-      return f_sendJson(res, 200, i_declareFiles(board, root, Array.isArray(body.paths) ? body.paths : [], String(body.category || '')));
-    });
-  }
-  if (req.method === 'POST' && pathname === '/api/build/release-diff/undeclare') {
-    return runPost((body) => {
-      const board = requireBoard();
-      return f_sendJson(res, 200, i_undeclareFiles(board, root, Array.isArray(body.paths) ? body.paths : []));
-    });
-  }
-
-  // REQ-20261218-017（SPEC-02 ～ SPEC-03）：清单对比「按目录批量添加」的目录预览——
-  // body { id=版本计划编号, directory=仓库根相对目录 }，返回 { directory, paths, total }
-  //（新增 / 修改 / 删除沿用对比里的路径与状态，含子目录与删除文件旧路径；看板数据目录已在
-  // 对比层排除）。只读、无写副作用，不走 runPost 的已发布守卫（同 prompt 口径）；空值 /
-  // 越界 / 看板目录 / 目录不存在由数据层报错（400），目录存在但无匹配变更返回空清单
-  //（界面显示空态、确认不可用）。
-  // REQ-20261220-009（SPEC-01）：id 省略时为项目级口径（main..dev，无版本计划上下文）——
-  // 设置「清单对比补充文件」分区的目录预览复用同一接口，行为契约与版本计划口径一致。
-  if (req.method === 'POST' && pathname === '/api/build/release-diff/preview-dir') {
-    const board = requireBoard();
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    const verId = String(body.id || '');
-    return f_sendJson(res, 200, verId
-      ? i_releaseDiffPreviewDir(board, root, verId, String(body.directory || ''))
-      : i_releaseDiffPreviewDirOfProject(board, root, String(body.directory || '')));
-  }
-
-  // REQ-20261220-009（SPEC-01）：设置「清单对比补充文件」分区的数据读取——项目级未归类候选
-  //（与清单对比 extra 同源：同一 f_releaseDiff、同一排除规则，main..dev 口径）+ 补充清单
-  //（含「仓库中暂无此路径」标注所需的 exists）。只读、无写副作用。
-  if (req.method === 'GET' && pathname === '/api/build/release-diff/declares') {
-    const board = requireBoard();
-    return f_sendJson(res, 200, i_releaseDiffOfProject(board, root));
-  }
+  // REQ-20261216-018 / REQ-20261218-017 / REQ-20261220-009 的 declare / undeclare /
+  // preview-dir / declares 四个清单对比补充声明接口已随 REQ-20261221-004「清单对比补充文件」
+  // 分区下线一并撤除：手动条目改由设置「项目目录」分区统一维护（下方 /api/project-dirs*），
+  // 存量声明数据经 catalog 首读迁移并入；未命中的请求落入未知接口统一 404。
 
   // REQ-20260913-004 删除版本：POST + JSON 范式（对齐 /api/batch/delete）。透传数据层结果与
   // 错误（BuildConflictError → 409，经 runPost）；删除后的最新版本状态由前端统一刷新 /state。
@@ -3996,6 +3956,33 @@ async function f_handleApi(req, res, u, pathname) {
       parseError: list.ok ? null : (list.error || null),
       patterns: list.patterns,
     });
+  }
+
+  /* ---------- REQ-20261221-004 设置「项目目录」分区（SPEC-01 ～ SPEC-05 / SPEC-08 / SPEC-09） ----------
+     分类目录的唯一维护入口；发布清单对比（release-inspect）与代码检视（case-dev-changes）读
+     同一份 catalog 存储（SPEC-08 三处读取一致）。 */
+  //   GET  /api/project-dirs         读取：eslint 识别结果（present + 四键值，未显式写的取
+  //                                  插件工厂缺省值）+ 八分类行（readonly / defaults /
+  //                                  defaultsNote / manual）+ 迁移标记（首读触发旧数据迁移）
+  //   POST /api/project-dirs/save    整份手动条目保存 { manual }：先校验（SPEC-09 跨分类重复
+  //                                  与路径校验）后原子写并回读；校验失败 400，不落盘
+  //   POST /api/project-dirs/remove  删除单条手动条目 { category, path, type }（面板 × 与
+  //                                  清单对比页签「移出」同通道，幂等）
+  if (req.method === 'GET' && pathname === '/api/project-dirs') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    return f_sendJson(res, 200, i_projectDirsView(dataDir, root));
+  }
+  if (req.method === 'POST' && pathname === '/api/project-dirs/save') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    i_saveProjectDirs(dataDir, body.manual);
+    return f_sendJson(res, 200, i_projectDirsView(dataDir, root));
+  }
+  if (req.method === 'POST' && pathname === '/api/project-dirs/remove') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    i_removeProjectDir(dataDir, { category: body.category, path: body.path, type: body.type });
+    return f_sendJson(res, 200, i_projectDirsView(dataDir, root));
   }
 
 

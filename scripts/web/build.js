@@ -59,8 +59,9 @@ const ATBBuild = (() => {
   // BUG-20261218-014：已发布版本用独立短文案 stableReleased——「可以准备发布」隐含的下一步动作
   // 对已发布版本早已走完，读起来像还没发布；未发布两种文案维持原状（对未发布版本仍是准确指引）。
   const STABILITY_TEXT = { stable: '版本稳定，可以准备发布', stableReleased: '版本稳定', unstable: '版本未稳定，不建议发布' };
-  // 清单对比三类分组标题（SPEC-18）与变更类型标记。
-  const DIFF_GROUPS = [['config', '配置变更'], ['api', '公开接口变更'], ['docs', '产品文档变更']];
+  // 清单对比四组分组标题（REQ-20261221-004 SPEC-06：SKILLS 文件 / 配置文件 / 产品使用文档 /
+  // 对外接口文件，按「项目目录」分类条目归组）与变更类型标记。
+  const DIFF_GROUPS = [['skills', 'SKILLS 文件'], ['config', '配置文件'], ['docs', '产品使用文档'], ['api', '对外接口文件']];
   const DIFF_STATUS_LABEL = { A: '新增', M: '修改', D: '删除' };
   // REQ-20261216-016 清单对比左列表右详情布局的固定小图标：分组头折叠箭头与右栏空态文件图标。
   const DIFF_CHEV_SVG = '<svg class="bld-diff-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -278,9 +279,12 @@ const ATBBuild = (() => {
   /* ---------- ②清单对比页签（SPEC-17 / SPEC-18；REQ-20261216-016 左文件列表 + 右差异详情；
      REQ-20261216-018 技术栈识别规则与手动补充；REQ-20261216-017 复制分析提示词） ---------- */
 
-  // REQ-20261216-018：手动补充行的「补充」标记悬停文案（手动添加 · 所属分类）与补充清单索引。
+  // REQ-20261216-018：手动条目行的「补充」标记悬停文案（手动添加 · 所属分类）。REQ-20261221-004：
+  // 手动条目来自「项目目录」catalog（可为目录条目）——变更文件精确等于文件条目、或位于某个
+  // 目录条目之下，都视为手动条目命中，行上带「补充」标记与「移出」入口。
   const diffCatTitle = (key) => (DIFF_GROUPS.find(([k]) => k === key) || [])[1] || String(key || '');
-  const f_manualMapOf = (d) => new Map((d?.manual || []).map((x) => [x.path, x]));
+  const f_manualOf = (d, path) => (d?.manual || []).find((x) => x.path === path
+    || (x.type === 'dir' && (path === x.path || path.startsWith(`${x.path}/`)))) || null;
 
   // 「复制分析提示词」按钮与最近一次成功 / 失败反馈（REQ-20261216-017 SPEC-01 ～ SPEC-05）。
   // 可用条件：清单对比数据加载成功（phase=idle）且三类不全为空；加载中 / 读取失败 / 三类全空
@@ -313,11 +317,12 @@ const ATBBuild = (() => {
     return `<span class="bld-diff-badge ${i_esc(status || '')}" aria-label="${i_esc(DIFF_STATUS_LABEL[status] || status || '')}">${i_esc(status || '')}</span>`;
   }
 
-  // REQ-20261221-011 SPEC-04：清单对比是否存在受保护行——三组任一行 protected=true 即存在
-  //（行标记由服务端按项目自己的受保护路径清单判定下发）；extra 候选不进页面列表，不计入。
+  // REQ-20261221-011 SPEC-04：清单对比是否存在受保护行——四组任一行 protected=true 即存在
+  //（行标记由服务端按项目自己的受保护路径清单判定下发；REQ-20261221-004 起分组为四组）；
+  // extra 候选不进页面列表，不计入。
   function diffHasProtected(d) {
     const g = d?.groups || {};
-    return ['config', 'api', 'docs'].some((key) => (g[key] || []).some((row) => row.protected === true));
+    return ['skills', 'config', 'docs', 'api'].some((key) => (g[key] || []).some((row) => row.protected === true));
   }
 
   // 路径拆两段：目录部分（含末尾斜杠）淡色、文件名正常前景色。（REQ-20261216-016）
@@ -336,16 +341,17 @@ const ATBBuild = (() => {
   // 联动）；受保护行在状态徽标旁带「受保护」徽标（与「补充」标记同形态，悬停说明口径）。
   function diffGroupBlock(d, key, title, rows) {
     const open = !(d.collapsed && d.collapsed[key]);
-    const manualMap = f_manualMapOf(d);
+    // REQ-20261221-011 SPEC-04：「只看受保护」开启时各组只剩受保护行（组内计数与空态照常联动）。
     const viewRows = d.protectedOnly ? (rows || []).filter((row) => row.protected === true) : (rows || []);
     const list = !viewRows.length
       ? '<p class="bld-diff-grp-empty">无变更</p>'
       : viewRows.map((row) => {
-        // 手动补充的行带「补充」标记（悬停显示 手动添加 · 所属分类）与「移出」按钮。
-        const manual = manualMap.get(row.path);
+        // 手动条目命中的行带「补充」标记（悬停显示 手动添加 · 所属分类）与「移出」按钮
+        //（REQ-20261221-004 起手动条目读「项目目录」catalog，「移出」删除 catalog 条目）。
+        const manual = f_manualOf(d, row.path);
         const manualBits = manual ? `
             <span class="bld-diff-manual" title="手动添加 · ${i_esc(diffCatTitle(manual.category))}">补充</span>
-            <button type="button" class="bld-diff-remove" data-diff-remove="${i_esc(row.path)}" title="从补充清单移出，回到默认规则归类（通常不再列出）">移出</button>` : '';
+            <button type="button" class="bld-diff-remove" data-diff-remove="${i_esc(row.path)}" title="移出该手动条目（项目目录存储同步删除，回到默认规则归类）">移出</button>` : '';
         // 受保护行带「受保护」徽标（在按钮内、状态徽标旁；无清单项目行 protected 一律为
         // false，不渲染徽标，界面与现在一致）。
         const protectedBadge = row.protected === true
@@ -428,7 +434,7 @@ const ATBBuild = (() => {
     // BUG-20261218-021：已发布版本的说明行按响应携带的锚点说明（stack.anchorNote）描述实际
     // 锚点（精确：发布前 main 提交 + 版本标签；近似：上一版本标签 + 本版本标签；无法还原：
     // 说明拿不到锚点）；未发布版本（anchorNote 为空）保持现行「以 main 为基准……」文案。
-    const lead = ready ? `<p class="muted small">${i_esc((d.stack && d.stack.anchorNote) || '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以在设置 → 任务流程的「清单对比补充文件」里手动补充。')}</p>` : '';
+    const lead = ready ? `<p class="muted small">${i_esc((d.stack && d.stack.anchorNote) || '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。四组按设置 → 项目目录的分类条目（默认规则与手动条目）归类。')}</p>` : '';
     let body;
     if (!d || d.phase === 'loading') body = '<p class="muted" role="status">正在加载清单对比…</p>';
     else if (d.phase === 'error') body = `<p class="rel-form-err" role="alert">清单对比读取失败：${i_esc(d.error || '')} <button type="button" class="btn small" data-diff-retry>重试</button></p>`;
@@ -841,8 +847,8 @@ const ATBBuild = (() => {
     for (const i_el of view.querySelectorAll('[data-dv-unfold]')) {
       i_el.addEventListener('click', () => buildActions().expandDiffSegment(i_el.dataset.dvUnfold));
     }
-    // 清单对比手动补充（REQ-20261216-018 SPEC-07；REQ-20261220-009 SPEC-02 起页签只保留
-    // 行上「移出」——添加入口已收敛到设置模块「清单对比补充文件」分区）。
+    // 清单对比手动条目「移出」（REQ-20261216-018 SPEC-07；REQ-20261221-004 起删除「项目目录」
+    // catalog 手动条目，设置面板与页签读同一份存储）。
     for (const i_el of view.querySelectorAll('[data-diff-remove]')) {
       i_el.addEventListener('click', (e) => {
         e.stopPropagation();
