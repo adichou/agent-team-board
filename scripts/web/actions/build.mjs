@@ -369,7 +369,7 @@ function f_createBuildActions(components) {
     const v = selVersion();
     if (!v) return;
     if (!force && state.diff && state.diff.verId === v.id && state.diff.phase !== 'error') return;
-    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, extra: [], manual: [], stack: null, panel: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set(), promptBusy: false, promptFeedback: null };
+    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, extra: [], manual: [], stack: null, panel: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set(), promptBusy: false, promptFeedback: null, protectedOnly: false };
     state.diff = cache;
     render();
     try {
@@ -437,6 +437,14 @@ function f_createBuildActions(components) {
     if (!d) return;
     d.collapsed = d.collapsed || {};
     d.collapsed[key] = !d.collapsed[key];
+    render();
+  }
+  // 「只看受保护」筛选开关（REQ-20261221-011 SPEC-04）：页签内临时界面状态，不持久化——
+  // 开启后各组列表只剩受保护行，再点恢复全部；随对比数据重载重置（protectedOnly 回 false）。
+  function toggleDiffProtectedOnly() {
+    const d = state.diff;
+    if (!d) return;
+    d.protectedOnly = !d.protectedOnly;
     render();
   }
   // 右栏语义差异的折叠段就地展开（diff-view 渲染出的 data-dv-unfold 按钮）；不重置其余折叠段。
@@ -793,6 +801,7 @@ function f_createBuildActions(components) {
     openDeleteConfirm, doDelete, closeConfirmation,
     // 变更记录 / 清单对比
     ensureChangelog, ensureReleaseDiff, selectDiffFile, retryDiffFile, toggleDiffGroup, expandDiffSegment,
+    toggleDiffProtectedOnly,
     onLangChange, // REQ-20261218-015：语言切换即时跟随（视图随 atb:lang-change 调用）
     removeDiffDeclare,
     copyDiffPrompt, diffHasChanges,

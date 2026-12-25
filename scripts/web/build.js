@@ -313,6 +313,13 @@ const ATBBuild = (() => {
     return `<span class="bld-diff-badge ${i_esc(status || '')}" aria-label="${i_esc(DIFF_STATUS_LABEL[status] || status || '')}">${i_esc(status || '')}</span>`;
   }
 
+  // REQ-20261221-011 SPEC-04：清单对比是否存在受保护行——三组任一行 protected=true 即存在
+  //（行标记由服务端按项目自己的受保护路径清单判定下发）；extra 候选不进页面列表，不计入。
+  function diffHasProtected(d) {
+    const g = d?.groups || {};
+    return ['config', 'api', 'docs'].some((key) => (g[key] || []).some((row) => row.protected === true));
+  }
+
   // 路径拆两段：目录部分（含末尾斜杠）淡色、文件名正常前景色。（REQ-20261216-016）
   function diffPathHtml(path) {
     const s = String(path || '');
@@ -325,27 +332,34 @@ const ATBBuild = (() => {
   // （标题 + 数量；REQ-20261220-009 SPEC-02 起分组旁「＋」补充入口撤除，添加入口收敛到
   // 设置模块）+ 文件按钮列表；手动补充的行带「补充」标记与「移出」按钮，默认规则命中的
   // 不标记、也不能在这里移除（SPEC-07）；空分组显示「无变更」。
+  // REQ-20261221-011 SPEC-04：「只看受保护」开启时各组只剩受保护行（组内计数与空态照常
+  // 联动）；受保护行在状态徽标旁带「受保护」徽标（与「补充」标记同形态，悬停说明口径）。
   function diffGroupBlock(d, key, title, rows) {
     const open = !(d.collapsed && d.collapsed[key]);
     const manualMap = f_manualMapOf(d);
-    const list = !(rows || []).length
+    const viewRows = d.protectedOnly ? (rows || []).filter((row) => row.protected === true) : (rows || []);
+    const list = !viewRows.length
       ? '<p class="bld-diff-grp-empty">无变更</p>'
-      : rows.map((row) => {
+      : viewRows.map((row) => {
         // 手动补充的行带「补充」标记（悬停显示 手动添加 · 所属分类）与「移出」按钮。
         const manual = manualMap.get(row.path);
         const manualBits = manual ? `
             <span class="bld-diff-manual" title="手动添加 · ${i_esc(diffCatTitle(manual.category))}">补充</span>
             <button type="button" class="bld-diff-remove" data-diff-remove="${i_esc(row.path)}" title="从补充清单移出，回到默认规则归类（通常不再列出）">移出</button>` : '';
+        // 受保护行带「受保护」徽标（在按钮内、状态徽标旁；无清单项目行 protected 一律为
+        // false，不渲染徽标，界面与现在一致）。
+        const protectedBadge = row.protected === true
+          ? `<span class="bld-diff-manual" title="受保护路径文件，合回前须经人工确认">受保护</span>` : '';
         return `
           <div class="bld-diff-filerow">
             <button type="button" class="bld-diff-file" data-diff-file="${i_esc(row.path)}" aria-selected="${d.fileOpen === row.path ? 'true' : 'false'}" title="点选在右侧查看该文件的差异（${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}）">
-              ${diffBadge(row.status)}
+              ${diffBadge(row.status)}${protectedBadge}
               <span class="bld-diff-path">${diffPathHtml(row.path)}</span>
             </button>${manualBits}
           </div>`;
       }).join('');
     return `<div class="bld-diff-grp" aria-expanded="${open ? 'true' : 'false'}">
-      <button type="button" class="bld-diff-grp-h" data-diff-grp="${i_esc(key)}" aria-expanded="${open ? 'true' : 'false'}" title="折叠 / 展开该分组">${DIFF_CHEV_SVG}<span>${i_esc(title)}</span><span class="bld-diff-cnt">（${(rows || []).length}）</span></button>
+      <button type="button" class="bld-diff-grp-h" data-diff-grp="${i_esc(key)}" aria-expanded="${open ? 'true' : 'false'}" title="折叠 / 展开该分组">${DIFF_CHEV_SVG}<span>${i_esc(title)}</span><span class="bld-diff-cnt">（${viewRows.length}）</span></button>
       ${open ? `<div class="bld-diff-grp-body">${list}</div>` : ''}
     </div>`;
   }
@@ -435,8 +449,14 @@ const ATBBuild = (() => {
           <div class="bld-diff-detail">${renderDiffDetail(d)}</div>
         </div>`;
     }
+    // REQ-20261221-011 SPEC-04：「只看受保护」开关——清单对比就绪且存在受保护行时才渲染
+    //（无受保护文件时无徽标无开关，界面与现在一致）；aria-pressed 表开关状态，页签内临时
+    // 状态不持久化（随对比数据重载重置）。
+    const protectedToggle = ready && diffHasProtected(d)
+      ? `<button type="button" class="btn small" data-diff-protected-only aria-pressed="${d.protectedOnly ? 'true' : 'false'}" title="只显示受保护路径文件（合回前须经人工确认）；再点一次恢复全部">只看受保护</button>`
+      : '';
     return `<div class="bld-diff-pane">
-      <div class="bld-diff-head">${lead}<div class="bld-diff-prompt">${diffPromptControl(v)}</div></div>
+      <div class="bld-diff-head">${lead}${protectedToggle}<div class="bld-diff-prompt">${diffPromptControl(v)}</div></div>
       ${body}</div>`;
   }
 
@@ -812,6 +832,7 @@ const ATBBuild = (() => {
     for (const i_el of view.querySelectorAll('[data-diff-file]')) {
       i_el.addEventListener('click', () => buildActions().selectDiffFile(i_el.dataset.diffFile));
     }
+    q('[data-diff-protected-only]')?.addEventListener('click', () => buildActions().toggleDiffProtectedOnly());
     for (const i_el of view.querySelectorAll('[data-diff-grp]')) {
       i_el.addEventListener('click', () => buildActions().toggleDiffGroup(i_el.dataset.diffGrp));
     }

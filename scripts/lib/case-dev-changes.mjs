@@ -36,6 +36,10 @@ import { i_isSharedConfigPath } from './config-scope.mjs';
 // REQ-20261220-009 SPEC-03：检视「配置变更」检查项读补充声明（设置模块维护的唯一声明存储；
 // 共享叶子模块，避免与 release-inspect 成环）。
 import { i_readReleaseDeclaresMap } from './release-declares-store.mjs';
+// REQ-20261221-011 SPEC-03 / SPEC-05：配置文件的「受保护」判定与上报收口拦截共用同一导出
+//（protected-paths.mjs 是叶子模块，此处引入不构成依赖循环）——命中任一清单模式或该路径是
+// 清单文件自身即受保护；无清单项目命中集为空（展示面一律不标，行为与现在一致）。
+import { i_protectedCheckOf } from './protected-paths.mjs';
 
 const f_REPORT_NAME = 'dev-changes.md';
 const f_COMMIT_LIMIT = 200;
@@ -318,6 +322,13 @@ export function i_runDevChanges({ root, itemDir, itemId, dataDir }, deps = {}) {
     included.push({ ...c, files: kept });
   }
 
+  // REQ-20261221-011 SPEC-03 / SPEC-05：受保护路径判定（与上报收口拦截同一语义，读项目根
+  // 清单现算一次）——对本单全部改动路径跑 i_protectedCheckOf，命中的路径集合供聚合与逐笔
+  // 配置行打 protected 布尔（判定在归类结果上叠加，与配置文件的归类来源无关）。无清单项目
+  // 命中集为空，所有行 protected=false，三处展示与现在完全一致；清单存在但无法解析时按
+  // 收口「宁可误拦」同一口径，全部改动视为命中（人工核对从严）。
+  const protectedPaths = new Set(i_protectedCheckOf(top, included.flatMap((c) => c.files.map((file) => file.path))).hits);
+
   // 提交 × 文件 → 聚合记录（path → 触达短号、触达哈希）：逐笔触达聚合为文件净状态，摘要行
   // 与口径行沿用既有净口径；条目目录的需求说明文档参与聚合，其余看板数据不参与
   const byPath = new Map();
@@ -564,13 +575,13 @@ export function i_runDevChanges({ root, itemDir, itemId, dataDir }, deps = {}) {
       // 设置声明为准；未命中声明的文件完全按既有规则分类）。声明为 api / docs 的文件不改变
       // 逐笔分类，落后续既有分支。
       if (declares[p]?.category === 'config') {
-        entry.config.push({ path: p, status: file.status, lines });
+        entry.config.push({ path: p, status: file.status, lines, protected: protectedPaths.has(p) });
         continue;
       }
       if (p === 'package.json' || p === 'package-lock.json') {
         const diff = p === 'package.json' ? f_dependencyDiff(root, file.existedBefore ? parentHash : null, c.hash) : [];
         entry.config.push({
-          path: p, status: file.status, lines,
+          path: p, status: file.status, lines, protected: protectedPaths.has(p),
           ...(p === 'package.json' ? { deps: {
             added: diff.filter((d) => d.action === '新增').map((d) => ({ name: d.name, version: d.version, section: d.section })),
             changed: diff.filter((d) => d.action === '变更').map((d) => ({ name: d.name, section: d.section, from: d.from, to: d.to })),
@@ -588,7 +599,7 @@ export function i_runDevChanges({ root, itemDir, itemId, dataDir }, deps = {}) {
       }
       if (p === 'eslint.config.mjs' || p === '.gitignore' || p.startsWith('hooks/') || /(^|\/)[^/]*\.config\.(mjs|js|cjs)$/.test(p)
         || (isSwiftPM && (p === 'Package.swift' || p === 'Package.resolved'))) {
-        entry.config.push({ path: p, status: file.status, lines });
+        entry.config.push({ path: p, status: file.status, lines, protected: protectedPaths.has(p) });
         continue;
       }
       if (itemRel && p.startsWith(`${itemRel}/`) && /(^|\/)(?:test-cases|testcase)\.md$/.test(p)) continue; // 用例文档：登记变化随用例口径，不单列
@@ -621,7 +632,7 @@ export function i_runDevChanges({ root, itemDir, itemId, dataDir }, deps = {}) {
       // 已在前按依赖特殊项处理不落此分支。BUG-20261217-024：改用共享配置清单（排除模式在
       // 函数内先判，与汇总分支同口径）
       if (i_isSharedConfigPath(p)) {
-        entry.config.push({ path: p, status: file.status, lines });
+        entry.config.push({ path: p, status: file.status, lines, protected: protectedPaths.has(p) });
         continue;
       }
       // REQ-20261215-005：产品文档（根第一层 .md 与 skills/ 下 .md）入逐笔清单，带该笔相对
@@ -652,10 +663,13 @@ export function i_runDevChanges({ root, itemDir, itemId, dataDir }, deps = {}) {
       }
       // 其它代码变更：不进检视区（概览文件计数仍计入）
     }
+    // REQ-20261221-011 SPEC-03：同笔提交内受保护配置文件排在其余配置文件之前（稳定排序，
+    // 无受保护行时顺序与现在逐字一致）——落盘 md、界面载荷与详情弹层共用同一顺序。
+    entry.config.sort((a, b) => (b.protected === true) - (a.protected === true));
     return entry;
   });
 
-  const payload = f_payloadOf({ itemId, commits: included.length, excluded, unreadable, timeline, groups, apiList, depDetails, entryFields, testsList, configDetails, testCases, lineStats });
+  const payload = f_payloadOf({ itemId, commits: included.length, excluded, unreadable, timeline, groups, apiList, depDetails, entryFields, testsList, configDetails, testCases, lineStats, protectedPaths });
   const text = f_reportText({ included, unreadable, excluded, groups, payload,
     mergedFiles: deps.commits ? [...byPath.keys()] : null });
   const reportPath = path.join(itemDir, f_REPORT_NAME);
@@ -903,7 +917,7 @@ function f_lineStatsOf(lines) {
 // 聚合 tests 行只带文件净状态与用例标题净增减，逐笔用例明细由 timeline 承担。
 // lineStats（REQ-20261216-019）：变更行数汇总 { added, modified, deleted }（SPEC-02 配对口径，
 // 与概览「开发变更文件」同一清单）——前端据此渲染「变更行数」汇总段；旧报告无此字段时不显示。
-function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = [], groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), testCases = null, lineStats = null }) {
+function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = [], groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), testCases = null, lineStats = null, protectedPaths = new Set() }) {
   return {
     itemId,
     commits,
@@ -911,7 +925,9 @@ function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = []
     unreadable,
     lineStats,
     timeline,
-    config: groups.config.map((r) => ({ path: r.path, status: r.status, ...(configDetails.get(r.path) || { added: [], removed: [], addedOmitted: 0, removedOmitted: 0 }) })),
+    // REQ-20261221-011 SPEC-03：聚合配置行带 protected 布尔（与逐笔同源：同一命中集合判定）；
+    // 无清单项目一律 false。
+    config: groups.config.map((r) => ({ path: r.path, status: r.status, protected: protectedPaths.has(r.path), ...(configDetails.get(r.path) || { added: [], removed: [], addedOmitted: 0, removedOmitted: 0 }) })),
     deps: {
       files: groups.deps.map((r) => r.path),
       added: depDetails.filter((d) => d.action === '新增').map((d) => ({ name: d.name, version: d.version, section: d.section })),
@@ -980,6 +996,8 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
   let configShown = false;
   for (const entry of timeline) {
     const parts = [];
+    // REQ-20261221-011 SPEC-03：逐笔清单已在载荷构造处按「受保护排前」排序，这里直接按序
+    // 写出；受保护文件行行尾带「（受保护）」标记，行数统计照旧。
     for (const c of entry.config) {
       if (c.deps) {
         for (const d of c.deps.added) parts.push(`  - package.json 新增依赖：${d.name}@${d.version}（${d.section}）`);
@@ -987,7 +1005,7 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
         for (const d of c.deps.removed) parts.push(`  - package.json 移除依赖：${d.name}@${d.version}（${d.section}）`);
         continue;
       }
-      parts.push(`  - \`${c.path}\`（${f_plusMinus(c.lines)}）`);
+      parts.push(`  - \`${c.path}\`（${f_plusMinus(c.lines)}）${c.protected === true ? '（受保护）' : ''}`);
       parts.push(...f_mdDiffLines(c.lines, '    '));
     }
     if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); configShown = true; }

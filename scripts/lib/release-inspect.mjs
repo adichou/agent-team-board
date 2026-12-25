@@ -21,6 +21,10 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_AtbError, i_writeJsonAtomic } from './core.mjs';
 import { i_isReleased, i_readVersion } from './build-store.mjs';
 import { i_isExcludedSecretPath, i_isSharedConfigPath } from './config-scope.mjs';
+// REQ-20261221-011 SPEC-04 / SPEC-05：清单对比行的「受保护」判定与上报收口拦截共用同一导出
+//（protected-paths.mjs 是叶子模块，此处引入不构成依赖循环）——按项目自己的清单判定，
+// 命中任一模式或该路径是清单文件自身即受保护；无清单项目命中集为空（各行一律 false）。
+import { i_protectedCheckOf } from './protected-paths.mjs';
 
 // 私有：只读 git 命令（失败抛 AtbError 带报错摘要；调用方对失败给明确检查不通过）。
 function f_git(root, ...args) {
@@ -569,6 +573,18 @@ export function i_releaseDiffOfVersion(dataDir, root, id) {
     out = f_releaseDiff(root, { mainRef: anchors.mainRef, devRef: anchors.devRef, declares: f_readDeclares(dataDir) });
     out.stack = { ...out.stack, notices: [...(out.stack.notices || []), ...anchors.notices], anchorNote: anchors.anchorNote };
   }
+  // REQ-20261221-011 SPEC-04 / SPEC-05：三组与 extra 候选行逐行带 protected 布尔——按项目
+  // 自己的受保护路径清单判定（命中模式或清单文件自身，与收口拦截同一判定语义；判定在归类
+  // 结果上叠加，不钉死组数与组名）。无清单项目命中集为空，各行一律 false，界面与数据都与
+  // 现在一致；清单存在但无法解析时按收口「宁可误拦」同一口径全部视为命中。变更分析提示词
+  // 不消费本标记（提示词走 f_releaseDiff 原始结果，不标受保护）。
+  const protectedHits = new Set(i_protectedCheckOf(root, [
+    ...out.groups.config, ...out.groups.api, ...out.groups.docs, ...out.extra,
+  ].map((r) => r.path)).hits);
+  for (const key of Object.keys(out.groups)) {
+    out.groups[key] = (out.groups[key] || []).map((r) => ({ ...r, protected: protectedHits.has(r.path) }));
+  }
+  out.extra = (out.extra || []).map((r) => ({ ...r, protected: protectedHits.has(r.path) }));
   out.manual = f_declareList(dataDir, root);
   return out;
 }

@@ -2547,6 +2547,10 @@ const EN_CLI = {
   '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行': 'This change touches the ESLint config; a human must review the diff before it can merge back. After confirmation, the pre-merge check runs with the workspace version of the config',
   // REQ-20261220-004 项目设置「受保护路径」只读分区（清单缺失 / 损坏形态的整句与带插值计数见 EN_DYNAMIC）
   '受保护路径': 'Protected paths',
+  // REQ-20261221-011 SPEC-06：代码检视弹层与发布清单对比的「受保护」徽标、清单对比
+  // 「只看受保护」筛选开关（静态精确词条；摘要行「受保护 N」计数段沿现有计数口径不翻译）
+  '受保护': 'Protected',
+  '只看受保护': 'Protected only',
   '清单里的文件被 AI 改动后不自动合回 dev，转人工确认差异；清单文件随仓库 git 管理。': 'Changes by AI to files on the list do not merge back to dev automatically; a human reviews the diff. The list file is managed in the repo git.',
   '正在读取受保护路径清单…': 'Loading the protected-paths list…',
   '未配置（仓库根没有 arch/protected-paths.json）：所有上报照常自动合回，不新增任何环节。': 'Not configured (no arch/protected-paths.json at the repo root): every report merges back automatically, with no extra step.',

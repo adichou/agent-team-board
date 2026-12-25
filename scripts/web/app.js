@@ -9580,6 +9580,8 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
       return {
         label: c.path,
         status: c.status,
+        // REQ-20261221-011 SPEC-03：逐笔条目透传 protected 布尔，弹层文件行据此渲染「受保护」徽标
+        protected: c.protected === true,
         commitShort: c.commitShort,
         commitSubject: c.commitSubject,
         subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
@@ -9755,8 +9757,20 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
       const fileCounts = `文件${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(p.tests)}`;
       return total != null ? `${fileCounts} · 已登记用例共 ${total} 条` : fileCounts;
     };
+    // REQ-20261221-011 SPEC-03：配置变更行计数最前带「受保护 N」段——N 为逐笔触达中受保护的
+    // 文件次数（每笔提交里的每个受保护文件各算一次，与弹层文件行徽标同源）；N=0 不出现该段，
+    // 计数与现在完全一致。旧报告（无 timeline）按聚合配置清单计数。
+    const f_protectedCount = () => (timeline
+      ? perCommit.config.reduce((s, x) => s + (x.protected === true ? 1 : 0), 0)
+      : (payload.config || []).reduce((s, x) => s + (x.protected === true ? 1 : 0), 0));
+    const f_configCount = () => {
+      if (f_configOk()) return 'OK';
+      const n = f_protectedCount();
+      const base = timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems);
+      return n ? `受保护 ${n} · ${base}` : base;
+    };
     const rows = [
-      { ...f_cat('配置变更', f_configOk() ? 'OK' : (timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems)), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
+      { ...f_cat('配置变更', f_configCount(), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
       { ...f_cat('测试用例变更', f_testsSummary(payload), []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), notices: f_testsNotices(payload) },
       { ...f_cat('公开接口变更', f_apiOk() ? 'OK' : (timeline ? f_statusSummary(perCommit.api) : `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`), [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
       // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
@@ -9843,9 +9857,11 @@ function f_openDevChangesTips(row) {
         const status = it.status || 'M';
         // 文件行显示完整路径（REQ-20261213-005：逐笔清单的路径在行文字里可见，子目录文件不再
         // 只显示文件名；根目录文件与原文件名形态一致）——同一文件可在多笔提交下各出现一次，
-        // 按所属提交容器区分；data-split-index 为它在条目平铺清单里的序号，右栏据此取条目
+        // 按所属提交容器区分；data-split-index 为它在条目平铺清单里的序号，右栏据此取条目。
+        // REQ-20261221-011 SPEC-03：受保护文件在状态标记旁带「受保护」徽标（载荷 protected 布尔）。
+        const protectedBadge = it.protected ? '<span class="case-tips-count warn">受保护</span>' : '';
         const name = it.label;
-        return `<button type="button" class="case-tips-file" data-split-file="${f_esc(it.label)}" data-split-index="${i}" data-split-status="${status}" title="${f_esc(it.label)}"><span class="case-tips-file-head"><span class="case-tips-file-name">${f_esc(name)}</span><span class="case-tips-count ${f_statusTone[status]}">${f_statusText[status]}</span></span><span class="case-tips-file-sub muted">${it.subHtml || ''}</span></button>`;
+        return `<button type="button" class="case-tips-file" data-split-file="${f_esc(it.label)}" data-split-index="${i}" data-split-status="${status}" title="${f_esc(it.label)}"><span class="case-tips-file-head"><span class="case-tips-file-name">${f_esc(name)}</span>${protectedBadge}<span class="case-tips-count ${f_statusTone[status]}">${f_statusText[status]}</span></span><span class="case-tips-file-sub muted">${it.subHtml || ''}</span></button>`;
       };
       const f_dirGroups = (idx) => {
         const dirs = new Map();
