@@ -36,8 +36,18 @@ ok 6 - SC-06 旧插件拒绝 --result-json 回退逐方法路径并留痕
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T04:51:23.831Z · /Users/adichou/Documents/src/agent-team-board · 4c16099b2e7d81709553cee3277a78ac97461800 · `node --test --test-name-pattern ^(?:SC-01 批量调用带插件真实的 --result-json 实参且无旧参数名|SC-02 真实协议结构化结果逐方法核对后放行且无零匹配补记|SC-03 真实协议 failed 记录阻断合回并分类断言失败|SC-04 not-found 记录只对涉事方法报告并阻断不回退|SC-05 数组形态结果文件判损坏阻断且不回退逐方法|SC-06 旧插件拒绝 --result-json 回退逐方法路径并留痕)$ scripts/tests/bin/tasks/swift-batch-closeout-bug-20261225-001.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 批量调用带插件真实的 --result-json 实参且无旧参数名
+ok 2 - SC-02 真实协议结构化结果逐方法核对后放行且无零匹配补记
+ok 3 - SC-03 真实协议 failed 记录阻断合回并分类断言失败
+ok 4 - SC-04 not-found 记录只对涉事方法报告并阻断不回退
+ok 5 - SC-05 数组形态结果文件判损坏阻断且不回退逐方法
+ok 6 - SC-06 旧插件拒绝 --result-json 回退逐方法路径并留痕
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261225-001/1798174038959-c530d69b`。
