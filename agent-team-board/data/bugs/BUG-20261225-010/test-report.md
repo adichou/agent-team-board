@@ -37,8 +37,19 @@ ok 1 - SC-02 手动测试卡单跑认摘要行通过记录
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T08:13:54.008Z · /Users/adichou/Documents/src/agent-team-board · 69129387c00fe54aaa58e2c3752bdb32a738ad8b · `node --test --test-name-pattern ^(?:SC-01 摘要行形态的断言失败归类断言失败)$ scripts/tests/bin/tasks/swift-digest-verdict-bug-20261225-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 摘要行形态的断言失败归类断言失败
+````
+
+- 2026-12-25T08:13:55.492Z · /Users/adichou/Documents/src/agent-team-board · 69129387c00fe54aaa58e2c3752bdb32a738ad8b · `node --test --test-name-pattern ^(?:SC-02 手动测试卡单跑认摘要行通过记录)$ scripts/tests/ui/requirements/swift-digest-card-run-bug-20261225-010.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 手动测试卡单跑认摘要行通过记录
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261225-010/1798186303553-9dc7cc27`。
