@@ -4,22 +4,32 @@
 
 ## 引入来源（源单）
 
-本 Bug 由哪个需求 / Bug 引入？登记时可暂空或写「未定位」，修复阶段必须归因（三选一，禁止编造）：
+- 引入来源：REQ-20261219-004（增加发布模块的特性开关，标准模式默认为关，调试模式默认为开；状态 merged，经 `atb list` 核验存在）。
 
-- 引入来源：REQ-… / BUG-…（编号需经 `atb list` 核验真实存在）
-- 引入来源：未定位（排查过程：…）
-- （登记时暂空：尚未排查）
+引入提交：`d4c23af2b`（feat: 增加发布模块的特性开关…REQ-20261219-004，2026-12-25 10:54 +0800）。该提交在 `scripts/web/app.js` 的 `f_paintSettingsView` 左栏导航末尾（「数据布局」之后）新增了无条件渲染的第八个入口按钮 `<button … data-panel="settings-modules">模块开关</button>`，这是其自身规格 SPEC-04 的设计内行为（「任何模式下，设置页左栏新增『模块开关』分区」），实现本身没有问题。
+
+问题出在用例同步：同单的测试提交 `74b998dc5`（test: … REQ-20261219-004）修订了 settings.test.mjs、site-nav.test.mjs、site-layout.test.mjs、project.test.mjs、layout-req-20261124-001 等一批导航 / 分区计数用例，但漏掉了断言「设置分区恰好七个」的三个文件——`project-dirs-panel-req-20261224-003.test.mjs`（REQ-20261224-003 用例，ef102ddee 起断言七入口）、`settings-homepage-offline-req-20261210-006.test.mjs`（REQ-20261210-006 用例）、`settings-layout-req-20261031-001.test.mjs`（REQ-20261031-001 用例）。
+
+### 证据链
+
+1. `git show d4c23af2b -- scripts/web/app.js`：`f_paintSettingsView` 的左栏 nav 在 `data-panel="settings-layout"`（数据布局）按钮之后新增 `data-panel="settings-modules"`（模块开关）按钮；该提交 stat 只含 scripts/web/ 六个文件，不含任何测试文件。
+2. 三个失败用例文件最后一次改动均为 `ef102ddee`（test: 受保护目录应该合并到项目目录的配置中 REQ-20261224-003，2026-12-25 07:37），早于 d4c23af2b（10:54），断言停留在七入口。
+3. 因果实证（git worktree 只读比对，未动主仓）：
+   - `d4c23af2b^`（= 74b998dc5）上单跑三个文件：11 例全部 ok；
+   - dev 顶部（含 d4c23af2b）单跑同三个文件：恰 3 例 not ok，断言 `8 !== 7`，实际清单末尾为「模块开关」。
+4. 失败日志：`agent-team-board/runtime/dispatch/fulltest-2026-12-25T03-09-38-348Z.log` 行 9697 / 9836 / 9867 三例 `8 !== 7`；重跑 2 轮结论一致，失败稳定、非并发时序问题。
 
 ## 根因分析
 
+REQ-20261219-004 落地时只把「模块开关」当作顶栏「发布」页签的开关来修订导航用例，漏盘点「设置页左栏分区数」这组精确计数断言的存量用例；实现按 SPEC-04 无条件渲染第八分区后，三个用例的 `assert.equal(names.length, 7)` / `assert.equal(…, 7)` 立即失配。属于「实现按新规格变化、存量用例未随单修订」的回归，不是业务功能缺陷。
+
 ## 方案
 
-**开源选型（REQ-20260909-015）**：动手自研前先评估是否有成熟、维护中的开源库，优先复用——以依赖方式引入
-（Node/Web 项目走 npm，Apple 平台走 SPM / CocoaPods），禁止复制开源库源码进项目仓库；仅当库无包分发渠道
-且确需使用时才允许 vendor（内嵌源码），须在 licenses.md 标注复制范围与原因。License 只用开源友好白名单：
-MIT / Apache-2.0 / BSD-2-Clause / BSD-3-Clause / ISC / 0BSD / Unlicense；GPL / LGPL / AGPL / SSPL 等
-强传染许可及 License 不明的库禁止引入。自研须写明理由（三选一）：引用了哪些库 / 无合适库的原因 /
-引入成本高于自研的原因。引入开源库须在条目目录维护 licenses.md（库名 / 版本 / 引入方式 / License / 仓库地址），
-未使用开源库的条目不创建该文件。
+修订三个用例的分区计数断言：七入口 → 八入口，清单按实现顺序补「模块开关」（任务流程 / 项目目录 / 定时发布 / 依赖库调试 / 上架目标 / Git 工作流 / 数据布局 / 模块开关），与 74b998dc5 修订其他导航计数用例同一口径；不改动 `scripts/web/app.js` 实现（其行为符合 REQ-20261219-004 SPEC-04）。顺带核对三个文件内其余依赖入口清单的断言（如英文界面 Project directories、默认面板等）是否需要同步。
+
+**开源选型（REQ-20260909-015）**：本单为用例断言修订，不引入任何依赖，不涉及开源库。
 
 ## 风险与边界
+
+- 只动测试断言，不动实现；修复后需确认 REQ-20261219-004 自己的两条用例（build-flag-beta / build-flag-default）与设置页相关其余用例仍绿。
+- 若后续有「分区计数」被多处复制的模式，建议开发时顺带评估把「设置分区清单」收敛为单一事实源常量（属可选优化，不在本单必做范围）。
