@@ -4,7 +4,8 @@
 // 的 .product(name: "Yams")，目标名被解析成 Yams，swift test --filter Yams.方法 在真实工具链上零匹配。
 // 覆盖面：refine done 分析核验路径下多行声明（含嵌套 .product）目标名取声明名（SC-01）；合回路径
 //（report 合回前验证与 loop mergeback 合回后复验）同一口径（SC-02）；省略 name: 标签解析不出名字时
-// 不猜、过滤实参退化为仅方法名，不返回依赖名（SC-03）；护栏：单行声明含嵌套 .product 时仍取声明名
+// 不猜、过滤实参退化为省略 target 的「类型/方法」形态，不返回依赖名（SC-03，BUG-20261225-011
+// 修订退化形态）；护栏：单行声明含嵌套 .product 时仍取声明名
 //（不登记，修复不得破坏单行形态）。
 // 业务真实执行：模拟 Agent 经宿主终端工具完整执行 atb.mjs（refine next/done、loop next/claim/report/
 // receipt/mergeback）；看板数据与项目文件落 lite 内存卷，Git 用真 Git（lite-cmd-git）；swift 在外部命令
@@ -376,16 +377,18 @@ test('SC-02 合回路径目标名同样取声明名', async function testMergeba
 /**
  * 场景：SC-03 声明省略 name: 标签（首实参标签省略的合法 Swift 写法）时目标名解析不出：按
  * 「推导不出目标」既有口径退化——登记文件直接位于 Tests/ 根、无任务设置声明，缺省约定也推导
- * 不出，过滤实参退化为仅方法名；不得把依赖里的 .product(name: "Yams") 当成 target 名
+ * 不出，过滤实参退化为省略 target 的「类型/方法」形态（BUG-20261225-011 修订：方法在 struct
+ * SampleTests 内，实参为 SampleTests/tupleInjectionRequiresRevocation，保留包裹类型链，插件按
+ * 「省略 target 写法为首段 suite」解析）；不得把依赖里的 .product(name: "Yams") 当成 target 名
  *（BUG-20261215-017 现实现返回 Yams）。
  * 输入：【文件】f_MANIFEST_NO_NAME_LABEL 的 Package.swift、登记文件 Tests/SampleTests.swift
  * 含方法 tupleInjectionRequiresRevocation；【命令】swift 装配为红灯；refine done。
- * 预期：SC-03 解析不出名字时退化为仅方法名不返回依赖名（下列各项逐条成立）。
- * 预期 1（基线）：refine done 核验流程成功；预期 2：过滤实参恰为仅方法名（无目标名前缀），
- * 不携带 Yams。
+ * 预期：SC-03 解析不出名字时退化为省略 target 的「类型/方法」形态且不返回依赖名（下列各项逐条成立）。
+ * 预期 1（基线）：refine done 核验流程成功；预期 2：过滤实参恰为 SampleTests/方法（省略 target、
+ * 保留类型链，无目标名前缀），不携带 Yams。
  * 单号：BUG-20261215-017（EXPECT-03）。
  */
-test('SC-03 解析不出名字时退化为仅方法名不返回依赖名', async function testFilterDegradesToMethodNameOnly(t) {
+test('SC-03 解析不出名字时退化为省略target的类型方法形态不返回依赖名', async function testFilterDegradesToMethodNameOnly(t) {
   // 输入：省略 name: 标签的多行声明；登记文件直接位于 Tests/ 根（缺省约定推导不出目标）
   const testFile = 'Tests/SampleTests.swift';
   const { agent, run, swiftCalls } = await f_refineWorld(t, {
@@ -399,8 +402,9 @@ test('SC-03 解析不出名字时退化为仅方法名不返回依赖名', async
   assert.equal(result.code, 0, `装配基线：refine done 应成功，实际 ${String(result.err || result.out).slice(0, 300)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
   assert.ok(filterArgs.length >= 1, `登记的 Swift 用例应经 swift test --filter 执行，实际账本 ${JSON.stringify(swiftCalls)}`);
-  // 预期 2：解析不出目标名时过滤实参退化为仅方法名，不携带依赖 product 名 Yams
-  assert.ok(filterArgs.some((arg) => arg === f_METHOD), `解析不出目标时过滤实参应退化为仅方法名 ${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 2：解析不出目标名时过滤实参退化为省略 target 的「类型/方法」形态（保留包裹类型链），
+  // 不携带依赖 product 名 Yams（BUG-20261225-011 修订：仅方法名旧形态升级为类型/方法）
+  assert.ok(filterArgs.some((arg) => arg === `SampleTests/${f_METHOD}`), `解析不出目标时过滤实参应退化为省略 target 的类型/方法形态 SampleTests/${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
   assert.ok(!filterArgs.some((arg) => arg.includes('Yams')), `解析不出目标时不得返回依赖 product 名 Yams，实际 ${JSON.stringify(filterArgs)}`);
 });
 
