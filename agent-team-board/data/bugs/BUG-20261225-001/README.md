@@ -1,23 +1,73 @@
 # BUG-20261225-001 合回复验批量筛选调用的结果参数与文件格式均与 atb-lintest 实际契约不符，批量调用总被拒绝并回退逐方法
 
 - 状态：submitted（待人工接受）
-- 归属：独立 Bug（引入来源见 design.md）
+- 归属：独立 Bug（引入来源见 design.md，已定位为 REQ-20261224-005）
 - 创建：2026-12-25T03:19:06.836Z
 
-## 现象
+## 问题现象
 
-REQ-20261224-005 把合回前验证、合回后复验与清理复验的登记 Swift 方法合并为一次 atb-lintest 调用，但发出的结果文件参数是 --filter-result-json，而 atb-lintest 实际只接受 --result-json（Plugins/ATBLintest/ATBLintest.swift）。插件按未知参数报 config-error（新版配置使用 lint [任务名]、test [任务名]、test [任务名] --only-testing <用例> 或 --filter <用例标识>），看板把它归为「旧插件能力不足」，按 SPEC-03 回退逐方法路径，合回复验仍然一用例一条命令，合并调用的提速完全没有生效。
+已接入 atb-lintest 插件的 Swift 项目在合回收口时，合回前验证与合回后复验本应把条目登记的全部 Swift 方法合并为一次插件批量调用（REQ-20261224-005 引入，目的是复用插件索引构建、缩短验证墙钟时间）。但看板发出的调用有两个地方和插件的真实契约对不上，批量调用每次都被插件拒绝，看板把它误判成「旧插件能力不足」，回退到一用例一条命令的逐方法路径——合并调用的提速完全没有生效。
 
-现场：2026-12-25 atb-swift-lint 的 REQ-20261223-002 合回，命令账本 runtime/commits/verification/REQ-20261223-002/1798165717141-fd821b6f/ 第 1 条（合回前验证）与第 33 条（合回后复验）都是 31 个 --filter 加 --filter-result-json 的批量调用，退出码 1；随后各回退 31 条逐方法命令，每条约 1～4 分钟，两轮合计约 90 分钟。31 条用例逐方法执行全部通过。
+**两处不符（均已对照上游插件源码核实，属已复现事实）：**
 
-除参数名外，结果文件的格式也对不上，只改参数名仍无法放行：看板按测试夹具的最小消费契约读取，期望 JSON 数组，每条 { id, executed, passed, task, framework }；插件实际写出的是对象 { schema: atb-lintest-filter-result/1, outcome, requested, tasks, counts, cases }，cases 每条为 { identifier, resolved, task, engine, destination, framework, status, displayName, failure }（Plugins/ATBLintest/FilterResultReport.swift）。
+1. **结果文件参数名不对**：看板发出的结果是文件参数 `--filter-result-json`（`scripts/lib/worktree-verification.mjs` 的 `f_swiftBatchArgsOf`），而插件实际只接受 `--result-json`（上游 atb-swift-lint 的 `Plugins/ATBLintest/ATBLintest.swift`）。插件共享入口对未知参数按配置错误拒绝，报「新版配置使用 lint [任务名]、test [任务名]、test [任务名] --only-testing <用例> 或 --filter <用例标识>。」。
+2. **结果文件格式不对**：即使只把参数名改对，看板也读不出结果——看板按测试夹具的最小消费契约解析，期望 JSON 数组、每条 `{ id, executed, passed, task, framework }`；插件实际写出的是一个对象 `{ schema: "atb-lintest-filter-result/1", outcome, requested, tasks, counts, cases }`，`cases` 每条为 `{ identifier, resolved, task, engine, destination, framework, status, displayName, failure }`（上游 `Plugins/ATBLintest/FilterResultReport.swift`）。`status` 的实际词形是 `passed / failed / skipped / not-executed / not-found`；记录里 `identifier` 保留请求时的原始实参形态（如 `目标.类型链/方法`），`resolved` 是斜杠规范形态（`目标/类型链/方法`）。
 
-预期：合回复验对已接入 atb-lintest 的项目发起一次批量调用，使用插件真实支持的参数与结果文件格式，按结构化结果逐方法核对后放行，不再回退逐方法。
+**现场证据（2026-12-25 atb-swift-lint 的 REQ-20261223-002 合回，命令账本留痕）：** 合回前验证与合回后复验各自先发出 31 个带 `--filter` 加 `--filter-result-json` 的批量调用（账本第 1 条与第 33 条，退出码 1，插件按配置错误拒绝）；随后各自回退 31 条逐方法命令，每条约 1～4 分钟（逐方法要重建索引），两轮合计约 90 分钟；31 条用例逐方法执行全部通过——即批量路径若按真实契约装配，一轮就能完成。
 
-引入来源待定位：REQ-20261224-005 的设计与用例均按 --filter-result-json 与夹具契约登记，并写明本仓无法读取上游插件协议、真实插件联调推迟到开发合回之后。
+**后果：** 合回复验仍然一用例一条命令，REQ-20261224-005 的提速目标完全落空；且由于结果格式不符，单独修参数名不能解决问题，两处必须一并对齐。
+
+**引入来源：** REQ-20261224-005。该单的设计与用例按示意命令登记了 `--filter-result-json` 与夹具契约，并写明「参数名和结果格式以受支持插件的实际协议为准」「本仓无法读取上游插件协议、真实插件联调推迟到开发合回之后」——真实联调时暴露了这份出入。本单即按插件实际协议把参数名与结果消费对齐。
+
+**待确认线索（不阻塞本单）：** 清理复验（worktree-cleanup 触发）与失败复验入口和 loop mergeback 共用同一执行体，参数形态随执行体一致生效，本单不单独改入口。
 
 ## 复现步骤
 
-1.
+**路径一：真实插件现场（需 macOS + Swift 工具链）**
 
-## 期望行为
+1. 准备环境与数据：受检项目为已接入 atb-lintest 的 SwiftPM 包（`Package.swift` 声明 atb-swift-lint 依赖或 `.plugin` 声明 ATBLintest，即 V2 模式）；atb 为 REQ-20261224-005 合入后的版本；新建条目登记 2 条以上 Swift 关联用例（code-ref-swift 引用块）。
+2. 从实际入口执行操作：AI 上报收口（触发合回前验证），随后执行 `node scripts/atb.mjs loop mergeback`（触发合回后复验）。
+3. 记录出现问题的位置及结果：打开运行记录目录 `agent-team-board/runtime/commits/verification/<条目ID>/<运行ID>/` 的命令账本——批量调用实参含 `--filter-result-json`，插件报「新版配置使用 lint [任务名]、test [任务名]、test [任务名] --only-testing <用例> 或 --filter <用例标识>。」退出码 1；其后每条登记方法各有一条 `swift package --disable-sandbox atb-lintest --filter <标识>` 逐方法命令（每条都重建索引、耗时数分钟）。合回在逐方法全通过时仍能完成，但批量提速没有发生。
+
+**路径二：本仓红灯用例（无 Swift 工具链即可）**
+
+1. 准备环境与数据：本单红灯用例 `scripts/tests/bin/tasks/swift-batch-closeout-bug-20261225-001.test.mjs` 在 lite 内存世界装配 V2 项目与登记用例，swift 命令边界按**真实插件契约**承接——只认 `--result-json`，对未知参数 `--filter-result-json` 按插件真实形态报配置错误。
+2. 执行：`node --test scripts/tests/bin/tasks/swift-batch-closeout-bug-20261225-001.test.mjs`。
+3. 结果：修复前各用例在「批量调用应带 `--result-json` 实参」等断言上红灯（真实形态：批量调用被插件拒绝、回退逐方法）；修复后转绿。
+
+## 预期行为
+
+先说正常流程（EXPECT-01、EXPECT-02），再说异常流程（EXPECT-03 ～ EXPECT-06）。共同前提：修复只对齐「命令实参」与「结果文件消费」两处；登记标识字面量规则（`目标.类型链/方法`，`i_swiftFilterArg` 口径）、V1 形态（非 SwiftPM 或未接入插件）逐方法既有形态、五类结论分类、输出截断前的 judge 判定、命令账本字段、阶段与提交隔离取证（REQ-20261224-005 SPEC-04）全部沿用不变。
+
+- **EXPECT-01 批量调用实参用插件真实支持的参数形态（正常流程）。**
+  - 前置环境：已接入 atb-lintest（V2）项目；条目登记 1 条以上 Swift 关联用例；进入合回前验证、合回后复验或清理复验任一阶段。
+  - 触发：该验证阶段执行到 Swift 登记方法。
+  - 预期结果：发出的批量调用为 `swift package --disable-sandbox atb-lintest --filter <标识1> --filter <标识2> … --result-json <结果文件>`——结果文件参数用插件真实支持的 `--result-json`，不再发出 `--filter-result-json`；全部登记标识按每标识一个 `--filter` 实参携带、互不合并；结果文件是本次调用的独立文件，保存在该次验证的运行记录目录内（与命令账本同源留痕）。
+  - 验收条件：命令账本留痕的批量调用条目 argv 含 `--result-json` 实参、不含 `--filter-result-json`；两阶段（合回前验证与合回后复验）各恰好一次批量调用。
+- **EXPECT-02 结构化结果按插件真实协议逐方法核对、齐全即放行（正常流程）。**
+  - 前置环境：EXPECT-01 的批量调用被插件正常执行，插件按真实协议写出结果文件。
+  - 触发：批量调用结束后看板核对执行证据。
+  - 预期结果：看板按**对象形态**消费结果文件——顶层为 `{ schema, outcome, requested, tasks, counts, cases }`（schema 为 `atb-lintest-filter-result/1`）；逐方法核对按 `cases` 记录与登记标识做等价形态映射（记录 `identifier` 为原始实参形态 `目标.类型链/方法`、`resolved` 为斜杠规范形态 `目标/类型链/方法`，任一形态可对应）；每条登记方法在 `cases` 中有唯一记录且 `status` 为 `passed`、命令退出码为 0 时，该方法有可信通过证据；终端只有「筛选用例定性」等摘要行、没有逐条 ✔ 通过行时，凭结构化结果确认执行并放行，不补记零匹配（插件从 .xcresult 取证的现场形态）。
+  - 验收条件：合回放行（merged）；命令账本无零匹配补记条目；结果文件原样保留在运行记录目录（证据不改动）。
+- **EXPECT-03 失败记录按真实协议阻断并逐方法点名（异常流程）。**
+  - 前置环境与触发：同 EXPECT-02，但部分登记方法的记录 `status` 为 `failed`（`failure` 明细为断言或基础设施失败）。
+  - 预期结果：该方法无可信通过证据，合回被拦截；失败结论分类「断言失败」并逐方法点名失败标识，注明所用命令与退出码；通过方法的通过证据保留（结果文件与账本原条目不动）；不得解释成版本不兼容，不得自动回退逐方法重跑。
+  - 验收条件：合回被拦截（merged 为 0）；结论含「断言失败」与失败方法标识；全程无逐方法回退调用。
+- **EXPECT-04 缺失 / 未执行 / 与请求不符不给可信证据且不回退（异常流程）。**
+  - 前置环境与触发：同 EXPECT-02，但登记方法在 `cases` 中无对应记录，或其记录 `status` 为 `not-found` / `not-executed` / `skipped`；或 `cases` 含登记标识之外的记录（返回与请求不符）。
+  - 预期结果：涉事方法无可信通过证据，合回被拦截；失败结论只对缺失 / 未执行方法逐条点名（注明未执行或零匹配类词形），不因其他方法通过而放行；结果文件与请求不符时同样不给可信证据；均不回退逐方法路径。
+  - 验收条件：合回被拦截（merged 为 0）；结论点名涉事方法；全程无逐方法回退调用。
+- **EXPECT-05 结果文件缺失或损坏无可信证据阻断且不回退（异常流程）。**
+  - 前置环境与触发：同 EXPECT-02，但结果文件未写出、内容非 JSON、或不是真实协议的对象形态（例如仍是旧夹具契约的数组形态）。
+  - 预期结果：各登记方法均无可信通过证据，合回被拦截；结论注明结构化结果缺失（未写出）或损坏（不可解析 / 形态不符）及结果文件路径；命令非零退出且输出呈既有五类分类（断言失败 / 编译失败等）时按既有分类落痕，不解释成版本不兼容；不据此回退逐方法——只有输出明确呈插件能力缺失形态时才按 EXPECT-06 回退。
+  - 验收条件：合回被拦截（merged 为 0）；结论注明结构化结果缺失或损坏；全程无逐方法回退调用。
+- **EXPECT-06 旧插件明确拒绝新参数时回退逐方法并留痕（异常流程）。**
+  - 前置环境与触发：同 EXPECT-02，但插件版本确不支持批量筛选或结果文件参数，输出呈既有「插件能力缺失」形态（如 `Unknown option --result-json`、unexpected argument 点名相关参数）。
+  - 预期结果：回退既有逐方法路径——每条登记方法一条范围命令、按命令输出核对执行证据（既有口径不变）；回退原因与被拒调用原文随命令账本与验证报告留痕；回退路径里的真实失败照常阻断；实际用例失败不被解释成版本不兼容、不自动重跑。
+  - 验收条件：先发起一次带 `--result-json` 的批量调用被拒后回退；逐方法命令覆盖全部登记标识；被拒调用条目随账本留痕（退出码与原始错误输出保留）。
+
+### 界面设计（涉及界面时）
+
+#### 界面展示
+
+不涉及界面改动：本单只改合回验证入口背后对已接入项目的命令装配（参数名）与结构化结果消费（文件格式、逐方法核对），看板展示、报告段落与失败结论的落痕位置沿用既有形态，无需 ui-demo.html 可交互演示。
