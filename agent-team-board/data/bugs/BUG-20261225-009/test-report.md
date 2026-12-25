@@ -31,8 +31,13 @@ ok 1 - SC-01 看板数据目录其他条目文件不进检视配置归类
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T06:16:43.932Z · /Users/adichou/Documents/src/agent-team-board · 50e58ca863b8d3f18c2caa36788ef1e97672a6ba · `node --test --test-name-pattern ^(?:SC-01 看板数据目录其他条目文件不进检视配置归类)$ scripts/tests/ui/requirements/config-classify-board-data-bug-20261225-009.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 看板数据目录其他条目文件不进检视配置归类
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261225-009/1798179296266-30d1b509`。
