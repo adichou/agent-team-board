@@ -9,8 +9,11 @@ import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf, i_swiftDisplayNa
 // 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
 // REQ-20261224-005：V2 已接入 atb-lintest 的登记方法合并为一次批量调用（多个 --filter +
-// --filter-result-json 结果文件），并按结构化结果逐方法核对证据；i_swiftHasCaseRecords 供
+// --result-json 结果文件），并按结构化结果逐方法核对证据；i_swiftHasCaseRecords 供
 // 「输出无用例记录时按既有零匹配词形归类」判定。
+// BUG-20261225-001：结果文件实参由示意参数名 --filter-result-json 改为插件真实支持的
+// --result-json（atb-lintest 共享入口只认后者，旧参数名发出即按配置错误拒绝），结构化结果
+// 消费同步对齐插件真实协议（对象形态 atb-lintest-filter-result/1，见 f_swiftStructuredCheck）。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_swiftRangeExecuted, i_swiftRangeVerdict, i_swiftHasCaseRecords } from './stack-support/swift/lintest-info.mjs';
 import { i_tsTestRunnerOf } from './stack-support/ts/lintest-info.mjs';
 // BUG-20261218-011：JS 关联用例运行器经 JS 栈目录唯一事实源推导（项目口径声明 TS 加载器时前置
@@ -163,33 +166,45 @@ function f_swiftBatchTargetsOf(cases) {
   return targets;
 }
 
-// 私有（REQ-20261224-005 SPEC-01）：V2 批量调用实参——插件入口 + 全部登记标识的 --filter 实参
-//（每个登记标识一个实参、互不合并）+ 本次调用的独立结果文件实参（结果文件保存在该次验证的运行
-// 记录目录内，与命令账本同源留痕；命名避开账本 NNNN.json 形态）。
+// 私有（REQ-20261224-005 SPEC-01；BUG-20261225-001 起结果文件实参用插件真实支持的 --result-json）：
+// V2 批量调用实参——插件入口 + 全部登记标识的 --filter 实参（每个登记标识一个实参、互不合并）+
+// 本次调用的独立结果文件实参（结果文件保存在该次验证的运行记录目录内，与命令账本同源留痕；命名
+// 避开账本 NNNN.json 形态）。
 function f_swiftBatchArgsOf(targets, resultPath) {
   const args = ['package', '--disable-sandbox', 'atb-lintest'];
   for (const item of targets) args.push('--filter', item.filter);
-  args.push('--filter-result-json', resultPath);
+  args.push('--result-json', resultPath);
   return args;
 }
 
-// 私有（REQ-20261224-005 SPEC-02）：读一次批量调用的结构化结果文件（最小消费夹具契约：JSON 数组，
-// 记录含 id / executed / passed，字段形态以受支持插件实际协议为准）并按等价形态逐登记标识核对。
-// 返回 { state, perFilter }：state 取 'ok' / 'missing'（文件未写出）/ 'unparsable'（非 JSON 或解析
-// 失败）/ 'mismatch'（结果含登记标识之外的记录，返回与请求不符）；perFilter 为 Map<登记标识,
-// 'pass' | 'failed' | 'missing' | 'unexecuted' | 'ambiguous'>。state 非 'ok' 时各登记标识一律无可信
-// 通过证据（SPEC-02：缺失、损坏或与请求不符不给逐方法放行）。
+// 私有（REQ-20261224-005 SPEC-02；BUG-20261225-001 起按 atb-lintest 真实协议解析）：读一次批量调用
+// 的结构化结果文件——插件实际写出对象形态（schema atb-lintest-filter-result/1，顶层 { schema,
+// outcome, requested, tasks, counts, cases }；cases 每条 { identifier（原始实参形态，如
+// 目标.类型链/方法）, resolved（斜杠规范形态 目标/类型链/方法）, task, engine, destination,
+// framework, status, displayName, failure }，status 词形 passed / failed / skipped / not-executed /
+// not-found，上游 Plugins/ATBLintest/FilterResultReport.swift），并按等价形态逐登记标识核对
+//（沿用 f_swiftIdKeyOf 首点号 ↔ 斜杠映射：identifier 与 resolved 任一形态可对应）。
+// 返回 { state, perFilter }：state 取 'ok' / 'missing'（文件未写出）/ 'unparsable'（非 JSON、解析
+// 失败或不是含 cases 数组的对象形态——数组、无 cases 都算损坏）/ 'mismatch'（cases 含登记标识之外
+// 的记录或无法定位标识的记录，返回与请求不符）；perFilter 为 Map<登记标识, 'pass' | 'failed' |
+// 'missing' | 'unexecuted' | 'ambiguous'>：记录唯一且 status === 'passed' → 通过；failed → 断言
+// 失败；skipped / not-executed / not-found 与其他词形 → 未执行；无记录 → missing；多条 → ambiguous。
+// schema 字段仅作留痕参考、不做硬校验（插件升级 schema 版本时不误判损坏）。state 非 'ok' 时各登记
+// 标识一律无可信通过证据（SPEC-02：缺失、损坏或与请求不符不给逐方法放行）。
 function f_swiftStructuredCheck(resultPath, filters) {
   const noEvidence = new Map(filters.map((filter) => [filter, 'missing']));
   let text;
   try { text = fs.readFileSync(resultPath, 'utf8'); } catch { return { state: 'missing', perFilter: noEvidence }; }
-  let records;
-  try { records = JSON.parse(text); } catch { return { state: 'unparsable', perFilter: noEvidence }; }
-  if (!Array.isArray(records)) return { state: 'unparsable', perFilter: noEvidence };
+  let report;
+  try { report = JSON.parse(text); } catch { return { state: 'unparsable', perFilter: noEvidence }; }
+  if (!report || typeof report !== 'object' || Array.isArray(report) || !Array.isArray(report.cases)) {
+    return { state: 'unparsable', perFilter: noEvidence };
+  }
   const byKey = new Map();
   let unmatched = 0;
-  for (const record of records) {
-    const key = record && typeof record === 'object' && record.id != null && record.id !== '' ? f_swiftIdKeyOf(record.id) : null;
+  for (const record of report.cases) {
+    const idOf = (value) => (value != null && value !== '' ? f_swiftIdKeyOf(value) : null);
+    const key = record && typeof record === 'object' ? (idOf(record.identifier) ?? idOf(record.resolved)) : null;
     if (!key) { unmatched += 1; continue; }
     byKey.set(key, [...(byKey.get(key) ?? []), record]);
   }
@@ -199,8 +214,8 @@ function f_swiftStructuredCheck(resultPath, filters) {
     if (hits.length > 1) perFilter.set(filter, 'ambiguous');
     else if (hits.length === 0) perFilter.set(filter, 'missing');
     else {
-      const record = hits[0];
-      perFilter.set(filter, record.executed !== true ? 'unexecuted' : record.passed === true ? 'pass' : 'failed');
+      const status = String(hits[0].status ?? '');
+      perFilter.set(filter, status === 'passed' ? 'pass' : status === 'failed' ? 'failed' : 'unexecuted');
     }
   }
   const requested = new Set(filters.map(f_swiftIdKeyOf));
@@ -240,7 +255,7 @@ function f_swiftBatchVerdictOf(entry, filters, resultPath) {
     // 非零退出且无能力缺失形态：既有五类分类优先（编译失败 / 断言失败词形保持，不解释成版本不兼容）。
     if (entry.exitCode !== 0) return { fallback: false, conclusionText: fiveClassOf() };
     const word = i_swiftHasCaseRecords(text) ? '未执行' : '零匹配';
-    const stateText = check.state === 'missing' ? '缺失（未写出）' : check.state === 'unparsable' ? '损坏（不可解析）' : '与请求不符';
+    const stateText = check.state === 'missing' ? '缺失（未写出）' : check.state === 'unparsable' ? '损坏（不可解析 / 形态不符）' : '与请求不符';
     return { fallback: false, conclusionText: `${word}（结构化结果${stateText}：${resultPath}）；登记方法 ${filters.join('、')} 未执行，无可信通过证据；${exitText}${tail}` };
   }
   const failed = filters.filter((filter) => check.perFilter.get(filter) === 'failed');
@@ -415,9 +430,10 @@ export function i_closeoutLintStepOf(root) {
 // TypeScript 用例按收集时推导的运行器执行（REQ-20261216-009，与单条运行同一命令形态：
 // 加载器实参 + --test --test-name-pattern，项目根执行）、Swift 用例按受检工作区模式路由：
 // REQ-20261224-005 起已接入 atb-lintest（V2）的项目把同一验证阶段的全部登记方法合并为一次插件
-// 批量调用（每个登记标识一个 --filter 实参、互不合并 + --filter-result-json 独立结果文件落在
+// 批量调用（每个登记标识一个 --filter 实参、互不合并 + --result-json 独立结果文件落在
 // 本次验证的运行记录目录），按结构化结果逐方法核对证据，输出呈插件能力缺失形态时回退既有逐方法
-// 路径（SPEC-01 / SPEC-02 / SPEC-03）；V1 形态（非 SwiftPM 或未接入插件）保持逐方法既有形态。
+// 路径（SPEC-01 / SPEC-02 / SPEC-03；BUG-20261225-001 起实参与结果消费按插件真实契约）；V1 形态
+//（非 SwiftPM 或未接入插件）保持逐方法既有形态。
 // withLint：合回后复验默认不跑 lint；人工选定当前 dev 版本重新复验时传 true，与关联用例一起重跑
 //（BUG-20261129-008）。Swift 目标名、包裹类型链与过滤实参在 i_closeoutCases 收集时已定
 //（BUG-20261215-015；链 BUG-20261221-011）：字面量实参（顶层用例「目标.方法」、类型内用例
@@ -689,15 +705,17 @@ function f_timeoutVerdict(entry) {
 // 原始输出尾部，按输出形态归类（断言失败 / 编译失败 / 零匹配 / 部分未执行 / 插件能力缺失），
 // 诊断点名请求的用例标识与所用命令，原始输出尾部保留可定位。方法标识从 --filter 实参取末段
 // （「目标.类型链/方法」的最后一节）；零匹配补记条目（f_zeroMatchEntry）同样按此归类，口径一致。
-// REQ-20261224-005：批量调用条目（带 --filter-result-json）的失败结论改按结构化结果逐方法核对
-//（SPEC-02，f_swiftBatchVerdictOf：失败 / 缺失 / 歧义逐方法点名，文件不可用且非零退出时既有五类
-// 分类优先）；批量补记的结论条目（synthetic）直接取其结论文本。
+// REQ-20261224-005：批量调用条目的失败结论改按结构化结果逐方法核对（SPEC-02，f_swiftBatchVerdictOf：
+// 失败 / 缺失 / 歧义逐方法点名，文件不可用且非零退出时既有五类分类优先）；批量补记的结论条目
+//（synthetic）直接取其结论文本。
 // BUG-20261224-007 合并 REQ-20261224-005：收口摘要里逐方法条目改走 f_swiftCloseoutGroups 聚合
 // 分组，本函数在收口摘要处只服务批量调用相关条目（原条目 / 补记结论）的结构化结论。
+// BUG-20261225-001：批量条目识别随结果文件实参更名改为 --result-json（--filter-result-json 已不再
+// 发出，漏改会让批量条目的失败结论退化成逐方法聚合分组、点名错误）。
 function f_swiftFailureVerdict(entry) {
   const args = Array.isArray(entry.args) ? entry.args : [];
   if (entry.synthetic) return String(entry.stderr || '').trim() || '批量调用结构化结果逐方法核对失败';
-  const resultAt = args.indexOf('--filter-result-json');
+  const resultAt = args.indexOf('--result-json');
   const batchFilters = f_swiftFilterValuesOf(args);
   if (resultAt >= 0 && batchFilters.length && String(args[resultAt + 1] ?? '')) {
     const outcome = f_swiftBatchVerdictOf(entry, batchFilters, String(args[resultAt + 1]));
@@ -715,13 +733,13 @@ function f_swiftFailureVerdict(entry) {
     + `${original ? `：${String(original).slice(-400)}` : ''}`;
 }
 
-// 私有（BUG-20261224-007）：批量调用相关条目判定——批量原条目（带 --filter-result-json 实参）与
-// 批量补记的结论条目（synthetic）由 f_swiftFailureVerdict 生成结构化结论（逐方法点名确切标识，
-// 通过方法不得误列进失败类别），不并入逐方法聚合分组；被拒批量调用回退留痕条目退出码 0，
-// 不会进入失败集合。
+// 私有（BUG-20261224-007；BUG-20261225-001 起批量原条目按 --result-json 实参识别）：批量调用相关
+// 条目判定——批量原条目（带 --result-json 实参）与批量补记的结论条目（synthetic）由
+// f_swiftFailureVerdict 生成结构化结论（逐方法点名确切标识，通过方法不得误列进失败类别），不并入
+// 逐方法聚合分组；被拒批量调用回退留痕条目退出码 0，不会进入失败集合。
 function f_swiftBatchEntryOf(entry) {
   return entry.synthetic === true
-    || (Array.isArray(entry.args) && entry.args.includes('--filter-result-json'));
+    || (Array.isArray(entry.args) && entry.args.includes('--result-json'));
 }
 
 // 私有（BUG-20261224-007）：swift 收口失败条目的展示分类——五类判定沿用 i_swiftRangeVerdict，
