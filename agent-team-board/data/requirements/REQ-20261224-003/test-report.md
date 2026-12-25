@@ -64,7 +64,8 @@ ok 4 - SC-04 项目目录面板内未配置提示与只读形态
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-24T23:37:53.142Z · /Users/adichou/Documents/src/agent-team-board · ec8a4a91e2c239d99c0cf292a10b65612a3f54a9 · `node --test --test-name-pattern ^(?:SC-01 设置导航新增项目目录面板且默认面板不变|SC-02 受保护路径分类在项目目录面板展示清单与模式|SC-03 任务流程面板不再渲染受保护路径分区|SC-04 项目目录面板内未配置提示与只读形态)$ scripts/tests/ui/setting/project-dirs-panel-req-20261224-003.test.mjs` · 通过（退出码 0）
+- 2026-12-25T02:12:52.786Z · /Users/adichou/Documents/src/agent-team-board · 4800e74ec8c22faab3cf720e489fe9420ecdf739 · `npm run lint` · 通过（退出码 0）
+- 2026-12-25T02:16:49.667Z · /Users/adichou/Documents/src/agent-team-board · 4800e74ec8c22faab3cf720e489fe9420ecdf739 · `node --test --test-name-pattern ^(?:SC-01 设置导航新增项目目录面板且默认面板不变|SC-02 受保护路径分类在项目目录面板展示清单与模式|SC-03 任务流程面板不再渲染受保护路径分区|SC-04 项目目录面板内未配置提示与只读形态)$ scripts/tests/ui/setting/project-dirs-panel-req-20261224-003.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 设置导航新增项目目录面板且默认面板不变
@@ -73,7 +74,5 @@ ok 3 - SC-03 任务流程面板不再渲染受保护路径分区
 ok 4 - SC-04 项目目录面板内未配置提示与只读形态
 ````
 
-
-已合回，复验未完成：复验期间 dev 已前进（本次选定 244d63f6819074ddf284c06638064d9eda017c6e，现为 1d3a08dde675085a3d3a2388f15fe3ff308827f4），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261224-003/1798154277942-c611c1a2`。
