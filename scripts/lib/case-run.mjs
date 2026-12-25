@@ -138,8 +138,10 @@ function f_result({ passed, exitCode = null, signal = null, caseName, pattern, c
 // 私有：Swift 用例运行（BUG-20261215-018，装配与合回验证 REQ-20261215-002 同源，不新造第二套
 // 命令形态）：单跑先经 i_resolveCaseRef(lang:'swift') 定位方法（定位失败按既有错误口径返回、
 // 不执行任何命令），再按 i_swiftTestTargetOf 推导测试目标（Package.swift 声明 → 任务设置
-// swiftTargets → testDirs → Tests/ 缺省约定）、i_swiftFilterArg 按登记文件源码推导的包裹类型链
-// 构造字面量实参（顶层用例「目标.方法」、类型内用例「目标.类型链/方法」，BUG-20261221-011）
+// swiftTargets → testDirs → Tests/ 缺省约定，Xcode 混合工程缺省档不产出目录名）、
+// i_swiftFilterArg 按登记文件源码推导的包裹类型链
+// 构造字面量实参（顶层用例「目标.方法」、类型内用例「目标.类型链/方法」，BUG-20261221-011；
+// 目标推导不出时退化为省略 target 的「类型/方法」形态，BUG-20261225-011）
 //（不加锚点、不转义正则），按受检目录模式路由逐方法范围入口（REQ-20261216-012 SPEC-03：V1
 // swift test --filter、V2 swift package --disable-sandbox atb-lintest --filter，cwd 为项目根）；
 // passed 判定 = 退出码 0 且 i_swiftCaseExecuted 确认输出中有该方法 ✔/✘ 执行记录（零匹配不假

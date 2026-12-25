@@ -40,6 +40,7 @@ import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 // V1 `swift test --filter 目标`，V2 `swift package --disable-sandbox atb-lintest --filter 目标`。
 // BUG-20261223-005：目标名经 i_swiftTestTargetOf 统一推导（Package.swift 声明优先、缺省约定退化），
 // 与合回验证 i_closeoutCases 同一来源——文件子目录与目标不同名时不再按目录名错配目标。
+// BUG-20261225-011：Xcode 混合工程缺省档不产出目录名，推导不出按「跳过并说明」处理。
 import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftHasCaseRecords, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
@@ -443,10 +444,11 @@ function f_tsRuns(tsFiles, tsRunner) {
 //（REQ-20261216-012 SPEC-04：V1 `swift test --filter <目标>`、V2 `swift package
 // --disable-sandbox atb-lintest --filter <目标>`）；目标名经 i_swiftTestTargetOf 统一推导——
 // Package.swift 声明的测试 target（声明 path 目录含全部子目录）优先，推导不出沿缺省约定
-// Tests/<目标名>/ 退化（BUG-20261223-005：修复前只按路径首段推断，清单把 Tests 整体声明为
-// 目标源码路径时，子目录文件会错拿目录名当目标）。推断不出目标、或非 SwiftPM 工程（Xcode
-// 工程需 scheme / destination，真实工程验证见条目 README「开发阶段补充验证与人工核对维度」）
-// 时按「跳过并说明」处理，不冒充执行。
+// Tests/<目标名>/ 退化（仅纯 SwiftPM 工程生效——Xcode 混合工程缺省档不产出目录名，
+// BUG-20261225-011；BUG-20261223-005：修复前只按路径首段推断，清单把 Tests 整体声明为目标
+// 源码路径时，子目录文件会错拿目录名当目标）。推断不出目标、或非 SwiftPM 工程（Xcode 工程
+// 需 scheme / destination，真实工程验证见条目 README「开发阶段补充验证与人工核对维度」）时按
+// 「跳过并说明」处理，不冒充执行。
 function f_swiftRuns(projectRoot, swiftFiles, skipped) {
   const runs = [];
   if (!swiftFiles.length) return runs;
@@ -458,7 +460,7 @@ function f_swiftRuns(projectRoot, swiftFiles, skipped) {
   const byTarget = new Map();
   for (const p of swiftFiles) {
     const target = i_swiftTestTargetOf(p, { root: projectRoot });
-    if (!target) { skipped.push({ path: p, reason: '跳过：无法从路径推断 SwiftPM 测试目标（应为 Tests/<目标名>/…）' }); continue; }
+    if (!target) { skipped.push({ path: p, reason: '跳过：无法从路径推断 SwiftPM 测试目标（Package.swift 声明或任务设置声明未覆盖；Xcode 混合工程不按缺省目录名产出）' }); continue; }
     if (!byTarget.has(target)) byTarget.set(target, []);
     byTarget.get(target).push(p);
   }

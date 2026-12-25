@@ -4,7 +4,7 @@ import child from 'litenvi-node/lite-child_process.mjs';
 import path from 'node:path';
 import { i_resolveCaseRef } from './case-source.mjs';
 import { i_writeJsonAtomic } from './core-base.mjs';
-import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf, i_swiftDisplayNameOf } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf, i_swiftDisplayNameOf, i_hasXcodeProjectAt } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-05：合回前验证与合回后复验按实际受检工作区（root）的清单判定 Swift
 // 执行模式——逐方法范围入口 V1 `swift test --filter 目标.方法`、V2 `swift package
 // --disable-sandbox atb-lintest --filter 目标.方法`；受检目录即 root（工作区 / dev 检出）。
@@ -54,8 +54,8 @@ function f_caseRefs(itemDir) {
 // 方法 → 登记路径逐方法记录——零匹配确认查展示名按该方法自己的登记文件取，不用分组首条
 // 路径，BUG-20261222-012）。size 为三组总数，供调用方判断有没有用例可跑。
 // testDirs / swiftTargets（BUG-20261215-015）：任务设置 testing 分区声明，供 Swift 测试目标
-// 推导——root 的 Package.swift 声明优先，推导不出再取 swiftTargets 声明，仍不行沿既有缺省约定；
-// tsTestCommand（REQ-20261216-009）：任务设置 testing 分区声明的 TypeScript 测试命令（可空，
+// 推导——root 的 Package.swift 声明优先，推导不出再取 swiftTargets 声明，Xcode 混合工程缺省档
+// 不产出目录名（BUG-20261225-011）、纯 SwiftPM 沿既有缺省约定；tsTestCommand（REQ-20261216-009）：任务设置 testing 分区声明的 TypeScript 测试命令（可空，
 // 空 = 跟随项目清单 tsx 推断）。jsRunner（BUG-20261218-011）：JS 组运行器在收集时按 JS 栈目录
 // 唯一事实源一次推导（任务设置显式声明优先、项目 test 脚本推导次之，推导不出回退裸 node --test），
 // 同步 / 异步两体的 files 组执行统一取用。
@@ -104,16 +104,33 @@ export function i_closeoutCases(root, itemDir, { testDirs = [], swiftTargets = [
   return { files, tsFiles, tsRunner, jsRunner, swift, size: files.size + tsFiles.size + swift.size };
 }
 
+// 私有（BUG-20261225-011）：Xcode 混合工程的省略 target 指引——过滤实参无 target 头（推导出的
+// 实参必带「目标.」头，推导不出时实参为省略 target 的「类型/方法」或仅方法名，均不含点号）
+// 且受检根下存在 Xcode 工程文件（i_hasXcodeProjectAt 判定）时返回指引文本：登记路径未被
+// 包清单（Package.swift）声明或任务设置覆盖，看板未推导出该路径的测试 target（Xcode 混合工程
+// 不按缺省目录名产出），已按省略 target 的「类型/方法」形态传给 atb-lintest。文案写「包清单」
+// 不写清单文件名本名——栈清单文件名字面量在 stack-support 以外被 no-stack-detection 规则拦截。
+// 实参带 target 头（推导出目标）或非 Xcode 工程返回空串（零匹配另有原因，不误导）。
+function f_omitTargetHintOf(root, filterArg) {
+  const filter = String(filterArg ?? '').trim();
+  if (!root || !filter || filter.includes('.')) return '';
+  if (!i_hasXcodeProjectAt(root)) return '';
+  return '登记路径未被包清单声明或任务设置覆盖，看板未推导出该路径的测试 target（Xcode 混合工程不按缺省目录名产出），已按省略 target 的「类型/方法」形态传给 atb-lintest';
+}
+
 // 私有：swift 范围执行空匹配的失败结论条目（REQ-20261215-002 SPEC-02-3）：退出码 0 但输出里没有
 // 登记方法的执行记录时不得按退出码放行——补记一条失败结论（随命令账本落盘），原因点名登记方法
-// 与本次实际执行的命令（REQ-20261216-012：命令按受检目录模式路由，账本如实记录所用形态）。
+// 与本次实际执行的命令（REQ-20261216-012：命令按受检目录模式路由，账本如实记录所用形态）；
+// BUG-20261225-011：Xcode 混合工程上 target 推导不出（实参省略 target）时诊断如实说明
+// 未推导出、已按省略 target 形态传给 atb-lintest。
 function f_zeroMatchEntry(logDir, step, root, revision, expr, missing, ran, args) {
   const commandText = i_swiftLabel(args);
+  const hint = f_omitTargetHintOf(root, expr);
   const entry = {
     step, at: new Date().toISOString(), root, revision,
     command: 'swift', args: [...args],
     exitCode: 1, stdout: '',
-    stderr: `${commandText} 零匹配：登记方法 ${missing.join('、')} 未在输出中确认执行（命令退出码 ${ran.exitCode}）；请核对测试目标与方法名登记`,
+    stderr: `${commandText} 零匹配：登记方法 ${missing.join('、')} 未在输出中确认执行（命令退出码 ${ran.exitCode}）；请核对测试目标与方法名登记${hint ? `；${hint}` : ''}`,
     error: null,
   };
   fs.mkdirSync(logDir, { recursive: true });
@@ -270,7 +287,10 @@ function f_swiftBatchVerdictOf(entry, filters, resultPath) {
       if (status === 'unexecuted') return `${filter}（结构化结果记录为未执行）`;
       return `${filter}（无对应记录，未执行）`;
     }).join('、');
-    return { fallback: false, conclusionText: `零匹配：登记方法 ${detail}；${exitText}；请核对测试目标与方法名登记` };
+    // BUG-20261225-011：批量调用里 target 推导不出的登记标识（实参省略 target）在 Xcode 混合工程
+    // 上附省略 target 说明，与逐方法零匹配诊断同一口径。
+    const hint = f_omitTargetHintOf(entry.root, filters.find((filter) => !String(filter ?? '').includes('.')));
+    return { fallback: false, conclusionText: `零匹配：登记方法 ${detail}；${exitText}；请核对测试目标与方法名登记${hint ? `；${hint}` : ''}` };
   }
   if (entry.exitCode !== 0) return { fallback: false, conclusionText: fiveClassOf() };
   return { fallback: false, conclusionText: null };
@@ -784,12 +804,17 @@ function f_swiftCloseoutGroups(entries) {
       && ['build', 'zero-match'].includes(verdict.category);
     const label = explicitZeroMatch ? '筛选零匹配' : f_swiftCloseoutLabel(verdict);
     const identifier = filterArg || i_swiftLabel(args);
+    const isZeroMatch = label === '筛选零匹配';
+    // BUG-20261225-011：零匹配组在「实参无 target 头 + 根下有 Xcode 工程文件」时带省略 target
+    // 说明（取首个命中的指引），其余零匹配组维持不带 detail 的既有形态。
+    const xcodeHint = isZeroMatch ? f_omitTargetHintOf(entry.root, filterArg) : '';
     let group = byLabel.get(label);
     if (!group) {
-      const isZeroMatch = label === '筛选零匹配';
-      group = { label, ids: [], seen: new Set(), detail: isZeroMatch ? '' : verdict.detail, tail: isZeroMatch ? '' : f_swiftOutputTailOf(entry) };
+      group = { label, ids: [], seen: new Set(), detail: isZeroMatch ? xcodeHint : verdict.detail, tail: isZeroMatch ? '' : f_swiftOutputTailOf(entry) };
       byLabel.set(label, group);
       groups.push(group);
+    } else if (isZeroMatch && !group.detail && xcodeHint) {
+      group.detail = xcodeHint;
     }
     if (!group.seen.has(identifier)) {
       group.seen.add(identifier);

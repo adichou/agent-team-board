@@ -9,7 +9,10 @@
 // 命令形态（README SPEC-07）：
 //   · testOne：`swift test --filter <目标>.<方法>`（V2 插件入口 `swift package --disable-sandbox
 //     atb-lintest --filter …`）；目标名推导顺序——Package.swift 声明的测试 target → 任务设置
-//     settings.swiftTargets → 既有缺省约定，推导不出时过滤实参退化为仅方法名；过滤实参按真实
+//     settings.swiftTargets → settings.testDirs → 既有缺省约定（只对纯 SwiftPM 工程生效：根下有
+//     Xcode 工程文件时缺省档不产出目录名，BUG-20261225-011），推导不出时过滤实参退化为省略
+//     target 的「类型/方法」形态（类型链仍在，不拿登记路径的目录段编造 target 名，
+//     BUG-20261225-011）；过滤实参按真实
 //     测试 ID 字面量，不加 ^ $ 锚点、不转义正则元字符；方法声明在类型内时实参带包裹类型链
 //     「目标.类型链/方法」（BUG-20261221-011：suite 内真实 ID 是「目标.类型/方法()」，顶层
 //     用例保持「目标.方法」不变）。
@@ -205,7 +208,8 @@ function f_safeRelFile(root, file) {
 // ─── 内部导出：lint 与测试命令模板（README SPEC-01 / SPEC-05 / SPEC-07）───
 
 // 内部导出：跑单条用例（README SPEC-07 Swift：`swift test --filter <目标>.<方法>`）。目标名按
-// Package.swift 声明 → 任务设置 swiftTargets → 缺省约定推导；过滤实参为「目标.方法」字面量，
+// Package.swift 声明 → 任务设置 swiftTargets → testDirs → 缺省约定（Xcode 混合工程缺省档不产出）
+// 推导；过滤实参为「目标.方法」字面量（目标推导不出时退化为省略 target 的「类型/方法」形态），
 // 不加锚点、不转义正则元字符。V2 插件的范围入口（swift package --disable-sandbox atb-lintest
 // --filter …）由调用方经 i_swiftModeOf + i_swiftRangeArgsOf 路由，模板保持规格规定的形态。
 export function i_testOne({ root, file, method, settings } = {}) {
@@ -281,7 +285,21 @@ export function i_parseResults(output) {
 
 // ─── 导出：包内协作（原 swift-cases.mjs / swift-mode.mjs 的 i_ 口径，逐一迁入不改行为）───
 
-// 内部：从测试文件路径推导 Swift 测试目标名；推导不出返回 null（过滤实参退化为仅方法名）。
+// 内部（BUG-20261225-011）：项目根下是否存在 Xcode 工程文件（名字以 .xcodeproj / .xcworkspace
+// 结尾的条目，存在性判定、不解析工程内容）。根未提供或不可读时返回 false——缺省推导按纯
+// SwiftPM 口径不变。Xcode 混合工程里 Tests/ 下的同步目录由测试计划声明 target，SwiftPM 缺省
+// 约定「Tests/<首段> 即 target」在这类目录上不成立，推导与诊断都以本判定为守卫。
+export function i_hasXcodeProjectAt(root) {
+  if (!root) return false;
+  let entries;
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { return false; }
+  return entries.some((entry) => /\.(?:xcodeproj|xcworkspace)$/.test(entry.name));
+}
+
+// 内部：从测试文件路径推导 Swift 测试目标名；推导不出返回 null（过滤实参退化为省略 target 的
+//「类型/方法」形态）。推导顺序（四档）：Package.swift 声明 → 任务设置 swiftTargets → testDirs →
+// SwiftPM 缺省约定（只对纯 SwiftPM 工程生效——根下有 Xcode 工程文件时缺省档不再产出目录名，
+// 如实返回 null，BUG-20261225-011）。
 export function i_swiftTestTargetOf(relPath, { root = null, testDirs = [], swiftTargets = [] } = {}) {
   const norm = String(relPath ?? '').replace(/\\/g, '/');
   // Package.swift 声明的测试 target——声明 path（缺省 Tests/<名>）目录含全部子目录；多个命中
@@ -300,9 +318,12 @@ export function i_swiftTestTargetOf(relPath, { root = null, testDirs = [], swift
     const seg = norm.slice(prefix.length).split('/')[0];
     return seg && !seg.endsWith('.swift') ? seg : null;
   }
-  // 既有口径：SwiftPM 缺省测试目录约定 Tests/<Target>/<File>.swift。
+  // 既有口径：SwiftPM 缺省测试目录约定 Tests/<Target>/<File>.swift；Xcode 混合工程（根下有
+  // .xcodeproj / .xcworkspace）不适用——同步目录的 target 由测试计划声明，缺省目录名不成立，
+  // 如实返回 null（BUG-20261225-011 EXPECT-02），过滤实参退化为省略 target 的「类型/方法」形态。
   const m = /^Tests\/([^/]+)\//.exec(norm);
-  return m ? m[1] : null;
+  if (m && !i_hasXcodeProjectAt(root)) return m[1];
+  return null;
 }
 
 // 内部：.swift 文件是否位于测试目录（登记检查判定 Swift 测试文件用）：任务设置
@@ -322,11 +343,13 @@ export function i_isSwiftTestFilePath(relPath, testDirs = []) {
 //（i_swiftTypeChainOf 的返回，最外层在前）：有链时实参为「目标.T1/T2/…/方法」——点号接目标、
 // 斜杠接类型链与方法，是真实测试 ID「目标.T1/T2/…/方法()」（Swift Testing）与「目标.类名/方法」
 //（XCTestCase，无括号）的字面量形态，实测命中；无链（null、[] 或不可解析）保持现行「目标.方法」；
-// 目标推导不出时维持仅方法名（既有退化口径）。
+// 目标推导不出时（BUG-20261225-011）退化为省略 target 的「类型/方法」形态——类型链仍在
+//（T1/T2/…/方法，插件按「省略 target 写法为首段 suite」解析；看板不编造 target，绝不拿登记
+// 路径的目录段拼 target 名），链也为空时仅方法名（既有兜底）。
 export function i_swiftFilterArg(target, method, chain = null) {
   const name = String(method ?? '').trim();
-  if (!target) return name;
   const types = (Array.isArray(chain) ? chain : []).filter((item) => typeof item === 'string' && item);
+  if (!target) return types.length ? `${types.join('/')}/${name}` : name;
   return types.length ? `${target}.${types.join('/')}/${name}` : `${target}.${name}`;
 }
 
@@ -495,7 +518,7 @@ export function i_parseSwiftFailures(output) {
 }
 
 // 内部：失败方法重跑的过滤目标（清单恰声明一个测试 target 时用它拼「目标.方法」，多个或
-// 零个声明时退化仅方法名）。
+// 零个声明时实参经 i_swiftFilterArg 退化为省略 target 的「类型/方法」形态，BUG-20261225-011）。
 export function i_swiftRangeTargetOf(projectRoot) {
   const targets = i_manifestTestTargets(projectRoot);
   return targets.length === 1 ? targets[0].name : null;

@@ -236,8 +236,9 @@ function f_checkSwiftRed(result, label, methods, commandText) {
 }
 
 // 私有：Swift 引用按测试目标分组（REQ-20261215-002 SPEC-02-2；BUG-20261215-015 修目标名推导）——
-// 同一目标的方法归一组，推导不出目标的按文件分组（过滤实参退化为仅方法名）。目标名推导顺序：
-// Package.swift 声明的测试 target → 任务设置 testing.swiftTargets 声明 → 既有缺省约定。
+// 同一目标的方法归一组，推导不出目标的按文件分组（过滤实参退化为省略 target 的「类型/方法」
+// 形态，BUG-20261225-011）。目标名推导顺序：Package.swift 声明的测试 target → 任务设置
+// testing.swiftTargets 声明 → 既有缺省约定（Xcode 混合工程缺省档不产出目录名）。
 // methods 为 { name, chain } 清单（BUG-20261221-011）：链跟方法走、按登记文件源码在分组时一次
 // 推导——同目标不同链的同名方法实参互不污染；推导不出按 null 退化既有形态。
 function f_groupSwiftByTarget(swift, { root, testDirs, swiftTargets }) {
