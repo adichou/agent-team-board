@@ -37,8 +37,19 @@ ok 7 - SC-07 litenvi-swift iOS 实况凭结构化结果放行且零匹配为 0
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T01:30:16.693Z · /Users/adichou/Documents/src/agent-team-board · f0cd13d3649c3ea3993464b0a5d9c43cf1bd728f · `node --test --test-name-pattern ^(?:SC-01 合回验证同提交登记方法合并为一次插件批量调用|SC-02 跨目标登记方法并入同一次批量调用并按标识绑定任务|SC-03 结构化结果缺记录只对缺失方法报告并阻断合回|SC-04 结果文件缺失无可信证据阻断且不回退逐方法|SC-07 litenvi-swift iOS 实况凭结构化结果放行且零匹配为 0|SC-06 批量下真实断言失败保留失败且不自动重跑|SC-05 旧插件拒绝批量参数回退逐方法路径并留痕)$ scripts/tests/bin/tasks/swift-batch-closeout-req-20261224-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 合回验证同提交登记方法合并为一次插件批量调用
+ok 2 - SC-02 跨目标登记方法并入同一次批量调用并按标识绑定任务
+ok 3 - SC-03 结构化结果缺记录只对缺失方法报告并阻断合回
+ok 4 - SC-04 结果文件缺失无可信证据阻断且不回退逐方法
+ok 5 - SC-05 旧插件拒绝批量参数回退逐方法路径并留痕
+ok 6 - SC-06 批量下真实断言失败保留失败且不自动重跑
+ok 7 - SC-07 litenvi-swift iOS 实况凭结构化结果放行且零匹配为 0
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261224-005/1798161217026-dd9b55ff`。
