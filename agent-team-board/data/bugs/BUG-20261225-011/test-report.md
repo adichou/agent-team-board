@@ -33,8 +33,15 @@ ok 3 - SC-03 零匹配诊断如实说明未推导出target并省略target传给�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T11:54:36.583Z · /Users/adichou/Documents/src/agent-team-board · d731d8719cdee274bd44e6d03e7b835fc1fcbf6d · `node --test --test-name-pattern ^(?:SC-01 推导不出时合回筛选实参退化为省略target的类型方法形态|SC-02 分析核验筛选实参同样退化为省略target形态|SC-03 零匹配诊断如实说明未推导出target并省略target传给插件)$ scripts/tests/bin/tasks/swift-omit-target-degrade-bug-20261225-011.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 推导不出时合回筛选实参退化为省略target的类型方法形态
+ok 2 - SC-02 分析核验筛选实参同样退化为省略target形态
+ok 3 - SC-03 零匹配诊断如实说明未推导出target并省略target传给插件
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261225-011/1798199456822-6543bd9a`。
