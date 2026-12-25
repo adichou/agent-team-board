@@ -37,8 +37,19 @@ ok 1 - 待人工确认详情显示 Swift 零匹配的完整清单
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T02:23:08.446Z · /Users/adichou/Documents/src/agent-team-board · 5e349a04cf9dbc8570a755b25e523e4e3b45ea9d · `node --test --test-name-pattern ^(?:Swift 合回 CLI 分别列出编译失败及后续零匹配)$ scripts/tests/bin/tasks/lintest-range-req-20261222-003.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - Swift 合回 CLI 分别列出编译失败及后续零匹配
+````
+
+- 2026-12-25T02:23:12.132Z · /Users/adichou/Documents/src/agent-team-board · 5e349a04cf9dbc8570a755b25e523e4e3b45ea9d · `node --test --test-name-pattern ^(?:待人工确认详情显示 Swift 零匹配的完整清单)$ scripts/tests/ui/tasks/swift-closeout-bug-20261224-007.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 待人工确认详情显示 Swift 零匹配的完整清单
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261224-007/1798164919118-59b90c42`。
