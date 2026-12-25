@@ -195,12 +195,13 @@ test('SC-06 无清单项目技术栈识别为空', async function test_SC_06_无
 });
 
 /** 场景：SC-07 TypeScript 项目设置页字段显隐（SPEC-03 / SPEC-04）——识别到 node + typescript
- * 时「测试运行器」分区只显示测试目录与 TypeScript 测试命令，并有「已识别技术栈」提示；
+ * 时「测试运行器」分区显示 TypeScript 测试命令，并有「已识别技术栈」提示；
  * Swift target、scheme、destination、Python 命令一律不渲染。现状六字段平铺 → 红灯。
  * 输入：【界面】TypeScript 项目打开设置「任务流程」分区的测试运行器区块。
- * 预期：只显示测试目录与 TypeScript 测试命令；技术栈提示行出现并点名 TypeScript；Swift
+ * 预期：显示 TypeScript 测试命令；技术栈提示行出现并点名 TypeScript；Swift
  * target、scheme、destination、Python 命令一律不渲染。
- * 单号：REQ-20261218-001（SPEC-03 / SPEC-04）。 */
+ * 单号：REQ-20261218-001（SPEC-03 / SPEC-04；2026-12-25 分析修订：REQ-20261221-004 移除
+ * 「测试目录」输入框，字段显隐断言不再包含该输入框——测试目录改由「项目目录」管理）。 */
 test('SC-07 TypeScript项目设置页只显示适用字段', async function test_SC_07_TypeScript项目设置页只显示适用字段(t) {
   const f = await i_openSettings(t, {
     panel: '任务流程',
@@ -213,8 +214,7 @@ test('SC-07 TypeScript项目设置页只显示适用字段', async function test
   });
   const section = f.page.locator('section.test-runner-settings');
   await section.waitFor({ state: 'visible', timeout: 10_000 });
-  // 预期 1：适用字段显示
-  assert.equal(await section.locator('#trtDirs').isVisible(), true, '测试目录应显示');
+  // 预期 1：适用字段显示（测试目录输入框随 REQ-20261221-004 移除，不再断言）
   assert.equal(await section.locator('#trtTsTestCommand').isVisible(), true, 'TypeScript 测试命令应显示');
   // 预期 2：技术栈提示行出现并点名 TypeScript（现状无提示行 → 红灯）
   await section.locator('#trtStackHint').waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {});
@@ -229,17 +229,18 @@ test('SC-07 TypeScript项目设置页只显示适用字段', async function test
   assert.equal(await section.locator('#trtPython').count(), 0, 'Python 命令不应显示');
 });
 
-/** 场景：SC-08 无识别技术栈项目的设置页空态（SPEC-06）——一个栈都没有时只显示测试目录，
- * 并显示「未识别到技术栈，其他配置项不适用」说明；保存仍可用。现状无提示行且字段全显 → 红灯。
+/** 场景：SC-08 无识别技术栈项目的设置页空态（SPEC-06）——一个栈都没有时不显示其他运行器
+ * 配置项，并显示「未识别到技术栈，其他配置项不适用」说明；保存仍可用。现状无提示行且字段
+ * 全显 → 红灯。
  * 输入：【界面】无技术栈项目打开设置「任务流程」分区的测试运行器区块。
- * 预期：只显示测试目录；显示「未识别到技术栈，其他配置项不适用」说明。
- * 单号：REQ-20261218-001（SPEC-06）。 */
+ * 预期：不显示 Swift target 与 TypeScript 命令；显示「未识别到技术栈，其他配置项不适用」说明。
+ * 单号：REQ-20261218-001（SPEC-06；2026-12-25 分析修订：REQ-20261221-004 移除「测试目录」
+ * 输入框，本用例不再断言该输入框的显隐）。 */
 test('SC-08 无技术栈项目显示不适用提示', async function test_SC_08_无技术栈项目显示不适用提示(t) {
   const f = await i_openSettings(t, { panel: '任务流程' });
   const section = f.page.locator('section.test-runner-settings');
   await section.waitFor({ state: 'visible', timeout: 10_000 });
-  // 预期 1：只显示测试目录
-  assert.equal(await section.locator('#trtDirs').isVisible(), true, '测试目录应显示');
+  // 预期 1：不显示其他运行器配置项
   assert.equal(await section.locator('#trtSwiftTargets').count(), 0, 'Swift target 不应显示');
   assert.equal(await section.locator('#trtTsTestCommand').count(), 0, 'TypeScript 测试命令不应显示');
   // 预期 2：显示「未识别到技术栈，其他配置项不适用」说明（现状无提示行 → 红灯）

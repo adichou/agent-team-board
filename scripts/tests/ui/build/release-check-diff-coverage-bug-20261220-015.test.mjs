@@ -5,7 +5,8 @@
 // 核对路径可达性 / 描述准确性的要求；无变更场景没有如实表述。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { i_boardData, i_item, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_boardData, i_item, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 
 const f_VERSION = '2.0.2';
 const f_PKG_FILE = `${i_PROJECT_ROOT}/package.json`;
@@ -44,11 +45,27 @@ async function f_createVersionAndCheckReq(f) {
   return reqs[0];
 }
 
+// 预置项目目录 catalog：bin/cli.js 以对外接口文件手动条目参与归类（REQ-20261221-004 起页签
+// 对外接口组不再按清单入口自动识别，改为读分类条目）。
+function f_seedCatalog() {
+  fs.mkdirSync(`${i_BOARD_ROOT}/runtime/project-dirs`, { recursive: true });
+  fs.writeFileSync(`${i_BOARD_ROOT}/runtime/project-dirs/catalog.json`, JSON.stringify({
+    version: 1, updatedAt: '2026-12-25T00:00:00.000Z', migratedAt: '2026-12-25T00:00:00.000Z',
+    manual: {
+      allCode: [], tests: [], build: [], ui: [], skills: [], config: [], docs: [],
+      api: [{ path: 'bin/cli.js', type: 'file' }],
+    },
+  }));
+}
+
 // 发布夹具：main 提交发布基线（package.json 带 bin 声明 + README），dev 在其上提交变更——
-// 修改 README.md（产品文档）、新增 eslint.config.mjs（配置）、新增 bin/cli.js（公开接口入口）。
-// withDevChanges 为假时 dev 与 main 指向同一提交（无变更场景）。
+// 修改 README.md（产品文档）、新增 eslint.config.mjs（配置）、新增 bin/cli.js（对外接口文件
+// 手动条目命中）。withDevChanges 为假时 dev 与 main 指向同一提交（无变更场景）。
 async function f_openBoardWithDiff(t, { withDevChanges = true } = {}) {
-  return i_openBoard(t, { git: false, ...i_boardData({ items: [i_item(1, { status: 'submitted' })] }), async setup(env) {
+  return i_openBoard(t, { git: false, ...i_boardData({
+    items: [i_item(1, { status: 'submitted' })],
+    seed() { f_seedCatalog(); },
+  }), async setup(env) {
     env.fs.writeTextFile(f_PKG_FILE, f_manifest(f_VERSION));
     env.fs.writeTextFile(f_README_FILE, '# README\n\n基线说明。\n');
     assert.equal(env.git.i_run(['init', '-b', 'main']).status, 0, '夹具应初始化实际 main 分支');
@@ -69,7 +86,7 @@ async function f_openBoardWithDiff(t, { withDevChanges = true } = {}) {
 /** 场景：发布检查需求说明正文带上清单对比的变更清单（EXPECT-01）。
  * 输入：【文件】main 发布基线，dev 修改 README.md、新增 eslint.config.mjs 与 bin/cli.js；【操作】创建版本计划触发第 1 次发布检查需求，读其 README 说明。
  * 预期：说明含清单对比来源的变更清单表述。
- * 预期 2：三组变更路径全部逐行列出——bin/cli.js（公开接口新增）、eslint.config.mjs（配置新增）、README.md（文档修改）。
+ * 预期 2：各组变更路径全部逐行列出——bin/cli.js（对外接口文件新增）、eslint.config.mjs（配置文件新增）、README.md（产品使用文档修改）。
  * 单号：BUG-20261220-015
  */
 test('SC-01 说明正文列出清单对比的全部变更项', async function testCheckReqDescriptionListsDiffItems(t) {
@@ -78,10 +95,10 @@ test('SC-01 说明正文列出清单对比的全部变更项', async function te
   const readme = await f_itemDoc(f, req.id, 'README.md');
   // 预期 1：说明写明变更清单来自清单对比
   assert.ok(readme.includes('清单对比'), `说明正文应写明变更清单来自清单对比，实得：${readme.slice(0, 600)}`);
-  // 预期 2：三组变更路径全部列出
-  assert.ok(readme.includes('bin/cli.js'), `公开接口变更 bin/cli.js 应列入说明，实得：${readme}`);
-  assert.ok(readme.includes('eslint.config.mjs'), `配置变更 eslint.config.mjs 应列入说明，实得：${readme}`);
-  assert.ok(readme.includes('README.md'), `产品文档变更 README.md 应列入说明，实得：${readme}`);
+  // 预期 2：各组变更路径全部列出
+  assert.ok(readme.includes('bin/cli.js'), `对外接口文件 bin/cli.js 应列入说明，实得：${readme}`);
+  assert.ok(readme.includes('eslint.config.mjs'), `配置文件 eslint.config.mjs 应列入说明，实得：${readme}`);
+  assert.ok(readme.includes('README.md'), `产品使用文档 README.md 应列入说明，实得：${readme}`);
   assert.ok(readme.includes('新增'), `变更状态应标注新增，实得：${readme.slice(0, 900)}`);
   assert.ok(readme.includes('修改'), `变更状态应标注修改，实得：${readme.slice(0, 900)}`);
 });
@@ -105,9 +122,10 @@ test('SC-02 说明要求逐项核对可达性与准确性并留痕', async funct
   assert.ok(readme.includes('test-report'), `说明应要求检查结论写进 test-report.md 留痕，实得：${readme}`);
 });
 
-/** 场景：三类均无变更时说明如实表述、不虚构变更项（EXPECT-03）。
+/** 场景：四组均无变更时说明如实表述、不虚构变更项（EXPECT-03）。
  * 输入：【文件】dev 与 main 指向同一提交（无变更）；【操作】创建版本计划后读发布检查需求说明。
- * 预期：说明写明三类均无变更、按既有清单复查。
+ * 预期：说明按 REQ-20261221-004 四组口径写明四组均无变更、按既有清单复查（红灯：现说明仍是
+ * 「三类均无变更」措辞）。
  * 预期 2：说明不虚构任何变更路径条目。
  * 单号：BUG-20261220-015
  */
@@ -115,8 +133,8 @@ test('SC-03 无变更时说明如实表述', async function testCheckReqDescript
   const f = await f_openBoardWithDiff(t, { withDevChanges: false });
   const req = await f_createVersionAndCheckReq(f);
   const readme = await f_itemDoc(f, req.id, 'README.md');
-  // 预期 1：如实写明无变更
-  assert.ok(readme.includes('三类均无变更'), `说明应如实写明三类均无变更，实得：${readme.slice(0, 600)}`);
+  // 预期 1：如实写明无变更（分组措辞随清单对比四组口径更新）
+  assert.ok(readme.includes('四组均无变更'), `说明应如实写明四组均无变更（红灯：现说明为三类措辞），实得：${readme.slice(0, 600)}`);
   // 预期 2：不虚构变更条目（不存在「- 新增 / - 修改 / - 删除」开头的变更行）
   const diffRows = readme.split('\n').filter((line) => /^-\s*(新增|修改|删除)\s/.test(line));
   assert.deepEqual(diffRows, [], `无变更时说明不应虚构变更条目，实得：${JSON.stringify(diffRows)}`);

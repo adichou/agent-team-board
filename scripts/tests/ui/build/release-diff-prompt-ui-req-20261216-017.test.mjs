@@ -102,12 +102,13 @@ async function f_viewText(f) {
 }
 
 /** 场景：清单对比页签出现「复制分析提示词」按钮，点击后提示词写入剪贴板并出现成功反馈（SPEC-01 / SPEC-02 / SPEC-03）。
- * 输入：【数据】dev 相对 main 有配置 / 接口 / 文档三类变更，版本计划关联条目 REQ-20261210-001；
+ * 输入：【数据】dev 相对 main 有配置 / 文档等分组变更，版本计划关联条目 REQ-20261210-001；
  * 【操作】打开清单对比页签，点击「复制分析提示词」。
  * 预期：按钮存在且可点；点击后剪贴板内容含项目根、变更文件路径与关联条目编号。
  * 预期 2：按钮旁出现成功反馈「✓ 已复制分析提示词」。
  * 实现前红灯：按钮尚不存在。
- * 单号：REQ-20261216-017
+ * 单号：REQ-20261216-017（2026-12-25 分析修订：REQ-20261221-004 起公开接口组不再按清单入口
+ * 自动归类，提示词关键事实断言改用配置 / 文档路径）
  */
 test('SC-01 点击复制分析提示词入剪贴板并出现成功反馈', async function testDiffPromptCopiesPromptWithSuccessFeedback(t) {
   const f = await f_openDiffTab(t);
@@ -120,7 +121,7 @@ test('SC-01 点击复制分析提示词入剪贴板并出现成功反馈', async
   // 只接受字符串子串，不能传数组），再取剪贴板全文逐项核对关键事实
   await expect.poll(async () => i_clipboard(f), { message: '点击后应把提示词写入剪贴板' }).toContain(i_PROJECT_ROOT);
   const copied = await i_clipboard(f);
-  for (const fact of [f_VERSION.id, 'package.json', 'bin/cli', f_VERSION.items[0].itemId]) {
+  for (const fact of [f_VERSION.id, 'package.json', 'README.md', f_VERSION.items[0].itemId]) {
     assert.ok(copied.includes(fact), `提示词应含关键事实「${fact}」，实得前 200 字：${copied.slice(0, 200)}`);
   }
   // 预期 2：按钮旁出现成功反馈

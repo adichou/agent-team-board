@@ -1,13 +1,16 @@
 // BUG-20261221-001 「复制分析提示词」漏掉手动补充归类的文件：黑盒用例经 lite 链驱动生产服务，
 // 直接请求生产 HTTP 接口观察，不开页面。口径（README 预期行为）：提示词生成（i_releaseDiffPrompt）
-// 与页签数据（i_releaseDiffOfVersion）同源——分类时带手动补充声明，手动归类的文件按所归类别
-// 出现在提示词里；声明只影响分类，不凭空增加本次无变更的路径；未发布与已发布（发布锚点）两个
-// 口都要带声明。实现前红灯：i_releaseDiffPrompt 调用 f_releaseDiff 不带 declares，手动归类的
-// 文件按默认规则归不进三类，提示词清单里没有、所在分组显示为 0。
+// 与页签数据（i_releaseDiffOfVersion）同源——分类时带手动补充条目，手动归类的文件按所归类别
+// 出现在提示词里；条目只影响分类，不凭空增加本次无变更的路径；未发布与已发布（发布锚点）两个
+// 口都要带手动条目。实现前红灯：提示词与页签都还不读项目目录 catalog，手动归类的文件按默认
+// 规则归不进分组，提示词清单里没有、所在分组显示为 0。
+// 2026-12-25 分析修订（REQ-20261221-004）：声明接口随「清单对比补充文件」分区下线，手动条目改
+// 经项目目录 catalog 装配期预置；页签分组改四组，提示词分组名同步为「对外接口文件」等新组名。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { i_VERSION, i_versionFile } from '../../lib/lite-build-util.mjs';
 import { i_BOARD_ROOT, i_boardData, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 
 const f_VERSION_ID = i_VERSION.id; // 假根看板计数器日期固定，编号可硬断言
 const f_VERSION_NO = '2.0.2';
@@ -25,16 +28,20 @@ function f_seedBaseFiles(fs) {
   fs.writeFileSync(`${i_PROJECT_ROOT}/scripts/lib/inner.mjs`, 'export const inner = 1;\n');
 }
 
-// 播种未发布版本计划（draft 状态，live 口径对比 main..dev）。
-function f_seedDraftVersion(fs) {
-  fs.mkdirSync(`${i_BOARD_ROOT}/runtime/builds/versions/${f_VERSION_ID}`, { recursive: true });
-  fs.writeFileSync(i_versionFile(f_VERSION_ID), JSON.stringify({
-    id: f_VERSION_ID, name: '示例版本', version: f_VERSION_NO, status: 'draft', items: [],
+// 预置项目目录 catalog 手动条目（装配期初始条件；migratedAt 置位避免触发迁移）。
+function f_seedCatalog(manual) {
+  fs.mkdirSync(`${i_BOARD_ROOT}/runtime/project-dirs`, { recursive: true });
+  fs.writeFileSync(`${i_BOARD_ROOT}/runtime/project-dirs/catalog.json`, JSON.stringify({
+    version: 1, updatedAt: '2026-12-25T00:00:00.000Z', migratedAt: '2026-12-25T00:00:00.000Z',
+    manual: {
+      allCode: [], tests: [], build: [], ui: [], skills: [], config: [], docs: [], api: [],
+      ...manual,
+    },
   }));
 }
 
 // dev 相对 main 的变更：改 package.json（默认归配置）、改 README.md（文档）、新增 tools/gen-docs.mjs
-//（默认规则不识别，留作手动补充对象）、改内部实现（不进三类）。
+//（默认规则不识别，留作手动条目归类对象）、改内部实现（不进清单）。
 async function f_commitLiveChanges(env) {
   const w = (p, s) => env.fs.writeTextFile(`${i_PROJECT_ROOT}/${p}`, s);
   w('package.json', `${JSON.stringify({ name: 'prompt-demo', version: f_VERSION_NO }, null, 2)}\n`);
@@ -55,16 +62,11 @@ async function f_requestPrompt(f) {
   return f.environment.http.request('POST', '/api/build/release-diff/prompt', { id: f_VERSION_ID });
 }
 
-// 补充声明（POST /api/build/release-diff/declare）。
-async function f_declare(f, paths, category) {
-  return f.environment.http.request('POST', '/api/build/release-diff/declare', { paths, category });
-}
-
 // 已发布版本夹具（口径与 BUG-20261218-021 用例同形）：发布变更 → main 快进合并 → 打版本标签 →
 // 播种发布运行账本（冻结发布前 main 提交）→ 发布后 dev 继续前进。
 async function f_setupExactRelease(env) {
   await f_commitLiveChanges(env);
-  // 发布变更追加一枚默认规则不识别的新文件（修订：声明只影响分类、不凭空增加文件，
+  // 发布变更追加一枚默认规则不识别的新文件（手动条目只影响分类、不凭空增加文件，
   // 发布锚点差异里必须真实存在 commands/release.md，手动归类才有归类对象）。
   env.fs.writeTextFile(`${i_PROJECT_ROOT}/commands/release.md`, '# release 指引\n');
   assert.equal(env.git.i_run(['add', '--', 'commands']).status, 0, '发布变更追加文件应实际暂存');
@@ -96,84 +98,81 @@ function f_seedReleasedVersion(fs) {
   }));
 }
 
-/** 场景：未发布版本有手动补充声明时，提示词清单与页签一致（EXPECT-01 / EXPECT-04）。
- * 输入：【数据】dev 相对 main：改 package.json、改 README.md、新增 tools/gen-docs.mjs（默认规则
- * 不识别）、改内部实现；【操作】先不声明请求提示词（基线），再经声明接口把 tools/gen-docs.mjs
- * 归「公开接口变更」、package.json 改归「产品文档变更」、另声明一条本次无变更的路径 docs/note.md
- * 也归「公开接口变更」，随后再次请求提示词并与页签数据核对。
- * 预期：SC-01 提示词清单带手动补充归类且与页签一致（下列各项逐条成立）。
- * 预期 1（基线，无声明）：提示词不含 tools/gen-docs.mjs，与默认规则识别结果一致（EXPECT-03 口径）。
- * 预期 2（带声明）：提示词含「公开接口变更（1）」并列出 A tools/gen-docs.mjs，package.json 出现在
- *          产品文档变更（用户分类优先），与页签三组逐项一致。
- * 预期 3（带声明）：本次无变更的 docs/note.md 不出现在提示词里（声明只影响分类，不凭空增加文件）；
- *          内部实现照旧不进清单。
- * 单号：BUG-20261221-001
+// 播种未发布版本计划（draft 状态，live 口径对比 main..dev）。
+function f_seedDraftVersion(fs) {
+  fs.mkdirSync(`${i_BOARD_ROOT}/runtime/builds/versions/${f_VERSION_ID}`, { recursive: true });
+  fs.writeFileSync(i_versionFile(f_VERSION_ID), JSON.stringify({
+    id: f_VERSION_ID, name: '示例版本', version: f_VERSION_NO, status: 'draft', items: [],
+  }));
+}
+
+/** 场景：未发布版本有手动条目时，提示词清单与页签一致（EXPECT-01 / EXPECT-04）。
+ * 输入：【数据】catalog 预置手动条目——tools/gen-docs.mjs 与本次无变更的 docs/note.md 归
+ * 对外接口文件、package.json 改归产品使用文档（手动条目优先于配置默认规则）；dev 相对 main：
+ * 改 package.json、改 README.md、新增 tools/gen-docs.mjs、改内部实现；【操作】请求页签数据与
+ * 提示词并互相核对。
+ * 预期：页签对外接口组恰含 A tools/gen-docs.mjs（红灯：页签尚未读 catalog）；提示词含
+ * 「对外接口文件（1）」与 A tools/gen-docs.mjs，package.json 出现在产品使用文档（手动条目
+ * 优先），与页签逐项一致。
+ * 预期 3：本次无变更的 docs/note.md 不出现在提示词里（条目只影响分类，不凭空增加文件）；
+ * 内部实现照旧不进清单。
+ * 单号：BUG-20261221-001（2026-12-25 分析修订：声明接口下线改 catalog 预置；分组名随
+ * REQ-20261221-004 四组口径更新）
  */
-test('SC-01 提示词清单带手动补充归类且与页签一致', async function testPromptIncludesManuallyDeclaredFiles(t) {
+test('SC-01 提示词清单带手动条目归类且与页签一致', async function testPromptIncludesManuallyDeclaredFiles(t) {
   const f = await i_openBoard(t, i_boardData({
-    seed(fs) {
-      f_seedBaseFiles(fs);
-      f_seedDraftVersion(fs);
+    seed(fs2) {
+      f_seedBaseFiles(fs2);
+      f_seedDraftVersion(fs2);
+      f_seedCatalog({
+        api: [{ path: 'tools/gen-docs.mjs', type: 'file' }, { path: 'docs/note.md', type: 'file' }],
+        docs: [{ path: 'package.json', type: 'file' }],
+      });
     },
     setup: f_commitLiveChanges,
   }));
-  // 基线：未声明时请求提示词（预期 1）
-  const base = await f_requestPrompt(f);
-  assert.equal(base.status, 200, `提示词生成接口应可用，实得：${base.status} ${JSON.stringify(base.json)}`);
-  const basePrompt = String(base.json?.prompt || '');
-  assert.ok(basePrompt.length > 0, '应返回非空提示词');
-  assert.ok(!basePrompt.includes('tools/gen-docs.mjs'), '无声明时提示词应保持默认规则识别结果，不含未识别文件');
-  // 输入：经真实声明接口补充手动归类
-  const added = await f_declare(f, ['tools/gen-docs.mjs'], 'api');
-  assert.equal(added.status, 200, `补充声明应成功，实得：${added.status} ${JSON.stringify(added.json)}`);
-  const added2 = await f_declare(f, ['package.json'], 'docs');
-  assert.equal(added2.status, 200, `改分类声明应成功，实得：${added2.status} ${JSON.stringify(added2.json)}`);
-  const added3 = await f_declare(f, ['docs/note.md'], 'api');
-  assert.equal(added3.status, 200, `无变更路径的声明应可登记（存在性允许为否），实得：${added3.status} ${JSON.stringify(added3.json)}`);
-  // 页签同源核对：同一数据下页签三组是什么，提示词就应是什么（预期 2）
+  // 页签同源核对：同一数据下页签对外接口组是什么，提示词就应是什么（预期 2）
   const diff = await f_requestDiff(f);
   assert.equal(diff.status, 200, `清单对比接口应可用，实得：${diff.status} ${JSON.stringify(diff.json)}`);
   const apiPaths = (diff.json.groups.api || []).map((r) => `${r.status} ${r.path}`);
-  assert.deepEqual(apiPaths, ['A tools/gen-docs.mjs'], `页签公开接口变更应为手动归类的文件，实得：${JSON.stringify(apiPaths)}`);
-  // 预期 2：提示词带手动归类
+  assert.deepEqual(apiPaths, ['A tools/gen-docs.mjs'], `页签对外接口文件组应为手动条目命中的文件，实得：${JSON.stringify(apiPaths)}（红灯：页签尚未读 catalog）`);
+  // 预期 2：提示词带手动条目归类，分组名随四组口径更新
   const res = await f_requestPrompt(f);
-  assert.equal(res.status, 200, `带声明后提示词生成应可用，实得：${res.status} ${JSON.stringify(res.json)}`);
+  assert.equal(res.status, 200, `提示词生成接口应可用，实得：${res.status} ${JSON.stringify(res.json)}`);
   const prompt = String(res.json?.prompt || '');
-  assert.ok(prompt.includes('tools/gen-docs.mjs'), `提示词应含手动归类的文件，实得清单段：${prompt.slice(prompt.indexOf('本次发布文件清单'), prompt.indexOf('本次发布文件清单') + 600)}`);
-  assert.ok(prompt.includes('公开接口变更（1）'), `手动归类文件所在分组计数应为 1，实得：${prompt.slice(prompt.indexOf('本次发布文件清单'), prompt.indexOf('本次发布文件清单') + 600)}`);
+  assert.ok(prompt.includes('tools/gen-docs.mjs'), `提示词应含手动条目命中的文件，实得清单段：${prompt.slice(prompt.indexOf('本次发布文件清单'), prompt.indexOf('本次发布文件清单') + 600)}`);
+  assert.ok(prompt.includes('对外接口文件（1）'), `手动条目所在分组计数应为 1 且用新组名，实得：${prompt.slice(prompt.indexOf('本次发布文件清单'), prompt.indexOf('本次发布文件清单') + 600)}`);
   assert.ok(prompt.includes('A tools/gen-docs.mjs'), '提示词应带与页签一致的新增标记');
-  assert.ok(prompt.includes('产品文档变更') && prompt.includes('M package.json'), '改归产品文档的文件应出现在产品文档变更（用户分类优先）');
+  assert.ok(prompt.includes('产品使用文档') && prompt.includes('M package.json'), '改归产品使用文档的文件应出现在该组（手动条目优先于默认规则）');
   // 预期 3：无变更路径不凭空出现；内部实现照旧不进清单
-  assert.ok(!prompt.includes('docs/note.md'), '本次无变更的声明路径不得凭空写进提示词清单');
+  assert.ok(!prompt.includes('docs/note.md'), '本次无变更的手动条目路径不得凭空写进提示词清单');
   assert.ok(!prompt.includes('scripts/lib/inner.mjs'), '内部实现改动不得写进提示词清单');
 });
 
-/** 场景：已发布版本（精确发布锚点）带手动补充声明时，提示词按锚点差异同样带手动归类（EXPECT-02）。
+/** 场景：已发布版本（精确发布锚点）带手动条目时，提示词按锚点差异同样带手动归类（EXPECT-02）。
  * 输入：【数据】发布运行账本冻结发布前 main 提交、版本标签 v2.0.2 在本地、main 已与 dev 快进重合
- *（发布后状态），发布后 dev 又前进一笔；dev 发布变更里新增 commands/release.md（SPEC-09 后默认
- * 规则不识别）；【操作】把 commands/release.md 声明为「公开接口变更」，请求已发布版本的提示词。
- * 预期：提示词按发布锚点生成，含「公开接口变更（1）」与 A commands/release.md（手动归类生效）。
+ *（发布后状态），发布后 dev 又前进一笔；catalog 预置 commands/release.md 归对外接口文件
+ *（默认规则不识别）；【操作】请求已发布版本的提示词。
+ * 预期：提示词按发布锚点生成，含「对外接口文件（1）」与 A commands/release.md（手动条目生效）。
  * 预期 2：发布后 dev 新提交的内部实现不出现在清单（清单冻结在发布锚点）。
- * 单号：BUG-20261221-001
+ * 单号：BUG-20261221-001（2026-12-25 分析修订同 SC-01）
  */
-test('SC-02 已发布版本提示词同样带手动补充归类', async function testReleasedPromptIncludesManuallyDeclaredFiles(t) {
+test('SC-02 已发布版本提示词同样带手动条目归类', async function testReleasedPromptIncludesManuallyDeclaredFiles(t) {
   const f = await i_openBoard(t, i_boardData({
-    seed(fs) {
-      f_seedBaseFiles(fs);
-      f_seedReleasedVersion(fs);
+    seed(fs2) {
+      f_seedBaseFiles(fs2);
+      f_seedReleasedVersion(fs2);
+      f_seedCatalog({ api: [{ path: 'commands/release.md', type: 'file' }] });
     },
     setup: f_setupExactRelease,
   }));
-  // 输入：声明默认规则不识别的发布变更文件
-  const added = await f_declare(f, ['commands/release.md'], 'api');
-  assert.equal(added.status, 200, `补充声明应成功，实得：${added.status} ${JSON.stringify(added.json)}`);
   const res = await f_requestPrompt(f);
   assert.equal(res.status, 200, `已发布版本提示词生成应可用，实得：${res.status} ${JSON.stringify(res.json)}`);
   const prompt = String(res.json?.prompt || '');
   assert.ok(prompt.length > 0, '应返回非空提示词');
-  // 预期 1：手动归类随发布锚点口径进入提示词
-  assert.ok(prompt.includes('commands/release.md'), `已发布版本提示词应含手动归类的文件，实得清单段：${prompt.slice(prompt.indexOf('本次发布文件清单'), prompt.indexOf('本次发布文件清单') + 600)}`);
-  assert.ok(prompt.includes('公开接口变更（1）'), '手动归类文件所在分组计数应为 1');
+  // 预期 1：手动条目随发布锚点口径进入提示词
+  assert.ok(prompt.includes('commands/release.md'), `已发布版本提示词应含手动条目命中的文件，实得清单段：${prompt.slice(prompt.indexOf('本次发布文件清单'), prompt.indexOf('本次发布文件清单') + 600)}`);
+  assert.ok(prompt.includes('对外接口文件（1）'), '手动条目所在分组计数应为 1 且用新组名');
   assert.ok(prompt.includes('A commands/release.md'), '提示词应带与页签一致的新增标记');
   // 预期 2：清单冻结在发布锚点，发布后提交不出现
   assert.ok(!prompt.includes('scripts/lib/inner.mjs'), '发布后 dev 新提交的内部实现不得写进提示词清单');

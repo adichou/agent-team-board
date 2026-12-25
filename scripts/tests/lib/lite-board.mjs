@@ -306,6 +306,14 @@ function f_envGit(projectRoot = i_PROJECT_ROOT) {
   return i_gitFace(projectRoot, f_gitBaseline);
 }
 
+// 模块级 storageSeed 缺省（REQ-20261221-004 随合并同步增设）：单个测试文件可在模块顶层声明本
+// 文件全部用例共用的 localStorage 缺省种子（调用方显式传入 storageSeed 时以调用方为准）。
+// node:test 每个测试文件独立进程，缺省只影响声明它的文件；不传即无缺省，全局行为不变。
+const f_defaultStorageSeeds = [];
+export function i_setDefaultStorageSeed(seed) {
+  f_defaultStorageSeeds.push({ ...seed });
+}
+
 export async function i_openBoard(t, provided = {}) {
   // backend/timeoutMs 为旧 utils 契约键：lite 口径恒为进程内后端与真实时钟，静默忽略
   // pageClock：打开看板前先安装并暂停页面时钟（REQ-20261208-006 的统一入口）。时钟必须在页面
@@ -313,8 +321,11 @@ export async function i_openBoard(t, provided = {}) {
   // 时刻的时刻会报 Cannot fast-forward to the past（安装与暂停同刻的竞态，见该条目 README 陷阱 1）。
   // storageSeed（REQ-20261219-004）：页面加载前注入的 localStorage 种子（键 → 字符串值）——
   // 模块特性开关等界面偏好需要在应用脚本启动前就位才能影响首帧渲染；在存储清理之后、
-  // 打开看板页之前逐键写入。
+  // 打开看板页之前逐键写入。调用方未显式传入时套用 i_setDefaultStorageSeed 声明的文件级缺省。
   const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], pageClock: false, projectRoot: i_PROJECT_ROOT, sourceDirectories: [], storageSeed: null, env: {}, ...provided };
+  if (options.storageSeed == null && f_defaultStorageSeeds.length > 0) {
+    options.storageSeed = Object.assign({}, ...f_defaultStorageSeeds);
+  }
   await f_ensureServer(options.projectRoot, { env: options.env }); // 真实时钟窗口内启动服务（REQ-20261217-008）；浏览器打开在下方共享装配处（env 透传 serve 环境，如 ATB_MODE——REQ-20261219-004）
   for (const rm of f_faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
   // 共享浏览器幂等复用（同模式重复 t_open 返回既有实例）；页面句柄按「成员名即契约」从

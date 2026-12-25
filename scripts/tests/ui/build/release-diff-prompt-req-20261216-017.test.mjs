@@ -5,9 +5,12 @@
 // 2026-12-17 分析修订（夹具过期，实现不动）：REQ-20261216-018 SPEC-09 删除写死路径表后
 // commands/ 不再默认归类为公开接口变更，夹具改为 package.json 声明 bin / exports 参与
 // 识别（改 bin/cli、新增 dist/index.js），提示词断言同步换成这两条路径。
+// 2026-12-25 分析修订（REQ-20261221-004）：页签对外接口组改读项目目录 catalog 手动条目，
+// 入口文件经 catalog 预置参与归类，提示词断言不变。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { i_boardData, i_BOARD_ROOT, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import fs from 'litenvi-node/lite-fs.mjs';
 import { i_versionFile } from '../../lib/lite-build-util.mjs';
 
 const f_VERSION_ID = 'BLD-20261216-001';
@@ -28,6 +31,19 @@ function f_seedBaseFiles(fs) {
   fs.writeFileSync(`${i_PROJECT_ROOT}/bin/cli`, '#!/usr/bin/env node\nconsole.log("v1");\n');
   fs.mkdirSync(`${i_PROJECT_ROOT}/scripts/lib`, { recursive: true });
   fs.writeFileSync(`${i_PROJECT_ROOT}/scripts/lib/inner.mjs`, 'export const inner = 1;\n');
+}
+
+// 预置项目目录 catalog：bin / exports 入口文件以对外接口文件手动条目参与归类
+//（REQ-20261221-004 起页签对外接口组不再按清单入口自动识别，改为读分类条目）。
+function f_seedCatalog() {
+  fs.mkdirSync(`${i_BOARD_ROOT}/runtime/project-dirs`, { recursive: true });
+  fs.writeFileSync(`${i_BOARD_ROOT}/runtime/project-dirs/catalog.json`, JSON.stringify({
+    version: 1, updatedAt: '2026-12-25T00:00:00.000Z', migratedAt: '2026-12-25T00:00:00.000Z',
+    manual: {
+      allCode: [], tests: [], build: [], ui: [], skills: [], config: [], docs: [],
+      api: [{ path: 'bin/cli', type: 'file' }, { path: 'dist/index.js', type: 'file' }],
+    },
+  }));
 }
 
 // 播种带关联条目的版本计划（提示词的溯源线索来自版本记录 items）。
@@ -74,6 +90,7 @@ test('SC-01 提示词按版本计划生成且包含六要素', async function te
     seed(fs) {
       f_seedBaseFiles(fs);
       f_seedVersion(fs);
+      f_seedCatalog();
     },
     setup: f_setupShippedChanges,
   }));
