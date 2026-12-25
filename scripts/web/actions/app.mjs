@@ -751,6 +751,12 @@ function f_createAppActions(components) {
       openGlobalPanel();
       return;
     }
+    // REQ-20261219-004：发布模块特性开关关闭时 'build' 视图按未知模块同口径回落需求模块——
+    // 页签、?view=build 深链、搜索版本命中、「去发布」等所有通道最终都汇入 setView，统一在此
+    // 收口；守卫只挡「进入视图」，不拦发布模块 API 与 CLI。components 未提供开关生效值时
+    // （旧装配契约）不拦，保持向后兼容。
+    if (v === 'build' && components.moduleFlagEnabled && !components.moduleFlagEnabled())
+      v = 'status';
     if (!VIEWS.includes(v))
       v = 'status';
     const prevView = state.view;

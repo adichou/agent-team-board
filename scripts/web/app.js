@@ -129,6 +129,8 @@ function f_applicationActions() {
     renderBetaBadge: (...args) => f_renderBetaBadge(...args), // REQ-20261206-002：beta 徽标随健康结论增删
     renderProjectTitle: (...args) => f_renderProjectTitle(...args), // BUG-20261217-016：标签页标题随当前项目重绘（健康结论不再影响标题）
     renderFeedbackEntry: (...args) => f_renderFeedbackEntry(...args), // REQ-20261126-002：反馈入口随健康载荷显隐
+    renderModuleNav: (...args) => f_renderModuleNav(...args), // REQ-20261219-004：发布模块页签随特性开关增删（action 透传 health）
+    moduleFlagEnabled: () => f_moduleFlagEnabled(), // REQ-20261219-004：发布模块特性开关当前生效值（setView 守卫消费）
     showScheduledReleaseReminder: (...args) => f_showScheduledReleaseReminder(...args), // REQ-20261210-013：定时发布提醒提示框
     renderConfirmArea: (...args) => f_renderConfirmArea(...args),
     paintSettingsView: () => f_paintSettingsView(f_$('#settingsView')),
@@ -177,6 +179,100 @@ function f_renderBetaBadge(health) {
     return;
   }
   if (badge) badge.remove();
+}
+
+/* ---------- REQ-20261219-004 发布模块特性开关 ---------- */
+// 显式选择优先、未显式选择按启动形态默认：显式选择存 localStorage 键 atb.moduleFlags.build
+// （'on' / 'off'，本机界面偏好，不进看板数据）；键不存在 = 未显式选择，按 /api/health 下发的
+// mode 计算默认——default（标准模式）关、beta（调试模式）开。前端不自行实现启动形态判定，
+// 一律以 /api/health 的 mode 为准（f_renderModuleNav 随健康结论刷新留存的 mode；健康读取失败
+// 时 mode 置 null，按 default 同口径给关）。
+const f_MODULE_FLAG_STORAGE_KEY = 'atb.moduleFlags.build';
+let f_healthMode = null; // /api/health mode 留存（default / beta；null = 未知，按标准模式兜底）
+
+// 私有：读显式选择——'on' / 'off' 返回布尔，键不存在或存储不可读返回 null（跟随模式默认）。
+function f_moduleFlagExplicit() {
+  try {
+    const value = window.localStorage.getItem(f_MODULE_FLAG_STORAGE_KEY);
+    if (value === 'on') return true;
+    if (value === 'off') return false;
+  } catch (error) {
+    // 存储被禁用等读不出显式选择：按「未显式选择」显式预期失败处理——跟随模式默认，
+    // 不上抛（开关读取失败不该打断页面引导）；写入失败另有就近回弹提示承接。
+    void error;
+  }
+  return null;
+}
+
+// 私有：当前生效值（显式选择优先，未显式选择按模式默认；mode 未知按标准模式兜底给关）。
+function f_moduleFlagEnabled() {
+  const explicit = f_moduleFlagExplicit();
+  if (explicit !== null) return explicit;
+  return f_healthMode === 'beta';
+}
+
+// 发布模块特性开关的顶栏渲染（components.renderModuleNav(health)）：开关关闭时「发布」页签
+// 从 DOM 移除（不渲染，非隐藏占位）；开启时插回任务页签之前（与原静态导航同序）。健康结论
+// 携带 mode 时同步留存（读取失败传 null 按标准模式兜底）；开关切换后经 f_renderModuleNav()
+// 无参调用按当前生效值重绘（mode 不变）。页签插入后即时绑定点击（静态页签的绑定在脚本加载
+// 期完成，动态页签不经过那条路径）。
+function f_renderModuleNav(health) {
+  if (arguments.length > 0)
+    f_healthMode = health && typeof health.mode === 'string' ? health.mode : null;
+  const nav = document.querySelector('.module-nav');
+  if (!nav) return;
+  const existing = nav.querySelector('[data-view="build"]');
+  if (f_moduleFlagEnabled()) {
+    if (existing) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'view-tab';
+    btn.setAttribute('data-view', 'build');
+    btn.textContent = '发布';
+    btn.addEventListener('click', () => f_applicationActions().app.setView('build'));
+    nav.insertBefore(btn, nav.querySelector('[data-view="runs"]'));
+    return;
+  }
+  if (existing) existing.remove();
+}
+
+// 设置页「模块开关」面板（REQ-20261219-004）：发布模块开关一行项，勾选态如实反映当前生效值
+// （显式选择或模式默认）；说明文字标注默认口径。切换与失败回弹绑定见 f_bindModuleFlagSettings。
+function f_moduleFlagsSettingsHtml() {
+  const checked = f_moduleFlagEnabled() ? ' checked' : '';
+  return `
+    <section class="cx-config module-flags">
+      <h4>模块开关</h4>
+      <div class="ts-block">
+        <label class="module-flag-item" style="display:flex;align-items:flex-start;gap:8px;margin:4px 0">
+          <input type="checkbox" data-module-flag="build"${checked}>
+          <span><b>发布模块</b><span class="muted small" style="display:block;margin:2px 0 0">发布模块特性开关。标准模式默认关，调试模式默认开；关闭后顶栏不显示发布页签。</span></span>
+        </label>
+        <span class="muted small" id="moduleFlagMsg" role="status"></span>
+      </div>
+    </section>`;
+}
+
+// 「模块开关」面板开关项绑定（REQ-20261219-004）：切换即写 localStorage 并立即生效（重绘顶栏
+// 页签；当前停在发布模块且被关闭时回落需求模块）——无需刷新页面。写入失败（存储被禁用等）
+// 开关回弹为原值并就近提示「保存失败：<原因>」，不出现假成功。
+function f_bindModuleFlagSettings(view) {
+  const sw = view.querySelector('#settings-modules [data-module-flag="build"]');
+  if (!sw) return;
+  sw.addEventListener('change', () => {
+    const msg = view.querySelector('#moduleFlagMsg');
+    try {
+      window.localStorage.setItem(f_MODULE_FLAG_STORAGE_KEY, sw.checked ? 'on' : 'off');
+      if (msg) msg.textContent = '';
+    } catch (error) {
+      sw.checked = !sw.checked; // 回弹：显示已开但刷新后变回属假成功，一律以落盘结果为准
+      if (msg) msg.textContent = `保存失败：${error instanceof Error ? error.message : String(error)}`;
+      return;
+    }
+    f_renderModuleNav(); // 无参调用：按当前生效值重绘页签（留存 mode 不变）
+    if (!sw.checked && state.view === 'build')
+      f_applicationActions().app.setView('status');
+  });
 }
 
 // BUG-20261217-016 标题随当前项目重绘：标签页标题只显示当前项目名（REQ-20261216-010 的「ATB · 」
@@ -8229,7 +8325,8 @@ function f_gitWorktreeNoteHtml() {
 // 历史配置数据与后端接口不动）；REQ-20261210-013 起设置页为五类分区（任务流程 / 定时发布 /
 // 上架目标 / Git 工作流 / 数据布局）；REQ-20261216-004 起「依赖库调试」分区插在
 // 「定时发布」之后（六类分区）；REQ-20261224-003 起「项目目录」分区插在「任务流程」之后
-// （七类分区，「受保护路径」分区自任务流程面板迁入）。
+// （七类分区，「受保护路径」分区自任务流程面板迁入）；REQ-20261219-004 起「模块开关」分区
+// 插在「数据布局」之后（八类分区）。
 
 function f_dispatchSettingsAreaHtml() {
   if (!state.codex.settingsError) return '';
@@ -8248,6 +8345,7 @@ function f_paintSettingsView(view) {
   // REQ-20261210-013：「定时发布」分区插在「任务流程」之后（第五类分区）。
   // REQ-20261216-004：「依赖库调试」分区插在「定时发布」之后（第六类分区）。
   // REQ-20261224-003：「项目目录」分区插在「任务流程」之后（第七类分区）。
+  // REQ-20261219-004：「模块开关」分区插在「数据布局」之后（第八类分区）。
   const currentPanel = view.querySelector('.settings-panel:not([hidden])')?.id;
   view.innerHTML = `
     <div class="drawer-body settings-body">
@@ -8260,6 +8358,7 @@ function f_paintSettingsView(view) {
           <button type="button" class="settings-nav-item" data-panel="settings-target">上架目标</button>
           <button type="button" class="settings-nav-item" data-panel="settings-git">Git 工作流</button>
           <button type="button" class="settings-nav-item" data-panel="settings-layout">数据布局</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-modules">模块开关</button>
         </nav>
         <div class="settings-panels">
           <section class="settings-panel" id="settings-flow" hidden>${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</section>
@@ -8269,6 +8368,7 @@ function f_paintSettingsView(view) {
           <section class="settings-panel" id="settings-target" hidden>${f_releaseTargetSettingsHtml()}</section>
           <section class="settings-panel" id="settings-git" hidden>${f_gitWorkflowAreaHtml()}</section>
           <section class="settings-panel" id="settings-layout" hidden>${f_layoutMigrationAreaHtml()}</section>
+          <section class="settings-panel" id="settings-modules" hidden>${f_moduleFlagsSettingsHtml()}</section>
         </div>
       </div>
     </div>`;
@@ -8286,6 +8386,7 @@ function f_paintSettingsView(view) {
   f_rdEnsureLoaded();
   f_bindReleaseTargetSettings(view);
   f_bindDepDebugSettings();
+  f_bindModuleFlagSettings(view); // REQ-20261219-004：「模块开关」面板切换与失败回弹绑定
   // REQ-20261216-004：每次全新设置渲染（阶段一，state.tasks.loading 置位期间）都把「依赖库
   // 调试」分区模型复位——上一设置会话 / 上一项目的清单、草稿与反馈不残留（切项目重开设置
   // 同样复位）；在途取数经 seq 递增失效。首帧即预取清单（打开面板时行内容即刻可用，不在

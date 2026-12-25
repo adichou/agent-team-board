@@ -39,8 +39,9 @@
          旧深链 ?view=oncall|files|marketing|release 由 setView 的 VIEWS 白名单回落需求模块 -->
     <nav class="module-nav" aria-label="模块导航">
       <button type="button" class="view-tab active" data-view="status">需求</button>
-      <!-- REQ-20260913-001 构建模块；REQ-20260920-003 入口更名为「发布」（版本计划 → 关联 → 文档 → 合并 → 正式发布） -->
-      <button type="button" class="view-tab" data-view="build">发布</button>
+      <!-- REQ-20260913-001 构建模块；REQ-20260920-003 入口更名为「发布」（版本计划 → 关联 → 文档 → 合并 → 正式发布）。
+           REQ-20261219-004：「发布」页签不再静态渲染——由应用按发布模块特性开关（显式选择或启动形态默认，
+           见 app.js f_renderModuleNav）动态增删，标准模式默认关、调试模式默认开 -->
       <button type="button" class="view-tab" data-view="runs">任务</button>
       <!-- REQ-20260920-004 命令模块：atb 命令统一入口（左缘竖排页签：最近执行 / 全部命令；
            白名单下发同一 CLI 入口，serve 影响告知 / cli 组终端指引 / 高危二次确认） -->

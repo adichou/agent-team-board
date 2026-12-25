@@ -98,7 +98,8 @@ function f_applyProjectList(components, list) {
 // 注册表重拉（带状态机）：loading 占位 → 就绪（ok/empty）或失败（error，选择器即重试入口）。
 // components 契约：renderProjectSel()（选择器重绘）、renderNewProjBanner(opts)（目标条同步）、
 // renderBetaBadge(health)（REQ-20261206-002 beta 徽标同步：health.mode=beta 渲染，default /
-// 读取失败移除——归 View 渲染，action 只透传健康载荷）、renderProjectTitle()（BUG-20261217-016
+// 读取失败移除——归 View 渲染，action 只透传健康载荷）、renderModuleNav(health)（REQ-20261219-004
+// 发布模块页签随特性开关与健康 mode 增删，读取失败传 null 按标准模式兜底）、renderProjectTitle()（BUG-20261217-016
 // 标签页标题随当前项目重绘：同一回调点按当前项目派发标题事件，健康结论不再影响标题——
 // 绘制时项目已就绪：切换链路先改 state.project 再重拉，boot 的项目落定补绘由 boot 链路自行调用）。
 // 返回 /api/health 载荷（boot 提取 defaultProject 用）；失败返回 null（error 态已就地收敛）。
@@ -117,6 +118,7 @@ async function f_refreshProjectRegistry(components) {
   components.renderBetaBadge?.(health); // 读取失败传 null：等同默认形态，徽标不渲染
   components.renderProjectTitle?.(); // BUG-20261217-016：标题只随当前项目（健康读取失败时标题同样按当前项目重绘，不再有回退形态）
   components.renderFeedbackEntry?.(health); // REQ-20261126-002：反馈入口显隐与目标条随健康载荷同步（null 恒隐藏，不排除 beta）
+  components.renderModuleNav?.(health); // REQ-20261219-004：发布模块页签随特性开关与健康 mode 同步（null 按标准模式兜底给关）
   components.renderProjectSel?.();
   components.renderNewProjBanner?.();
   return health;
