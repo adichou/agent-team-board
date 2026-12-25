@@ -33,8 +33,15 @@ ok 3 - SC-03 旧所有代码条目读取丢弃且保存不再写回
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-25T06:11:05.585Z · /Users/adichou/Documents/src/agent-team-board · 836c4fef5bcc2bebc5bfc1f2e886fe4c546dcbfb · `node --test --test-name-pattern ^(?:SC-01 分类表收敛为七行且无所有代码行|SC-02 提示文案七行与中英文词典同步|SC-03 旧所有代码条目读取丢弃且保存不再写回)$ scripts/tests/ui/setting/project-dirs-panel-req-20261225-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 分类表收敛为七行且无所有代码行
+ok 2 - SC-02 提示文案七行与中英文词典同步
+ok 3 - SC-03 旧所有代码条目读取丢弃且保存不再写回
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261225-004/1798178955800-cdf13d70`。
