@@ -1,7 +1,9 @@
-// REQ-20261221-004 红灯用例：设置新增「项目目录」分区（面板八行分类表、保存语义、添加弹窗、
+// REQ-20261221-004 红灯用例：设置新增「项目目录」分区（面板七行分类表、保存语义、添加弹窗、
 // eslint.config.mjs 优先与保存校验）。真实页面黑盒：lite 装配（内存卷 + 真实服务端），经设置
 // 左栏导航与面板控件操作，独立观测 catalog 落盘（runtime/project-dirs/catalog.json）。
 // 分区此前不存在，登记用例当前红灯是预期（首个失败点为即时 count 断言，非等待超时或加载错误）。
+// 分类表由八行收敛为七行（去掉「所有代码」行）随 REQ-20261225-004 修订：行序、保存语义与
+// 校验场景不受影响，原八行断言改七行，跨分类重叠改用 测试代码/SKILLS 文件 两行表达。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -11,8 +13,8 @@ import { i_openSettings } from '../../lib/setting_util.mjs';
 // 项目目录存储唯一数据源（SPEC-05），独立观测读这里。
 const f_CATALOG_FILE = `${i_BOARD_ROOT}/runtime/project-dirs/catalog.json`;
 
-// 八行固定顺序（README SPEC-01 表）。
-const f_ROW_KEYS = ['allCode', 'tests', 'build', 'ui', 'skills', 'config', 'docs', 'api'];
+// 七行固定顺序（README SPEC-01 表；「所有代码」行随 REQ-20261225-004 移除）。
+const f_ROW_KEYS = ['tests', 'build', 'ui', 'skills', 'config', 'docs', 'api'];
 
 // 无 eslint 基线：只有根清单（配置文件默认行据此识别 package.json；.gitattributes/.gitignore
 // 由 git 基线写入，也属配置默认行，断言只挑 package.json 不做整表相等）。
@@ -66,22 +68,24 @@ function f_row(panel, key) {
   return panel.locator(`[data-pd-row="${key}"]`);
 }
 
-/** 场景：设置左栏新增「项目目录」分区，面板为八行固定顺序的分类表。
+/** 场景：设置左栏新增「项目目录」分区，面板为七行固定顺序的分类表（「所有代码」行随
+ * REQ-20261225-004 移除）。
  * 输入：【数据】无 eslint.config.mjs 的 JS 项目；【界面】打开设置 → 点「项目目录」导航。
- * 预期：导航含「项目目录」按钮，面板出现且八行按 所有代码/测试代码/构建代码/界面代码/SKILLS
+ * 预期：导航含「项目目录」按钮，面板出现且七行按 测试代码/构建代码/界面代码/SKILLS
  * 文件/配置文件/产品使用文档/对外接口文件 固定顺序排列。
- * 预期 2：可改行（所有代码与三个文件类）有「+ 添加」；顶部提示说明未检测到 eslint.config.mjs。
+ * 预期 2：可改行（三个文件类与无 eslint 时的目录行）有「+ 添加」；顶部提示说明未检测到
+ * eslint.config.mjs。
  * 单号：REQ-20261221-004（SPEC-01）
  */
-test('SC-01 项目目录导航与八行分类表', async function testProjectDirsNavAndRows(t) {
+test('SC-01 项目目录导航与七行分类表', async function testProjectDirsNavAndRows(t) {
   const { panel } = await f_openDirsPanel(t, i_boardData({ seed: (fs) => f_seedBase(fs) }));
-  // 预期 1：八行固定顺序
+  // 预期 1：七行固定顺序
   const rows = panel.locator('[data-pd-row]');
-  assert.equal(await rows.count(), 8, '面板应为八行分类表，实得行数见诊断');
+  assert.equal(await rows.count(), 7, '面板应为七行分类表，实得行数见诊断');
   const keys = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-pd-row')));
-  assert.deepEqual(keys, f_ROW_KEYS, `八行应按固定顺序排列，实得：${JSON.stringify(keys)}`);
+  assert.deepEqual(keys, f_ROW_KEYS, `七行应按固定顺序排列，实得：${JSON.stringify(keys)}`);
   // 预期 2：可改行有「+ 添加」；顶部提示未检测到 eslint.config.mjs
-  for (const key of ['allCode', 'config', 'docs', 'api']) {
+  for (const key of ['tests', 'config', 'docs', 'api']) {
     assert.equal(await f_row(panel, key).locator(`[data-pd-add="${key}"]`).count(), 1, `${key} 行应提供「+ 添加」`);
   }
   await expect(panel.locator('[data-pd-eslint-hint]'), '顶部提示应说明未检测到 eslint.config.mjs').toContainText('未检测到 eslint.config.mjs');
@@ -89,9 +93,9 @@ test('SC-01 项目目录导航与八行分类表', async function testProjectDir
 
 /** 场景：条目显示与两行结构——目录显示「目录/*」、文件显示具体路径；文件类分默认行与手动行；
  * 对外接口默认行显示自动判定说明；空行不显示占位文字。
- * 输入：【数据】预置 catalog 手动条目（所有代码目录 scripts、配置文件 config/extra.ini、
- * 产品使用文档目录 docs/guide）；【界面】打开项目目录面板。
- * 预期：所有代码与产品使用文档的手动目录条目显示「目录/*」形态；配置文件手动条目显示具体路径
+ * 输入：【数据】预置 catalog 手动条目（产品使用文档目录 docs/guide、配置文件 config/extra.ini）；
+ * 【界面】打开项目目录面板。
+ * 预期：产品使用文档的手动目录条目显示「目录/*」形态；配置文件手动条目显示具体路径
  * 且带 ×；配置文件默认行含 package.json 且不带 ×；对外接口行含说明句；构建代码行无「未配置」。
  * 单号：REQ-20261221-004（SPEC-01）
  */
@@ -100,7 +104,6 @@ test('SC-02 条目显示形态与默认手动两行', async function testRowDisp
     seed(fs) {
       f_seedBase(fs);
       f_seedCatalog(fs, {
-        allCode: [{ path: 'scripts', type: 'dir' }],
         tests: [], build: [], ui: [], skills: [],
         config: [{ path: 'config/extra.ini', type: 'file' }],
         docs: [{ path: 'docs/guide', type: 'dir' }],
@@ -109,7 +112,6 @@ test('SC-02 条目显示形态与默认手动两行', async function testRowDisp
     },
   }));
   // 预期 1：目录条目显示「目录/*」，文件条目显示具体路径
-  await expect(f_row(panel, 'allCode').locator('[data-pd-entry="scripts"]'), '目录条目应显示 scripts/*').toContainText('scripts/*');
   await expect(f_row(panel, 'docs').locator('[data-pd-entry="docs/guide"]'), '目录条目应显示 docs/guide/*').toContainText('docs/guide/*');
   await expect(f_row(panel, 'config').locator('[data-pd-entry="config/extra.ini"]'), '文件条目应显示具体路径').toContainText('config/extra.ini');
   // 预期 2：配置文件默认行（package.json）不带 ×，手动行带 × 与「+ 添加」
@@ -133,7 +135,7 @@ test('SC-03 保存才生效与取消回滚', async function testSaveCancelSemant
     seed(fs) {
       f_seedBase(fs);
       f_seedCatalog(fs, {
-        allCode: [], tests: [], build: [], ui: [], skills: [],
+        tests: [], build: [], ui: [], skills: [],
         config: [{ path: 'config/extra.ini', type: 'file' }],
         docs: [], api: [],
       });
@@ -209,7 +211,7 @@ test('SC-04 添加弹窗模式与路径校验', async function testAddDialogMode
 });
 
 /** 场景：eslint.config.mjs 优先——四项目录类只读且取值来自该文件（未显式写的取缺省值，构建代码
- * 为空），没有该文件时八行全部可改。
+ * 为空），没有该文件时七行全部可改。
  * 输入：【数据】其一 eslint.config.mjs 声明 testDir/browserDir/skillsDir（buildToolDir 未写）；
  * 其二不写该文件；【界面】分别打开项目目录面板。
  * 预期：有该文件时顶部提示已读取，测试代码/构建代码/界面代码/SKILLS 文件四行显示配置值（构建
@@ -240,7 +242,7 @@ test('SC-05 eslint 配置优先与只读行', async function testEslintConfigPri
 
 /** 场景：保存校验——同一条目出现在两个分类被拒并提示所在分类；目录范围重叠允许保存。
  * 输入：【界面】草稿里把文件 shared.md 同时加进 产品使用文档 与 配置文件 后保存；删掉其一再
- * 保存；再把 目录 scripts 加进所有代码、目录 scripts/tests 加进测试代码后保存。
+ * 保存；再把 目录 scripts 加进测试代码、目录 scripts/tests 加进 SKILLS 文件 后保存。
  * 预期：跨分类重复保存被拒、错误点名它已在产品使用文档、catalog 不落盘；去重后保存成功；
  * 范围重叠的两个目录条目保存成功并真实落盘。
  * 单号：REQ-20261221-004（SPEC-09）
@@ -266,12 +268,12 @@ test('SC-06 跨分类重复被拒与范围重叠允许', async function testCros
   await save.click();
   await expect(panel.locator('#pdStatus'), '去重后保存应成功').toHaveText('已保存');
   assert.equal(f_readCatalog(f).manual.config.length, 1, 'shared.md 应落在配置文件分类');
-  // 输入 3：范围重叠的目录条目（scripts 与 scripts/tests）保存成功
-  await openAdd('allCode', 'dir', 'scripts');
-  await openAdd('tests', 'dir', 'scripts/tests');
+  // 输入 3：范围重叠的目录条目（测试代码 scripts 与 SKILLS 文件 scripts/tests）保存成功
+  await openAdd('tests', 'dir', 'scripts');
+  await openAdd('skills', 'dir', 'scripts/tests');
   await save.click();
   await expect(panel.locator('#pdStatus'), '范围重叠保存应成功').toHaveText('已保存');
   const stored = f_readCatalog(f);
-  assert.deepEqual(stored.manual.allCode, [{ path: 'scripts', type: 'dir' }], '所有代码应含 scripts 目录条目');
-  assert.deepEqual(stored.manual.tests, [{ path: 'scripts/tests', type: 'dir' }], '测试代码应含 scripts/tests 目录条目（范围重叠允许）');
+  assert.deepEqual(stored.manual.tests, [{ path: 'scripts', type: 'dir' }], '测试代码应含 scripts 目录条目');
+  assert.deepEqual(stored.manual.skills, [{ path: 'scripts/tests', type: 'dir' }], 'SKILLS 文件应含 scripts/tests 目录条目（范围重叠允许）');
 });
