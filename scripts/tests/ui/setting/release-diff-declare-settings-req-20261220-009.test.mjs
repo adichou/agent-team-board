@@ -49,7 +49,9 @@ async function f_expectSection(f) {
 }
 
 async function f_openDeclareSection(t, seedExtra) {
+  // REQ-20261219-004 修订：SC-02 经 f_gotoDiffTab 点「发布」页签进入发布视图，显式开启发布模块保持原口径
   const f = await i_openSettings(t, i_boardData({
+    storageSeed: { 'atb.moduleFlags.build': 'on' },
     seed(fs) { f_seedJsBase(fs); f_seedVersionPlan(fs); if (seedExtra) seedExtra(fs); },
     setup: f_setupDevChanges,
   }));

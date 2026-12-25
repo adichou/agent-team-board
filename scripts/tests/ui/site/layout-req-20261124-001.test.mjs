@@ -36,8 +36,8 @@ const f_sortItems = () => [
  * 副标题行同样收起；命令模块副标题行保留；英文界面一致。
  * 单号：REQ-20261124-001。 */
 test('SC-01 需求发布任务不再显示副标题且副标题行不占高度', async function testSubtitlesRemovedAndHeadCollapsed(t) {
-  // 输入：一条待接受条目，依次进入需求 / 发布 / 任务模块
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));
+  // 输入：一条待接受条目，依次进入需求 / 发布 / 任务模块（REQ-20261219-004 修订：发布模块受特性开关控制、标准模式默认关，显式开启保持本例原口径）
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1)], storageSeed: { 'atb.moduleFlags.build': 'on' } }));
   for (const view of ['status', 'build', 'runs']) {
     await f_switchModule(f, view);
     // 预期 1：模块副标题不再出现，副标题行不显示
@@ -179,7 +179,8 @@ test('SC-04 快捷键斜杠展开搜索且Esc收起', async function testSlashSh
 test('SC-05 三个模块共用同一搜索入口且关键词保留', async function testSearchDockSharedByModules(t) {
   // 输入：两个标题不同的待接受条目；在需求模块搜索只命中第一条的关键词
   const a = i_item(1, { title: '甲模块条目' }), b = i_item(2, { title: '乙模块条目' });
-  const f = await i_openBoard(t, i_boardData({ items: [a, b] }));
+  // REQ-20261219-004 修订：本例轮询三个模块（含发布），显式开启发布模块保持原口径
+  const f = await i_openBoard(t, i_boardData({ items: [a, b], storageSeed: { 'atb.moduleFlags.build': 'on' } }));
   const toggle = f.page.locator(i_SEL.searchToggle), input = f.page.locator(i_SEL.searchInput);
   assert.equal(await toggle.count(), 1, '窗口左下角应有搜索图标按钮');
   await i_openSearch(f);

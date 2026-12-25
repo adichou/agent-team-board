@@ -281,8 +281,8 @@ test('SC-SETTING-10 旧保存不覆盖新项目设置', async function test_SC_S
  * 单号：REQ-20260906-008（来源 view-tabs-right.test.mjs）；REQ-20260906-001（来源 view-tabs-style.test.mjs）；
  * REQ-20260907-004（来源 workbench-layout.test.mjs）；BUG-20260910-004（来源 global-entry-panel-20260910-004.test.mjs）。 */
 test('SC-SETTING-12 工作台壳层与模块页签布局', async function test_SC_SETTING_12_工作台壳层与模块页签布局(t) {
-  // 输入：标准看板进入设置页
-  const f = await i_openSettings(t);
+  // 输入：标准看板进入设置页（REQ-20261219-004 修订：显式开启发布模块，保持本例五页签布局口径）
+  const f = await i_openSettings(t, { storageSeed: { 'atb.moduleFlags.build': 'on' } });
   // 预期 1：模块页签并入顶栏，顺序为 需求/发布/任务/命令/设置（隐藏模块不再出现）
   const tabs = f.page.locator('.module-nav .view-tab');
   await expect(tabs, "模块页签并入顶栏，顺序为 需求/发布/任务/命令/设置（隐藏模块不再出现）：tabs").toHaveText(['需求', '发布', '任务', '命令', '设置']);

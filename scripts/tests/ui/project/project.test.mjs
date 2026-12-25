@@ -330,7 +330,8 @@ test('SC-PROJECT-11 深链保留项目与模块且不改注册表', async functi
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#navigationAndVisibilityRules 深链/选择器段）；回落口径 REQ-20261220-008；断言口径随 BUG-20261221-010 修订。
  * 单号：REQ-20261220-008；BUG-20261221-010；REQ-20261031-004。 */
 test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async function test_SC_PROJECT_12_构建页签快照恢复与未知模块回落(t) {
-  const f = await i_openBoard(t);
+  // REQ-20261219-004 修订：本例深链进入发布模块，显式开启发布模块保持原口径
+  const f = await i_openBoard(t, { storageSeed: { 'atb.moduleFlags.build': 'on' } });
   // 输入：写入旧浏览快照（build 子页签 branches，分支浏览已退役），带 view=build 重进
   await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
     ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'branches' } }]);
@@ -565,7 +566,8 @@ test('SC-PROJECT-21 全失效目录移出后无项目', async function test_SC_P
 test('SC-PROJECT-22 启动优先级与失效快照恢复矩阵', async function test_SC_PROJECT_22_启动优先级与失效快照恢复矩阵(t) {
   // 输入：【文件】两个注册项目；【浏览器存储】保存第二项目及runs快照，主项目另一快照；【界面】逐步移除URL项目、保存选择，恢复旧页签和失效详情。
   const a = i_item(1), other = '/mock/restore-second';
-  const f = await i_openBoard(t, i_boardData({ items: [a], seed(fs) {
+  // REQ-20261219-004 修订：本例第一步为 view=build 深链，显式开启发布模块保持原口径
+  const f = await i_openBoard(t, i_boardData({ items: [a], storageSeed: { 'atb.moduleFlags.build': 'on' }, seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, counters: { requirement: 0, bug: 0 } }));
     const registry = JSON.parse(fs.readTextFile(i_REGISTRY_FILE)); registry.projects.push(other); fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify(registry));

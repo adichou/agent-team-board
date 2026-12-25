@@ -20,8 +20,8 @@ const f_P = `?project=${encodeURIComponent(i_PROJECT_ROOT)}`;
  * 预期：进入构建模块直接落在版本计划内容；左缘导航容器与「分支浏览」及 versions 页签按钮都不
  * 再渲染；停留版本计划期间不发分支浏览专属请求。 */
 test('SC-REMOVAL-01 构建模块导航只剩版本计划', async function test_SC_REMOVAL_01_构建模块导航只剩版本计划(t) {
-  // 输入：打开看板并进入构建模块
-  const f = await i_openBoard(t);
+  // 输入：打开看板并进入构建模块（REQ-20261219-004 修订：发布模块受特性开关控制、标准模式默认关，显式开启保持本例原口径）
+  const f = await i_openBoard(t, { storageSeed: { 'atb.moduleFlags.build': 'on' } });
   await f.page.locator('[data-view="build"]').click();
   // 基线：等待构建模块渲染完成（版本计划内容可见）
   await expect(f.page.locator('#buildView .bld-ver-tabs'), '构建模块应直接落在版本计划内容').toBeVisible();

@@ -261,8 +261,8 @@ test('SC-SITE-04 基础布局契约', async function test_SC_SITE_04_基础布�
  * 单号：REQ-20260910-012（来源 layout-topbar-rail-20260910-012.test.mjs）；REQ-20260909-013
  * （来源同前）；REQ-20260911-002（来源同前）。 */
 test('SC-SITE-05 顶栏模块页签布局', async function test_SC_SITE_05_顶栏模块页签布局(t) {
-  // 输入：空看板默认视口打开
-  const f = await i_openBoard(t, i_boardData());
+  // 输入：空看板默认视口打开（REQ-20261219-004 修订：显式开启发布模块，保持本例五页签布局口径）
+  const f = await i_openBoard(t, i_boardData({ storageSeed: { 'atb.moduleFlags.build': 'on' } }));
   // 预期 1：顶栏内 brand → module-nav → top-actions 从左到右且同行
   const layout = await f.page.evaluate(() => {
     const header = document.querySelector('header.topbar');

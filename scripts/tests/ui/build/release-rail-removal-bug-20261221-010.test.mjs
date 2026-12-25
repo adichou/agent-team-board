@@ -34,8 +34,8 @@ function f_seedVersions(fs, versions) {
  * 预期：版本页签行与所选版本详情照常可见（基线）；导航容器 .bld-rail 与全部 data-bld-tab 页签按钮不存在（本单新行为，未实现时红灯）。
  * 单号：BUG-20261221-010。 */
 test('SC-1 发布模块无左缘导航且直接落在版本计划内容', async function testBuildViewShowsNoSideRailAndLandsOnVersionPlans(t) {
-  // 输入：git 项目打开看板（预置一个版本计划供详情渲染），顶栏点「发布」
-  const f = await i_openBoard(t, { seed(fs) { f_seedVersions(fs, [f_VERSIONS[0]]); } });
+  // 输入：git 项目打开看板（预置一个版本计划供详情渲染），顶栏点「发布」（REQ-20261219-004 修订：发布模块受特性开关控制、标准模式默认关，显式开启保持本例原口径）
+  const f = await i_openBoard(t, { storageSeed: { 'atb.moduleFlags.build': 'on' }, seed(fs) { f_seedVersions(fs, [f_VERSIONS[0]]); } });
   await f.page.locator('[data-view="build"]').click();
   // 基线 1：版本页签行照常可见（内容面不随导航移除变化）
   await expect(f.page.locator('#buildView .bld-ver-tabs'), '版本页签行应照常可见').toBeVisible();
@@ -52,8 +52,8 @@ test('SC-1 发布模块无左缘导航且直接落在版本计划内容', async 
  * 预期：无导航（本单新行为，未实现时红灯）；两个版本页签齐全；点选后选中态与详情标题随所选版本变化；步骤页签选中态切换且需求清单面板可见。
  * 单号：BUG-20261221-010。 */
 test('SC-2 移除导航后版本页签与步骤页签操作不受影响', async function testVersionTabsAndStepTabsWorkWithoutSideRail(t) {
-  // 输入：git 项目预置两个版本计划，打开看板进入发布模块
-  const f = await i_openBoard(t, { seed(fs) { f_seedVersions(fs, f_VERSIONS); } });
+  // 输入：git 项目预置两个版本计划，打开看板进入发布模块（REQ-20261219-004 修订：显式开启发布模块保持本例原口径）
+  const f = await i_openBoard(t, { storageSeed: { 'atb.moduleFlags.build': 'on' }, seed(fs) { f_seedVersions(fs, f_VERSIONS); } });
   await f.page.locator('[data-view="build"]').click();
   // 基线 1：模块渲染完成——两个版本页签齐全（创建倒序展示）。导航容器与内容同一帧渲染，
   // 先等内容可见再计数，避免加载态提前采样把红灯断言碰成绿灯（断言时机随渲染完成落定）。
@@ -77,8 +77,8 @@ test('SC-2 移除导航后版本页签与步骤页签操作不受影响', async 
  * 预期：空态引导文案照常可见（基线）；导航容器与页签按钮不存在（本单新行为，未实现时红灯）。
  * 单号：BUG-20261221-010。 */
 test('SC-4 非git空态照常且无左缘导航', async function testNonGitEmptyStateShowsWithoutSideRail(t) {
-  // 输入：未初始化 git 的项目打开看板，顶栏点「发布」
-  const f = await i_openBoard(t, { git: false });
+  // 输入：未初始化 git 的项目打开看板，顶栏点「发布」（REQ-20261219-004 修订：显式开启发布模块保持本例原口径）
+  const f = await i_openBoard(t, { git: false, storageSeed: { 'atb.moduleFlags.build': 'on' } });
   await f.page.locator('[data-view="build"]').click();
   // 基线：空态引导照常显示（导航移除不影响该分支渲染）
   await expect(f.page.locator('#buildView .rel-empty'), '非 git 空态应照常显示').toBeVisible();

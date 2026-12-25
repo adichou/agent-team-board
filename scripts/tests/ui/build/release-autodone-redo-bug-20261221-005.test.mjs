@@ -78,7 +78,8 @@ function f_writeResidue(id, name, content) {
 async function f_openRelease(t, { withRegistry = false, seedExtra = () => {}, gitSetup } = {}) {
   const publishCalls = [];
   const remote = i_createPublishRemote();
-  const f = await i_openBoard(t, { git: false, seed(fs) {
+  // REQ-20261219-004 修订：SC-02 收尾点「发布」页签查看跳过原因，单点显式开启发布模块保持各例原口径
+  const f = await i_openBoard(t, { git: false, storageSeed: { 'atb.moduleFlags.build': 'on' }, seed(fs) {
     for (const name of f_DOCS) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
     seedExtra(fs);
   }, async setup(env) {

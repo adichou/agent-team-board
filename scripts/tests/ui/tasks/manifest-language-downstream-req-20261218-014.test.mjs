@@ -137,7 +137,8 @@ async function f_waitPublishFinished(runId) {
  */
 test('SC-16 显式 ts 的项目发布栈解析照常走 npm 通道', async function testReleaseStackResolvesForDeclaredProject(t) {
   let remote = null;
-  const f = await i_openBoard(t, { git: false, seed(fs) {
+  // REQ-20261219-004 修订：本例收尾点「发布」页签进入发布模块查询版本，显式开启发布模块保持原口径
+  const f = await i_openBoard(t, { git: false, storageSeed: { 'atb.moduleFlags.build': 'on' }, seed(fs) {
     fs.writeFileSync(i_CONFIG_FILE, JSON.stringify({ version: 1, revision: 1, releaseTargets: {} }));
     for (const name of f_DOCS) fs.writeFileSync(`${i_PROJECT_ROOT}/${name}`, `# ${name}\n`);
     fs.mkdirSync(`${i_BOARD_ROOT}/runtime/builds/versions/${f_VERSION.id}`, { recursive: true });
