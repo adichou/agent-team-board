@@ -2082,7 +2082,9 @@ const EN = {
   '已读取 eslint.config.mjs：其中已声明的目录项（测试代码、构建代码、界面代码、SKILLS 文件）以该文件为准，这里只读；要改这些项，请编辑该文件；其余各行可以在下面修改或补充。': 'Loaded eslint.config.mjs: the directory rows declared there (tests, build, UI, SKILLS files) follow that file and are read-only here; edit that file to change them; the other rows can be edited or extended below.',
   '未检测到 eslint.config.mjs：七行都可以在下面修改或补充。': 'No eslint.config.mjs detected: all seven rows can be edited or extended below.',
   '（只读，取值来自 eslint.config.mjs）': '(read-only, values come from eslint.config.mjs)',
-  '默认规则按代码符号自动判定，没有固定清单': 'Defaults are decided automatically by code symbols; there is no fixed list',
+  // REQ-20261225-005：对外接口文件行未识别出入口的说明句（服务端下发中文原文，词典按原文
+  // 词条译英文）；旧说明句「默认规则按代码符号自动判定，没有固定清单」随文案下线一并移除
+  '未从 package.json 识别出对外接口入口，可手动添加': 'No public interface entries identified from package.json; add entries manually',
   '+ 添加': '+ Add',
   '删除该条目（未保存的更改，点「保存」后生效）': 'Remove this entry (an unsaved change; takes effect when you click Save)',
   '添加方式': 'How to add',

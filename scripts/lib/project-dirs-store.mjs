@@ -235,6 +235,93 @@ export function i_removeProjectDir(dataDir, { category, path, type } = {}) {
 // 不属项目源码面，不进配置 / 文档默认行）。
 const f_SKIP_DIRS = new Set(['node_modules', '.git', '.build', 'agent-team-board']);
 
+// 私有：对外接口入口的扩展名白名单（REQ-20261225-005 SPEC-03：.mjs / .js / .cjs / .ts /
+// .tsx / .jsx 结尾都收，不区分大小写——.d.ts 以 .ts 结尾，同样收）。
+const f_API_EXT_RE = /\.(?:mjs|js|cjs|ts|tsx|jsx)$/i;
+
+// 私有：通配条目的匹配正则（REQ-20261225-005 SPEC-02）：* 匹配任意字符（含 /，与 Node
+// exports 子路径模式的 * 语义一致，可跨路径段命中子目录文件），多个 * 各自独立展开，
+// 其余字符按字面匹配。
+function f_globToRegExp(pattern) {
+  return new RegExp(`^${pattern.split('*').map((seg) => seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+}
+
+// 私有：从入口字段的值收集候选相对路径（REQ-20261225-005 SPEC-01）：字符串直接取，对象 /
+// 数组逐层取其中所有字符串值（条件导出 import / require / default 多层嵌套逐层取到底），
+// null 等非字符串值忽略；路径统一按仓库根相对口径归一（去 ./ 前缀与尾斜杠）。
+function f_collectManifestStrings(value, out) {
+  if (typeof value === 'string') {
+    const rel = f_normRel(value);
+    if (rel) out.push(rel);
+  } else if (Array.isArray(value)) {
+    for (const item of value) f_collectManifestStrings(item, out);
+  } else if (value && typeof value === 'object') {
+    for (const item of Object.values(value)) f_collectManifestStrings(item, out);
+  }
+}
+
+// 内部（REQ-20261225-005 SPEC-01 ～ SPEC-03）：按一份 package.json 文本与项目文件清单算
+// 对外接口默认条目路径数组。manifestText 为 package.json 文件文本，缺失 / 损坏传 null（按
+// 无清单处理返回空数组）；files 为项目文件的相对路径集合（只含文件不含目录，由调用方装配：
+// 工作区形态按 f_SKIP_DIRS 扫描，git 形态为版本标签 ls-tree 全量文件清单）。口径：四字段
+//（exports / bin / main / types）收集候选——字符串直接取，对象 / 数组逐层取字符串值；含 *
+// 的条目按 files 展开为实际存在的文件（* 跨路径段），展开为空不产生条目；扩展名白名单外、
+// 不存在（不在 files）与指向目录的候选不列（目录不在文件清单里，天然不列）。返回按路径
+// 排序去重后的数组。
+export function i_apiManifestPaths(manifestText, files) {
+  let pkg = null;
+  try { pkg = JSON.parse(String(manifestText ?? '')); } catch { pkg = null; }
+  if (!pkg || typeof pkg !== 'object') return [];
+  const candidates = [];
+  for (const field of ['exports', 'bin', 'main', 'types']) {
+    f_collectManifestStrings(pkg[field], candidates);
+  }
+  const hits = new Set();
+  for (const candidate of candidates) {
+    if (candidate.includes('*')) {
+      for (const file of files) {
+        if (f_API_EXT_RE.test(file) && f_globToRegExp(candidate).test(file)) hits.add(file);
+      }
+      continue;
+    }
+    if (!f_API_EXT_RE.test(candidate)) continue; // 扩展名白名单外（含无扩展名入口）：不列
+    if (!files.has(candidate)) continue; // 不存在，或指向目录（目录不在文件清单）：不列
+    hits.add(candidate);
+  }
+  return [...hits].sort((a, b) => a.localeCompare(b));
+}
+
+// 私有：工作区文件清单（REQ-20261225-005）：扫 root 收集全部文件的相对路径（跳过
+// f_SKIP_DIRS：node_modules / .git / .build / agent-team-board）；只收文件，目录不进集合。
+function f_workspaceFileSet(root) {
+  const files = new Set();
+  if (!root) return files;
+  const f_scan = (dir, rel) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const relPath = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (!f_SKIP_DIRS.has(e.name)) f_scan(path.join(dir, e.name), relPath);
+        continue;
+      }
+      if (e.isFile()) files.add(relPath);
+    }
+  };
+  f_scan(root, '');
+  return files;
+}
+
+// 内部：工作区形态的对外接口默认条目（设置面板默认行与清单对比 live 口径共用，
+// REQ-20261225-005 SPEC-04 / SPEC-06）：读 root/package.json 现算，文件清单与存在性按
+// f_SKIP_DIRS 扫描工作区。无 package.json、清单损坏或四字段无产出时返回空数组。
+export function i_apiManifestEntriesOfWorkspace(root) {
+  if (!root) return [];
+  let text = null;
+  try { text = fs.readFileSync(path.join(root, 'package.json'), 'utf8'); } catch { return []; }
+  return i_apiManifestPaths(text, f_workspaceFileSet(root));
+}
+
 // 私有：SwiftPM 清单事实由调用方注入（swiftConfig = { paths, lintestDeclared }）：Package.swift
 // 等栈清单文件名的字面量按 atb/no-stack-detection-outside-stack-support 收敛在 stack-support
 // 与已登记豁免的调用方（release-inspect），本模块只消费注入结果，不自建清单探测。
@@ -343,14 +430,17 @@ function f_defaultFileEntries(root, swiftConfig = null) {
 // 内部：组装匹配 catalog（清单对比与代码检视共用，SPEC-06 / SPEC-07 / SPEC-08 同一口径）：
 // manual 来自 catalog 存储（首读触发迁移），defaults 现算——目录类四行只在有 eslint.config.mjs
 // 时带对应目录条目（文件里没显式写的键为空、不产条目），文件类 config/docs 带默认规则谓词
-// 与工作树枚举清单，对外接口文件没有默认行（README SPEC-01 说明句）。swiftConfig（可选）为
-// 调用方注入的 SwiftPM 清单事实 { paths, lintestDeclared }（栈清单文件名字面量按
-// no-stack-detection-outside-stack-support 收敛在豁免调用方）；不传时配置默认行不含 Swift
-// 清单条目、atb-lintest 例外不放开（调用方既有分支兜底，行为等价）。读取只读、不回写。
-export function i_projectDirsCatalog(dataDir, root, swiftConfig = null) {
+// 与工作树枚举清单；对外接口文件默认行由调用方注入（REQ-20261225-005 SPEC-06）：opts 传
+// { apiEntries: [路径] } 时作为 api 默认条目（具体路径条目，match 保持 null，清单对比归组
+// 原样命中），不传保持 api 默认行为空——代码检视（case-dev-changes）等调用方不传，判定不变。
+// swiftConfig（可选）为调用方注入的 SwiftPM 清单事实 { paths, lintestDeclared }（栈清单文件
+// 名字面量按 no-stack-detection-outside-stack-support 收敛在豁免调用方）；不传时配置默认行
+// 不含 Swift 清单条目、atb-lintest 例外不放开（调用方既有分支兜底，行为等价）。读取只读、不回写。
+export function i_projectDirsCatalog(dataDir, root, swiftConfig = null, opts = null) {
   const read = dataDir ? i_readProjectDirs(dataDir) : { migratedAt: null, manual: f_emptyManual() };
   const eslint = i_lintConfigDirValues(root);
   const f_dirEntry = (dir) => (dir ? [{ path: dir, type: 'dir' }] : []);
+  const apiEntries = Array.isArray(opts?.apiEntries) ? opts.apiEntries : [];
   const defaults = {
     tests: { entries: eslint.present ? f_dirEntry(eslint.testDir) : [], match: null },
     build: { entries: eslint.present ? f_dirEntry(eslint.buildToolDir) : [], match: null },
@@ -358,7 +448,7 @@ export function i_projectDirsCatalog(dataDir, root, swiftConfig = null) {
     skills: { entries: eslint.present ? f_dirEntry(eslint.skillsDir) : [], match: null },
     config: { entries: [], match: null },
     docs: { entries: [], match: null },
-    api: { entries: [], match: null },
+    api: { entries: apiEntries.map((p) => ({ path: p, type: 'file' })), match: null },
   };
   if (root) {
     const entries = f_defaultFileEntries(root, swiftConfig);
@@ -412,8 +502,11 @@ export function i_matchProjectDir(catalog, relPath) {
 
 // 内部：设置面板「项目目录」读取数据（GET /api/project-dirs 的数据层）：eslint 识别结果
 //（present + 四键值，未显式写的取插件工厂缺省值：测试目录默认 scripts/tests、其余为空）、
-// 七分类行（readonly = 有 eslint 且属四项目录类；defaults 为文件类默认行；对外接口文件带
-// defaultsNote）与迁移标记。swiftConfig 同 i_projectDirsCatalog（面板数据层按调用方注入的
+// 七分类行（readonly = 有 eslint 且属四项目录类；defaults 为文件类默认行）与迁移标记。
+// 对外接口文件默认行读 package.json 入口清单（REQ-20261225-005 SPEC-04 / SPEC-05）：识别出
+// 条目时 defaults 列入口路径、不下发说明句；识别结果为空（无 package.json、清单损坏、四字段
+// 都没产出条目，含只有 Package.swift 的 Swift 项目）时 defaultsNote 置说明句文本（前端按原文
+// 渲染，词典译英文）。swiftConfig 同 i_projectDirsCatalog（面板数据层按调用方注入的
 // SwiftPM 清单事实并入配置默认行）。只读现算，不写 catalog。
 export function i_projectDirsView(dataDir, root, swiftConfig = null) {
   const read = dataDir ? i_readProjectDirs(dataDir) : { migratedAt: null, manual: f_emptyManual() };
@@ -425,15 +518,16 @@ export function i_projectDirsView(dataDir, root, swiftConfig = null) {
     skills: eslint.skillsDir ?? '',
   };
   const fileEntries = root ? f_defaultFileEntries(root, swiftConfig) : { config: [], docs: [] };
+  const apiEntries = i_apiManifestEntriesOfWorkspace(root);
   const categories = {};
   for (const key of f_CATEGORY_KEYS) {
     categories[key] = {
       readonly: eslint.present && ['tests', 'build', 'ui', 'skills'].includes(key),
-      defaults: key === 'config' ? fileEntries.config : key === 'docs' ? fileEntries.docs : [],
+      defaults: key === 'config' ? fileEntries.config : key === 'docs' ? fileEntries.docs : key === 'api' ? apiEntries : [],
       manual: read.manual[key],
     };
   }
-  categories.api.defaultsNote = true;
+  if (!apiEntries.length) categories.api.defaultsNote = '未从 package.json 识别出对外接口入口，可手动添加';
   return {
     eslint: { present: eslint.present, values },
     categories,

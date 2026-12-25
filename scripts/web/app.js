@@ -8084,8 +8084,9 @@ function f_pdEntryHtml(entry) {
 }
 
 // 单个分类行渲染：只读行显示 eslint 值；可改目录行渲染手动条目 + 「+ 添加」；文件类三行
-// 分默认行（默认规则条目，无 ×）与手动行两行显示；对外接口文件默认行显示自动判定说明句；
-// 空行不显示「未配置」占位。
+// 分默认行（默认规则条目，无 ×）与手动行两行显示；对外接口文件默认行按 package.json 显示
+// 入口条目，未识别出入口时渲染服务端下发的说明句（REQ-20261225-005）；空行不显示「未配置」
+// 占位。
 function f_pdRowHtml(s, key, title) {
   const cat = (s.data && s.data.categories && s.data.categories[key]) || {};
   const readonly = cat.readonly === true;
@@ -8099,12 +8100,22 @@ function f_pdRowHtml(s, key, title) {
     </div>`;
   }
   const manual = (s.draft && s.draft[key]) || [];
-  const manualHtml = manual.map((e) => f_pdEntryHtml(e)).join('');
+  // REQ-20261225-005 SPEC-07（仅对外接口行）：与默认清单同路径的手动文件条目只在默认行显示
+  // 一次——显示形态去重，草稿与 catalog 存储不动、保存仍提交完整草稿；这条隐藏的手动条目
+  // 想移除走清单对比页签该文件行的「移出」（同一 remove 接口）。其余分类默认清单为空或非
+  // 文件条目，过滤是空操作。
+  const defaultPaths = new Set(cat.defaults || []);
+  const manualShown = key === 'api'
+    ? manual.filter((e) => !(e && e.type === 'file' && defaultPaths.has(e.path)))
+    : manual;
+  const manualHtml = manualShown.map((e) => f_pdEntryHtml(e)).join('');
   if (!PD_DIR_CATEGORIES.has(key)) {
     // 文件类三行：默认行（默认规则识别，不能在这里改）+ 手动行（带 × 与「+ 添加」）。
     const defaults = (cat.defaults || []).map((p) => `<span class="pd-default" data-pd-default="${f_esc(p)}">${f_esc(p)}</span>`).join('');
+    // 说明句渲染服务端下发的 defaultsNote 文本（对外接口行未识别出入口时才有；f_esc 转义，
+    // 英文界面由词典按原文词条翻译）。
     const note = cat.defaultsNote
-      ? '<span class="muted small pd-default-note">默认规则按代码符号自动判定，没有固定清单</span>'
+      ? `<span class="muted small pd-default-note">${f_esc(cat.defaultsNote)}</span>`
       : '';
     return `<div class="pd-row pd-row-files" data-pd-row="${key}">
       <span class="pd-cat">${f_esc(title)}</span>

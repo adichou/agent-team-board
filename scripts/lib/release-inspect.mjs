@@ -8,6 +8,9 @@
 // 读取与匹配口径）：页签按分类条目（默认行加手动行）匹配归组，测试代码条目命中的变更整笔
 // 不进四组、也不进候选；旧的手动补充声明（release-diff-declares.json）与其写入接口随「清单
 // 对比补充文件」分区一并退役，存量数据经 catalog 首读迁移并入。
+// REQ-20261225-005：对外接口文件默认行读 package.json 入口清单（exports / bin / main / types，
+// 展开通配后按扩展名与存在性过滤）——未发布版本按工作区清单、已发布版本按版本标签侧提交的
+// 当时清单注入 catalog 归组，入口文件的变更进「对外接口文件」组；手动条目照旧优先。
 // BUG-20261218-021：比较基准不再一律是「目标分支当前指向 vs dev 当前指向」——一键发布把 dev
 // 快进合回 main 后两边指向同一提交，已发布版本实时比较恒为空、看起来像数据丢了。现在经
 // i_releaseAnchorsOf 解析发布锚点：未发布版本 live 口径不变；已发布版本按「发布前 main 提交
@@ -22,7 +25,7 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_AtbError } from './core.mjs';
 import { i_isReleased, i_readVersion } from './build-store.mjs';
 import { i_isExcludedSecretPath } from './config-scope.mjs';
-import { i_projectDirsCatalog, i_matchProjectDir } from './project-dirs-store.mjs';
+import { i_apiManifestEntriesOfWorkspace, i_apiManifestPaths, i_projectDirsCatalog, i_matchProjectDir } from './project-dirs-store.mjs';
 // REQ-20261221-011 SPEC-04 / SPEC-05：清单对比行的「受保护」判定与上报收口拦截共用同一导出
 //（protected-paths.mjs 是叶子模块，此处引入不构成依赖循环）——按项目自己的清单判定，
 // 命中任一模式或该路径是清单文件自身即受保护；无清单项目命中集为空（各行一律 false）。
@@ -238,6 +241,25 @@ export function i_releaseAnchorsOf(dataDir, root, v) {
 
 /* ---------- 项目目录 catalog 读取（REQ-20261221-004 SPEC-06 / SPEC-08） ---------- */
 
+// 私有：对外接口默认条目按锚点模式取值（REQ-20261225-005 SPEC-06）：未发布版本（live）按
+// 工作区 package.json 现算（与 config / docs 默认行同读工作区现状口径）；已发布版本（精确 /
+// 近似锚点，对比目标都是版本标签指向提交）读标签侧「当时」的清单内容并按当时实际文件展开
+// 通配——git show <标签>:package.json 读清单，git ls-tree 取该提交文件清单做存在性判定与
+// 通配展开，工作区当前清单不参与。锚点无法还原（unavailable）时返回 null（调用方不做对比，
+// 四组为空，与现状一致）。标签侧读不到 package.json 或 git 读取失败按无清单口径返回空数组，
+// 不阻塞分组。
+function f_apiEntriesForAnchors(root, anchors) {
+  if (anchors.mode === 'unavailable') return null;
+  if (anchors.mode === 'live') return i_apiManifestEntriesOfWorkspace(root);
+  let text = null;
+  try { text = f_git(root, 'show', `${anchors.devRef}:package.json`); } catch { text = null; }
+  let files = new Set();
+  try {
+    files = new Set(f_git(root, 'ls-tree', '--name-only', '-r', anchors.devRef).split('\n').map((s) => s.trim()).filter(Boolean));
+  } catch { files = new Set(); }
+  return i_apiManifestPaths(text, files);
+}
+
 // 私有：手动条目清单（页签「补充」标记的数据源）：catalog 手动条目按分类摊平为
 // [{ path, type, category }]，按路径排序。
 function f_manualListOf(catalog) {
@@ -253,11 +275,13 @@ function f_manualListOf(catalog) {
 // 标记与「移出」入口）。比较基准 / 目标经 i_releaseAnchorsOf 解析（BUG-20261218-021）：
 // 未发布版本 live 口径不变；已发布版本按发布锚点还原发布时差异，近似 / 无法还原的提示
 // 放进 stack.notices（前端已有可见渲染通道），锚点说明放 stack.anchorNote 供页签说明行使用。
-// 分类读取统一经 i_projectDirsCatalog（首读触发旧数据迁移，SPEC-05 / SPEC-08 三处同源）。
+// 分类读取统一经 i_projectDirsCatalog（首读触发旧数据迁移，SPEC-05 / SPEC-08 三处同源）；
+// 对外接口默认条目按锚点模式注入（REQ-20261225-005 SPEC-06：live 按工作区清单、已发布按
+// 版本标签侧当时清单，手动条目照旧优先于默认清单）。
 export function i_releaseDiffOfVersion(dataDir, root, id) {
   const v = i_readVersion(dataDir, id);
   const anchors = i_releaseAnchorsOf(dataDir, root, v);
-  const catalog = i_projectDirsCatalog(dataDir, root, f_swiftConfigFacts(root));
+  const catalog = i_projectDirsCatalog(dataDir, root, f_swiftConfigFacts(root), { apiEntries: f_apiEntriesForAnchors(root, anchors) });
   let out;
   if (anchors.mode === 'unavailable') {
     // 锚点缺失且无法近似：不做对比，四组为空但提示是响应的必要组成，不静默显示「无变更」。
@@ -305,7 +329,7 @@ export function i_releaseDiffPrompt(dataDir, root, id) {
     throw new i_AtbError(anchors.notices.join(' '));
   }
   const mainName = anchors.mainRef.replace(/^refs\/heads\//, '');
-  const catalog = i_projectDirsCatalog(dataDir, root, f_swiftConfigFacts(root));
+  const catalog = i_projectDirsCatalog(dataDir, root, f_swiftConfigFacts(root), { apiEntries: f_apiEntriesForAnchors(root, anchors) });
   const { groups } = f_releaseDiff(root, { mainRef: anchors.mainRef, devRef: anchors.devRef, catalog });
   // 对比基准与溯源区间按锚点模式写明（live 保持现行文案，一个字不改）。
   let baseline;
