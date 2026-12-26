@@ -25,8 +25,10 @@
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-26T16:25:32.967Z · /Users/adichou/Documents/src/agent-team-board · 1eb7bc4d9cbf1bd2120908b0074018cea2992f30 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-26T16:25:34.280Z · /Users/adichou/Documents/src/agent-team-board · 1eb7bc4d9cbf1bd2120908b0074018cea2992f30 · `npm run lint` · 通过（退出码 0）
+
+已合回，代码检视失败：复验期间 dev 已前进（本次选定 1eb7bc4d9cbf1bd2120908b0074018cea2992f30，现为 eaec703c807a94537d3de8665ce23b8b1220bcc8），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261226-003/1798301167599-aea1904a`。
