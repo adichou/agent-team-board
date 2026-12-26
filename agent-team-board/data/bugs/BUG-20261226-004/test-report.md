@@ -36,8 +36,18 @@ ok 6 - SC-06 分析回执时坏引用块被拦下
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-26T05:05:28.695Z · /Users/adichou/Documents/src/agent-team-board · a325b0e1224f246ea31b9c4ad82312a4a258d764 · `node --test --test-name-pattern ^(?:SC-01 坏引用块不阻断延迟合回|SC-02 合回失败留痕与输出保留完整堆栈|SC-03 本轮有失败条目时输出点名并说明被测 dev 不含它们|SC-04 坏引用块在上报处被拦下并提示修正|SC-05 回执前补进坏引用块时回执被拦下|SC-06 分析回执时坏引用块被拦下)$ scripts/tests/bin/tasks/mergeback-bad-code-ref-bug-20261226-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 坏引用块不阻断延迟合回
+ok 2 - SC-02 合回失败留痕与输出保留完整堆栈
+ok 3 - SC-03 本轮有失败条目时输出点名并说明被测 dev 不含它们
+ok 4 - SC-04 坏引用块在上报处被拦下并提示修正
+ok 5 - SC-05 回执前补进坏引用块时回执被拦下
+ok 6 - SC-06 分析回执时坏引用块被拦下
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261226-004/1798261264694-cd260e64`。
