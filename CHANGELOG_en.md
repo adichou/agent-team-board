@@ -4,7 +4,7 @@
 
 ## 2.0.3 Release Hardening and Settings Consolidation
 
-This release addresses real-world issues found after 2.0.2: the npm upload is handed back to the terminal, the manifest diff and code review share one set of path categories, and changes to files that could be quietly loosened now require human confirmation before they merge back. A total of 25 requirements and 69 bug fixes were merged.
+This release addresses real-world issues found after 2.0.2: the npm upload is handed back to the terminal, the manifest diff and code review share one set of path categories, and changes to files that could be quietly loosened now require human confirmation before they merge back. A total of 25 requirements and 71 bug fixes were merged.
 
 ### Release
 
@@ -35,7 +35,7 @@ This release addresses real-world issues found after 2.0.2: the npm upload is ha
 ### Engineering and Stability
 
 - Upgraded atb-eslint-plugin to a release with the four-element check, and migrated existing test comments to method-level "scenario / input / expected / ticket" comments.
-- Fixed 69 bugs, focusing on: red full-suite runs on dev from the guard, hook, and mock-agent clusters (dangling fixture dependencies under the workspace layout), entries that could not merge back because pre-merge verification swapped `package.json` / ESLint config, several boundaries in release checks and auto-completion, and scrolling and refresh issues in the manifest diff tab.
+- Fixed 71 bugs, focusing on: red full-suite runs on dev from the guard, hook, and mock-agent clusters (dangling fixture dependencies under the workspace layout), entries that could not merge back because pre-merge verification swapped `package.json` / ESLint config, several boundaries in release checks and auto-completion, scrolling and refresh issues in the manifest diff tab, scheduled-test manual termination killing the child process group through the process facade (no longer risking a real process whose PID collides via a raw `process.kill`), and malformed case-reference blocks in entry documents being called out one by one during concurrent merge-back instead of crashing it on JSON parsing (merge-back failures keep the full stack trace and name unmerged entries).
 
 ## 2.0.2 Merged Status and Release Pipeline Rework
 
