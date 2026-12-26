@@ -47,11 +47,17 @@ export function i_mergedContext(dataDir, root) {
 // 关联提交（旧→新）。返回 [{ itemId, title, commits }]——创建版本计划、发布运行冻结与
 // 「需求和 Bug」页签共用。ctx（BUG-20261219-009）为可选的 i_mergedContext 结果，传入则复用
 // 同一请求内已算好的关联索引与合入判定，不再重复执行 Git 查询。
+// BUG-20261226-001：已随已发布版本发出的条目不计入——发布成功时自动完成可能被跳过（条目目录有
+// 未提交文档等），条目仍是「已合入」，若再装进新版本会被跨版本占用校验拒绝、新版本建不出来。
+// 排除依据：已发布版本的固化清单 items.json，缺失 / 损坏时回退版本记录自带清单（与读取已发布
+// 版本清单的回退口径一致）；未发布计划不产生排除，占用规则不变。
 export function i_mergedScope(dataDir, root, ctx) {
   const merged = (ctx && ctx.merged) || i_itemMergedIntoDev(dataDir, root);
   const assoc = (ctx && ctx.assoc) || i_autoAssociationIndex(dataDir, root);
+  const releasedItemIds = f_releasedFixedItemIds(dataDir);
   return i_listItems(dataDir)
     .filter((it) => it && merged.get(it.id) === true
+      && !releasedItemIds.has(it.id)
       && (it.status === 'merged' || (it.status === 'in-progress' && it.agentCompletedAt)))
     .map((it) => {
       const a = assoc.get(it.id);
@@ -61,6 +67,33 @@ export function i_mergedScope(dataDir, root, ctx) {
         commits: ((a && Array.isArray(a.auto) ? a.auto.map((x) => x.hash) : [])).filter(Boolean),
       };
     });
+}
+
+// 私有（BUG-20261226-001）：已随已发布版本发出的条目编号集合。逐个版本计划按 i_isReleased 判定
+// 是否已发布（与页面「已发布」徽标同一判定）；已发布的取固化清单 items.json（发布成功时落盘），
+// 缺失或损坏时回退版本记录自带清单。未发布的计划不产生排除。
+function f_releasedFixedItemIds(dataDir) {
+  const ids = new Set();
+  for (const v of i_listVersions(dataDir)) {
+    if (!i_isReleased(v, dataDir)) continue;
+    const fixed = f_readVersionItemsJson(dataDir, v && v.id);
+    const rows = Array.isArray(fixed) ? fixed : (v && Array.isArray(v.items) ? v.items : []);
+    for (const row of rows) {
+      const id = row && typeof row === 'object' ? row.itemId : null;
+      if (id) ids.add(String(id));
+    }
+  }
+  return ids;
+}
+
+// 私有（BUG-20261226-001）：已发布版本条目清单固化文件 items.json 读取——缺失 / 损坏返回 null，
+// 调用方回退版本记录自带清单（不虚构固化结果）。
+function f_readVersionItemsJson(dataDir, id) {
+  try {
+    const raw = fs.readFileSync(path.join(dataDir, 'runtime', 'builds', 'versions', String(id || ''), 'items.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed?.items) ? parsed.items : null;
+  } catch { return null; }
 }
 
 /* ---------- 稳定性判定（SPEC-08 / SPEC-10） ---------- */
