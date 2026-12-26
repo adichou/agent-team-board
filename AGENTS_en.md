@@ -4,7 +4,7 @@
 
 This file is for Agents and humans who are **developing agent-team-board itself in this repository**; it carries only hard constraints and repository-specific conventions. When you use this product to manage tasks (including the full register → claim → report flow in this repository), the authoritative entry point is [agent-team-board/runtime/skills/atb-req/SKILL.md](./agent-team-board/runtime/skills/atb-req/SKILL.md) (project-root-relative path into the runtime skills directory; same for the pointers below — run `node scripts/atb.mjs init` or any board command once to refresh and generate the directory if it does not exist yet) — flow details (case registration, spec-to-case mapping, wrap-up, batch routes) live there and are not duplicated in this file. For the detailed boundary between the two scenarios, see "Dual-Entry Boundary" at the end of this file.
 
-This document was reviewed and updated along with release plan BLD-20261220-001 (version 2.0.2); what follows are the repository collaboration rules — release documents do not replace the task-management skill.
+This document was reviewed and updated along with release plan BLD-20261226-001 (version 2.0.3); what follows are the repository collaboration rules — release documents do not replace the task-management skill.
 
 ## Hard Constraints (the PreToolUse hook blocks violations deterministically — do not try to bypass it)
 

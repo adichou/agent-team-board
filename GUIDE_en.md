@@ -45,7 +45,9 @@ You will see `✓ 已初始化看板数据目录：…`, and the project gains a
 atb serve --open
 ```
 
-Your browser opens `http://127.0.0.1:8888`, with the Requirements, Release, Tasks, Commands, and Settings modules at the top. One server can manage multiple projects: add or switch projects in the project selector in the top bar; for a project that is not connected yet, just click "Initialize". Settings has four categories: Task workflow, Release target, Git workflow, and Data layout.
+The command output includes a "Version: …" line telling you which board version is now running (when an existing instance is reused, it shows that instance's version). Your browser opens `http://127.0.0.1:8888`, with the Requirements, Release, Tasks, Commands, and Settings modules at the top. One server can manage multiple projects: add or switch projects in the project selector in the top bar; for a project that is not connected yet, just click "Initialize". Only one board service instance may run on a machine at a time: if an instance already runs on another port, starting fails outright and names its port and PID — stop it first, or open its port instead.
+
+Settings has eight sections: Task workflow, Project directories, Scheduled release, Dependency debug, Release target, Git workflow, Data layout, and Feature flags. The Release module's visibility is controlled by "Feature flags" (off by default when installed via npm; turn it on there when you need it).
 
 ## First run
 
@@ -122,23 +124,22 @@ The "Pending manual confirmation" area of the Tasks module collects two kinds of
 The Release module is organized around "version number + stability": each release plan is named only by its version number, and its detail pane has four tabs — Overview, Manifest diff, Release, and Items.
 
 1. In the Release module, click "＋ New version" and fill in only the version number. The scope is taken automatically from all currently merged items, so you do not pick items by hand; the "Items" tab shows which items this version contains.
-2. On the "Manifest diff" tab, review what this release will change: differences are grouped into config changes / public API changes / product-document changes; click a file on the left to see its diff on the right. Files the rules miss can be added manually, and you can click "Copy analysis prompt" to send an AI agent a prompt for analyzing this release's changes.
+2. On the "Manifest diff" tab, review what this release will change: differences are listed in four groups — SKILLS files, config files, product docs, and public interface files; click a file on the left to see its diff on the right, with protected files marked. You can also click "Copy analysis prompt" to have an AI agent analyze this release. To change how a file is categorized (files the rules miss, manually added files), edit it under "Settings → Project directories" — both the manifest diff and code review read their categories from there.
 3. When a version turns from unstable to stable, the board automatically creates a "release check" requirement (accepted on creation): AI development writes the version number into the project and reviews the release documents checklist by checklist, recording the conclusions in that requirement's test report for you to verify. Having the version number on dev in advance is the first gate the release checks.
-4. On the "Release" tab, click "Publish", and the system runs the 13-step action checklist right away: first four checks (version number written into dev, dependency versions published, version number consistent with the remote, dev clean), then full tests on dev → local package on dev → merge dev into main → full tests on main → local package on main → tag main with the version → push dev, main, and the tag → mark the release plan as "Published" (merged items in this release are marked completed automatically) → publish to the release target. There is no confirmation dialog; versions that should not ship are stopped by the checks.
+4. On the "Release" tab, click "Publish", and the system runs the 13-step action checklist right away: first four checks (version number written into dev, dependency versions published, version number consistent with the remote, dev clean), then full tests on dev → local package on dev → merge dev into main → full tests on main → local package on main → tag main with the version → push dev, main, and the tag → mark the release plan as "Published" (merged items in this release are marked completed automatically) → publish to the release target. There is no confirmation dialog; versions that should not ship are stopped by the checks. Besides entry statuses, the fourth check also verifies there are no uncommitted non-entry documents in the repository.
 5. Any failing step stops the run and keeps the later steps unexecuted; after fixing the cause, click "Retry from the failed step" — the steps that already succeeded are not redone.
 
-If the npm step failed but you have already published the same version yourself in a terminal, click "Query version": the board only checks against the npm registry and does not upload again, and records this run as successful once it finds the version; if the registry is confirmed to lack the version, you can also re-upload the original run's package with "Re-upload npm package".
+If some entries were skipped for auto-completion at release because their documents were uncommitted, the release page lists them with the reason; commit the documents and click "Redo auto-complete", and the entries become "Completed" without waiting for the next version.
 
 **If the release target is App Store**: the 13-step checklist has the same structure for every release target; the difference is only in the last step, "Release to release targets" — App Store completes with the local version package, while the actual App Store upload is verified separately in the matching Apple project; if App Store Connect credentials are not detected, configure them first under "Settings → Release target". For details, see the [Feature overview](./FEATURES_en.md).
 
-### What to do when npm requires two-step verification
+### Uploading to npm is done in your own terminal
 
-When your npm account has two-step verification enabled, the final step — "Release to release targets" — is rejected by npm and an "npm requires two-step verification" panel appears on the release page. At that point, all the earlier steps are done and the version is already "Published"; you only need to complete the npm step. Pick either of these ways:
+With the NPM release target, the final step "Release to release targets" is not uploaded by the board automatically. When the run reaches it, the release run stops at "Waiting for manual upload" (all earlier steps are done and the version is already "Released"), and the page gives a complete upload command (`npm publish <package path> --registry <registry>`) with a "Copy" button:
 
-- **Web verification**: click "Web verification", and the panel shows an npm verification link. Open it in your browser and complete verification with your security key; once npm verifies you, the upload continues automatically. While waiting, you can click "Cancel waiting"; the default wait is up to 10 minutes.
-- **One-time code**: enter the code from your authenticator app into the input box and submit; the board re-runs the npm upload with that code. If the code is wrong or expired, the panel says so — just enter a fresh one and submit again.
-
-Both ways re-run only the npm step; tests, pushes, and packaging are never repeated.
+1. Copy the command and run it in a terminal. npm login and two-factor authentication are completed right there; the board does not handle them for you.
+2. After the upload succeeds, go back to the release page and click "Query version": the board only checks the npm registry and never uploads again; finding the version marks the step complete and the run successful.
+3. If the registry does not have the version yet (for example, the upload did not actually succeed) or the query fails, the page says so and the run stays at "Waiting for manual upload"; fix it and click "Query version" again.
 
 ### Cancel items that are merged or completed
 

@@ -16,13 +16,18 @@ For first-time use, see the [Getting Started Guide](./GUIDE_en.md). To develop t
 
 ## Release Notes
 
-The current version is 2.0.2, focused on straightening out the stretch after code is merged back:
+The current version is 2.0.3, focused on fixing the real-world issues that surfaced after 2.0.2:
+
+- **The npm upload is handed back to the terminal**: step 13 of the release is no longer uploaded by the board; it stops at "Waiting for manual upload" with a copy-ready upload command. Upload from a terminal and click "Query version" to close out — login and two-factor authentication are handled in the terminal.
+- **Path categories consolidated under "Settings → Project directories"**: the manifest diff groups changes into SKILLS files / config files / product docs / public interface files, and code review reads from the same place, so the two no longer guess separately.
+- **Protected paths**: changes to files listed in `arch/protected-paths.json` are not merged back automatically; a human confirms the diff first. Changes to `package.json` and ESLint config are confirmed the same way.
+- **Merged items carry a "Full test running" badge**; only one board service instance may run at a time, and `atb serve` prints a version line.
 
 - **"Merged" is a standalone status**: the moment code is merged back to dev, the item is automatically marked Merged, and the board columns become "In dev | Merged | Done" — no more "In test" column mixing two kinds of entries; merged items are the release candidates.
 - **Releases are organized by "version number + stability"**: a version plan only asks for the version number, and its scope is automatically the set of currently merged items; whenever a version turns from unstable to stable, the board automatically creates a release-check requirement, and AI development writes the version number into the project ahead of time and reviews the release docs; clicking Release runs a thirteen-step action checklist that stops on the first failing step and retries from there.
 - **Stack-related capabilities are resolved through a "stack directory"**: support for TypeScript and Swift projects is still being verified and is not a supported capability in this release; the concurrency of AI analysis and AI development is configurable in Settings.
 
-The previous version, 2.0.1, clarified the path from "In test" to release completion: items were marked Merged or Not merged, entries completed automatically when a release succeeded, and publishing to npm supported two-step verification. 2.0.0 made "AI analysis → AI development → wrap-up and merge back" more reliable: each item is developed in an isolated workspace, test cases are protected, tests run on a schedule, and code review is available from item details.
+The previous version, 2.0.2, promoted "Merged" to a standalone status, organized releases around "version number + stability", and turned the release actions into a thirteen-step checklist. Earlier, 2.0.1 clarified the path from "In test" to release completion: items were marked Merged or Not merged, entries completed automatically when a release succeeded, and publishing to npm supported two-step verification. 2.0.0 made "AI analysis → AI development → wrap-up and merge back" more reliable: each item is developed in an isolated workspace, test cases are protected, tests run on a schedule, and code review is available from item details.
 
 See the [Changelog](./CHANGELOG_en.md) for details.
 
