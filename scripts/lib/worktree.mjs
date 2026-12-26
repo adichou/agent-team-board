@@ -110,6 +110,13 @@ function f_gitOk(root, args, label) {
   return String(r.stdout || '');
 }
 
+// 私有（BUG-20261226-004）：合回失败留给人工核对的完整原因——异常堆栈能看出是哪一步出错
+//（「at …文件:行:列」），没有堆栈时退回异常文本。短原因 reason 的截断口径不变，本函数只供
+// errorFull 取材；同步体与异步孪生体共用。
+function f_errorFullOf(e) {
+  return String(e && typeof e.stack === 'string' && e.stack ? e.stack : e).slice(0, 4000);
+}
+
 // ---------- 路径与记录 ----------
 
 // 私有：工作区的存放根：<看板目录的上级目录>/<看板目录名>-worktrees/。
@@ -2139,7 +2146,7 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
     } catch (e) {
       return f_fail(
         `合回失败：整理提交时 Git 写入失败：${f_clip(String(e && e.message ? e.message : e), 120)}；故障排除后重试合回（已进 dev 的提交不会重复）`,
-        String(e).slice(0, 4000),
+        f_errorFullOf(e),
       );
     }
     // REQ-20261211-007：特性开关登记——识别条目 README 的机器标记行，在工作分支落一笔登记 /
@@ -2235,7 +2242,7 @@ async function f_mergeBack({ dataDir, projectRoot, itemId, run = null, allowProt
     if (e && e.buildConsistency === true) throw e;
     return f_fail(
       `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,
-      String(e).slice(0, 4000),
+      f_errorFullOf(e),
     );
   }
 }
@@ -2459,7 +2466,7 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     } catch (e) {
       return f_fail(
         `合回失败：整理提交时 Git 写入失败：${f_clip(String(e && e.message ? e.message : e), 120)}；故障排除后重试合回（已进 dev 的提交不会重复）`,
-        String(e).slice(0, 4000),
+        f_errorFullOf(e),
       );
     }
     // REQ-20261211-007：特性开关登记——识别条目 README 的机器标记行，在工作分支落一笔登记 /
@@ -2555,7 +2562,7 @@ async function f_mergeBackAsync({ dataDir, projectRoot, itemId, run = null, onSt
     if (e && e.buildConsistency === true) throw e;
     return f_fail(
       `合回失败：${f_clip(String(e && e.message ? e.message : e), 150)}`,
-      String(e).slice(0, 4000),
+      f_errorFullOf(e),
     );
   }
 }

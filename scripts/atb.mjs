@@ -2157,13 +2157,25 @@ async function f_loopCmd(rest) {
       return;
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    if (Array.isArray(r.unmerged) && r.unmerged.length) {
-      console.log(`⚠ ${r.unmerged.length} 条合回失败未处理（本轮未合回任何条目，被测 dev 不含这些条目）：`);
-      for (const e of r.unmerged) console.log(`  · ${e.itemId}（${e.runId}）${e.reason ? `：${e.reason}` : ''}`);
-      console.log('  处理入口：atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续');
-    } else {
+    const failedNow = r.results.filter((e) => e.state === 'failed');
+    if (r.results.length) {
       console.log(`✓ 串行合回已处理完：成功 ${r.merged} 条 · 失败 ${r.failed} 条`);
-      for (const e of r.results) console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+      for (const e of r.results) {
+        console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+        // BUG-20261226-004：失败条目下缩进打印完整原因（含异常堆栈），能看出是哪一步出错
+        if (e.state === 'failed' && e.errorFull) console.log(e.errorFull.split('\n').map((line) => `      ${line}`).join('\n'));
+      }
+    }
+    if (Array.isArray(r.unmerged) && r.unmerged.length) {
+      const processedBefore = failedNow.map((e) => `${e.itemId}（${e.runId}）`);
+      const leftover = r.unmerged.filter((e) => !processedBefore.includes(`${e.itemId}（${e.runId}）`));
+      if (leftover.length) {
+        console.log(`⚠ ${leftover.length} 条合回失败未处理（${r.results.length ? '往轮遗留，' : '本轮未合回任何条目，'}被测 dev 不含这些条目）：`);
+        for (const e of leftover) console.log(`  · ${e.itemId}（${e.runId}）${e.reason ? `：${e.reason}` : ''}`);
+      }
+    }
+    if (failedNow.length || (Array.isArray(r.unmerged) && r.unmerged.length)) {
+      console.log('  处理入口：atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续');
     }
     console.log(`  ${r.notice}`);
     return;

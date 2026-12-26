@@ -1229,6 +1229,8 @@ function f_unmergedView(dataDir) {
     .map((r) => ({
       runId: r.runId, itemId: r.itemId, state: 'failed',
       ...(r.merge.reason ? { reason: i_clipReasonKeepEnds(r.merge.reason, 80) } : {}),
+      // BUG-20261226-004：完整原因（含堆栈）随清单带出，合回输出据此打印
+      ...(r.merge.errorFull ? { errorFull: r.merge.errorFull } : {}),
     }));
 }
 
@@ -1613,9 +1615,12 @@ async function f_mergebackOne(dataDir, run) {
         console.warn(`合回失败后的挂起声明失败（不影响留痕）：${e.message}`);
       }
     }
-    return { state: 'failed', reason: autoCommit.reason || suspendReason || '合回未完成', worktree: fresh.worktree || null };
+    return { state: 'failed', reason: autoCommit.reason || suspendReason || '合回未完成', worktree: fresh.worktree || null,
+      // BUG-20261226-004：完整原因（含异常堆栈）随逐条结果带回，合回输出与清单都带上它
+      ...(autoCommit.errorFull ? { errorFull: autoCommit.errorFull } : {}) };
   } catch (e) {
-    return { state: 'failed', reason: String(e && e.message ? e.message : e).slice(0, f_REASON_MAX_CHARS) };
+    return { state: 'failed', reason: String(e && e.message ? e.message : e).slice(0, f_REASON_MAX_CHARS),
+      ...(e && e.stack ? { errorFull: String(e.stack).slice(0, 4000) } : {}) };
   }
 }
 
@@ -2097,6 +2102,7 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
         state: outcome.state,
         at: f_nowIso(),
         ...(outcome.reason ? { reason: outcome.reason } : {}),
+        ...(outcome.errorFull ? { errorFull: outcome.errorFull } : {}),
         ...(outcome.commits ? { commits: outcome.commits.map((c) => c.hash) } : {}),
       };
       if (outcome.worktree) fresh.worktree = outcome.worktree;
@@ -2109,8 +2115,11 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   // 真实退出结果 / 被测提交 / 日志路径留痕在 loop.fulltestRun；启动失败保留待全量测试相位。
   // BUG-20261217-014：本轮没有处理任何待合回条目（重跑场景）而仍有合回失败的运行在场时，
   // 「已逐条处理完」不成立——返回点名这些条目（unmerged 字段）与处理入口，notice 说明被测
-  // dev 不含这些条目；本轮确实逐条处理过条目时不附加（REQ-20261212-001 SC-05 口径照旧）。
-  const unmerged = results.length ? [] : f_unmergedView(dataDir);
+  // dev 不含这些条目。
+  // BUG-20261226-004：本轮确实处理过、但其中有合回失败时同样「不成立」——清单取账本上现存的
+  // 全部合回失败运行（本轮失败的已在上面逐条写回 run.merge，加上往轮遗留的失败条目），notice
+  // 点名它们；本轮全部合回成功且无遗留失败时清单为空，说明文字保持现状。
+  const unmerged = f_unmergedView(dataDir);
   const fulltest = await f_runRoundFullTest(dataDir);
   return {
     ok: true,
@@ -2119,6 +2128,7 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
     failed: results.filter((r) => r.state === 'failed').length,
     results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state,
       ...(r.reason ? { reason: r.reason } : {}),
+      ...(r.errorFull ? { errorFull: r.errorFull } : {}),
       // BUG-20261221-008（EXPECT-03）：逐条结果带根文档去向清单（atb loop mergeback 可核对）
       ...(Array.isArray(r.rootDocs) && r.rootDocs.length ? { rootDocs: r.rootDocs } : {}) })),
     ...(unmerged.length ? { unmerged, unmergedCount: unmerged.length } : {}),

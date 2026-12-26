@@ -8,7 +8,7 @@ import childProcess from 'litenvi-node/lite-child_process.mjs';
 import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { i_resolveCaseRef } from './case-source.mjs';
+import { i_badCodeRefLine, i_resolveCaseRef } from './case-source.mjs';
 import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-02：完善红灯核验按受检目录的 Swift 执行模式路由——V1 `swift test
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
@@ -119,7 +119,7 @@ function f_hasTsTestFiles(root) {
 //（REQ-20261125-004 SPEC-05）：全部引用块照旧解析（解析不了的照旧拒绝），但只有本轮新登记的
 // 引用块进入核验集合——领取时已有的用例不执行、不 lint。返回 { files, swift }：files 是 JS 引用
 // 按文件归组的用例名集合（filename → Set）；swift 是 Swift 引用清单（file\u0000method 去重）。
-function f_references(root, blocks, existingRaw = new Set()) {
+function f_references(root, blocks, existingRaw = new Set(), docName = 'test-cases.md') {
   const files = new Map(), swift = new Map(), errors = [];
   // BUG-20261217-017：项目识别为 TypeScript 时，本轮新登记的 JS 围栏引用指向 JS 系扩展名
   //（.js/.mjs/.cjs）测试文件即判定技术栈不一致，并入引用解析错误一次反馈；检测在解析之后、
@@ -135,7 +135,13 @@ function f_references(root, blocks, existingRaw = new Set()) {
     || (languageUndeclared && i_getLanguages(root).includes('ts') && f_hasTsTestFiles(root));
   blocks.forEach((block, index) => {
     try {
-      if (existingRaw.has(block.body)) return; // 领取时已有的登记：只解析不核验
+      // BUG-20261226-004：领取时已有的登记先查引用块写法——写法不合规（不是合法 JSON、缺 path /
+      // method）的块照样拦下并提示修正，不再因「领取时已有」而跳过；写法合规的照旧只登记不核验。
+      if (existingRaw.has(block.body)) {
+        const bad = i_badCodeRefLine(docName, index, block.body);
+        if (bad) throw new Error(bad);
+        return; // 领取时已有的登记：只解析不核验
+      }
       if (block.lang === 'swift') {
         const ref = f_resolveSwiftBlock(root, block, index);
         const key = `${ref.file}\u0000${ref.method}`;
@@ -291,7 +297,7 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
   }
   if (!blocks.length) throw new Error(`test-cases.md 缺少 code-ref-js / code-ref-swift 引用块，请逐例登记，例如：\n${f_REF_EXAMPLE}`);
   const existingRaw = new Set(Array.isArray(existingRefs) ? existingRefs.filter(item => typeof item === 'string') : []);
-  const { files, swift } = f_references(root, blocks, existingRaw);
+  const { files, swift } = f_references(root, blocks, existingRaw, path.basename(casesFile));
   if (!files.size && !swift.size) {
     // 领取时已有的登记全部原样保留、本轮没有新增登记：只修订文档的再次分析无需执行测试，
     // 也不对领取时已登记的文件跑 lint；已执行的用例数为 0（如实随账本落盘，REQ-20261124-007）。

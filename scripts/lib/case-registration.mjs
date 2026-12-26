@@ -25,7 +25,7 @@ import { parse as f_espreeParse } from 'espree';
 import { i_projectRootOfBoard, i_resolveItemDir } from './core-base.mjs';
 import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_isTestFilePath, i_loadTestBaseline } from './test-baseline.mjs';
-import { i_resolveCaseRef, i_swiftTestMethods, i_tsTestCases } from './case-source.mjs';
+import { i_badCodeRefLine, i_resolveCaseRef, i_swiftTestMethods, i_tsTestCases } from './case-source.mjs';
 import { i_isSwiftTestFilePath } from './stack-support/swift/lintest-info.mjs';
 import { i_isTsTestFilePath } from './stack-support/ts/lintest-info.mjs';
 // REQ-20261218-004 SPEC-02：围栏语言清单取自栈目录静态路由，不再各写一份
@@ -103,6 +103,28 @@ function f_caseRefBlocks(itemDir) {
     });
   }
   return blocks;
+}
+
+// 私有：用例文档的文件名（test-cases.md，存量名 testcase.md 沿用）；两份都没有时按 test-cases.md。
+function f_casesDocName(itemDir) {
+  return ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file))
+    ? ['test-cases.md', 'testcase.md'].find(name => fs.existsSync(path.join(itemDir, name))) : 'test-cases.md';
+}
+
+// 私有（BUG-20261226-004）：用例文档里写法不合规的引用块清单（保序点名），没有时返回空数组。
+// 坏块本身写法错误，与开发基线无关，比对开发新增用例之前先查。
+function f_badCodeRefBlocks(itemDir, blocks) {
+  const docName = f_casesDocName(itemDir);
+  return blocks.map((block, index) => i_badCodeRefLine(docName, index, block.raw)).filter(Boolean);
+}
+
+// 私有：拦截反馈——逐块点名写法不合规的引用块并说明拦下后的处理办法。
+function f_badCodeRefText(badLines) {
+  return [
+    `用例文档里有 ${badLines.length} 个写法不合规的 code-ref 引用块，已拦下：`,
+    ...badLines,
+    '请把上面的引用块改成合法 JSON（键与值都加双引号，含 "path" 与 "method"）后重新执行。',
+  ];
 }
 
 // 私有：测试脚本里的用例清单（标题 + 回调方法名，匿名回调方法名为 null）——test()/it() 或
@@ -229,7 +251,8 @@ function f_casesOfPath(rel, source) {
 //   · unverified  没有可用的开发开始基线，不拦截；lines 附「未校验」原因；dry-run 时按
 //                 SPEC-06 无基线口径附条目专属测试文件里的未登记用例清单；
 //   · pass        检查通过（开发新增用例均已登记，或没有开发新增用例）；
-//   · blocked     有未登记的开发新增用例，上报/回执应拦下，lines 为逐条清单与处理办法。
+//   · blocked     有未登记的开发新增用例，或用例文档里有写法不合规的引用块（BUG-20261226-004，
+//                 与基线无关、先于新增用例比对检查），上报/回执应拦下，lines 为逐条清单与处理办法。
 // litenviEnabled（REQ-20261214-004）：调用方传入的「生效模式」——true=V2 照常检查、false=V1
 // 跳过（不要求引入 litenvi 依赖）、null/缺省回落清单推导（声明 litenvi-node / litenvi-swift 才检查）。
 export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, litenviEnabled = null }) {
@@ -248,6 +271,10 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
     return { kind: 'skip', lines: ['= 本项目清单未声明 litenvi（litenvi-node / litenvi-swift），不做用例登记检查。'] };
   }
   const blocks = f_caseRefBlocks(itemDir);
+  // BUG-20261226-004：写法不合规的引用块先拦下并点名（文档、第几个引用块、正确写法），不再静默
+  // 跳过——坏块登记不了任何用例，放到合回前验证才报错会让整条合回失败；与有没有开发基线无关。
+  const badLines = f_badCodeRefBlocks(itemDir, blocks);
+  if (badLines.length) return { kind: 'blocked', lines: f_badCodeRefText(badLines) };
   // REQ-20261215-002：Swift 测试目录按任务设置 testing.testDirs 声明（缺省回落 Tests/ 约定）
   const testDirs = i_loadTaskSettings(dataDir).testing.testDirs;
   const baseline = i_loadTestBaseline({ dataDir, itemId });

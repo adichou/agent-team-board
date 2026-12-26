@@ -38,11 +38,26 @@ const REPORT_START = '<!-- atb-closeout-verification -->';
 
 // 私有：读出条目用例文档里按登记顺序排列的引用块（path、method、lang；code-ref-js / code-ref-swift，
 // REQ-20261215-002）。
+// BUG-20261226-004：写法不合规的引用块（不是合法 JSON、不是对象、缺 path / method）整块跳过，
+// 不让一个引用块的写法问题把整条合回打成失败——与登记核对、用例统计同一「坏块跳过」口径。
+// 这是合回处的兜底：坏块本身已在上报与分析回执处拦下（case-registration / refine-verification）。
 function f_caseRefs(itemDir) {
   const filename = ['test-cases.md', 'testcase.md'].map(name => path.join(itemDir, name)).find(file => fs.existsSync(file));
   if (!filename) return [];
   const text = fs.readFileSync(filename, 'utf8');
-  return [...text.matchAll(new RegExp('```code-ref-(' + i_stackLanguagePattern() + ')[ \\t]*\\r?\\n([\\s\\S]*?)```', 'g'))].map(([, lang, json]) => ({ ...JSON.parse(json), lang: lang || 'js' }));
+  const refs = [];
+  for (const [, lang, json] of text.matchAll(new RegExp('```code-ref-(' + i_stackLanguagePattern() + ')[ \\t]*\\r?\\n([\\s\\S]*?)```', 'g'))) {
+    let ref = null;
+    try {
+      ref = JSON.parse(json);
+    } catch (error) {
+      ref = null; // 坏块：跳过
+    }
+    if (!ref || typeof ref !== 'object' || Array.isArray(ref)) continue;
+    if (typeof ref.path !== 'string' || !ref.path.trim() || typeof ref.method !== 'string' || !ref.method.trim()) continue;
+    refs.push({ ...ref, lang: lang || 'js' });
+  }
+  return refs;
 }
 
 // 内部：收集已登记的关联用例（REQ-20261215-002；REQ-20261216-009 起 .ts 用例单列一组）：
