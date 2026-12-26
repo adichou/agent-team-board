@@ -37,8 +37,19 @@ ok 1 - SC-02 服务关停时整组终止信号落在内存世界进程面且子�
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-26T02:25:42.008Z · /Users/adichou/Documents/src/agent-team-board · 452b10392f7c7e9df39852896f02e817fcefe7cf · `node --test --test-name-pattern ^(?:SC-01 人工终止定时测试时整组终止信号落在内存世界进程面且子进程退出)$ scripts/tests/bin/tasks/cron-abort-lite-kill-bug-20261226-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 人工终止定时测试时整组终止信号落在内存世界进程面且子进程退出
+````
+
+- 2026-12-26T02:25:42.600Z · /Users/adichou/Documents/src/agent-team-board · 452b10392f7c7e9df39852896f02e817fcefe7cf · `node --test --test-name-pattern ^(?:SC-02 服务关停时整组终止信号落在内存世界进程面且子进程结束)$ scripts/tests/bin/tasks/cron-shutdown-lite-kill-bug-20261226-002.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-02 服务关停时整组终止信号落在内存世界进程面且子进程结束
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261226-002/1798251793900-ef21f2b4`。
