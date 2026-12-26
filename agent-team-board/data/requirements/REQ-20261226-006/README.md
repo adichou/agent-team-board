@@ -54,14 +54,55 @@
 - 不改依赖库本身，不改本地调试模式的开关，不把链接写进清单。
 - 不涉及界面改动（登记时的判断，分析阶段复核）。
 
+## 背景
+
+本仓的测试体系建立在两个自家生态包上：litenvi-node 提供 lite 门面（内存文件卷、虚拟子进程、共享浏览器等假环境边界），atb-eslint-plugin 提供 ESLint 规则工厂（测试纪律、分区入口、清单守护等静态检查）。两个包的 npm `latest` 已都是 1.4.0，而本仓清单声明与锁文件还锁在 1.3.0；主目录开发时实际加载的是本地调试目录里 1.4.0 的代码（本地链接），声明与实际运行行为已经分叉。
+
+1.4.0 相对 1.3.0 的变化已核对（2026-12-26，依据 npm 发布包内 CHANGELOG，分析预演用 npm 版 1.4.0 实测）：
+
+- **litenvi-node 1.4.0**：新增 `lite-cmd-swift` 命令替身、`lite-browser` 页面请求账本与 `t_assertRequestInPage` 断言、`lite-child_process` Windows 支持、TypeScript 声明完善；无移除项、无破坏性运行时变更（macOS/Linux 上行为不变）。本仓未使用这些新增能力，既有门面接口不变——本仓代码无需跟着调整。
+- **atb-eslint-plugin 1.4.0**：新增三条规则（行内禁用指令登记审查、页面用例点击后须有断言、清单浮动版本范围拦截）与 `no-missing-exports-tests` 工厂默认接线；`no-missing-test-comment` 升级为四要素逐项检查（REQ-20261215-005）；测试文件分区命名统一（bin 前缀改取命令名）；移除旧规则 `atb/no-undeclared-env-vars`（登记改走 `envEntries`，不迁移则与 1.3.0 一样不检查环境变量，无静默退化——本仓配置与 1.3.0 工厂均未接线该旧规则）。
+- **对本仓的实际影响已预演核实**：用 npm 版 1.4.0 插件按本仓 `eslint.config.mjs` 同一套参数与附加块，对本仓工作区全部 727 个受管文件执行真实 lint，结果 0 错误 0 警告——四要素逐项检查不报错（REQ-20261215-007 的存量整改已合入 dev）、行内禁用指令本仓为 0 处、页面点击断言不报错、清单依赖全部精确版本不触发范围拦截、`@playwright/test` 不命中 playwright 固定禁令（禁令按裸包名 `playwright` 精确或子路径前缀匹配）。因此升级不需要调整本仓 lint 接线，现有配置原样可用。
+- `package-lock.json` 里嵌套的 `node_modules/atb-eslint-plugin/node_modules/litenvi-node` 1.2.0 是 atb-eslint-plugin 自身声明的私有依赖（1.4.0 仍精确依赖 1.2.0），升级后照常保留，不算本地链接残留。
+
+## 痛点
+
+- **声明与实际分叉，验证环境不可复现**：开发者在主目录看到并依赖的是 1.4.0 的行为（本地链接），但清单与锁文件写的是 1.3.0——任何人 `npm ci` 重建环境得到的都是 1.3.0，lint 与运行时行为和开发验证时不一致；「在条目工作区开发、回 dev 验证」的两类环境可能给出不同结果。
+- **延后升级的前提已消失，不一致会被发布检查点名**：REQ-20261224-001 延后升级的前提（插件未发布）不再成立；REQ-20261226-004 / REQ-20261226-005 正在登记「依赖库为本地调试目录时核对版本与声明一致」的检查，当前的不一致状态会被持续看到。
+- **已合入的能力无法兑现**：REQ-20261215-007 已把全部存量用例整改为四要素注释并合入 dev，其用例组设计为「升级依赖即开启逐项检查」——依赖锁在 1.3.0 时该检查未生效，整改成果处于「待兑现」状态；1.4.0 的其余新守护（浮动版本范围拦截等）同样无法在本仓生效。
+
+## 规格
+
+执行口径：按 `package.json`「//」登记键「升级依赖版本」一节的五步执行，发布顺序约束（litenvi-node → atb-eslint-plugin → agent-team-board）不变。本单不涉及公共接口（`arch/stack-public-api.json` 清单）的增删改；不创建 licenses.md（两个包是自家生态库，不是引入第三方开源库；以往升级条目 REQ-20261214-014、REQ-20261217-001 均未创建）。验证一律使用 npm 版 1.4.0（条目工作区经 `npm ci` / `npm install <包名>@1.4.0 --save-exact` 安装），不得回退到本地调试链接。
+
+### 正常流程
+
+- **SPEC-01 清单声明升级**：前置为本仓 dev 检出的条目工作区、清单两条生态依赖当前为 1.3.0。执行 `npm install litenvi-node@1.4.0 --save-exact` 与 `npm install atb-eslint-plugin@1.4.0 --save-exact`（先 `npm view` 核对版本已发布；不得只手改清单再跑裸 `npm install`——平级目录包版本号与清单相同时裸安装会保留本地链接）后，`package.json` 的 `dependencies.litenvi-node` 与 `devDependencies.atb-eslint-plugin` 都精确等于 `1.4.0`：纯 x.y.z，不带 `^`、`~`、`latest`，不是 `file:` / `link:` 写法。验收条件：读真实清单断言两条声明逐字为 `1.4.0`（SC-01）。
+- **SPEC-02 登记键同步**：`package.json` 顶层「//」登记键仍是合法 JSON 里的字符串（换行转义 `\n` 完好），「当前写法登记」两行改为 `devDependencies.atb-eslint-plugin=1.4.0` 与 `dependencies.litenvi-node=1.4.0`，与真实依赖分组逐字相同——只改登记不改清单、或只改清单不改登记都不合格。验收条件：读真实清单与登记键逐字核对（SC-02）；登记与真实不一致时既有守护「清单登记与真实依赖字段保持一致」报红。
+- **SPEC-03 锁文件一致且无本地链接残留**：`package-lock.json` 中 `packages[""]` 的两条生态依赖声明与 `package.json` 逐字一致（1.4.0）；顶层 `node_modules/litenvi-node`、`node_modules/atb-eslint-plugin` 条目版本为 1.4.0 且不是 link 条目、`resolved` 指向注册表；`packages` 里没有以 `../` 开头的键、没有 `link: true` 的条目；插件自带的嵌套 `node_modules/atb-eslint-plugin/node_modules/litenvi-node` 1.2.0 保留，不算残留。验收条件：读真实锁文件与清单互证（SC-03）。
+- **SPEC-04 全新目录 npm 还原**：在全新目录对本仓执行 `npm ci` 能成功，装上的两个包是 npm 上的 1.4.0（普通目录，不是链接；核对方法：`ls -ld node_modules/<包名>` 显示普通目录而非 `->` 链接）。此条由开发阶段在真实环境执行并留痕，不写自动用例（理由见 SC-04 豁免说明）。
+- **SPEC-05 冻结版本的既有用例随升级修订**：`scripts/tests/config/package.test.mjs` 里冻结 1.3.0 的断言随升级同步修订为 1.4.0——`REGISTERED_VERSION` 常量（被「清单生态依赖只写 npm 精确正式版本」「锁文件没有本地链接残留且与清单一致」「清单登记键含五部分约定内容」三个用例引用）与 REQ-20261217-001 SPEC-01 用例的字面断言（`devDependencies.atb-eslint-plugin` 与登记键行）都改为 1.4.0，断言不删弱；修订后这四个用例在清单升级合入前红灯、合入后转绿。
+
+### 异常流程
+
+- **SPEC-06 升级后依赖写法守护持续生效**：升级到 1.4.0 后，清单生态依赖的写法约束不变且增强——①写法仍只允许 npm 精确正式版本：`^` / `~` 浮动范围被 1.4.0 工厂默认接线的 `package-json/restrict-dependency-ranges`（pin）以 error 拦下（1.3.0 无此接线，升级后生效），`latest` 等 dist-tag 仍由 `atb/no-loose-dependency-specs` 报告，`file:` / `link:` 本地写法被既有守护拒绝合并（清单生态依赖只写 npm 精确正式版本）；②锁形态守护持续：锁内残留本地链接、清单与锁不一致会被既有用例报红（锁文件没有本地链接残留且与清单一致、SC-04 生态依赖锁形态与清单写法一致），登记过期会被「清单登记与真实依赖字段保持一致」报红。①是本单新增行为，以生效配置接线断言与浮动范围探针验证（SC-06）；②由既有用例承接，升级合入后须全部继续通过。
+
+### 界面设计
+
+不涉及界面改动。
+
+#### 界面展示
+
+不涉及界面改动：本单全部改动位于 `package.json`、`package-lock.json` 与两份 config 分区测试文件（`scripts/tests/config/package.test.mjs`、`scripts/tests/config/eslint.config.test.mjs`），不触碰 `scripts/web` 页面源码与 CLI 交互，无布局、控件、交互行为或状态反馈变化，故不提供 ui-demo.html 演示页。
+
 ## 验收标准
 
-- [ ] `package.json` 里 `dependencies.litenvi-node` 与 `devDependencies.atb-eslint-plugin` 都是精确写法 `1.4.0`（不带 `^`、`~`、`latest`，不是 `file:` / `link:`）。
-- [ ] `package.json`「//」登记键的「当前写法登记」两行与真实依赖分组逐字相同：`dependencies.litenvi-node=1.4.0`、`devDependencies.atb-eslint-plugin=1.4.0`，且该键仍是合法 JSON 里的字符串。
-- [ ] `package-lock.json`：`packages` 里没有以 `../` 开头的键、没有 `link: true` 的条目；`packages[""]` 里的两条依赖声明与 `package.json` 一致；顶层两个包都是 1.4.0。
-- [ ] 在全新目录执行 `npm ci` 能成功，装上的两个包是 npm 上的 1.4.0（普通目录，不是链接）。
-- [ ] `scripts/tests/config/package.test.mjs` 里冻结版本的断言已随升级修订，用例通过，断言没有被删弱。
-- [ ] 上面列的另外 5 个出现 1.3.0 的测试文件已逐个反查并在用例文档里写明结论：不受影响的给出依据，受影响的已修订。
+- [ ] `package.json` 里 `dependencies.litenvi-node` 与 `devDependencies.atb-eslint-plugin` 都是精确写法 `1.4.0`（不带 `^`、`~`、`latest`，不是 `file:` / `link:`）。（SPEC-01）
+- [ ] `package.json`「//」登记键的「当前写法登记」两行与真实依赖分组逐字相同：`dependencies.litenvi-node=1.4.0`、`devDependencies.atb-eslint-plugin=1.4.0`，且该键仍是合法 JSON 里的字符串。（SPEC-02）
+- [ ] `package-lock.json`：`packages` 里没有以 `../` 开头的键、没有 `link: true` 的条目；`packages[""]` 里的两条依赖声明与 `package.json` 一致；顶层两个包都是 1.4.0（插件自带嵌套 litenvi-node 1.2.0 保留，不算残留）。（SPEC-03）
+- [ ] 在全新目录执行 `npm ci` 能成功，装上的两个包是 npm 上的 1.4.0（普通目录，不是链接）。（SPEC-04，开发阶段真实执行留痕）
+- [ ] `scripts/tests/config/package.test.mjs` 里冻结版本的断言已随升级修订，用例通过，断言没有被删弱。（SPEC-05）
+- [ ] 上面列的另外 5 个出现 1.3.0 的测试文件已逐个反查并在用例文档里写明结论：不受影响的给出依据，受影响的已修订。（结论见 test-cases.md 影响表：5 个均为用例自带夹具数据，不受影响；另 6 个出现 1.3.0 的文件已一并反查）
 - [ ] `npm run lint` 0 错误 0 警告；本单关联用例全部通过，结果来自 npm 版 1.4.0 而不是本地调试目录。
-- [ ] 1.4.0 相对 1.3.0 的变化已核对并写进本单文档，本仓需要跟着调整的地方已处理或写明不调整的依据。
+- [ ] 1.4.0 相对 1.3.0 的变化已核对并写进本单文档，本仓需要跟着调整的地方已处理或写明不调整的依据。（结论见「背景」节：litenvi-node 无破坏性变化、插件 1.4.0 预演 lint 全绿，本仓代码与 lint 接线均无需调整）
 - [ ] `package.json` 与 `package-lock.json` 的改动一起提交，提交主题带本单编号。
