@@ -36,8 +36,8 @@ ok 4 - SC-04 固化清单缺失时按版本记录自带清单排除
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-26T01:46:55.691Z · /Users/adichou/Documents/src/agent-team-board · 931b94389d243f728c23f22a210e29e061c001b8 · `npm run lint` · 通过（退出码 0）
-- 2026-12-26T01:48:53.310Z · /Users/adichou/Documents/src/agent-team-board · 931b94389d243f728c23f22a210e29e061c001b8 · `node --test --test-name-pattern ^(?:SC-01 已发布固化清单里的已合入条目不进新版本范围且创建成功|SC-02 固化清单里已合入与已完成的条目都不进新版本范围|SC-03 未发布计划的范围装配同样排除已发布固化条目|SC-04 固化清单缺失时按版本记录自带清单排除)$ scripts/tests/ui/build/release-scope-released-bug-20261226-001.test.mjs` · 通过（退出码 0）
+- 2026-12-26T01:49:50.750Z · /Users/adichou/Documents/src/agent-team-board · acdc8fe9a0d98ea90a6a5e82d0161c17a798e0fe · `npm run lint` · 通过（退出码 0）
+- 2026-12-26T01:51:46.641Z · /Users/adichou/Documents/src/agent-team-board · acdc8fe9a0d98ea90a6a5e82d0161c17a798e0fe · `node --test --test-name-pattern ^(?:SC-01 已发布固化清单里的已合入条目不进新版本范围且创建成功|SC-02 固化清单里已合入与已完成的条目都不进新版本范围|SC-03 未发布计划的范围装配同样排除已发布固化条目|SC-04 固化清单缺失时按版本记录自带清单排除)$ scripts/tests/ui/build/release-scope-released-bug-20261226-001.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 已发布固化清单里的已合入条目不进新版本范围且创建成功
@@ -46,7 +46,5 @@ ok 3 - SC-03 未发布计划的范围装配同样排除已发布固化条目
 ok 4 - SC-04 固化清单缺失时按版本记录自带清单排除
 ````
 
-
-已合回，代码检视失败：复验期间 dev 已前进（本次选定 931b94389d243f728c23f22a210e29e061c001b8，现为 ea8972a8b61691387dee633153173f148a1dc360），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261226-001/1798248188708-7ca0d1f9`。
