@@ -1258,13 +1258,13 @@ test('REQ-20261217-001 SC-05 未登记调试全局被拒绝且登记入口放行
   const allowedMessages = allowed[0].messages.filter(message => message.ruleId === 'atb/no-unregistered-browser-global-export');
   assert.deepEqual(allowedMessages, [], '登记入口 scripts/web/diff-view.js:ATBDiffView 在登记文件内应放行');
 });
-// ---------- REQ-20261215-007：测试注释四要素逐项检查开启与存量整改（本轮新行为，当前红灯） ----------
+// ---------- REQ-20261215-007：测试注释四要素逐项检查开启与存量整改（依赖升级后已开启） ----------
 // atb-eslint-plugin 已在插件仓库合入四要素逐项检查（插件 REQ-20261215-005，2026-12-21 合入 dev）：
 // no-missing-test-comment 对每个测试用例的紧邻注释逐项核对「场景：」「输入：」「预期：」，接线
-// 选项随升级新增 referencesDir。本仓依赖仍锁不含该检查的 1.3.0——升级依赖即开启检查（SPEC-03），
-// 开启后按规则输出整改存量（SPEC-01 / SPEC-04）。SC-01 / SC-02 用探针夹具断言规则行为，升级前
-// 零诊断 → 红灯；SC-03 按同语义镜像扫描受影响文件清单，存量整改完成前缺项 → 红灯。基线数据
-// （2026-12-22：522 个测试文件 2498 例，四要素缺项并集 860 例 / 194 文件）见条目 test-cases.md。
+// 选项随升级新增 referencesDir。本仓依赖升级到 1.4.0（REQ-20261226-006）即开启检查（SPEC-03）；
+// 升级前依赖锁在不含该检查的 1.3.0，当时 SC-01 / SC-02 探针零诊断 → 红灯，升级合入后转绿。
+// SC-03 按同语义镜像扫描受影响文件清单，存量整改（REQ-20261215-007，已合入 dev）后零缺项。
+// 基线数据（2026-12-22：522 个测试文件 2498 例，四要素缺项并集 860 例 / 194 文件）见条目 test-cases.md。
 
 // 私有：SC-01 / SC-02 探针的 lint 薄封装——经 ESLint 官方入口按仓库真实配置检查（与 npm run lint
 // 同一引擎、同一配置）。探针是字符串夹具（lint 输入数据），不落盘、不在本文件真实执行。
@@ -1518,9 +1518,9 @@ const f_AFFECTED_FILES = [
 /** 场景：SC-01 缺「输入」「预期」标注的用例被四要素检查报错——依赖升级开启检查后（SPEC-03），
  * 方法级注释只有「场景」与「单号」的探针测试文件应得到 error 级 missingElements 且点名缺失项。
  * 输入：探针测试文件（字符串夹具，不落盘、不真实执行），方法级注释只有「场景：」与「单号：」。
- * 预期：缺项探针得到至少一条 atb/no-missing-test-comment 诊断（当前依赖 1.3.0 无逐项检查、
- *       零诊断 → 红灯），诊断为 error 级且消息点名「输入」与「预期」缺项；根配置以 error 接线
- *       该规则（配置读取证据）。
+ * 预期：缺项探针得到至少一条 atb/no-missing-test-comment 诊断（依赖 1.3.0 时无逐项检查、零诊断
+ *       → 红灯；1.4.0 起逐项检查生效——REQ-20261226-006 升级合入后转绿），诊断为 error 级且消息
+ *       点名「输入」与「预期」缺项；根配置以 error 接线该规则（配置读取证据）。
  * 单号：REQ-20261215-007 */
 test('REQ-20261215-007 SC-01 缺输入预期标注被四要素规则报错', async function test_SC_01_缺输入预期标注被四要素规则报错() {
   // 输入：方法级注释缺「输入」「预期」的探针测试文件
@@ -1534,7 +1534,7 @@ test('REQ-20261215-007 SC-01 缺输入预期标注被四要素规则报错', asy
     '',
   ].join('\n'));
   const hits = row.messages.filter(message => message.ruleId === 'atb/no-missing-test-comment');
-  // 预期 1：缺项探针得到至少一条诊断（当前规则无逐项检查零诊断，红灯）
+  // 预期 1：缺项探针得到至少一条诊断（依赖 1.3.0 时规则无逐项检查零诊断；1.4.0 起转绿）
   assert.ok(hits.length >= 1, `缺「输入」「预期」标注的用例应被四要素检查报错（实际诊断：${JSON.stringify(row.messages.map(message => `${message.ruleId}:${message.line} ${message.message}`))}）`);
   // 预期 2：error 级且消息点名「输入」与「预期」缺项
   assert.ok(hits.some(message => message.severity === 2 && message.message.includes('输入') && message.message.includes('预期')),
@@ -1548,7 +1548,8 @@ test('REQ-20261215-007 SC-01 缺输入预期标注被四要素规则报错', asy
  * 输入：两份探针测试文件（字符串夹具）——齐备探针四要素各占一行；体标注探针方法级注释只有
  *       「场景」与「单号」、用例体内写「// 输入：」与「// 预期 1：」行注释。
  * 预期：齐备探针零 atb/no-missing-test-comment 诊断；体标注探针得到 error 级诊断并点名
- *       「输入」「预期」（当前依赖无逐项检查零诊断 → 红灯）；根配置以 error 接线该规则。
+ *       「输入」「预期」（依赖 1.3.0 时无逐项检查零诊断 → 红灯，1.4.0 起转绿）；根配置以
+ *       error 接线该规则。
  * 单号：REQ-20261215-007 */
 test('REQ-20261215-007 SC-02 四要素齐备不报且用例体标注不能顶替', async function test_SC_02_四要素齐备不报且用例体标注不能顶替() {
   // 输入：齐备探针（基线）与体标注探针
@@ -1703,4 +1704,36 @@ test('BUG-20261222-002 SC-01 清单一致性接线块未纳入自有追加豁免
   const factoryOutput = f_jsonSafeProjection(createFactoryConfig({ ...f_FACTORY_OPTIONS }));
   // 预期 1：投影后深度一致（当前多出清单一致性接线块，红灯）
   assert.deepEqual(rest, factoryOutput, '移除既有四类自有追加后（函数剥离投影）应与工厂产出完全一致；当前 REQ-20261221-005 的清单一致性接线块未纳入豁免集合');
+});
+
+// REQ-20261226-006 升级依赖到 1.4.0 后的清单版本范围政策守护：atb-eslint-plugin 1.4.0 起工厂
+// 在清单块以 error 接线第三方规则 package-json/restrict-dependency-ranges（pin）——registry
+// 来源依赖写 ^ / ~ 浮动范围即报错（精确版本与本地 file:/link: 来源照常放行），dist-tag 仍由
+// atb/no-loose-dependency-specs 报告。1.3.0 无此接线：本用例在依赖升级合入前红灯，合入后转绿。
+
+/** 场景：清单浮动版本范围被生效配置拦截（REQ-20261226-006 SPEC-06）——依赖升级 1.4.0 后
+ * 工厂默认在清单块以 error 接线 package-json/restrict-dependency-ranges（pin）。
+ * 输入：【文件】仓库 eslint.config.mjs 的真实生效配置；浮动范围（^1.3.0）与精确版本（1.3.0）
+ *       两份清单探针（字符串夹具，不落盘，经真实引擎按仓库配置检查）。
+ * 预期：生效配置以 error 接线该规则；浮动范围探针得到 restrict-dependency-ranges 诊断；
+ *       精确版本探针零该规则诊断（精确写法不受拦）。
+ * 单号：REQ-20261226-006
+ */
+test('SC-06 清单浮动版本范围被生效配置拦截', async function testFloatingDependencyRangeRejectedByEffectiveConfig() {
+  // 配置读取证据：仓库真实生效配置以 error 接线清单范围政策规则
+  assert.ok(config.some(block => block.rules?.['package-json/restrict-dependency-ranges']?.[0] === 'error'),
+    '生效配置应以 error 接线 package-json/restrict-dependency-ranges（atb-eslint-plugin 1.4.0 工厂默认接线，REQ-20261226-006 SPEC-06）');
+  // 输入：浮动范围与精确版本两份清单探针（真实引擎按仓库配置检查）
+  const eslint = new ESLint({ cwd: f_REPO });
+  const probePath = path.join(f_REPO, 'package.json');
+  const floating = `${JSON.stringify({ name: 'range-probe', version: '1.0.0', dependencies: { 'sample-pkg': '^1.3.0' } }, null, 2)}\n`;
+  const floatingRow = (await eslint.lintText(floating, { filePath: probePath }))[0];
+  const floatingHits = floatingRow.messages.filter(message => message.ruleId === 'package-json/restrict-dependency-ranges');
+  // 预期 1：浮动范围 ^1.3.0 被拦下至少一次
+  assert.ok(floatingHits.length >= 1, `清单写 ^ 浮动范围应被 restrict-dependency-ranges 拦下（实际诊断：${JSON.stringify(floatingRow.messages.map(message => `${message.ruleId}:${message.message}`))}）`);
+  const exact = `${JSON.stringify({ name: 'range-probe', version: '1.0.0', dependencies: { 'sample-pkg': '1.3.0' } }, null, 2)}\n`;
+  const exactRow = (await eslint.lintText(exact, { filePath: probePath }))[0];
+  const exactHits = exactRow.messages.filter(message => message.ruleId === 'package-json/restrict-dependency-ranges');
+  // 预期 2：精确版本基线零该规则诊断（放行精确写法）
+  assert.deepEqual(exactHits, [], `精确版本写法不应被 restrict-dependency-ranges 拦下（实际诊断：${JSON.stringify(exactHits.map(message => message.message))}）`);
 });
