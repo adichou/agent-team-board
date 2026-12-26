@@ -34,8 +34,10 @@ ok 4 - SC-04 固化清单缺失时按版本记录自带清单排除
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
 关联用例尚未运行。
+
+已合回，复验未完成：复验期间 dev 已前进（本次选定 e57cc59331d96edb9ea7c97307c11ab2a8f0d94f，现为 b631324d12bdcd1bc8aa1e238d07cd84a17c10e0），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261226-001/1798248188708-7ca0d1f9`。
