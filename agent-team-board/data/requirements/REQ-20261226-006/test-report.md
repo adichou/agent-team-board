@@ -41,8 +41,23 @@ ok 1 - SC-06 清单浮动版本范围被生效配置拦截
 
 ## 合回后复验
 
-依赖安装尚未运行。
+- 2026-12-26T16:19:06.354Z · /Users/adichou/Documents/src/agent-team-board · e26d170dbd8f5ba34aa7c76f50ae98d721799ff2 · `npm install` · 通过（退出码 0）
 
-关联用例尚未运行。
+- 2026-12-26T16:19:07.705Z · /Users/adichou/Documents/src/agent-team-board · e26d170dbd8f5ba34aa7c76f50ae98d721799ff2 · `node --test --test-name-pattern ^(?:SC-01 清单两条生态依赖升级到 1\.4\.0 精确写法|SC-02 登记键当前写法登记两行同步为 1\.4\.0|SC-03 锁文件生态依赖条目升级到 1\.4\.0 且无本地链接残留|清单生态依赖只写 npm 精确正式版本|REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plugin 版本)$ scripts/tests/config/package.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - 清单生态依赖只写 npm 精确正式版本
+ok 2 - REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plugin 版本
+ok 3 - SC-01 清单两条生态依赖升级到 1.4.0 精确写法
+ok 4 - SC-02 登记键当前写法登记两行同步为 1.4.0
+ok 5 - SC-03 锁文件生态依赖条目升级到 1.4.0 且无本地链接残留
+````
+
+- 2026-12-26T16:19:22.666Z · /Users/adichou/Documents/src/agent-team-board · e26d170dbd8f5ba34aa7c76f50ae98d721799ff2 · `node --test --test-name-pattern ^(?:SC-06 清单浮动版本范围被生效配置拦截)$ scripts/tests/config/eslint.config.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-06 清单浮动版本范围被生效配置拦截
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/REQ-20261226-006/1798301413298-256e7210`。
