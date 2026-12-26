@@ -32,6 +32,7 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 import { CronExpressionParser } from 'cron-parser';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
+import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { setTimeout, clearTimeout, Date } from 'litenvi-node/lite-timer.mjs';
 // TAP 失败解析下沉到叶子模块 tap-parse.mjs（发版侧 main 全量测试与开发合回后全量测试共用同一
 // 实现；batch.mjs 侧要引用解析器而 cron-tasks 静态依赖 core、core 又静态依赖 batch，直接引用
@@ -1149,10 +1150,14 @@ function f_rerunRunnerOf(projectRoot, file) {
 // 整组投递 SIGKILL——`node --test` 再拉起的下层测试执行进程一并结束，不留孤儿；与确认测试执行器
 //（scripts/lib/confirm-store.mjs f_spawnTestRun 的 killGroup）同构。整组投递失败（ESRCH 等竞态，
 // 进程可能已自行退出）回退直接终止；Windows 无独立进程组，直接终止。
+// 整组投递经进程门面（liteProcess）发出，不直接用真机 process.kill（BUG-20261226-002）：子进程本身
+// 经门面拉起，信号也必须落在同一个进程面。此前裸投递会旁路到运行本进程的真机——装配了内存世界的
+// 用例里子进程 PID 是虚拟编号，真机上恰好有同号进程组时就会误结束真实进程，且因未抛错不再回退去
+// 结束虚拟子进程。门面未装配时原样转发真机 process.kill，真机语义不变。
 function f_killCronChild(child) {
   try {
     if (process.platform === 'win32') child.kill('SIGKILL');
-    else process.kill(-child.pid, 'SIGKILL');
+    else liteProcess.kill(-child.pid, 'SIGKILL');
   } catch {
     try {
       child.kill('SIGKILL');
