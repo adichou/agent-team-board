@@ -32,8 +32,17 @@ ok 2 - SC-02 工作区布局下 serve 夹具依赖链接应命中真实依赖
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-27T07:42:01.529Z · /Users/adichou/Documents/src/agent-team-board · 63e8dc12617c0554ae75a335374d918a22dbe1cc · `npm run lint` · 通过（退出码 0）
+- 2026-12-27T07:44:34.665Z · /Users/adichou/Documents/src/agent-team-board · 63e8dc12617c0554ae75a335374d918a22dbe1cc · `node --test --test-name-pattern ^(?:SC-02 工作区布局下 serve 夹具依赖链接应命中真实依赖|SC-01 测试夹具不再以仓库根常量拼接 node_modules 链进假世界)$ scripts/tests/config/atb-refine-ext-bug-20261227-005.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 测试夹具不再以仓库根常量拼接 node_modules 链进假世界
+ok 2 - SC-02 工作区布局下 serve 夹具依赖链接应命中真实依赖
+````
+
+
+已合回，代码检视失败：复验期间 dev 已前进（本次选定 63e8dc12617c0554ae75a335374d918a22dbe1cc，现为 43f623185a6e70b33cf04e93f4c5da7da82eb3d6），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261227-005/1798355976137-771979bf`。
