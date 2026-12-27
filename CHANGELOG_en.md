@@ -4,7 +4,7 @@
 
 ## 2.0.3 Release Hardening and Settings Consolidation
 
-This release addresses real-world issues found after 2.0.2: the npm upload is handed back to the terminal, the manifest diff and code review share one set of path categories, and changes to files that could be quietly loosened now require human confirmation before they merge back. A total of 25 requirements and 71 bug fixes were merged.
+This release addresses real-world issues found after 2.0.2: the npm upload is handed back to the terminal, the manifest diff and code review share one set of path categories, and changes to files that could be quietly loosened now require human confirmation before they merge back. A total of 26 requirements and 71 bug fixes were merged.
 
 ### Release
 
