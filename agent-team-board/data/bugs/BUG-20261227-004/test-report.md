@@ -33,8 +33,15 @@ ok 3 - SC-03 测试约定写明夹具依赖定位须经 i_dependencyRoot
 
 ## 合回后复验
 
-依赖安装尚未运行。
+依赖清单和锁文件无变更，无需安装。
 
-关联用例尚未运行。
+- 2026-12-27T05:44:28.514Z · /Users/adichou/Documents/src/agent-team-board · 9b94b7c83733c0ac63f9d0c4d99be95eb9548400 · `node --test --test-name-pattern ^(?:SC-01 工作区布局下夹具依赖定位应解析到 eslint|SC-02 测试夹具不再相对定位仓库 node_modules|SC-03 测试约定写明夹具依赖定位须经 i_dependencyRoot)$ scripts/tests/config/atb-refine-ext-bug-20261227-004.test.mjs` · 通过（退出码 0）
+
+````text
+ok 1 - SC-01 工作区布局下夹具依赖定位应解析到 eslint
+ok 2 - SC-02 测试夹具不再相对定位仓库 node_modules
+ok 3 - SC-03 测试约定写明夹具依赖定位须经 i_dependencyRoot
+````
+
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261227-004/1798350118968-3e9425db`。
