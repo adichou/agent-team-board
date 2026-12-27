@@ -17,12 +17,12 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-refine-pending-gate-')));
 const f_SOURCE_ROOT = `${f_ROOT}/scripts`;
 fs.mkdirSync(`${f_SOURCE_ROOT}/tests/bin/tasks`, { recursive: true });
-fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), `${f_ROOT}/node_modules`, 'dir');
+fs.symlinkSync(i_dependencyRoot(), `${f_ROOT}/node_modules`, 'dir');
 after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'REQ-20261008-001';

@@ -13,6 +13,7 @@ import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_boardData, i_item, i_itemDirectory, i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_drawerAct, i_lane, i_openItem, i_SEL } from '../../lib/req-selectors.mjs';
+import { i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-analysis-test-result-')));
 const f_REPO = new URL('../../../../', import.meta.url);
@@ -31,8 +32,9 @@ const f_CONFIG = fs.readFileSync(fileURLToPath(new URL('eslint.config.mjs', f_RE
 // （?project= 深链过模式闸门返回 400），不覆写则页面停在无项目空态、需求档位筛选条不渲染。
 const f_MANIFEST = JSON.stringify({ ...JSON.parse(fs.readFileSync(fileURLToPath(new URL('package.json', f_REPO)), 'utf8')), name: 'ledger-sample', bin: { atb: 'scripts/atb.mjs' } }, null, 2) + '\n';
 
-// require.resolve 使用原生模块解析，临时项目只把依赖链接留在真实磁盘。
-fs.symlinkSync(fileURLToPath(new URL('node_modules', f_REPO)), path.join(f_ROOT, 'node_modules'), 'dir');
+// require.resolve 使用原生模块解析，临时项目只把依赖链接留在真实磁盘；链接目标经共享助手
+// i_dependencyRoot() 定位仓库依赖（与运行布局无关——BUG-20261227-004），不再从仓库根常量再取。
+fs.symlinkSync(i_dependencyRoot(), path.join(f_ROOT, 'node_modules'), 'dir');
 after(() => {
   fs.t_unmock();
   fs.rmSync(f_ROOT, { recursive: true, force: true });

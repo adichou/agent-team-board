@@ -26,7 +26,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_ID = 'BUG-20261222-010';
@@ -254,7 +254,7 @@ function f_seedWorld(t, projectFiles) {
   fs.t_unmock();
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-pbxproj-litenvi-')));
   const f_ROOT = path.join(f_TEMP, 'project');
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   const f_DOC = `${f_BOARD}/data/bugs/${f_ID}`;
   t.after(() => {

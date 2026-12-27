@@ -14,6 +14,7 @@ import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_clipboard, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
 import { i_openItem, i_SEL, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
+import { i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
 const f_RULE_FIXTURE_FILE = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
@@ -126,9 +127,11 @@ function f_seedFixture(filesystem) {
 }
 
 // REQ-20261116-002 SC-CASES-TAB-07 真实归属装配：真实临时项目承载可被原生加载器执行的
-// 夹具（受检项目数据仍在夹具内的内存卷）；node_modules 逐包软链镜像真实仓库（按 realpath，
-// 各包自身依赖回到真实仓库解析），覆盖率命令经 lite-cmd-node 真实执行；真实仓库根经
-// BroadcastChannel 输入通道提供给夹具（临时项目无根文档，按位置推不出）。磁盘操作经
+// 夹具（受检项目数据仍在夹具内的内存卷）；node_modules 逐包软链镜像仓库依赖实际所在的那份
+//（镜像源经共享助手 i_dependencyRoot() 定位，与运行布局无关——BUG-20261227-004；按 realpath，
+// 各包自身依赖回到真实依赖解析），覆盖率命令经 lite-cmd-node 真实执行；真实仓库根经
+// BroadcastChannel 输入通道提供给夹具（临时项目无根文档，按位置推不出；夹具只从仓库根读
+// eslint.config.mjs，其自身依赖沿父目录解析，两种布局都能命中）。磁盘操作经
 // lite-fs 门面（模块加载时尚未 mock，原生透传）。
 const f_ATTR_ROOT = liteFs.realpathSync(liteFs.mkdirSync(path.join(os.tmpdir(), `atb-coverage-attr-${crypto.randomUUID()}`), { recursive: true }));
 const f_ATTR_SOURCE_DIRECTORY = path.join(f_ATTR_ROOT, 'scripts/tests');
@@ -136,9 +139,9 @@ liteFs.mkdirSync(path.join(f_ATTR_SOURCE_DIRECTORY, 'requirements/fixtures'), { 
 liteFs.copyFileSync(fileURLToPath(new URL('../../lib/fixtures/coverage-rule-attribution.fixture.mjs', import.meta.url)), path.join(f_ATTR_ROOT, f_RULE_FIXTURE_FILE));
 const f_REPOSITORY_ROOT = liteFs.realpathSync(fileURLToPath(new URL('../../../../', import.meta.url)));
 liteFs.mkdirSync(path.join(f_ATTR_ROOT, 'node_modules'), { recursive: true });
-for (const pkg of liteFs.readdirSync(path.join(f_REPOSITORY_ROOT, 'node_modules'), { withFileTypes: true })) {
+for (const pkg of liteFs.readdirSync(i_dependencyRoot(), { withFileTypes: true })) {
   if (pkg.name === '.bin') continue;
-  liteFs.symlinkSync(liteFs.realpathSync(path.join(f_REPOSITORY_ROOT, 'node_modules', pkg.name)),
+  liteFs.symlinkSync(liteFs.realpathSync(path.join(i_dependencyRoot(), pkg.name)),
     path.join(f_ATTR_ROOT, 'node_modules', pkg.name));
 }
 const f_attrInputs = new BroadcastChannel(`atb-case-inputs:${f_ATTR_ROOT}`);

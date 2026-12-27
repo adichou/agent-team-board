@@ -25,7 +25,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 // 世界内种子条目（被验证 Swift 项目里登记的需求），与本单条目无关；用例注释单号为本单编号。
@@ -164,7 +164,7 @@ function f_filterArgsOf(calls) {
 async function f_refineWorld(t, { packageSwift, seedFiles, settings, refs, filter }) {
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-xcode-target-')));
   const f_ROOT = path.join(f_TEMP, 'project');
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   const f_DOC = `${f_BOARD}/data/requirements/${f_SEED_ID}`;
   t.after(() => {

@@ -21,7 +21,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：两个假世界的内存卷根（真盘临时目录只借路径，数据全部落卷，结束时清理）。
 const f_TEMP_D = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-badref-msg-report-')));
@@ -29,8 +29,8 @@ const f_TEMP_R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-badr
 const f_ROOT_D = path.join(f_TEMP_D, 'project');
 const f_ROOT_R = path.join(f_TEMP_R, 'project');
 // Node 的真实依赖解析同时服务内存项目和与其同级的条目工作区。
-fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP_D, 'node_modules'), 'dir');
-fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP_R, 'node_modules'), 'dir');
+fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP_D, 'node_modules'), 'dir');
+fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP_R, 'node_modules'), 'dir');
 after(() => {
   fs.t_unmock();
   fs.rmSync(f_TEMP_D, { recursive: true, force: true });
