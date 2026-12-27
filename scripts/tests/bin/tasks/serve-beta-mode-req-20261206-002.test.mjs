@@ -28,7 +28,7 @@ import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
 // REQ-20261211-001 的虚拟时钟驱动等待已由 REQ-20261217-008 修订：冻结时钟下的 serve 装配用共享
 // 「解冻 → 真实时钟等待 → 重冻结」窗口（i_runServeOnRealClock），拨动驱动与守护竞赛退役。
 import { i_mockServeClock, i_runServeOnRealClock } from '../../lib/serve-clock.mjs';
-import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/守护子进程，os 供 bin/atb
 // Shell 包装器的 sh 解释执行。
@@ -53,7 +53,7 @@ const f_CMD_PREFIX = '/mock/cmdstart-prefix'; // 安装形态源码根的全局�
   liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'server.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'server.mjs'));
   liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'lib'), path.join(f_CMDSTART_PKG, 'scripts', 'lib'));
   liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'web'), path.join(f_CMDSTART_PKG, 'scripts', 'web'));
-  liteFs.symlinkSync(path.join(f_REPO, 'node_modules'), path.join(f_CMDSTART_PKG, 'node_modules'));
+  liteFs.symlinkSync(i_dependencyRoot(), path.join(f_CMDSTART_PKG, 'node_modules'));
 }
 
 // 文件级 mock 世界：真实仓库、litenvi 库、安装形态源码根与钩子夹具根走真实盘，业务数据全落内存卷。
