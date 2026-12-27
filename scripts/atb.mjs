@@ -642,12 +642,15 @@ async function f_main() {
       process.exitCode = registration.kind === 'blocked' ? 1 : 0;
       // REQ-20261201-003 SPEC-06：登记检查没拦下时，试运行同样列出规格映射问题——按工作区当前文档
       // 核对（不提交），原因行与随后正式上报列出的相同；登记检查先不通过时不进入映射核对。
-      if (registration.kind !== 'blocked') {
+      // BUG-20261227-003：因坏引用块拦下时同样列出映射问题——BUG-20261226-004 的写法前置拦截
+      // 不吞掉 REQ-20260916-008 的规格编号、「登记内容不可解析」与豁免形态反馈；映射本就通过或
+      // 无编号规格时不叠加输出，「未登记开发新增用例」的拦下维持现状。
+      if (registration.kind !== 'blocked' || registration.badRefs) {
         const mapping = await i_checkReportSpecMapping({ dataDir, itemId: pos[0], dryRun: true });
         if (mapping.kind === 'blocked') {
           console.log(`✗ ${mapping.lines.join('\n')}`);
           process.exitCode = 1;
-        } else {
+        } else if (registration.kind !== 'blocked') {
           f_printSpecMapping(mapping);
         }
       }
@@ -657,7 +660,17 @@ async function f_main() {
     if (confirmed.kind === 'blocked') f_die(confirmed.lines.join('\n'));
     if (confirmed.kind === 'unverified') console.log(confirmed.lines[0]);
     else if (confirmed.kind === 'pass') console.log(`✓ ${confirmed.lines[0]}`);
-    if (registration.kind === 'blocked') f_die(registration.lines.join('\n'));
+    if (registration.kind === 'blocked') {
+      // BUG-20261227-003：坏引用块拦下时并排给出同一份文档的规格映射判定（只读核对，不提交、
+      // 不写报告、不改状态、不动认领锁）——REQ-20260916-008 的规格编号、「登记内容不可解析」
+      // 与豁免标准形态不因 BUG-20261226-004 的写法前置拦截丢失；映射未拦下或无编号规格时不
+      // 叠加，「未登记开发新增用例」的拦下维持现状（先登记问题、不做映射核对）。
+      if (registration.badRefs) {
+        const mapping = await i_checkReportSpecMapping({ dataDir, itemId: pos[0], dryRun: true });
+        if (mapping.kind === 'blocked') f_die([...registration.lines, ...mapping.lines].join('\n'));
+      }
+      f_die(registration.lines.join('\n'));
+    }
     if (registration.kind === 'unverified') console.log(registration.lines[0]);
     else if (registration.kind === 'pass') console.log(`✓ ${registration.lines[0]}`);
     // REQ-20261201-003 SPEC-01～03：用例登记检查之后核对规格映射（带工作区的条目先把本轮条目文档提交

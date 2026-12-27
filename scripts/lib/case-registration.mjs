@@ -252,7 +252,10 @@ function f_casesOfPath(rel, source) {
 //                 SPEC-06 无基线口径附条目专属测试文件里的未登记用例清单；
 //   · pass        检查通过（开发新增用例均已登记，或没有开发新增用例）；
 //   · blocked     有未登记的开发新增用例，或用例文档里有写法不合规的引用块（BUG-20261226-004，
-//                 与基线无关、先于新增用例比对检查），上报/回执应拦下，lines 为逐条清单与处理办法。
+//                 与基线无关、先于新增用例比对检查），上报/回执应拦下，lines 为逐条清单与处理办法；
+//                 因坏引用块拦下时另带 badRefs: true——调用方据此并排给出同一份文档的规格映射
+//                 判定结果，REQ-20260916-008 的要素不因写法前置拦截丢失（BUG-20261227-003）；
+//                 「未登记开发新增用例」的拦下不带此标记，维持先登记、不做映射核对的现状。
 // litenviEnabled（REQ-20261214-004）：调用方传入的「生效模式」——true=V2 照常检查、false=V1
 // 跳过（不要求引入 litenvi 依赖）、null/缺省回落清单推导（声明 litenvi-node / litenvi-swift 才检查）。
 export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, litenviEnabled = null }) {
@@ -274,7 +277,10 @@ export function i_checkCaseRegistration({ dataDir, itemId, dryRun = false, liten
   // BUG-20261226-004：写法不合规的引用块先拦下并点名（文档、第几个引用块、正确写法），不再静默
   // 跳过——坏块登记不了任何用例，放到合回前验证才报错会让整条合回失败；与有没有开发基线无关。
   const badLines = f_badCodeRefBlocks(itemDir, blocks);
-  if (badLines.length) return { kind: 'blocked', lines: f_badCodeRefText(badLines) };
+  // BUG-20261227-003：badRefs 标记「因坏引用块拦下」——调用方据此并排给出同一份文档的规格映射
+  // 判定结果（REQ-20260916-008 的规格编号、「登记内容不可解析」与豁免形态不因 BUG-20261226-004
+  // 的写法前置拦截丢失）。
+  if (badLines.length) return { kind: 'blocked', lines: f_badCodeRefText(badLines), badRefs: true };
   // REQ-20261215-002：Swift 测试目录按任务设置 testing.testDirs 声明（缺省回落 Tests/ 约定）
   const testDirs = i_loadTaskSettings(dataDir).testing.testDirs;
   const baseline = i_loadTestBaseline({ dataDir, itemId });

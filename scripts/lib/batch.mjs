@@ -668,7 +668,15 @@ async function f_verifyReportedRun(dataDir, run, receipt) {
   // 未引入 litenvi-node 或没有可用基线时不拦截（skip / unverified，与 atb report 同一判定）。
   const registration = i_checkCaseRegistration({ dataDir, itemId: run.itemId, litenviEnabled: i_effectiveLitenviEnabled(i_projectRootOfBoard(dataDir)) });
   if (registration.kind === 'blocked') {
-    throw new i_AtbError(`用例登记检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${registration.lines.join('\n')}\n请在条目用例文档补登记后，用原来的运行重新交回执。`);
+    // BUG-20261227-003：坏引用块拦下时并排给出同一份文档的规格映射判定（只读核对，不提交），
+    // REQ-20260916-008 的规格编号、「登记内容不可解析」与豁免形态不因写法前置拦截丢失；
+    // 「未登记开发新增用例」的拦下维持现状（先登记问题、不做映射核对）。
+    let blockedLines = registration.lines;
+    if (registration.badRefs) {
+      const mapping = await i_checkReportSpecMapping({ dataDir, itemId: run.itemId, dryRun: true });
+      if (mapping.kind === 'blocked') blockedLines = [...registration.lines, ...mapping.lines];
+    }
+    throw new i_AtbError(`用例登记检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${blockedLines.join('\n')}\n请在条目用例文档补登记后，用原来的运行重新交回执。`);
   }
   // REQ-20261201-003 SPEC-01/SPEC-03-4/SPEC-04-2：回执在自动提交之前再核对一次规格映射——防住
   // 「上报之后、交回执之前又改坏了规格与用例的对应」的情况。与 atb report 同一判定：带工作区的

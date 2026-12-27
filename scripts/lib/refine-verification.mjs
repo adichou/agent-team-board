@@ -9,6 +9,9 @@ import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { i_badCodeRefLine, i_resolveCaseRef } from './case-source.mjs';
+// BUG-20261227-003：领取时已有的坏引用块拦下时并排给出同一份文档的规格映射判定
+//（i_verifySpecMapping 为纯文本判定，无循环依赖）。
+import { i_verifySpecMapping } from './refine-spec-mapping.mjs';
 import { i_swiftFilterArg, i_swiftTestTargetOf, i_swiftChainOf } from './stack-support/swift/lintest-info.mjs';
 // REQ-20261216-012 SPEC-02：完善红灯核验按受检目录的 Swift 执行模式路由——V1 `swift test
 // --filter 目标.方法`，V2 `swift package --disable-sandbox atb-lintest --filter 目标.方法`。
@@ -88,6 +91,21 @@ function f_resolveSwiftBlock(root, block, index) {
     if (!fs.realpathSync(filename).startsWith(fs.realpathSync(root) + path.sep)) throw new Error('测试文件真实路径越出项目根');
     return { file: ref.path, filename, method: ref.method };
   } catch (error) { throw new Error(`${where}${error.message}`); }
+}
+
+// 私有（BUG-20261227-003）：领取时已有的引用块里存在写法不合规的坏块、且同一份文档的规格映射
+// 核对有问题时，把映射问题行并排并入拦下错误——BUG-20261226-004 的写法前置拦截不得吞掉
+// REQ-20260916-008 的「没有专用用例」反馈（规格编号、「登记内容不可解析」说明、豁免标准形态）。
+// 没有坏块（本轮新登记引用的问题等）、映射本就通过或 README 无编号规格时，原错误原样返回；
+// 映射判定为纯文本核对，只读不改账本。
+function f_badRefWithSpecMapping(error, { itemDir, casesText, blocks, existingRaw, docName }) {
+  const hasBad = blocks.some((block, index) => existingRaw.has(block.body) && i_badCodeRefLine(docName, index, block.body));
+  if (!hasBad) return error;
+  let readme = '';
+  try { readme = fs.readFileSync(path.join(itemDir, 'README.md'), 'utf8'); } catch { readme = ''; } // 无 README：无编号规格，无映射要求
+  const verdict = i_verifySpecMapping({ readme, cases: casesText });
+  if (verdict.ok || !verdict.problems.length) return error;
+  return new Error(`${error.message}\n同一份用例文档的规格映射判定一并反馈：\n${verdict.problems.join('\n')}`);
 }
 
 // 私有：项目自身范围（排除 node_modules、.git 与看板目录 agent-team-board 等第三方/非项目自身
@@ -297,7 +315,15 @@ export async function i_verifyRefineTests({ root, itemDir, noRedTests = false, r
   }
   if (!blocks.length) throw new Error(`test-cases.md 缺少 code-ref-js / code-ref-swift 引用块，请逐例登记，例如：\n${f_REF_EXAMPLE}`);
   const existingRaw = new Set(Array.isArray(existingRefs) ? existingRefs.filter(item => typeof item === 'string') : []);
-  const { files, swift } = f_references(root, blocks, existingRaw, path.basename(casesFile));
+  // BUG-20261227-003：引用解析拦下时，领取时已有的坏引用块场景并排给出规格映射判定
+  //（f_badRefWithSpecMapping），不让写法前置拦截吞掉 REQ-20260916-008 的映射反馈。
+  let refs;
+  try {
+    refs = f_references(root, blocks, existingRaw, path.basename(casesFile));
+  } catch (error) {
+    throw f_badRefWithSpecMapping(error, { itemDir, casesText: text, blocks, existingRaw, docName: path.basename(casesFile) });
+  }
+  const { files, swift } = refs;
   if (!files.size && !swift.size) {
     // 领取时已有的登记全部原样保留、本轮没有新增登记：只修订文档的再次分析无需执行测试，
     // 也不对领取时已登记的文件跑 lint；已执行的用例数为 0（如实随账本落盘，REQ-20261124-007）。
