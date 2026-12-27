@@ -16,9 +16,9 @@ import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 私有：真盘临时世界（文件门面 mock 之前创建，父目录先取真实路径，避免 macOS 临时目录的 /var 软链）；
 // 项目根既是看板目录也是插件根。
 const f_WORLD = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'atb-worktree-guard-'));
@@ -73,7 +73,7 @@ function f_clearLocks() {
 function f_world(t) {
   child.t_mock();
   fs.t_unmock();
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_WORLD] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots([f_WORLD]) });
   t_installNode();
   t_installGit();
   t_installOs();
@@ -86,9 +86,10 @@ function f_world(t) {
   // 守卫副本来源可追踪：从仓库的 hooksDir 声明入口原样复制，插件根即世界里的项目根。
   fs.copyFileSync(path.join(f_REPOSITORY, 'scripts/state-guard.mjs'), path.join(f_PROJECT, 'scripts/state-guard.mjs'));
   f_copyRelativeImports('scripts/state-guard.mjs');
-  // 守卫副本里的裸说明符（litenvi-node）向上解析到世界根下的 node_modules 链接（仓库的那一份）。链接放在
+  // 守卫副本里的裸说明符（litenvi-node）向上解析到世界根下的 node_modules 链接（依赖实际所在的那份，
+  // i_dependencyRoot——写死仓库根在工作区布局悬空，BUG-20261222-007）。链接放在
   // 项目之外：放在项目里的话，内存 Git 每次扫描工作树都会遍历整棵依赖树，单条命令要等好几秒。
-  fs.symlinkSync(path.join(f_REPOSITORY, 'node_modules'), path.join(f_WORLD, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_WORLD, 'node_modules'), 'dir');
   fs.writeFileSync(path.join(f_PROJECT, f_SOURCE), f_ORIGINAL);
   fs.writeFileSync(path.join(f_PROJECT, '.gitignore'), 'agent-team-board/runtime/\nnode_modules/\n');
   for (const id of [f_ID, f_ID_OTHER]) {
@@ -137,8 +138,11 @@ test('SC-27 持有该条目的认领锁时，工作区里的源码写入放行',
  */
 test('SC-25 工作区里没有该条目的认领锁时，写源码被拦截', async function testWorktreeWriteWithoutItemLockDenied(t) {
   const { agent } = f_world(t);
-  // 输入：真实 CLI 认领后清掉全部锁
-  await agent.call(['claim', f_ID, '--by', 'w1']);
+  // 输入：真实 CLI 认领后清掉全部锁。装配有效性断言（BUG-20261222-007）：自建夹具的依赖链接与
+  // 排除清单失效时，经模拟 Agent 的首个交互以断言失败呈现，不静默抛装配错误。
+  await assert.doesNotReject(async () => {
+    await agent.call(['claim', f_ID, '--by', 'w1']);
+  }, '装配有效性：模拟安装与认领应能解析依赖（自建夹具的依赖链接与排除清单）');
   const worktree = (await agent.json(['show', f_ID])).worktree;
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
   f_clearLocks();

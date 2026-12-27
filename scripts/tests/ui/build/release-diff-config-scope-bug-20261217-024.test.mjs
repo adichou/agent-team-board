@@ -5,7 +5,7 @@
 //（断言失败均为 ERR_ASSERTION，非加载或等待错误）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { i_boardData, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_boardData, i_openBoard, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 const f_VERSION = '2.0.2';
 
@@ -38,10 +38,6 @@ async function f_releaseDiff(f, id) {
   return res.json;
 }
 
-async function f_declare(f, paths, category) {
-  return f.environment.http.request('POST', '/api/build/release-diff/declare', { paths, category });
-}
-
 const f_pathsOf = (rows) => (rows || []).map((row) => `${row.status || ''} ${row.path || ''}`);
 // extra 断言过滤看板自身数据目录：创建版本计划会自动创建「发布检查需求」，其条目文档随
 // 系统提交进入 dev，这些路径默认未归类、如实出现在 extra 候选里；与本单无关，断言前过滤。
@@ -57,7 +53,7 @@ const f_allGroupPaths = (data) => [
  * 输入：【数据】JS 项目基线（package.json + README.md）；dev 相对 main：新增 settings.ini、db.cfg、
  * app.conf、Info.plist、app.properties、.editorconfig 六个文件并修改 README.md；【操作】创建版本
  * 计划后请求清单对比（不预先手动声明）。
- * 预期 1：六条新扩展名路径出现在配置变更分组（新增状态），不出现在 extra 候选。
+ * 预期：六条新扩展名路径出现在配置变更分组（新增状态），不出现在 extra 候选。
  * 预期 2：README.md 仍进产品文档分组（docs 规则在前自然保留）。
  * 单号：BUG-20261217-024
  */
@@ -98,7 +94,7 @@ test('SC-03 清单对比共享扩展名归配置分组且 Markdown 分组不变'
  * 提示文案不再声称「三类只列出你手动添加的文件」（EXPECT-05）。
  * 输入：【数据】项目只有 README.md，无任何清单文件；dev 相对 main：新增 settings.ini；【操作】
  * 创建版本计划后请求清单对比。
- * 预期 1：settings.ini 出现在配置变更分组，不出现在 extra 候选。
+ * 预期：settings.ini 出现在配置变更分组，不出现在 extra 候选。
  * 预期 2：stack 提示为新文案（未识别清单文件但共享扩展名自动归类仍生效）。
  * 单号：BUG-20261217-024
  */
@@ -123,17 +119,30 @@ test('SC-04 无清单文件项目自动识别共享扩展名配置', async funct
   assert.equal(data.stack?.hint, f_NEW_HINT, `未识别清单文件时应返回新提示文案，实得：${JSON.stringify(data.stack)}`);
 });
 
-/** 场景：排除模式命中的文件即使手动声明为配置也不进入清单对比任何分组或候选（EXPECT-04）。
- * 输入：【数据】JS 项目基线；dev 相对 main：新增 deploy.env、certs/server.pem、
- * secret-credentials.json；【操作】先请求清单对比，再把三条路径手动补充声明为「配置变更」，
- * 重新请求清单对比。
- * 预期 1：声明前三条路径不在三类分组，也不在 extra 候选（排除在扩展名匹配前短路）。
- * 预期 2：手动声明为配置后，三条路径仍不出现在配置分组或 extra（排除优先于手动声明）。
- * 单号：BUG-20261217-024
+/** 场景：排除模式命中的文件即使在手动条目里也不进入清单对比任何分组或候选（EXPECT-04）。
+ * 输入：【数据】JS 项目基线；catalog 预置三条排除路径为配置文件手动条目（REQ-20261221-004 起
+ * 手动补充迁移至项目目录存储）；dev 相对 main：新增 deploy.env、certs/server.pem、
+ * secret-credentials.json；【操作】创建版本计划后请求清单对比。
+ * 预期：三条路径虽在手动条目里，仍不在任何分组（配置分组为空），也不在 extra 候选
+ *（排除在匹配前短路，优先于手动条目）。
+ * 单号：BUG-20261217-024（2026-12-25 分析修订：声明接口随 REQ-20261221-004 下线，手动条目改经
+ * 项目目录 catalog 预置）
  */
-test('SC-05 排除文件优先于手动声明不列入对比', async function testExcludedPathsOverrideManualDeclare(t) {
+test('SC-05 排除文件优先于手动条目不列入对比', async function testExcludedPathsOverrideManualDeclare(t) {
+  const excluded = ['deploy.env', 'certs/server.pem', 'secret-credentials.json'];
   const f = await i_openBoard(t, i_boardData({
-    seed: f_seedJsBase,
+    seed(fs) {
+      f_seedJsBase(fs);
+      fs.mkdirSync(`${i_BOARD_ROOT}/runtime/project-dirs`, { recursive: true });
+      fs.writeFileSync(`${i_BOARD_ROOT}/runtime/project-dirs/catalog.json`, JSON.stringify({
+        version: 1, updatedAt: '2026-12-25T00:00:00.000Z', migratedAt: '2026-12-25T00:00:00.000Z',
+        manual: {
+          allCode: [], tests: [], build: [], ui: [], skills: [],
+          config: excluded.map((p) => ({ path: p, type: 'file' })),
+          docs: [], api: [],
+        },
+      }));
+    },
     async setup(env) {
       const w = (p, s) => env.fs.writeTextFile(`${i_PROJECT_ROOT}/${p}`, s);
       w('deploy.env', 'API_KEY=replace-me\n');
@@ -145,16 +154,9 @@ test('SC-05 排除文件优先于手动声明不列入对比', async function te
   }));
   await f_createVersion(f, f_VERSION);
   const id = await f_versionId(f, f_VERSION);
-  const excluded = ['deploy.env', 'certs/server.pem', 'secret-credentials.json'];
-  const before = await f_releaseDiff(f, id);
-  // 预期 1（EXPECT-04）：未声明时排除路径不进任何分组、也不留在 extra。
-  assert.ok(!f_allGroupPaths(before).some((line) => excluded.some((p) => line.endsWith(` ${p}`))), `排除文件未声明时不得进任何分组，实得：${JSON.stringify(before.groups)}`);
-  for (const p of excluded) assert.ok(!f_extraOf(before).includes(p), `排除文件 ${p} 不得留在添加文件候选，实得：${JSON.stringify(f_extraOf(before))}`);
-  // 输入：把三条排除路径手动声明为配置变更。
-  const added = await f_declare(f, excluded, 'config');
-  assert.equal(added.status, 200, `补充声明接口应可用，实得：${added.status} ${JSON.stringify(added.json)}`);
-  const after = await f_releaseDiff(f, id);
-  // 预期 2（EXPECT-04）：声明后排除路径仍不进配置分组或 extra——排除优先于手动声明。
-  assert.deepEqual(f_pathsOf(after.groups.config), [], `排除文件手动声明后仍不得进配置分组，实得：${JSON.stringify(after.groups.config)}`);
-  for (const p of excluded) assert.ok(!f_extraOf(after).includes(p), `排除文件 ${p} 声明后不得出现在添加文件候选，实得：${JSON.stringify(f_extraOf(after))}`);
+  const data = await f_releaseDiff(f, id);
+  // 预期 1（EXPECT-04）：排除路径在手动条目里也不进任何分组、不留在 extra。
+  assert.ok(!f_allGroupPaths(data).some((line) => excluded.some((p) => line.endsWith(` ${p}`))), `排除文件在手动条目里也不得进任何分组，实得：${JSON.stringify(data.groups)}`);
+  assert.deepEqual(f_pathsOf(data.groups.config).filter((line) => excluded.some((p) => line.endsWith(` ${p}`))), [], `排除文件不得出现在配置分组，实得：${JSON.stringify(data.groups.config)}`);
+  for (const p of excluded) assert.ok(!f_extraOf(data).includes(p), `排除文件 ${p} 不得出现在添加文件候选，实得：${JSON.stringify(f_extraOf(data))}`);
 });

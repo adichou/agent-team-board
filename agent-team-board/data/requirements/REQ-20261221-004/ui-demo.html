@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设置模块改版 · 项目目录（REQ-20261220-009 布局优化方案）</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --border: #e2e7ef; --primary: #2563eb;
+    --accent-soft: rgba(79, 70, 239, 0.10); --ink: #1d4ed8; --danger: #b42318; --ok: #067647;
+    --muted: #5f6b7e; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --font: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    --r-card: 12px; --r-ctl: 8px; --fs: 13px; --pad-card: 20px 24px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --border: #263041; --primary: #3b82f6;
+      --accent-soft: rgba(129, 140, 248, 0.16); --ink: #9cc2ff; --danger: #f97066; --ok: #47cd89; --muted: #9aa6bb; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs)/1.55 var(--font); }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  code { font-family: var(--mono); font-size: 12px; }
+  h1, h2, h3, h4, p { margin: 0; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  /* 方案说明条（不属于产品界面） */
+  .brief { max-width: 1180px; margin: 0 auto; padding: 22px 20px 6px; }
+  .brief h1 { font-size: 20px; font-weight: 650; }
+  .brief p { color: var(--muted); margin-top: 4px; font-size: 14px; max-width: 76ch; }
+  .demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; padding: 10px 14px;
+    background: var(--panel); border: 1px dashed var(--border); border-radius: var(--r-ctl); }
+  .demo-bar strong { font-size: 13px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-ctl); overflow: hidden; }
+  .seg button { appearance: none; border: 0; background: var(--panel); padding: 5px 12px; cursor: pointer; font-size: 12.5px; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+  .demo-bar span { color: var(--muted); font-size: 12.5px; }
+
+  /* 产品界面外框 */
+  .frame { max-width: 1180px; margin: 14px auto 40px; padding: 0 20px; }
+  .app { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04); }
+  .app-top { display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border); font-weight: 600; }
+  .app-top svg { color: var(--muted); }
+  .settings-view { padding: 24px 28px 36px; }
+  .settings-layout { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; }
+  @media (max-width: 760px) { .settings-layout { grid-template-columns: minmax(0, 1fr); } .settings-view { padding: 16px 14px 28px; } .card { padding: 15px 14px; } }
+
+  .settings-nav { position: sticky; top: 0; align-self: start; display: grid; gap: 3px; padding: 10px;
+    border: 1px solid var(--border); border-radius: var(--r-card); background: var(--panel); }
+  .settings-nav-item { appearance: none; border: 0; background: none; text-align: left; padding: 9px 12px;
+    border-radius: var(--r-ctl); color: var(--text); font-weight: 600; cursor: pointer; }
+  .settings-nav-item:hover { background: var(--bg); }
+  .settings-nav-item[aria-current="true"] { background: var(--accent-soft); color: var(--ink); box-shadow: inset 3px 0 0 var(--primary); }
+  .settings-nav-item .new-tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: 12px; font-weight: 600; }
+
+  .settings-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
+  .card { min-width: 0; padding: var(--pad-card); background: var(--panel); border-radius: var(--r-card); }
+  .card > * { min-width: 0; max-width: 100%; }
+  .card > h3 { font-size: 15px; font-weight: 650; }
+  .card > .lead { color: var(--muted); margin: 4px 0 14px; max-width: 72ch; }
+  /* 添加补充项的弹窗 */
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(16, 24, 40, 0.45); }
+  .dlg { width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto; padding: 20px 22px; background: var(--panel); border-radius: var(--r-card); box-shadow: 0 12px 32px rgba(16, 24, 40, 0.18); }
+  .dlg h3 { font-size: 15px; font-weight: 650; }
+  .dlg .lead { color: var(--muted); margin: 4px 0 12px; }
+  .dlg-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .dlg-mode { appearance: none; text-align: left; cursor: pointer; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--panel); }
+  .dlg-mode strong { display: block; font-weight: 600; }
+  .dlg-mode span { color: var(--muted); font-size: 12px; }
+  .dlg-mode[aria-pressed="true"] { border-color: var(--primary); background: var(--accent-soft); }
+  .dlg .field { margin-top: 0; }
+  .dlg .field input[type="text"], .dlg .field textarea { width: 100%; max-width: none; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--panel); }
+  .dlg .field textarea { font-family: var(--mono); font-size: 12px; min-height: 84px; resize: vertical; }
+  .pv { display: grid; gap: 4px; margin-top: 8px; max-height: 180px; overflow: auto; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-ctl); }
+  .pv .cap { color: var(--muted); }
+  .dlg .toolbar { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+  .dlg .toolbar .spacer { flex: 1; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+
+  /* eslint.config.mjs 来源提示 */
+  .source-note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 14px;
+    border-radius: var(--r-ctl); background: var(--bg); border: 1px solid var(--border); }
+  .source-note svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--muted); }
+  .source-note strong { font-weight: 600; }
+  .source-note p { color: var(--muted); }
+
+  /* 目录表：一张表、一套表头，「代码」「文件」是表内的分组标签行 */
+  .table-wrap { position: relative; overflow-x: auto; max-width: 100%; }
+  table { width: 100%; min-width: 720px; border-collapse: collapse; text-align: left; }
+  th { padding: 0 10px 6px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  th:last-child { padding-right: 0; text-align: right; }
+  td { padding: 9px 10px; border-top: 1px solid var(--border); vertical-align: middle; }
+  td:first-child { width: 204px; padding-left: 0; }
+  td:last-child { padding-right: 0; text-align: right; white-space: nowrap; }
+  tr.sec > td, tr.sec > td:last-child { padding: 18px 10px 6px 0; border-top: 0; text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.04em; }
+  tr.sec:not(:first-child) td { border-top: 1px solid var(--border); }
+  .item-name { font-weight: 600; }
+  .item-desc { color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 1px 7px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); }
+  .chip.more { color: var(--muted); border-style: dashed; }
+  .unset { color: var(--muted); }
+
+  .grp { display: block; min-width: 0; }
+  /* 路径格内的两行：默认文件 / 手动补充的文件 */
+  .grp + .grp { margin-top: 8px; }
+  .grp-list { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; align-items: center; }
+  .grp-list code, .grp-list .unset { overflow-wrap: anywhere; }
+  .chip.sup { display: inline-flex; align-items: center; gap: 4px; padding-right: 2px; border-style: dashed; background: var(--panel); }
+  .chip.sup .x { appearance: none; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 6px; line-height: 20px; border-radius: 4px; font-size: 14px; }
+  .chip.sup .x:hover { color: var(--text); background: var(--bg); }
+  .add-inline { appearance: none; border: 1px dashed var(--border); background: none; border-radius: 6px; padding: 1px 10px; cursor: pointer; color: var(--muted); font-size: 12px; line-height: 20px; white-space: nowrap; }
+  .add-inline:hover { color: var(--ink); border-color: var(--primary); }
+  .notice-ok { color: var(--ok); font-size: 12px; margin-left: 4px; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .btn:disabled:hover { background: var(--panel); }
+  .btn.primary:disabled:hover { background: var(--primary); filter: none; }
+  /* 卡片底部保存栏 */
+  .card-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+  .card-foot [role="status"] { color: var(--muted); margin-left: 4px; }
+  .card-foot .dirty { color: var(--text); }
+
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--panel); border-radius: var(--r-ctl);
+    padding: 5px 12px; cursor: pointer; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .btn:hover { background: var(--bg); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.quiet { border-color: transparent; background: none; color: var(--muted); }
+  .btn.quiet:hover { color: var(--text); background: var(--bg); }
+
+
+  .field { display: grid; gap: 4px; margin-top: 12px; }
+  .field > span { font-weight: 600; }
+  .field input[type="text"] { width: 100%; max-width: 520px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-ctl); background: var(--panel); }
+  .radios { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+  .radios label { display: inline-flex; gap: 6px; align-items: center; }
+
+  /* 任务流程面板（改版后） */
+  .ts-block { margin: 8px 0 12px; padding-left: 4px; }
+  .field-inline { display: inline-flex; gap: 6px; align-items: center; }
+  .ts-block p { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+  .ts-block input[type="number"] { width: 64px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+  .moved { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .untouched { color: var(--muted); padding: var(--pad-card); background: var(--panel); border-radius: var(--r-card); }
+
+  .legend { max-width: 1180px; margin: 0 auto 40px; padding: 0 20px; color: var(--muted); font-size: 12.5px; }
+  .legend ul { margin: 6px 0 0; padding-left: 18px; }
+  .legend li { margin: 2px 0; }
+</style>
+</head>
+<body>
+
+<header class="brief">
+  <h1>设置模块改版：新增「项目目录」分区</h1>
+  <p>点左侧导航在「任务流程」与「项目目录」之间切换。在「项目目录」里点「+ 添加」或路径后的 × 试改，或切换下面的演示场景，看有、没有 eslint.config.mjs 时的差别。</p>
+  <div class="demo-bar">
+    <strong>演示场景</strong>
+    <div class="seg" role="group" aria-label="演示场景">
+      <button type="button" data-scene="yes" aria-pressed="true">项目有 eslint.config.mjs</button>
+      <button type="button" data-scene="no" aria-pressed="false">项目没有 eslint.config.mjs</button>
+    </div>
+    <span id="demoHint"></span>
+  </div>
+</header>
+
+<div class="frame">
+  <div class="app">
+    <div class="app-top">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5l2 1.5"/></svg>
+      项目设置
+    </div>
+    <div class="settings-view">
+      <div class="settings-layout">
+        <nav class="settings-nav" aria-label="设置分区" id="nav"></nav>
+        <div class="settings-panels" id="panels"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="legend">
+  <strong>说明</strong>
+  <ul>
+    <li>表里的路径取自本仓库当前的 eslint.config.mjs 与产品文档约定，属于演示数据；各目录项与配置项的对应关系以条目分析阶段的定稿为准。</li>
+    <li>「定时发布」等其余分区本次方案不涉及，点开只显示一行说明。</li>
+  </ul>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var ICON_FILE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 2h5l3 3v9H4z"/><path d="M9 2v3h3"/></svg>';
+  var ICON_ARROW = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true" aria-hidden="true"><path d="M3 8h9M9 4.5 12.5 8 9 11.5"/></svg>';
+
+  var ESLINT_FILE = 'eslint.config.mjs';
+
+  // 目录项定义。eslint：该文件存在时由它接管（explicit=true 表示在该文件里逐项写了，否则是公共配置的默认值）。
+  var ITEMS = [
+    { key: 'src', name: '所有代码', values: ['scripts/'], eslint: null },
+    { key: 'test', name: '测试代码', values: ['scripts/tests/'], eslint: { explicit: false } },
+    { key: 'build', name: '构建代码', values: [], eslint: { explicit: false, decl: 'buildToolDir' } },
+    { key: 'ui', name: '界面代码', values: ['scripts/web/'], eslint: { explicit: true, decl: 'browserDir' } },
+    { key: 'skills', name: 'SKILLS 文件', values: ['skills/'], eslint: { explicit: true, decl: 'skillsDir' } },
+    // fixed=true 的行：路径格分两行，第一行由默认规则给出、不在这里编辑；第二行是手动补充的文件，可添加、移出。
+    { key: 'config', name: '配置文件', fixed: true, cat: 'config', values: ['package.json', 'eslint.config.mjs'], emptyText: '默认规则没有识别出固定的配置文件' },
+    { key: 'docs', name: '产品使用文档', fixed: true, cat: 'docs', values: ['README.md', 'GUIDE.md', 'CHANGELOG.md', 'FEATURES.md', 'AGENTS.md', 'DESIGN.md', 'LICENSE'], emptyText: '默认规则没有识别出固定的产品使用文档' },
+    { key: 'api', name: '对外接口文件', fixed: true, cat: 'api', values: [], emptyText: '默认规则按代码符号自动判定，没有固定清单' }
+  ];
+
+  var NAV = [
+    ['settings-flow', '任务流程'],
+    ['settings-dirs', '项目目录', true],
+    ['settings-schedule', '定时发布'],
+    ['settings-deps', '依赖库调试'],
+    ['settings-target', '上架目标'],
+    ['settings-git', 'Git 工作流'],
+    ['settings-layout', '数据布局']
+  ];
+
+  var state = {
+    panel: 'settings-dirs',
+    hasEslint: true,
+    origin: {},                 // key -> 'manual'（手动设置过）；没有记录就是默认
+    editKey: null, draft: '', editError: '', savedKey: '',
+    declares: { config: ['config/extra.ini'], docs: ['docs/guide/setup.md'], api: [] },
+    notice: null,               // { key, text } 行内操作反馈
+    dirty: false, saved: null, status: '',   // 有未保存的更改 / 最近一次保存的快照 / 保存栏状态文字
+    dlg: null                   // 打开中的添加弹窗：{ key, mode（dir / file）, dir, paths, error }
+  };
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function isLocked(item) { return state.hasEslint && !!item.eslint; }
+
+  // 快照：已保存的目录值、手动标记与补充项，用于「取消」
+  function snapshot() { return JSON.stringify({ values: ITEMS.map(function (x) { return x.values; }), origin: state.origin, declares: state.declares }); }
+  function restore(saved) {
+    var o = JSON.parse(saved);
+    ITEMS.forEach(function (x, i) { x.values = o.values[i]; });
+    state.origin = o.origin; state.declares = o.declares;
+  }
+  function markDirty() { state.dirty = true; state.notice = null; state.savedKey = ''; }
+  function itemOf(key) { for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].key === key || ITEMS[i].cat === key) return ITEMS[i]; return null; }
+
+  // 只收仓库根相对路径：拒绝绝对路径与含 .. 的段
+  function validatePaths(lines) {
+    for (var i = 0; i < lines.length; i++) {
+      var p = lines[i];
+      if (p.charAt(0) === '/' || /^[A-Za-z]:[\\/]/.test(p)) return '「' + p + '」是绝对路径。请改填从仓库根开始的相对路径，例如 docs/guide';
+      if (p.split(/[\\/]/).indexOf('..') >= 0) return '「' + p + '」含有 ..。请改填从仓库根开始的相对路径，例如 docs/guide';
+    }
+    return '';
+  }
+
+  /* ---------- 项目目录面板 ---------- */
+
+  // 目录在内部以 / 结尾保存，显示为「目录/*」，与具体文件区分
+  function disp(v) { return v.charAt(v.length - 1) === '/' ? v.slice(0, -1) + '/*' : v; }
+  function chipHtml(v, removeAttr) {
+    var x = removeAttr ? '<button type="button" class="x" data-remove="' + removeAttr + '" aria-label="删除 ' + esc(disp(v)) + '">×</button>' : '';
+    return '<span class="chip' + (removeAttr ? ' sup' : '') + '"><code>' + esc(disp(v)) + '</code>' + x + '</span>';
+  }
+  // 不省略：所有条目都列出来
+  function pathCellHtml(values) {
+    if (!values.length) return '';
+    return '<div class="chips">' + values.map(function (v) { return chipHtml(v); }).join('') + '</div>';
+  }
+  function addInlineHtml(item) {
+    var notice = state.notice && state.notice.key === item.key ? '<span class="notice-ok" role="status">' + esc(state.notice.text) + '</span>' : '';
+    return '<button type="button" class="add-inline" data-add="' + item.key + '" aria-label="往' + esc(item.name) + '添加">+ 添加</button>' + notice;
+  }
+  // 目录行：每个条目带 × 可删，行末「+ 添加」；只读项不带
+  function dirCellHtml(item) {
+    var chips = item.values.map(function (v) { return chipHtml(v, isLocked(item) ? '' : item.key + '|' + v); }).join('');
+    return '<div class="grp-list">' + chips + (isLocked(item) ? '' : addInlineHtml(item)) + '</div>';
+  }
+  // 文件行两行：默认规则给出的文件一行（不可改），手动添加的另一行（带 × 与 + 添加）
+  function groupCellHtml(item) {
+    var sup = state.declares[item.cat] || [];
+    return '<div class="grp"><div class="grp-list">' + (item.values.length ? pathCellHtml(item.values) : '<span class="unset">' + esc(item.emptyText) + '</span>') + '</div></div>' +
+      '<div class="grp"><div class="grp-list">' + sup.map(function (v) { return chipHtml(v, item.key + '|' + v); }).join('') + addInlineHtml(item) + '</div></div>';
+  }
+
+  function dirsHtml() {
+    var lockedCount = ITEMS.filter(isLocked).length;
+    var note = state.hasEslint
+      ? '<div class="source-note" role="status">' + ICON_FILE + '<div><strong>已读取 <code>' + ESLINT_FILE + '</code></strong>' +
+        '<p>其中已声明的 ' + lockedCount + ' 项以该文件为准，这里只读。要改这些项，请编辑该文件；其余 ' + (ITEMS.length - lockedCount) + ' 项可以在下面修改或补充。</p></div></div>'
+      : '<div class="source-note" role="status">' + ICON_FILE + '<div><strong>未检测到 <code>' + ESLINT_FILE + '</code></strong>' +
+        '<p>全部 ' + ITEMS.length + ' 项都可以在这里配置。之后项目里新增了该文件，以文件里的声明为准。</p></div></div>';
+    var rowOf = function (item) {
+      var name = '<div class="item-name">' + esc(item.name) + '</div>' + (item.desc ? '<div class="item-desc">' + esc(item.desc) + '</div>' : '');
+      if (item.fixed) return '<tr><td>' + name + '</td><td>' + groupCellHtml(item) + '</td><td></td></tr>';
+      return '<tr><td>' + name + '</td><td>' + dirCellHtml(item) + '</td><td></td></tr>';
+    };
+    return '<section class="settings-panel" id="settings-dirs">' +
+      '<div class="card"><h3>项目目录</h3>' +
+      '<p class="lead">看板靠这张表决定去哪里找源码、测试、界面和文档，以及哪些文件归哪一类。修改后点下方「保存」才生效。</p>' +
+      note +
+      '<div class="table-wrap"><table><thead><tr><th scope="col">分类</th><th scope="col">路径</th><th scope="col"><span class="sr">操作</span></th></tr></thead><tbody>' +
+      ITEMS.map(rowOf).join('') + '</tbody></table></div>' +
+      '<div class="card-foot"><button type="button" class="btn primary" id="pdSave"' + (state.dirty ? '' : ' disabled') + '>保存</button>' +
+      '<button type="button" class="btn" id="pdRevert"' + (state.dirty ? '' : ' disabled') + '>取消</button>' +
+      '<span role="status"' + (state.dirty ? ' class="dirty"' : '') + '>' + (state.dirty ? '有未保存的更改' : (state.status || '已加载设置')) + '</span></div>' +
+      '</div>' +
+      (state.dlg ? dlgHtml() : '') +
+      '</section>';
+  }
+
+  /* ---------- 添加弹窗：按目录（加一条「目录/*」）或按文件（填具体文件路径），目录行与文件行通用 ---------- */
+
+  function dlgHtml() {
+    var d = state.dlg, item = itemOf(d.key);
+    var mode = function (value, title, desc) {
+      return '<button type="button" class="dlg-mode" data-mode="' + value + '" aria-pressed="' + (d.mode === value) + '"><strong>' + title + '</strong><span>' + desc + '</span></button>';
+    };
+    var foot = function (id, enabled) {
+      return '<div class="toolbar"><span class="spacer"></span><button type="button" class="btn quiet" data-dlg-close="1">取消</button>' +
+        '<button type="button" class="btn primary" id="' + id + '"' + (enabled ? '' : ' disabled') + '>添加</button></div>';
+    };
+    var body = d.mode === 'dir'
+      ? '<label class="field"><span>目录路径（仓库根相对目录，连子目录一起算）</span><input type="text" id="dlgDir" value="' + esc(d.dir) + '" placeholder="如 docs/guide" autocomplete="off" spellcheck="false"></label>' +
+        foot('dlgDirGo', !!d.dir.trim())
+      : '<label class="field"><span>文件路径（仓库根相对路径，一行一个）</span><textarea id="dlgPaths" rows="4" placeholder="如 docs/guide/setup.md">' + esc(d.paths) + '</textarea></label>' +
+        foot('dlgPathGo', !!d.paths.trim());
+    return '<div class="overlay"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">' +
+      '<h3 id="dlgTitle">往「' + esc(item.name) + '」添加</h3>' +
+      '<div class="dlg-modes" role="group" aria-label="添加方式">' + mode('dir', '按目录', '加一条「目录/*」，整个目录都算') + mode('file', '按文件', '填一个或多个具体文件') + '</div>' +
+      (d.error ? '<p class="err" role="alert">' + esc(d.error) + '</p>' : '') +
+      body +
+      '</div></div>';
+  }
+
+  function openDialog(key) {
+    // 目录行默认选「按目录」，文件行默认选「按文件」
+    state.dlg = { key: key, mode: itemOf(key).fixed ? 'file' : 'dir', dir: '', paths: '', error: '' };
+    render();
+  }
+
+  function closeDialog() { state.dlg = null; render(); }
+
+  // 条目读写：目录行落在 item.values，文件行落在手动添加的那一行
+  function entriesOf(key) { var item = itemOf(key); return item.fixed ? (state.declares[item.cat] || []) : item.values; }
+  function addEntries(key, list) {
+    var l = entriesOf(key), n = 0;
+    list.forEach(function (p) { if (l.indexOf(p) < 0) { l.push(p); n++; } });
+    return n;
+  }
+  function commit(key, list) {
+    var n = addEntries(key, list);
+    state.dirty = true; state.notice = { key: key, text: '已添加 ' + n + ' 项' };
+    closeDialog();
+  }
+
+  /* ---------- 任务流程面板（改版后） ---------- */
+
+  function flowHtml() {
+    return '<section class="settings-panel" id="settings-flow">' +
+      '<div class="card"><h3>批量任务</h3>' +
+      '<div class="ts-block"><label class="field-inline"><input type="checkbox" checked> 完善完成后自动转入计划</label>' +
+      '<p>开启后完善完成即自动移入计划；默认关闭＝人工移入计划。</p></div>' +
+      '<div class="ts-block"><strong>并发度</strong>' +
+      '<p><label class="field-inline">AI 分析并发度 <input type="number" value="3" min="1" max="10" aria-label="AI 分析并发度"></label></p>' +
+      '<p><label class="field-inline">AI 开发并发度 <input type="number" value="3" min="1" max="10" aria-label="AI 开发并发度"></label></p></div>' +
+      '<div class="toolbar"><button type="button" class="btn primary">保存</button><span class="muted small" role="status" style="color:var(--muted)">已加载设置</span></div></div>' +
+
+      '<div class="card"><h3>测试运行器</h3><p class="lead">已识别技术栈：Node。</p>' +
+      '<div class="ts-block"><label class="field-inline">Swift target（可选，逗号分隔）<input type="text" placeholder="AppTests"></label>' +
+      '<p>仅识别到 Swift 时显示。</p></div>' +
+      '<div class="ts-block"><label class="field-inline">TypeScript 测试命令（可选）<input type="text" placeholder="node --import tsx --test"></label>' +
+      '<p>仅识别到 TypeScript 时显示；留空按项目清单推断。</p></div>' +
+      '<p class="moved">' + ICON_ARROW + '「测试目录」已移到「项目目录」的「测试代码」，两处不再重复配置。</p>' +
+      '<div class="toolbar"><button type="button" class="btn primary">保存</button><span role="status" style="color:var(--muted)">已加载设置</span></div></div>' +
+
+      '<div class="card"><h3>V1 / V2 模式</h3><p class="lead">AI 分析与 AI 开发按所选模式工作。当前生效：V2（按项目依赖推导）</p>' +
+      '<div class="ts-block radios">' +
+      '<label><input type="radio" name="lv"> 跟随项目依赖（默认）</label>' +
+      '<label><input type="radio" name="lv"> V1（仅文档完善）</label>' +
+      '<label><input type="radio" name="lv" checked> V2（litenvi 测试驱动）</label></div>' +
+      '<div class="toolbar"><button type="button" class="btn primary">保存</button><span role="status" style="color:var(--muted)">已加载设置</span></div></div>' +
+      '</section>';
+  }
+
+  function untouchedHtml(id) {
+    return '<section class="settings-panel" id="' + id + '"><p class="untouched">这个分区本次方案不涉及，内容保持现状。</p></section>';
+  }
+
+  function render() {
+    var nav = document.getElementById('nav');
+    nav.innerHTML = NAV.map(function (n) {
+      var cur = state.panel === n[0];
+      return '<button type="button" class="settings-nav-item" data-panel="' + n[0] + '"' + (cur ? ' aria-current="true"' : '') + '>' + n[1] + (n[2] ? '<span class="new-tag">新增</span>' : '') + '</button>';
+    }).join('');
+    var body = state.panel === 'settings-dirs' ? dirsHtml() : state.panel === 'settings-flow' ? flowHtml() : untouchedHtml(state.panel);
+    document.getElementById('panels').innerHTML = body;
+    var locked = ITEMS.filter(isLocked).length;
+    document.getElementById('demoHint').textContent = state.hasEslint
+      ? '它声明的 ' + locked + ' 项只读，其余 ' + (ITEMS.length - locked) + ' 项可改或补充。'
+      : '全部 ' + ITEMS.length + ' 项都可以改或补充。';
+  }
+
+  // 弹窗内输入只记状态、不重绘，保持焦点
+  // 弹窗内输入只记状态、不重绘，保持焦点
+  function focusDialog() {
+    var el = document.getElementById(state.dlg.mode === 'dir' ? 'dlgDir' : 'dlgPaths');
+    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('button');
+    if (!t) {
+      if (state.dlg && e.target.classList.contains('overlay')) closeDialog();
+      return;
+    }
+    var scene = t.getAttribute('data-scene');
+    if (scene) {
+      state.hasEslint = scene === 'yes';
+      state.savedKey = ''; state.notice = null; state.dlg = null;
+      document.querySelectorAll('[data-scene]').forEach(function (b) { b.setAttribute('aria-pressed', b === t ? 'true' : 'false'); });
+      render();
+      return;
+    }
+    var panel = t.getAttribute('data-panel');
+    if (panel) { state.panel = panel; state.savedKey = ''; state.notice = null; state.dlg = null; render(); return; }
+
+    if (t.id === 'pdSave') {
+      state.saved = snapshot(); state.dirty = false; state.status = '已保存'; state.notice = null;
+      render(); return;
+    }
+    if (t.id === 'pdRevert') {
+      restore(state.saved || snapshot()); state.dirty = false; state.notice = null;
+      render(); return;
+    }
+    if (state.dlg && e.target.classList.contains('overlay')) { closeDialog(); return; }
+    var add = t.getAttribute('data-add');
+    if (add) { state.notice = null; openDialog(add); return; }
+    if (t.getAttribute('data-dlg-close')) { closeDialog(); return; }
+    var mode = t.getAttribute('data-mode');
+    if (mode && state.dlg) { state.dlg.mode = mode; state.dlg.error = ''; render(); focusDialog(); return; }
+
+    var d = state.dlg;
+    if (d && t.id === 'dlgDirGo') {
+      var dir = d.dir.trim().replace(/\/+$/, '');
+      var dErr = dir ? validatePaths([dir]) : '请先填写目录路径';
+      if (dErr) { d.error = dErr; render(); focusDialog(); return; }
+      commit(d.key, [dir + '/']);
+      return;
+    }
+    if (d && t.id === 'dlgPathGo') {
+      var pl = d.paths.split(/[\n,，]/).map(function (x) { return x.trim(); }).filter(Boolean);
+      var pErr = validatePaths(pl);
+      if (pErr) { d.error = pErr; render(); focusDialog(); return; }
+      commit(d.key, pl);
+      return;
+    }
+
+    var rm = t.getAttribute('data-remove');
+    if (rm) {
+      var sep = rm.indexOf('|'), key = rm.slice(0, sep), v = rm.slice(sep + 1);
+      var list = entriesOf(key), idx = list.indexOf(v);
+      if (idx >= 0) list.splice(idx, 1);
+      state.dirty = true; state.notice = { key: key, text: '已删除 ' + disp(v) };
+      render(); return;
+    }
+  });
+
+  document.addEventListener('input', function (e) {
+    var d = state.dlg;
+    if (!d) return;
+    if (e.target.id === 'dlgDir') d.dir = e.target.value;
+    if (e.target.id === 'dlgPaths') d.paths = e.target.value;
+    var go = document.getElementById(d.mode === 'dir' ? 'dlgDirGo' : 'dlgPathGo');
+    if (go) go.disabled = !(d.mode === 'dir' ? d.dir.trim() : d.paths.trim());
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (!state.dlg) return;
+    if (e.key === 'Escape') closeDialog();
+    if (e.key === 'Enter' && e.target.id === 'dlgDir') { e.preventDefault(); var g = document.getElementById('dlgDirGo'); if (g && !g.disabled) g.click(); }
+  });
+
+  state.saved = snapshot();
+  render();
+})();
+</script>
+</body>
+</html>

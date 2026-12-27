@@ -22,7 +22,7 @@ const f_ID = 'BUG-20260915-007';
 const f_itemDir = `${i_BOARD_ROOT}/data/bugs/${f_ID}`;
 const f_manualRun = (f) => JSON.parse(f.environment.fs.readTextFile(`${i_BOARD_ROOT}/runtime/dispatch/runs/manual-${f_ID}/run.json`));
 
-/** 场景 A/B：claim→开发→report（无 run）→ 系统 3 组收口提交；重复 report 被拒不重复提交。
+/** 场景：claim→开发→report（无 run）→ 系统 3 组收口提交；重复 report 被拒不重复提交（A/B 两段）。
  * 输入：【文件】planned bug + 基线提交 + 认领前已脏的 other-task.txt；【命令】atb claim、
  * 写本单实现/测试、atb report ×2；【Git】账本核验。
  * 预期：- report 输出「系统收口提交 3 组」；doc/test/fix 组提交主题带单号

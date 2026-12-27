@@ -2,8 +2,13 @@
 // 两件事的唯一事实源——① 项目主技术栈语言识别：其他模块按扩展名或清单文件名判断技术栈的口径
 // 统一收敛到这里，不再各自判断；② 语言名到栈对象的静态路由：本文件静态导入 js / ts / swift
 // 三个栈目录现存的全部契约文件，按语言 switch 固化分发（REQ-20261218-011 人工决策 2026-12-18
-// 取消运行时动态加载，原加载器 load-stack-support.mjs 与登记表 registry.mjs 删除；启动门禁在
-// 命令入口经 i_stackOf 按静态路由表逐项核对，见 scripts/atb.mjs 的 f_ensureStackSupport）。
+// 取消运行时动态加载，原加载器 load-stack-support.mjs 与登记表 registry.mjs 删除）。
+// 对外方法的命名约定（REQ-20261221-005 SPEC-05）：栈对象上的对外方法用裸名（testOne、getName
+// 这样，i_ 前缀只出现在契约文件的模块导出上，由本路由在装配处摘掉），同一能力在不同语言下同名，
+// 调用方按能力名取用、不因语言换方法名；现有接口中带栈名前缀的旧名（如 swiftModeOf）
+// 由后继条目统一。契约核对（version 为 1、必选方法齐全、与 arch/stack-public-api.json 清单一致）
+// 由 lint 在开发期承担（atb-local/stack-api-manifest-consistency，经 npm run lint 检查），
+// 不再设命令入口启动门禁（REQ-20261221-005 SPEC-03）。
 // 语言名采用 js / ts / swift（node → js、typescript → ts），与栈目录语言目录同名；输出给 Agent
 // 的技术栈标注文字（Node.js / TypeScript / Swift）由调用方（litenvi-policy.mjs）做语言名到标注名
 // 的映射，路由本身不输出标注文字（002 SPEC-03，防止映射扩散）。
@@ -11,18 +16,19 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
 // 静态导入各语言栈目录现存的全部契约文件（REQ-20261218-011 SPEC-01 / SPEC-02）：契约导出统一
 // i_ 前缀（包内协作），在此摘掉前缀装配成裸名方法的栈对象。新增语言：栈目录加文件后，在这里
-// 为该语言各加一行静态导入，并在 i_stackOf 的 switch 加一个 case（启动门禁的语言清单见
-// scripts/atb.mjs 的 f_STACK_ROUTE_LANGUAGES，随 case 一起追加）。
+// 为该语言各加一行静态导入，并在 i_stackOf 的 switch 加一个 case，同时在 arch/stack-public-api.json
+// 清单里登记（一致性由 lint 在开发期核对，REQ-20261221-005）。
 // lintest-info（REQ-20261218-005 命令模板 + REQ-20261218-006 覆盖率能力）：覆盖率方法为可选
-// 方法（extractCoverageTable / coverageRun，不进启动门禁必选方法表）；Swift 另带使用方协作
+// 方法（extractCoverageTable / coverageRun，清单标 false 非必选）；Swift 另带使用方协作
 // 方法（swiftModeOf / swiftRangeArgsOf / swiftLabel / parseSwiftFailures / swiftCaseExecuted），
 // 经栈对象供 case-coverage 与 cron-tasks 取用（SPEC-04 壳与栈分离）。
 import { i_version, i_lint, i_testOne, i_testFile, i_testAll, i_lintestAll, i_lintestAllWithCoverage, i_parseResults, i_extractCoverageTable, i_coverageRun, i_jsTestRunnerOf } from './js/lintest-info.mjs';
 import { i_version as tsVersion, i_lint as tsLint, i_testOne as tsTestOne, i_testFile as tsTestFile, i_testAll as tsTestAll, i_lintestAll as tsLintestAll, i_lintestAllWithCoverage as tsLintestAllWithCoverage, i_parseResults as tsParseResults, i_extractCoverageTable as tsExtractCoverageTable, i_coverageRun as tsCoverageRun } from './ts/lintest-info.mjs';
 import { i_version as swiftVersion, i_testOne as swiftTestOne, i_testFile as swiftTestFile, i_testAll as swiftTestAll, i_lintestAll as swiftLintestAll, i_lintestAllWithCoverage as swiftLintestAllWithCoverage, i_parseResults as swiftParseResults, i_lint as swiftLint, i_coverageRun as swiftCoverageRun, i_swiftModeOf, i_swiftRangeArgsOf, i_swiftLabel, i_parseSwiftFailures, i_swiftCaseExecuted } from './swift/lintest-info.mjs';
 // code-parser 栈文件（REQ-20261218-004：用例源码定位合同 locate / listMethods / extensions，
-// ts 另有已确认用例清单 cases）按同一口径静态导入并在 i_stackOf 装配；启动门禁按
-// f_REQUIRED_STACK_METHODS 的 code-parser 一项核对必选方法，并跨语言比对 extensions 无冲突。
+// ts 另有已确认用例清单 cases）按同一口径静态导入并在 i_stackOf 装配；必选信息以
+// arch/stack-public-api.json 清单为准（标 true 的方法每种语言都要有），扩展名跨语言不得重复，
+// 两项均由 lint 在开发期核对（REQ-20261221-005）。
 import { i_version as jsParserVersion, i_locate as jsLocate, i_listMethods as jsListMethods, i_extensions as jsParserExtensions } from './js/code-parser.mjs';
 import { i_version as tsParserVersion, i_locate as tsLocate, i_listMethods as tsListMethods, i_extensions as tsParserExtensions, i_cases as tsCases } from './ts/code-parser.mjs';
 import { i_version as swiftParserVersion, i_locate as swiftLocate, i_listMethods as swiftListMethods, i_extensions as swiftParserExtensions } from './swift/code-parser.mjs';
@@ -149,10 +155,10 @@ export function i_getLanguage(projectRoot) {
 // 按栈文件类型分组，每组含 version 与该文件的模板方法及使用方经栈对象取用的协作方法，方法名
 // 保持裸名（testOne、getName 等），只有契约文件的模块导出名带 i_ 前缀；未登记语言返回 null，
 // 调用方按未识别处理，不抛错。
-// 生产调用方：命令入口启动门禁（atb.mjs 按本路由表逐语言核对 version 与必选方法）、package-info
-// 的读取方迁移（REQ-20261218-003：litenvi-policy 与 deps-consistency 经本路由取栈对象）与后续
-// 使用方接入条目（REQ-20261218-006 / 007 / 008）。REQ-20261218-006 起覆盖率能力（可选方法
-// extractCoverageTable / coverageRun / lint，不进启动门禁必选方法表）与 Swift 使用方协作方法
+// 生产调用方：package-info 的读取方迁移（REQ-20261218-003：litenvi-policy 与 deps-consistency
+// 经本路由取栈对象）与后续使用方接入条目（REQ-20261218-006 / 007 / 008）；一致性核对由 lint
+// 经本文件的装配字面量静态进行，不在运行时逐语言核对。REQ-20261218-006 起覆盖率能力（可选方法
+// extractCoverageTable / coverageRun / lint，清单标 false 非必选）与 Swift 使用方协作方法
 //（swiftModeOf / swiftRangeArgsOf / swiftLabel / parseSwiftFailures / swiftCaseExecuted）随栈
 // 对象装配，case-coverage 与 cron-tasks 经此取用、不再直接 import 契约文件（SPEC-04 壳与栈分离）。
 // 新增语言只需新增栈目录文件，并按文件头说明增加一行静态导入与一个 case；不得出现运行时目录
@@ -276,8 +282,8 @@ export function i_stackOf(language) {
   }
 }
 
-// 私有：静态路由的语言清单（REQ-20261218-004 SPEC-02）——与上方 i_stackOf 的 case、
-// scripts/atb.mjs 的 f_STACK_ROUTE_LANGUAGES 一一对应，新增语言时随 case 一起追加。
+// 私有：静态路由的语言清单（REQ-20261218-004 SPEC-02）——与上方 i_stackOf 的 case 一一对应，
+// 新增语言时随 case 一起追加（本单起清单登记改在 arch/stack-public-api.json，REQ-20261221-005）。
 const f_ROUTE_LANGUAGES = ['js', 'ts', 'swift'];
 
 // 内部：包内协作——静态路由的语言名清单副本（如 ['js', 'ts', 'swift']）：六处 code-ref 围栏

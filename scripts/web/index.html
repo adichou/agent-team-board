@@ -39,8 +39,9 @@
          旧深链 ?view=oncall|files|marketing|release 由 setView 的 VIEWS 白名单回落需求模块 -->
     <nav class="module-nav" aria-label="模块导航">
       <button type="button" class="view-tab active" data-view="status">需求</button>
-      <!-- REQ-20260913-001 构建模块；REQ-20260920-003 入口更名为「发布」（版本计划 → 关联 → 文档 → 合并 → 正式发布） -->
-      <button type="button" class="view-tab" data-view="build">发布</button>
+      <!-- REQ-20260913-001 构建模块；REQ-20260920-003 入口更名为「发布」（版本计划 → 关联 → 文档 → 合并 → 正式发布）。
+           REQ-20261219-004：「发布」页签不再静态渲染——由应用按发布模块特性开关（显式选择或启动形态默认，
+           见 app.js f_renderModuleNav）动态增删，标准模式默认关、调试模式默认开 -->
       <button type="button" class="view-tab" data-view="runs">任务</button>
       <!-- REQ-20260920-004 命令模块：atb 命令统一入口（左缘竖排页签：最近执行 / 全部命令；
            白名单下发同一 CLI 入口，serve 影响告知 / cli 组终端指引 / 高危二次确认） -->
@@ -240,8 +241,8 @@
 
 
 
-  <!-- REQ-20260913-001 构建模块：版本计划（列表 / 详情分栏 + 新建侧拉面板 + 回填弹窗）
-       与分支浏览（分支列表 / 提交记录分栏 + 同步远端 + 推送）两个子页签，
+  <!-- REQ-20260913-001 构建模块：版本计划（列表 / 详情分栏 + 新建侧拉面板 + 回填弹窗）；
+       REQ-20261220-008 分支浏览页签退役，只剩「版本计划」一个子页签，
        内容动态渲染于 build.js（合并入 main 在服务端临时工作树执行，显式确认后调用） -->
   <section id="buildView" class="build-view hidden" aria-label="发布"></section>
 
@@ -624,11 +625,8 @@
     <!-- REQ-20260909-003 需求文档引用讨论：需求抽屉区块（提示词/引用/纪要/应用），app.js 挂载 -->
     <!-- REQ-20260910-019 营销模块：档案 / 定位证据 / 定价版本（在 app.js 之前加载，挂载 window.ATBMarketing） -->
     <!-- REQ-20260910-029 发布模块：Git 远端 / Apple App Store 发布流水线（在 app.js 之前加载，挂载 window.ATBRelease） -->
-    <!-- REQ-20260913-001 构建模块：版本管理 + 分支浏览与同步（在 app.js 之前加载，挂载 window.ATBBuild） -->
-  <!-- REQ-20260921-002 分支浏览提交树渲染：vendored @gitgraph/js 1.4.0 官方 UMD min 构建产物
-       （vendor 例外与 License 记录见 agent-team-board/data/requirements/REQ-20260921-002/licenses.md；
-       须在 build.js 之前加载，加载失败时 build.js 降级为行式列表，不出失效入口） -->
-  <script src="/gitgraph.umd.min.js"></script>
+    <!-- REQ-20260913-001 构建模块：版本管理（在 app.js 之前加载，挂载 window.ATBBuild；
+         REQ-20261220-008 分支浏览与 vendored gitgraph 渲染库退役） -->
   <script src="/build.js"></script>
   <!-- REQ-20260920-004 命令模块：atb 命令统一入口（在 app.js 之前加载，挂载 window.ATBCommands） -->
   <script src="/commands.js"></script>

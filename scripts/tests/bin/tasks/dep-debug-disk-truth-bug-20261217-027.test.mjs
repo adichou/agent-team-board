@@ -13,7 +13,7 @@
 // 「// 输入：」与「// 预期 N：」逐项标注。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import path from 'node:path';
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
@@ -23,8 +23,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：装配 npm 命令替身——按真实 npm 行为落效果（BUG-20261217-022 装配口径）：每条命令执行后，
 // 只有「本条 install --no-save 参数里出现的库」是符号链接，其余库一律是 npm 版本的普通目录；
@@ -86,7 +85,7 @@ function f_world(t, {
     liteProcess.t_unmock();
     fs.t_unmock();
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -128,7 +127,7 @@ function f_isLinked(w, name) {
  * node_modules/demo-lib 是 npm 安装的普通目录（无参数 npm install 换回后的形态）；不注册 npm
  * 替身（清单识别不应触发任何命令）。
  * 操作：agent 终端执行 atb deps list --json。
- * 预期 1：命令成功（退出码 0）且输出可解析 JSON。
+ * 预期：命令成功（退出码 0）且输出可解析 JSON。
  * 预期 2：deps 恰为 demo-lib 一项，识别到开发目录且 debug 为 false（磁盘不是链接即关闭）。
  * 预期 3：清单识别不执行任何 npm 命令。
  * 单号：BUG-20261217-027（EXPECT-01 / EXPECT-04）
@@ -157,7 +156,7 @@ test('SC-01 设置残留打开而磁盘是普通目录时清单报为关闭', as
  * 输入：node_modules/demo-lib 是符号链接、任务设置 deps['demo-lib']=true 的世界；中途用 lite-fs
  * 把链接换回 npm 安装普通目录（模拟用户在项目根执行无参数 npm install 的磁盘效果）。
  * 操作：atb deps list --json 两次，两次之间替换磁盘形态。
- * 预期 1：第一次识别 debug 为 true（基线：链接在，显示打开）。
+ * 预期：第一次识别 debug 为 true（基线：链接在，显示打开）。
  * 预期 2：换回普通目录后第二次识别 debug 立即为 false，无需重启看板。
  * 单号：BUG-20261217-027（EXPECT-02）
  */
@@ -190,7 +189,7 @@ test('SC-02 链接换回后下一次识别立即反映', async function testDeps
  * 输入：任务设置 deps['demo-lib']=true（残留）、node_modules/demo-lib 是 npm 安装普通目录的世界；
  * npm 替身在命令边界装配（按真实 npm 行为落效果）以观测是否执行命令。
  * 操作：agent 终端执行 atb deps debug demo-lib --off，独立观测 npm 账本、链接态与清单。
- * 预期 1：命令成功（退出码 0）。
+ * 预期：命令成功（退出码 0）。
  * 预期 2：npm 账本为空——磁盘上没有链接可换回，不执行任何 npm 命令。
  * 预期 3：node_modules/demo-lib 仍是普通目录；清单识别 debug 为 false。
  * 单号：BUG-20261217-027（EXPECT-05）
@@ -220,7 +219,7 @@ test('SC-03 残留记录下的关闭动作零命令直接成功', async function
  * 的符号链接（看板之外装入）、任务设置 deps['demo-lib-a']=false（记录没记打开）；
  * npm 替身按真实 npm 行为只把本条 --no-save 参数里的库做成链接。
  * 操作：agent 终端执行 atb deps debug demo-lib-b --on，独立观测 npm 账本与两库链接态。
- * 预期 1：命令成功（退出码 0）。
+ * 预期：命令成功（退出码 0）。
  * 预期 2：恰好一条 npm 命令，同时带 A、B 两个开发目录（A 在前，按清单声明顺序）。
  * 预期 3：打开 B 后 A 仍是符号链接、B 是符号链接。
  * 单号：BUG-20261217-027（EXPECT-05）

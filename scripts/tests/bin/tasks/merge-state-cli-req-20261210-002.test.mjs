@@ -10,15 +10,13 @@
 import assert from 'node:assert/strict';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
-const f_REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 // litenvi-node 自身源码目录：门面与虚拟命令实现须留在真实盘（与既有内存世界用例同口径）
-const f_LITENVI_ROOT = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 虚拟 node/npm 命令集：显式安装（导入不登记，mgr 不自动加载命令集）；幂等
 t_installNodeCommands();
 // 内存卷里的项目根计数：逐卷新建的项目互不串账
@@ -68,7 +66,7 @@ function f_claimLockFile(p, id) {
 function f_mountWorld() {
   liteChildProcess.t_unmock();
   fs.t_unmock();
-  fs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteChildProcess.t_mock();
 }
 

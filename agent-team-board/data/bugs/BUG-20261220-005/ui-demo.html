@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261220-005 网页验证反馈四状态演示</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background: #f5f6f8; margin: 0; padding: 24px; color: #1d2129; }
+  h1 { font-size: 18px; }
+  .hint { color: #6b7280; font-size: 13px; margin-bottom: 16px; max-width: 720px; }
+  .state-switch { margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .state-switch button { padding: 6px 14px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+  .state-switch button.on { background: #2f6fed; color: #fff; border-color: #2f6fed; }
+  .scene { font-size: 13px; color: #475467; margin: 0 0 14px; max-width: 720px; }
+  .panel { max-width: 560px; background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06); }
+  .panel h2 { font-size: 15px; margin: 0 0 8px; }
+  .step { font-size: 13px; color: #475467; margin: 0 0 6px; }
+  .step b { color: #b42318; font-weight: 600; }
+  .btn { padding: 7px 14px; border-radius: 6px; border: 1px solid transparent; font-size: 13px; cursor: pointer; }
+  .btn-primary { background: #2f6fed; color: #fff; }
+  .btn-primary:disabled { background: #98a2b3; cursor: not-allowed; }
+  .btn-quiet { background: #fff; border-color: #d0d5dd; color: #344054; }
+  .otp-panel { display: none; margin-top: 14px; border: 1px solid #e4e7ec; background: #f8fafc; border-radius: 8px; padding: 14px; }
+  .otp-panel.show { display: block; }
+  .otp-title { font-size: 14px; font-weight: 600; margin: 0 0 8px; color: #175cd3; }
+  .otp-url { font-size: 13px; background: #eff4ff; border: 1px solid #d1e0ff; border-radius: 6px; padding: 10px 12px; word-break: break-all; margin-bottom: 10px; }
+  .otp-url a { color: #2f6fed; }
+  .otp-note { font-size: 13px; color: #b54708; background: #fffaeb; border: 1px solid #fedf89; border-radius: 6px; padding: 8px 12px; margin-bottom: 10px; }
+  .otp-elapsed { font-size: 13px; color: #475467; margin: 0 0 12px; }
+  .otp-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .err { display: none; margin-top: 14px; font-size: 13px; color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: 6px; padding: 10px 12px; }
+  .err.show { display: block; }
+  .err .detail { color: #475467; display: block; margin-top: 6px; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>BUG-20261220-005 npm 两步验证「网页验证」反馈——四个状态的修复后目标交互</h1>
+<p class="hint">对应 README 的 EXPECT-01～EXPECT-04：点击立即有进行中反馈（EXPECT-01）；验证网址出现后面板醒目呈现「打开验证页」入口、手动打开说明与时效说明（EXPECT-02）；等待期间显示已等待时长（EXPECT-03）；链接过期失败时失败信息说明真实原因并给出重试指引（EXPECT-04）。点状态按钮切换查看。</p>
+<div class="state-switch">
+  <button id="s1" class="on" onclick="show(1)">① 点击后进行中（EXPECT-01）</button>
+  <button id="s2" onclick="show(2)">② 网址已呈现（EXPECT-02 / EXPECT-03）</button>
+  <button id="s3" onclick="show(3)">③ 链接过期失败（EXPECT-04）</button>
+</div>
+<p class="scene" id="sceneText"></p>
+
+<div class="panel">
+  <h2>发布 · v2.0.2</h2>
+  <p class="step">①③⑫ 步已完成　<b>⑬ npm 上传：失败——需要两步验证（otpRequired）</b></p>
+  <p class="step" id="failBanner" style="display:none; color:#b42318;">发布失败：<span id="failMsg"></span></p>
+  <div style="margin-top:10px; display:flex; gap:10px; flex-wrap:wrap;">
+    <button class="btn btn-quiet">查询版本</button>
+    <label style="font-size:13px;">验证码 <input id="otpInput" type="text" style="width:110px;" placeholder="6 位数字"></label>
+    <button class="btn btn-quiet">提交验证码</button>
+    <button id="webauthBtn" class="btn btn-primary" onclick="show(1)">网页验证</button>
+    <button class="btn btn-quiet">从失败步骤重试</button>
+  </div>
+
+  <!-- 状态①：进行中（EXPECT-01） -->
+  <div class="otp-panel" id="p1">
+    <p class="otp-title">已发起网页验证</p>
+    <p class="step">已发起网页验证，正在获取验证网址…（按钮已置灰，不可重复点击）</p>
+    <div class="otp-actions"><button class="btn btn-quiet">取消等待</button></div>
+  </div>
+
+  <!-- 状态②：网址呈现（EXPECT-02 / EXPECT-03） -->
+  <div class="otp-panel" id="p2">
+    <p class="otp-title">npm 已返回验证链接，请在浏览器完成验证</p>
+    <p class="otp-note">看板已尝试自动打开浏览器；未弹出时请<a href="https://www.npmjs.com/auth/cli/6f1e0c92-7a44-4d5e-9b21-8ac3f7d20e15" target="_blank" rel="noopener">在浏览器打开</a>该链接完成验证。链接约 5 分钟内有效。</p>
+    <p class="otp-url"><a href="https://www.npmjs.com/auth/cli/6f1e0c92-7a44-4d5e-9b21-8ac3f7d20e15" target="_blank" rel="noopener">https://www.npmjs.com/auth/cli/6f1e0c92-7a44-4d5e-9b21-8ac3f7d20e15</a></p>
+    <p class="otp-elapsed">已等待 <b id="elapsed">42</b> 秒（按发起时间累计，刷新页面不归零）</p>
+    <div class="otp-actions">
+      <a class="btn btn-primary" style="text-decoration:none;" href="https://www.npmjs.com/auth/cli/6f1e0c92-7a44-4d5e-9b21-8ac3f7d20e15" target="_blank" rel="noopener">打开验证页</a>
+      <button class="btn btn-quiet">取消等待</button>
+    </div>
+  </div>
+
+  <!-- 状态③：链接过期失败（EXPECT-04） -->
+  <div class="err" id="p3">
+    网页验证未完成：验证链接未在有效期内完成验证。可重试网页验证或改用验证码方式。
+    <span class="detail">npm 详情：npm error code E404；npm error 404 Not Found - GET https://registry.npmjs.org/-/v1/done?sig=…（仅作详情留痕，不再是主要信息）</span>
+  </div>
+</div>
+
+<script>
+const texts = {
+  1: 'EXPECT-01：点击「网页验证」后立即出现「已发起网页验证，正在获取验证网址…」状态行，按钮置灰不可重复点击（当前实现点击后无任何变化，为本单红灯行为）。',
+  2: 'EXPECT-02 / EXPECT-03：npm 返回验证网址后面板醒目呈现链接与「打开验证页」按钮（新标签打开），附手动打开说明、时效说明与已等待时长；刷新页面后时长按发起时间连续计算（当前实现无这些内容）。',
+  3: 'EXPECT-04：链接未在有效期内完成验证而失败时，失败信息说明真实原因并给出「重试网页验证 / 改用验证码」指引；npm 的 E404 原文降为详情（当前实现主要信息就是 E404 原文）。',
+};
+let timer = null;
+function show(n) {
+  for (const i of [1, 2, 3]) {
+    document.getElementById('p' + i).classList.toggle('show', i === n);
+    const b = document.getElementById('s' + i);
+    if (b) b.classList.toggle('on', i === n);
+  }
+  document.getElementById('sceneText').textContent = texts[n];
+  document.getElementById('failBanner').style.display = n === 3 ? 'block' : 'none';
+  document.getElementById('failMsg').textContent = '网页验证未完成：验证链接未在有效期内完成验证。可重试网页验证或改用验证码方式。';
+  document.getElementById('webauthBtn').disabled = (n === 1 || n === 2);
+  clearInterval(timer);
+  if (n === 2) {
+    let sec = 42;
+    timer = setInterval(() => { sec += 1; document.getElementById('elapsed').textContent = sec; }, 1000);
+  }
+}
+show(1);
+</script>
+</body>
+</html>

@@ -54,7 +54,7 @@ import { i_ensureRerunPassBug } from './rerun-pass-bug.mjs';
 import { i_DEPS_CONSISTENCY_PREFIX, i_depsConsistencyMessage, i_depsConsistencyOf } from './deps-consistency.mjs';
 // REQ-20261216-012 Swift V1/V2 执行模式判定与命令构造、✘ 用例行解析：批次全量验证与失败显式
 // 重跑按受检目录模式路由。叶子模块（只引 lite-fs / node:path / 栈目录 lintest-info），不构成依赖循环。
-import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted } from './stack-support/swift/lintest-info.mjs';
+import { i_swiftModeOf, i_swiftFullCommandOf, i_swiftLabel, i_parseSwiftFailures, i_swiftRangeTargetOf, i_swiftRangeExecuted, i_swiftRangeVerdict, i_swiftFilterArg, i_swiftMethodChainsOf } from './stack-support/swift/lintest-info.mjs';
 // BUG-20261218-013 调度执行构建一致性校验：四个调度执行入口（loop mergeback / run autocommit /
 // 串行上报即合回的回执 / loop fulltest --rerun）在执行任何验证或 git 写操作前校验「执行构建与
 // 项目（或承载它的看板服务）同源」。叶子模块（core-base + litenvi 门面），接入不构成依赖循环。
@@ -62,7 +62,7 @@ import { i_assertDispatchBuildConsistency } from './build-consistency.mjs';
 
 // REQ-20261125-005 独立工作区：批量回执改走合回 / 停放 / 交回分析；领取返回带工作区路径。
 // core 为调用期依赖（ESM 循环导入安全，见 core 顶部说明）。
-import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
+import { i_mergeBack, i_parkWorktree, i_predictWorktree, i_rootDocDestinationsOf, i_readWorktree, i_worktreeItemDirOf, i_worktreeView } from './worktree.mjs';
 
 // REQ-20261125-005：交回分析的条目状态流转（in-progress → accepted）由 core 提供——经注册注入
 // 而非静态导入（core 已静态导入本模块，静态反向边会构成依赖循环，atb/no-import-cycles）。
@@ -668,7 +668,15 @@ async function f_verifyReportedRun(dataDir, run, receipt) {
   // 未引入 litenvi-node 或没有可用基线时不拦截（skip / unverified，与 atb report 同一判定）。
   const registration = i_checkCaseRegistration({ dataDir, itemId: run.itemId, litenviEnabled: i_effectiveLitenviEnabled(i_projectRootOfBoard(dataDir)) });
   if (registration.kind === 'blocked') {
-    throw new i_AtbError(`用例登记检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${registration.lines.join('\n')}\n请在条目用例文档补登记后，用原来的运行重新交回执。`);
+    // BUG-20261227-003：坏引用块拦下时并排给出同一份文档的规格映射判定（只读核对，不提交），
+    // REQ-20260916-008 的规格编号、「登记内容不可解析」与豁免形态不因写法前置拦截丢失；
+    // 「未登记开发新增用例」的拦下维持现状（先登记问题、不做映射核对）。
+    let blockedLines = registration.lines;
+    if (registration.badRefs) {
+      const mapping = await i_checkReportSpecMapping({ dataDir, itemId: run.itemId, dryRun: true });
+      if (mapping.kind === 'blocked') blockedLines = [...registration.lines, ...mapping.lines];
+    }
+    throw new i_AtbError(`用例登记检查未通过，已拦下回执（运行不记 reported、不自动提交）：\n${blockedLines.join('\n')}\n请在条目用例文档补登记后，用原来的运行重新交回执。`);
   }
   // REQ-20261201-003 SPEC-01/SPEC-03-4/SPEC-04-2：回执在自动提交之前再核对一次规格映射——防住
   // 「上报之后、交回执之前又改坏了规格与用例的对应」的情况。与 atb report 同一判定：带工作区的
@@ -734,8 +742,16 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
     if (deferMerge) {
       // REQ-20261212-001 SPEC-04：并发度 > 1 时上报不内联合回——运行只标「已上报待合回」，
       // 工作区现场原样保留，等在途清零且无活跃分析后由 atb loop mergeback 串行合回。
+      // BUG-20261221-008（EXPECT-03）→ BUG-20261222-015：延迟合回的回执在报告时预判根文档
+      // 去向（本单改动差集——此刻未提交改动已被 report 收编为现场保存提交，porcelain 恒近空，
+      // 集合改取自认领基点以来的分支最终差异；去向恒 dev-doc-group；提交尚不存在不带 hash，
+      // 准确去向随合回结果与 atb commit log <单号> 可查）。
       autoCommit = { status: 'deferred', commits: [], reason: '并发模式下延迟合回：在途清零后由 atb loop mergeback 串行合回' };
-      if (wtRecord) run.worktree = { path: wtRecord.path, state: wtRecord.state };
+      if (wtRecord) {
+        run.worktree = { path: wtRecord.path, state: wtRecord.state };
+        const deferredRootDocs = i_rootDocDestinationsOf({ wtPath: wtRecord.path, base: wtRecord.baseCommit });
+        if (deferredRootDocs.length) autoCommit.rootDocs = deferredRootDocs;
+      }
     } else if (wtRecord) {
       // BUG-20261218-013：i_mergeBack 为 async（合回体在验证通过后做构建同源校验）——构建
       // 不一致的拒绝从校验点重抛到这里（回执整体拒绝、非 0 退出），工作区保留、运行可重试。
@@ -746,6 +762,10 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
         ...(merged.reason ? { reason: merged.reason } : {}),
         ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
         ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+        // REQ-20261220-004：受保护路径拦截随收口结果上抛（批量通道与单条同口径，SPEC-07）。
+        ...(merged.protectedBlock ? { protectedBlock: merged.protectedBlock } : {}),
+        // BUG-20261221-008（EXPECT-03）：根文档去向清单随收口结果上抛
+        ...(Array.isArray(merged.rootDocs) && merged.rootDocs.length ? { rootDocs: merged.rootDocs.slice(0, 10) } : {}),
       };
       run.worktree = { path: wtRecord.path, state: merged.worktreeState };
     } else if (run.worktree && run.worktree.state === 'merged') {
@@ -768,6 +788,12 @@ export async function i_finishRun(dataDir, runId, { result, reason = '', reportR
       //（条目文档已恢复随收口 doc 组提交，不再出现在 ignoredDocs）
       ...(Array.isArray(autoCommit.ignoredDocs) && autoCommit.ignoredDocs.length
         ? { ignoredDocs: autoCommit.ignoredDocs.slice(0, 10) }
+        : {}),
+      // BUG-20261221-008（EXPECT-03）→ BUG-20261222-015：根文档去向清单随回执上抛——去向恒
+      // dev-doc-group（随本单文档组进 dev；「暂不进 dev」取值 held 已随反向声明下线），
+      // 调度员可逐文件核对承载提交
+      ...(Array.isArray(autoCommit.rootDocs) && autoCommit.rootDocs.length
+        ? { rootDocs: autoCommit.rootDocs.slice(0, 10) }
         : {}),
       ...(autoCommit.reason ? { reason: autoCommit.reason } : {}),
     };
@@ -923,6 +949,10 @@ export async function i_retryAutoCommit(dataDir, runId) {
       ...(merged.reason ? { reason: merged.reason } : {}),
       ...(merged.conflictFiles && merged.conflictFiles.length ? { conflictFiles: merged.conflictFiles } : {}),
       ...(merged.errorFull ? { errorFull: merged.errorFull } : {}),
+      // REQ-20261220-004：重试合回遇受保护拦截同样上抛——重试不越过人工确认（无 allowProtected）。
+      ...(merged.protectedBlock ? { protectedBlock: merged.protectedBlock } : {}),
+      // BUG-20261221-008（EXPECT-03）：根文档去向清单随重试合回结果透出（与上报回执同一口径）
+      ...(Array.isArray(merged.rootDocs) && merged.rootDocs.length ? { rootDocs: merged.rootDocs.slice(0, 10) } : {}),
     };
     run.worktree = { ...(run.worktree || { path: wtRecord ? wtRecord.path : null }), state: merged.worktreeState };
     run.autoCommit = autoCommit;
@@ -1207,6 +1237,8 @@ function f_unmergedView(dataDir) {
     .map((r) => ({
       runId: r.runId, itemId: r.itemId, state: 'failed',
       ...(r.merge.reason ? { reason: i_clipReasonKeepEnds(r.merge.reason, 80) } : {}),
+      // BUG-20261226-004：完整原因（含堆栈）随清单带出，合回输出据此打印
+      ...(r.merge.errorFull ? { errorFull: r.merge.errorFull } : {}),
     }));
 }
 
@@ -1578,7 +1610,10 @@ async function f_mergebackOne(dataDir, run) {
     const { autoCommit } = await i_retryAutoCommit(dataDir, run.runId);
     const fresh = f_getRun(dataDir, run.runId);
     if (autoCommit.status === 'committed') {
-      return { state: 'merged', commits: autoCommit.commits, worktree: fresh.worktree || null };
+      // BUG-20261221-008（EXPECT-03）：串行合回的逐条结果带根文档去向清单（与回执同一口径）
+      return { state: 'merged', commits: autoCommit.commits,
+        ...(Array.isArray(autoCommit.rootDocs) && autoCommit.rootDocs.length ? { rootDocs: autoCommit.rootDocs } : {}),
+        worktree: fresh.worktree || null };
     }
     const suspendReason = i_commitIncompleteReason(autoCommit);
     if (suspendReason) {
@@ -1588,9 +1623,12 @@ async function f_mergebackOne(dataDir, run) {
         console.warn(`合回失败后的挂起声明失败（不影响留痕）：${e.message}`);
       }
     }
-    return { state: 'failed', reason: autoCommit.reason || suspendReason || '合回未完成', worktree: fresh.worktree || null };
+    return { state: 'failed', reason: autoCommit.reason || suspendReason || '合回未完成', worktree: fresh.worktree || null,
+      // BUG-20261226-004：完整原因（含异常堆栈）随逐条结果带回，合回输出与清单都带上它
+      ...(autoCommit.errorFull ? { errorFull: autoCommit.errorFull } : {}) };
   } catch (e) {
-    return { state: 'failed', reason: String(e && e.message ? e.message : e).slice(0, f_REASON_MAX_CHARS) };
+    return { state: 'failed', reason: String(e && e.message ? e.message : e).slice(0, f_REASON_MAX_CHARS),
+      ...(e && e.stack ? { errorFull: String(e.stack).slice(0, 4000) } : {}) };
   }
 }
 
@@ -1819,14 +1857,19 @@ async function f_runRoundFullTest(dataDir, { force = false } = {}) {
 }
 
 // 私有（REQ-20261216-012 SPEC-06）：Swift 项目全量失败后的显式重跑——对上一轮留痕的失败方法
-// 逐方法经所用模式的范围入口执行（V1 `swift test --filter 目标.方法`、V2 `swift package
-// --disable-sandbox atb-lintest --filter 目标.方法`，目标推导不出时实参退化为仅方法名）。最多
-// 两轮、只重跑仍失败的方法；判定不只看退出码——输出无该方法 ✔/✘ 执行记录仍判失败（零匹配
-// 不假通过，与合回验证同口径）。重跑轮次、逐方法命令与结果追加进上一轮全量日志（无上一轮日志
-// 时新建），随留痕记录 rerun 子对象留痕；全部转通过整轮按通过留痕，仍失败按真实退出码留痕失败。
+// 逐方法经所用模式的范围入口执行（V1 `swift test --filter <实参>`、V2 `swift package
+// --disable-sandbox atb-lintest --filter <实参>`，实参经 i_swiftFilterArg 统一构造（BUG-20261221-011
+// 收编原内联拼装：顶层用例「目标.方法」、类型内用例「目标.类型链/方法」按测试目录源码推导，
+// 目标推导不出时实参退化为省略 target 的「类型/方法」形态，BUG-20261225-011）。最多两轮、
+// 只重跑仍失败的方法；判定不只看退出码——输出
+// 无该方法 ✔/✘ 执行记录仍判失败（零匹配不假通过，与合回验证同口径）。重跑轮次、逐方法命令与
+// 结果追加进上一轮全量日志（无上一轮日志时新建），随留痕记录 rerun 子对象留痕；全部转通过整轮
+// 按通过留痕，仍失败按真实退出码留痕失败。
 async function f_rerunSwiftMethods(dataDir, { projectRoot, running, mode, methods, prevLogPath }) {
   const prefix = i_swiftFullCommandOf(mode).args; // 所用模式的全量形态（后接 --filter 构成范围入口）
   const target = i_swiftRangeTargetOf(projectRoot);
+  // BUG-20261221-011：重跑通路没有登记文件信息，按测试目录扫描源码为各失败方法推导包裹类型链。
+  const chains = i_swiftMethodChainsOf(projectRoot, methods);
   const passedOnRerun = [];
   const commandLines = [];
   const notes = [];
@@ -1838,7 +1881,7 @@ async function f_rerunSwiftMethods(dataDir, { projectRoot, running, mode, method
     rounds += 1;
     const stillFailed = [];
     for (const method of pending) {
-      const filter = target ? `${target}.${method}` : method;
+      const filter = i_swiftFilterArg(target, method, chains.get(method));
       const args = [...prefix, '--filter', filter];
       const label = i_swiftLabel(args);
       const r = await f_runFullTestCommand(projectRoot, { command: 'swift', args, label });
@@ -1849,9 +1892,12 @@ async function f_rerunSwiftMethods(dataDir, { projectRoot, running, mode, method
         passedOnRerun.push({ name: filter, round: rounds });
       } else {
         stillFailed.push(method);
+        // REQ-20261222-003 SPEC-08：注记按五类结论分类（断言失败 / 编译失败 / 零匹配 / 部分
+        // 未执行 / 插件能力缺失），不再只有退出码与零匹配两种形态；「退出码 N」前缀保留。
+        const verdict = i_swiftRangeVerdict(`${r.stdout}\n${r.stderr}`, { methods: [method], commandText: label });
         notes.push(r.startFailed
           ? `${label} 进程无法启动：${String(r.reason || '').slice(0, 120)}`
-          : `${label} 退出码 ${r.status}${executed ? '' : '（输出无该方法的执行记录，零匹配）'}`);
+          : `${label} 退出码 ${r.status}（${verdict.label}：${verdict.detail}）`);
       }
     }
     pending = stillFailed;
@@ -2064,6 +2110,7 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
         state: outcome.state,
         at: f_nowIso(),
         ...(outcome.reason ? { reason: outcome.reason } : {}),
+        ...(outcome.errorFull ? { errorFull: outcome.errorFull } : {}),
         ...(outcome.commits ? { commits: outcome.commits.map((c) => c.hash) } : {}),
       };
       if (outcome.worktree) fresh.worktree = outcome.worktree;
@@ -2076,15 +2123,22 @@ export async function i_loopMergeback(dataDir, { owner = null } = {}) {
   // 真实退出结果 / 被测提交 / 日志路径留痕在 loop.fulltestRun；启动失败保留待全量测试相位。
   // BUG-20261217-014：本轮没有处理任何待合回条目（重跑场景）而仍有合回失败的运行在场时，
   // 「已逐条处理完」不成立——返回点名这些条目（unmerged 字段）与处理入口，notice 说明被测
-  // dev 不含这些条目；本轮确实逐条处理过条目时不附加（REQ-20261212-001 SC-05 口径照旧）。
-  const unmerged = results.length ? [] : f_unmergedView(dataDir);
+  // dev 不含这些条目。
+  // BUG-20261226-004：本轮确实处理过、但其中有合回失败时同样「不成立」——清单取账本上现存的
+  // 全部合回失败运行（本轮失败的已在上面逐条写回 run.merge，加上往轮遗留的失败条目），notice
+  // 点名它们；本轮全部合回成功且无遗留失败时清单为空，说明文字保持现状。
+  const unmerged = f_unmergedView(dataDir);
   const fulltest = await f_runRoundFullTest(dataDir);
   return {
     ok: true,
     phase: 'fulltest',
     merged: results.filter((r) => r.state === 'merged').length,
     failed: results.filter((r) => r.state === 'failed').length,
-    results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state, ...(r.reason ? { reason: r.reason } : {}) })),
+    results: results.map((r) => ({ runId: r.runId, itemId: r.itemId, state: r.state,
+      ...(r.reason ? { reason: r.reason } : {}),
+      ...(r.errorFull ? { errorFull: r.errorFull } : {}),
+      // BUG-20261221-008（EXPECT-03）：逐条结果带根文档去向清单（atb loop mergeback 可核对）
+      ...(Array.isArray(r.rootDocs) && r.rootDocs.length ? { rootDocs: r.rootDocs } : {}) })),
     ...(unmerged.length ? { unmerged, unmergedCount: unmerged.length } : {}),
     ...(fulltest ? { fulltest: f_fulltestView(fulltest) } : {}),
     notice: f_fulltestNotice(fulltest, unmerged),

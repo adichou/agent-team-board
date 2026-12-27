@@ -19,6 +19,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_ID = 'REQ-20261218-901'; // 夹具本地条目号（隔离假世界，不与真实条目相关）
@@ -90,7 +91,7 @@ function f_loopWorld(t) {
   const f_ROOT = path.join(f_TEMP, 'project');
   // 项目与潜在条目工作区是同级目录：依赖链接放在共同物理父目录上，真实依赖解析同时服务内存项目
   // 与其条目工作区。链接必须在 t_mock 前经 lite-fs 的真实直通创建。
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => {
     mgr.command('node').t_onRun(null);
@@ -100,7 +101,7 @@ function f_loopWorld(t) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -151,7 +152,7 @@ function f_loopWorld(t) {
  * .mjs 引用；【链路】模拟 Agent 经宿主终端工具 loop next → claim → 写分析产出 → report → run
  * receipt（并发模式上报后延迟合回）→ loop mergeback 串行合回，合回前验证在合回时真实发起；
  * 【命令】node 替身按命令形态回包，npm 替身即时成功（合回后全量测试不拉真实进程）。
- * 预期 1：串行合回完成、无失败条目（现状验证命令缺加载器、用例被误判失败 → 断言红灯）；预期 2：
+ * 预期：串行合回完成、无失败条目（现状验证命令缺加载器、用例被误判失败 → 断言红灯）；预期 2：
  * 登记的 .mjs 关联用例按 node --import tsx --test 形态执行，保留测试名过滤参数、在条目工作区根执行
  * （合回前验证按收口既有设计在工作区运行登记用例；现状裸 node --test 形态 → 断言红灯）。
  * 单号：BUG-20261218-011（EXPECT-02）。

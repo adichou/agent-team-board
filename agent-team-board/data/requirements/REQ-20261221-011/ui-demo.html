@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261221-011 界面演示 — 代码检视与发布清单对比标出受保护文件</title>
+<style>
+  :root {
+    --fg: #1f2328; --muted: #656d76; --line: #d0d7de; --bg: #f6f8fa; --card: #ffffff;
+    --ok: #1a7f37; --mid: #9a6700; --warn: #cf222e; --accent: #0969da;
+    --flag-fg: #8250df; --flag-bg: #f3eeff; --flag-line: #d3c5f5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; color: var(--fg); background: var(--bg); line-height: 1.55; }
+  header { padding: 20px 28px 12px; }
+  header h1 { font-size: 20px; margin: 0 0 6px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  main { padding: 0 28px 40px; display: grid; gap: 20px; max-width: 1080px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; }
+  section > h2 { font-size: 16px; margin: 0 0 4px; }
+  section > .desc { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .state-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 14px; }
+  .state-switch button { border: 0; background: var(--card); padding: 5px 14px; font-size: 13px; cursor: pointer; color: var(--muted); }
+  .state-switch button.on { background: var(--accent); color: #fff; }
+  /* 摘要行 */
+  .report-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; background: var(--card); }
+  .report-row .cnt { color: var(--muted); }
+  .report-row .cnt .seg-protected { color: var(--flag-fg); font-weight: 600; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 3px 12px; font-size: 12px; cursor: pointer; }
+  .btn:hover { background: var(--bg); }
+  /* 弹层模拟 */
+  .tips { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .tips-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
+  .tips-body { display: grid; grid-template-columns: 3fr 5fr; min-height: 210px; }
+  .tips-left { border-right: 1px solid var(--line); padding: 10px 12px; font-size: 13px; overflow: auto; }
+  .tips-right { padding: 10px 14px; font-size: 13px; }
+  .commit { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; }
+  .commit-h { display: flex; gap: 8px; align-items: center; padding: 6px 10px; cursor: pointer; user-select: none; }
+  .commit-h .caret { color: var(--muted); }
+  .commit-h .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .commit-h .subj { color: var(--muted); font-size: 12px; }
+  .commit-body { border-top: 1px solid var(--line); padding: 8px 10px; }
+  .grp-title { color: var(--muted); font-size: 12px; margin: 4px 0 4px; }
+  details.dir { margin: 2px 0 6px; }
+  details.dir summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  .filerow { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 6px; padding: 4px 8px; font-size: 13px; cursor: pointer; font-family: inherit; color: var(--fg); }
+  .filerow:hover { background: var(--bg); }
+  .filerow.active { background: #ddf4ff; border-color: var(--accent); }
+  .filerow .path { font-family: ui-monospace, Menlo, monospace; font-size: 12px; flex: 1; }
+  .badge { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: 11px; line-height: 18px; }
+  .badge.st-a { color: var(--ok); background: #dafbe1; }
+  .badge.st-m { color: var(--mid); background: #fff8c5; }
+  .badge.st-d { color: var(--warn); background: #ffebe9; }
+  .badge.protected { color: var(--flag-fg); background: var(--flag-bg); border: 1px solid var(--flag-line); font-weight: 600; }
+  .badge.manual { color: var(--muted); background: var(--bg); border: 1px solid var(--line); }
+  .dv { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .dv .add { color: var(--ok); }
+  .dv .del { color: var(--warn); }
+  .dv .note { color: var(--muted); }
+  .empty-note { color: var(--muted); font-size: 12px; }
+  /* 清单对比 */
+  .diff-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .diff-lead { color: var(--muted); font-size: 13px; margin: 0; }
+  .toggle-btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 4px 12px; font-size: 12px; cursor: pointer; color: var(--fg); }
+  .toggle-btn[aria-pressed="true"] { background: var(--flag-bg); border-color: var(--flag-line); color: var(--flag-fg); font-weight: 600; }
+  .diff-split { display: grid; grid-template-columns: 2fr 3fr; gap: 14px; }
+  .diff-groups { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .diff-grp { margin-bottom: 6px; }
+  .diff-grp-h { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; padding: 5px 4px; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--fg); font-family: inherit; }
+  .diff-grp-h .cnt { color: var(--muted); font-weight: 400; }
+  .diff-grp-body { padding: 0 4px 4px 14px; }
+  .diff-file { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; font-size: 13px; }
+  .diff-file:hover { background: var(--bg); }
+  .diff-file .dir-part { color: var(--muted); }
+  .diff-file code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .diff-detail { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 13px; color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  footer { padding: 0 28px 30px; color: var(--muted); font-size: 12px; max-width: 1080px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>REQ-20261221-011 界面演示 — 代码检视与发布清单对比标出受保护文件</h1>
+  <p>演示两种界面在「本次改动含受保护文件 / 不含受保护文件」两种状态下的形态与「只看受保护」筛选操作。数据为示例，样式沿看板既有徽标与列表形态。</p>
+</header>
+<main>
+  <section>
+    <h2>① 代码检视报告「配置变更」一节</h2>
+    <p class="desc">摘要行在受保护改动存在时最前多出「受保护 N」段；点「详情」看逐笔弹层：受保护文件列在该笔其余配置文件之前、带「受保护」徽标。没有受保护改动时与现在完全一致。</p>
+    <div class="state-switch" role="group" aria-label="演示状态">
+      <button type="button" id="rvHas" class="on">本次有受保护改动</button>
+      <button type="button" id="rvNone">本次无受保护改动</button>
+    </div>
+    <div class="report-row">
+      <span>配置变更 · <span class="cnt" id="rvSummary"></span></span>
+      <button type="button" class="btn" id="rvTipsBtn">详情</button>
+    </div>
+    <div class="tips" id="rvTips" hidden>
+      <div class="tips-head"><span>配置变更 · 变更明细</span><span class="muted" style="color:var(--muted);font-size:12px">✕ 关闭（演示）</span></div>
+      <div class="tips-body">
+        <div class="tips-left" id="rvLeft"></div>
+        <div class="tips-right" id="rvRight"><span class="empty-note">点左侧文件在右侧看该笔的行级差异。</span></div>
+      </div>
+    </div>
+    <p class="hint">落盘 dev-changes.md 同口径：受保护文件行排前、行尾带「（受保护）」，例如 <code>- `arch/stack-interface.json`（+4 −1）（受保护）</code>。</p>
+  </section>
+
+  <section>
+    <h2>② 构建页发布清单对比</h2>
+    <p class="desc">受保护文件行带「受保护」徽标；存在受保护文件时出现「只看受保护」开关，开启后各组只剩受保护行。没有受保护文件的项目不出现徽标与开关，界面与现在一致。</p>
+    <div class="state-switch" role="group" aria-label="演示状态">
+      <button type="button" id="dfHas" class="on">清单含受保护文件</button>
+      <button type="button" id="dfNone">清单无受保护文件</button>
+    </div>
+    <div class="diff-head">
+      <p class="diff-lead">以 main 为基准，列出 dev 相对 main 要随本次构建发布的文件；受保护路径文件的改动须经人工确认后才合回。</p>
+      <button type="button" class="toggle-btn" id="dfToggle" aria-pressed="false">只看受保护</button>
+    </div>
+    <div class="diff-split">
+      <div class="diff-groups" id="dfGroups"></div>
+      <div class="diff-detail">选择左侧文件查看差异（演示省略右栏差异内容）。</div>
+    </div>
+    <p class="hint">开关状态是页签内临时状态，不持久化；接口三组行携带 <code>protected</code> 布尔，页面据其渲染徽标与筛选。</p>
+  </section>
+</main>
+<footer>
+  示例数据：受保护路径清单 <code>arch/protected-paths.json</code> 登记 <code>arch/**</code> 与 <code>hooks/**</code>。徽标「受保护」与既有「补充」标记同族；本演示无外网依赖、无构建步骤。
+</footer>
+
+<script>
+'use strict';
+// ---------- 数据（示例） ----------
+var RV_COMMIT_FILES = [
+  { path: 'arch/stack-interface.json', status: 'M', protected: true,  lines: [['+', '"release-info": {'], ['+', '  "pack": "f_pack"'], ['-', '"release-info": {}']] },
+  { path: 'eslint.config.mjs',         status: 'M', protected: false, lines: [['+', '  "atb-local/stack-api": "error"'], ['-', '  "atb-local/stack-api": "warn"']] },
+];
+var RV_COMMIT_NONE = [
+  { path: 'eslint.config.mjs', status: 'M', protected: false, lines: [['+', '  "atb-local/stack-api": "error"'], ['-', '  "atb-local/stack-api": "warn"']] },
+];
+var DIFF_ROWS = [
+  { path: 'arch/protected-paths.json', status: 'A', group: 'config', protected: true },
+  { path: 'hooks/hooks.json',          status: 'A', group: 'config', protected: true },
+  { path: 'tsconfig.json',             status: 'M', group: 'config', protected: false },
+  { path: 'README.md',                 status: 'M', group: 'docs',   protected: false },
+];
+var GROUPS = [['config', '配置变更'], ['api', '公开接口变更'], ['docs', '产品文档变更']];
+var ST_TXT = { A: '新增', M: '修改', D: '删除' };
+
+function el(tag, cls, html) { var n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function statusBadge(st) { return '<span class="badge st-' + st + '">' + ST_TXT[st] + '</span>'; }
+
+// ---------- ① 代码检视 ----------
+var rvHas = true;
+function rvRenderSummary() {
+  var files = rvHas ? RV_COMMIT_FILES : RV_COMMIT_NONE;
+  var prot = files.filter(function (f) { return f.protected; }).length;
+  var add = files.filter(function (f) { return f.status === 'A'; }).length;
+  var mod = files.filter(function (f) { return f.status === 'M'; }).length;
+  var del = files.filter(function (f) { return f.status === 'D'; }).length;
+  var seg = prot ? '<span class="seg-protected">受保护 ' + prot + '</span> · ' : '';
+  document.getElementById('rvSummary').innerHTML = seg + '新增 ' + add + ' · 修改 ' + mod + ' · 删除 ' + del;
+}
+function rvRenderTips() {
+  var left = document.getElementById('rvLeft');
+  var files = rvHas ? RV_COMMIT_FILES : RV_COMMIT_NONE;
+  var prot = files.filter(function (f) { return f.protected; });
+  var rest = files.filter(function (f) { return !f.protected; });
+  var html = '<div class="commit"><div class="commit-h"><span class="caret">▾</span><span class="mono">a1b2c3d</span>' +
+    '<span class="subj">feat: 调整架构清单与 lint 配置 REQ-…</span></div><div class="commit-body">';
+  if (prot.length) {
+    html += '<div class="grp-title">受保护</div>';
+    prot.forEach(function (f) {
+      html += '<button type="button" class="filerow" data-p="' + esc(f.path) + '"><span class="path">' + esc(f.path) + '</span>' +
+        statusBadge(f.status) + '<span class="badge protected">受保护</span></button>';
+    });
+  }
+  if (rest.length) {
+    html += '<div class="grp-title">根目录</div>';
+    rest.forEach(function (f) {
+      html += '<button type="button" class="filerow" data-p="' + esc(f.path) + '"><span class="path">' + esc(f.path) + '</span>' +
+        statusBadge(f.status) + '</button>';
+    });
+  }
+  html += '</div></div>';
+  left.innerHTML = html;
+  var right = document.getElementById('rvRight');
+  right.innerHTML = '<span class="empty-note">点左侧文件在右侧看该笔的行级差异。</span>';
+  Array.prototype.forEach.call(left.querySelectorAll('.filerow'), function (btn) {
+    btn.addEventListener('click', function () {
+      Array.prototype.forEach.call(left.querySelectorAll('.filerow'), function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      var f = files.filter(function (x) { return x.path === btn.dataset.p; })[0];
+      var rows = f.lines.map(function (l) { return '<div class="' + (l[0] === '+' ? 'add' : 'del') + '">' + esc(l[0] + ' ' + l[1]) + '</div>'; }).join('');
+      right.innerHTML = '<div><strong>' + esc(f.path) + '</strong> <span class="empty-note">· a1b2c3d feat: 调整架构清单与 lint 配置</span></div><div class="dv">' + rows + '</div>';
+    });
+  });
+  if (prot.length) left.querySelector('.filerow').click();
+}
+document.getElementById('rvTipsBtn').addEventListener('click', function () {
+  var tips = document.getElementById('rvTips');
+  tips.hidden = !tips.hidden;
+  if (!tips.hidden) rvRenderTips();
+});
+function rvState(on) {
+  rvHas = on;
+  document.getElementById('rvHas').className = on ? 'on' : '';
+  document.getElementById('rvNone').className = on ? '' : 'on';
+  rvRenderSummary();
+  if (!document.getElementById('rvTips').hidden) rvRenderTips();
+}
+document.getElementById('rvHas').addEventListener('click', function () { rvState(true); });
+document.getElementById('rvNone').addEventListener('click', function () { rvState(false); });
+rvRenderSummary();
+
+// ---------- ② 发布清单对比 ----------
+var dfHas = true;
+var dfOnly = false;
+function dfRender() {
+  var toggle = document.getElementById('dfToggle');
+  toggle.hidden = !dfHas;
+  var host = document.getElementById('dfGroups');
+  var html = '';
+  GROUPS.forEach(function (g) {
+    var rows = DIFF_ROWS.filter(function (r) { return r.group === g[0]; });
+    var shown = dfHas ? rows : rows.filter(function (r) { return !r.protected; });
+    if (dfOnly) shown = shown.filter(function (r) { return r.protected; });
+    html += '<div class="diff-grp"><button type="button" class="diff-grp-h">▾ <span>' + g[1] + '</span><span class="cnt">（' + shown.length + '）</span></button><div class="diff-grp-body">';
+    if (!shown.length) {
+      html += '<div class="empty-note">无变更</div>';
+    } else {
+      shown.forEach(function (r) {
+        var i = r.path.lastIndexOf('/');
+        var dir = i < 0 ? '' : '<span class="dir-part">' + esc(r.path.slice(0, i + 1)) + '</span>';
+        var name = esc(r.path.slice(i + 1));
+        var badge = (dfHas && r.protected) ? '<span class="badge protected" title="受保护路径文件，合回前须经人工确认">受保护</span>' : '';
+        html += '<div class="diff-file"><span class="badge st-' + r.status + '" aria-label="' + ST_TXT[r.status] + '">' + r.status + '</span><code>' + dir + name + '</code>' + badge + '</div>';
+      });
+    }
+    html += '</div></div>';
+  });
+  host.innerHTML = html;
+}
+document.getElementById('dfToggle').addEventListener('click', function () {
+  dfOnly = !dfOnly;
+  this.setAttribute('aria-pressed', String(dfOnly));
+  dfRender();
+});
+function dfState(on) {
+  dfHas = on;
+  dfOnly = false;
+  document.getElementById('dfToggle').setAttribute('aria-pressed', 'false');
+  document.getElementById('dfHas').className = on ? 'on' : '';
+  document.getElementById('dfNone').className = on ? '' : 'on';
+  dfRender();
+}
+document.getElementById('dfHas').addEventListener('click', function () { dfState(true); });
+document.getElementById('dfNone').addEventListener('click', function () { dfState(false); });
+dfRender();
+</script>
+</body>
+</html>

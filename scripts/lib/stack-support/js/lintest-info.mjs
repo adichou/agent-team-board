@@ -12,7 +12,7 @@
 // 覆盖率能力（REQ-20261218-006 SPEC-01 / SPEC-03 / SPEC-05）：i_extractCoverageTable 从
 // node:test 输出截取覆盖率表（起止标记之间，含标记；无标记保留完整输出），i_coverageRun 给出
 // 覆盖率运行命令（`node --test --experimental-test-coverage` 加统计范围排除旗标；files 定向
-// 运行引用文件、省略全量）。两方法均为可选方法，不进启动门禁必选方法表。
+// 运行引用文件、省略全量）。两方法均为可选方法（arch/ 清单标 false 非必选，REQ-20261221-005）。
 // REQ-20261218-011：模块导出统一 i_ 前缀（包内协作）——由 lang-router 静态导入并装配成
 // 裸名方法的栈对象，取消运行时动态加载（人工决策 2026-12-18）。
 // BUG-20261218-011：JS 用例运行器推导收敛到本文件唯一事实源（i_jsTestRunnerOf）——test 脚本为
@@ -40,47 +40,76 @@ function f_visitAst(node, visit) {
   }
 }
 
-// 私有（BUG-20261217-019）：单个调用实参对象字面量里 testDir 的字符串字面量值（无则 null）。
-// 非对象字面量首参（变量、展开等）静态读不出，按无声明处理，不猜测。
-function f_testDirOfArg(arg) {
+// 私有（BUG-20261217-019；REQ-20261221-004 扩展取值清单）：单个调用实参对象字面量里指定键
+// 的字符串字面量值（无则 null）。非对象字面量首参（变量、展开等）静态读不出，按无声明处理，
+// 不猜测。
+function f_dirValueOfArg(arg, key) {
   if (!arg || arg.type !== 'ObjectExpression') return null;
   for (const prop of arg.properties) {
     if (prop.type !== 'Property' || prop.computed) continue;
-    const key = prop.key?.name || prop.key?.value;
-    if (key !== 'testDir') continue;
+    const name = prop.key?.name || prop.key?.value;
+    if (name !== key) continue;
     const value = prop.value;
     return value?.type === 'Literal' && typeof value.value === 'string' && value.value.trim() ? value.value : null;
   }
   return null;
 }
 
-// 私有（BUG-20261217-019）：指定语法解析下收集 createConfig 工厂调用的 testDir 值；解析失败
-// 返回 null（调用方换脚本语法再试或按无声明处理）。callee 为名字含 createConfig 的标识符或
-// 成员属性（覆盖 import 改名与 `插件.createConfig(...)` 两种形态）即视为工厂调用；多次声明
-// 逐个收集。
-function f_collectTestDirs(source, sourceType) {
+// 私有（BUG-20261217-019）：指定语法解析下收集布局工厂调用的目录声明值；解析失败返回 null
+//（调用方换脚本语法再试或按无声明处理）。callee 为名字含 Config 的标识符或成员属性——覆盖
+// `createConfig(...)`、import 改名（本仓 `createLayoutConfig(...)`）与 `插件.createConfig(...)`
+// 三种形态（REQ-20261221-004 起目录取值清单扩为四键，匹配按「工厂名含 Config」放宽以认得
+// 改名导入；只认对象字面量首参里真实存在的目录键，误收面可控）；多次声明取首个非空值。
+function f_collectConfigDirValues(source, sourceType) {
   let ast;
   try {
     ast = espreeParse(source, { ecmaVersion: 'latest', sourceType });
   } catch {
     return null;
   }
-  const dirs = [];
+  const values = { testDir: null, buildToolDir: null, browserDir: null, skillsDir: null, testDirs: [] };
   f_visitAst(ast, (node) => {
     if (node.type !== 'CallExpression') return;
     const callee = node.callee;
     const name = callee?.type === 'Identifier' ? callee.name
       : (callee?.type === 'MemberExpression' && !callee.computed ? callee.property?.name : null);
-    if (!name || !name.includes('createConfig')) return;
-    const dir = f_testDirOfArg(node.arguments?.[0]);
-    if (dir && !dirs.includes(dir)) dirs.push(dir);
+    if (!name || !name.includes('Config')) return;
+    for (const key of ['testDir', 'buildToolDir', 'browserDir', 'skillsDir']) {
+      if (values[key] != null) continue;
+      values[key] = f_dirValueOfArg(node.arguments?.[0], key);
+    }
+    const dir = f_dirValueOfArg(node.arguments?.[0], 'testDir');
+    if (dir && !values.testDirs.includes(dir)) values.testDirs.push(dir);
   });
-  return dirs;
+  return values;
+}
+
+// 内部导出（包内协作，REQ-20261221-004）：项目根 ESLint 配置（eslint.config.mjs / .js / .cjs，
+// 文件定位复用 package-info 的 i_getLintConfigFile）里布局工厂声明的四个目录键原始值
+//（testDir / buildToolDir / browserDir / skillsDir 字符串字面量；未显式写的键为 null，由调用方
+// 决定缺省回落）。present 表示配置文件存在且解析成功——「项目目录」分区据它决定四项目录类
+// 是否只读取值。配置文件是可执行模块，这里只做静态 AST 解析、不加载执行（无副作用）；
+// 文件缺失或不可读返回 { present: false, ...全 null }。
+export function i_lintConfigDirValues(projectRoot) {
+  const empty = { present: false, testDir: null, buildToolDir: null, browserDir: null, skillsDir: null };
+  if (!projectRoot) return empty;
+  const configFile = i_getLintConfigFile(projectRoot);
+  if (!configFile) return empty;
+  let source;
+  try {
+    source = fs.readFileSync(path.join(projectRoot, configFile), 'utf8');
+  } catch {
+    return empty; // 配置读不到（预期失败）：按无声明处理
+  }
+  const values = f_collectConfigDirValues(source, 'module') ?? f_collectConfigDirValues(source, 'script');
+  if (!values) return empty; // 解析失败：按「未显式声明」处理，不阻塞读取方
+  const { testDirs, ...dirs } = values;
+  return { present: true, ...dirs };
 }
 
 // 内部导出（包内协作，BUG-20261217-019）：项目根 ESLint 配置（eslint.config.mjs / .js / .cjs，
-// 文件定位复用 package-info 的 i_getLintConfigFile）里 atb-eslint-plugin createConfig 工厂
-// 声明的测试目录（testDir 字符串字面量）。配置文件是可执行模块，这里只做静态 AST 解析、
+// 文件定位复用 package-info 的 i_getLintConfigFile）里布局工厂声明的测试目录（testDir 字符串
+// 字面量，多次声明逐个收集保持既有口径）。配置文件是可执行模块，这里只做静态 AST 解析、
 // 不加载执行（无副作用）；解析不出、无声明或文件不可读返回空数组，由调用方决定缺省回落。
 export function i_lintConfigTestDirs(projectRoot) {
   if (!projectRoot) return [];
@@ -92,8 +121,8 @@ export function i_lintConfigTestDirs(projectRoot) {
   } catch {
     return []; // 配置读不到（预期失败）：按无声明处理
   }
-  const dirs = f_collectTestDirs(source, 'module') ?? f_collectTestDirs(source, 'script') ?? [];
-  return dirs;
+  const values = f_collectConfigDirValues(source, 'module') ?? f_collectConfigDirValues(source, 'script');
+  return values ? values.testDirs : [];
 }
 
 // 私有：读项目清单 scripts 分区；清单缺失或损坏返回空对象——模板层不放大清单故障，

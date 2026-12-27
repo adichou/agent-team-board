@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261225-005 界面演示 — 对外接口文件默认行读取 package.json 入口清单</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --warn: #dc2626;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .banner { background: var(--info-bg); color: var(--info-text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { color: #fff; opacity: 0.92; }
+  .btn.primary:disabled { opacity: 0.45; cursor: default; }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 18px; margin-bottom: 18px; }
+  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  /* 与真实面板同名的行结构样式（scripts/web/style.css .pd-* 摘录） */
+  .ts-block { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 8px 0 12px; display: grid; gap: 2px; background: var(--panel); }
+  .pd-row { display: grid; grid-template-columns: 9em 1fr; gap: 8px; align-items: start; padding: 3px 0; }
+  .pd-row-files { grid-template-rows: auto auto; }
+  .pd-cat { color: var(--text); font-size: 13px; padding-top: 2px; }
+  .pd-subrows { display: grid; gap: 4px; }
+  .pd-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-width: 0; }
+  .pd-entry { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px;
+    background: rgba(127,127,127,.12); border-radius: 5px; padding: 1px 6px; }
+  .pd-entry-path { word-break: break-all; }
+  .pd-remove { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; }
+  .pd-remove:hover { color: var(--warn); }
+  .pd-default { font-size: 12.5px; word-break: break-all; }
+  .pd-default-note, .pd-feedback { font-size: 12px; color: var(--muted); }
+  .pd-add { white-space: nowrap; }
+  .dep-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--border); margin-top: 12px; padding-top: 12px; }
+  .status-muted { color: var(--muted); font-size: 12px; }
+  /* 添加弹窗 */
+  .dialog-wrap { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); display: flex;
+    align-items: center; justify-content: center; z-index: 10; }
+  .dialog-wrap[hidden] { display: none; }
+  .dialog { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 16px; width: min(520px, 92vw); }
+  .dialog label { display: block; margin: 8px 0; }
+  .dialog textarea { width: 100%; min-height: 72px; border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px; font: 12.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+  .radio-line { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+  .form-err { color: var(--warn); font-size: 12.5px; margin: 4px 0; min-height: 16px; }
+  /* 清单对比 */
+  .grp { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; }
+  .grp-title { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .diff-row { display: flex; gap: 8px; align-items: center; font-size: 12.5px; padding: 1px 0; flex-wrap: wrap; }
+  .badge { display: inline-block; min-width: 20px; text-align: center; border-radius: 4px;
+    background: rgba(127,127,127,.14); font-size: 11px; padding: 0 4px; }
+  .manual-mark { font-size: 11px; color: var(--info-text); background: var(--info-bg);
+    border: 1px solid var(--border); border-radius: 4px; padding: 0 6px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  pre.pkg { background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; font: 11.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap; word-break: break-all; margin: 0 0 10px; }
+  ul.notes { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+  ul.notes code { background: var(--bg); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>「对外接口文件」默认行读取 package.json 入口清单 — 交互演示</h1>
+  <p class="sub">REQ-20261225-005 · 本单之后界面形态演示（静态页面，不连接看板；数据为演示夹具）</p>
+
+  <div class="banner">
+    本页演示两处改动：设置 →「项目目录」的对外接口文件默认行改为读取 package.json 的
+    exports / bin / main / types（识别出入口时列出只读默认条目，未识别时显示一句可操作的说明）；
+    发布模块的清单对比把入口文件的变更归入「对外接口文件」组（手动条目照旧优先）。左侧编辑面板行为，
+    右侧看同一份数据下的清单对比归组。
+  </div>
+
+  <div class="toolbar">
+    <span class="small muted">项目形态：</span>
+    <button class="btn small" id="presetPlugin" type="button">ESLint 插件项目（exports 含通配）</button>
+    <button class="btn small" id="presetNoPkg" type="button">无 package.json 项目</button>
+    <button class="btn small" id="presetSwift" type="button">Swift 项目（只有 Package.swift）</button>
+    <span style="flex:1"></span>
+    <label class="small"><input type="checkbox" id="legacyToggle"> 查看本单之前（旧行为对照）</label>
+    <button class="btn small" id="btnLang" type="button">EN</button>
+  </div>
+
+  <div class="grid">
+    <!-- ================ 左：设置面板三行 ================ -->
+    <div class="card">
+      <h2>设置 →「项目目录」（文件类三行摘录）</h2>
+      <p class="hint">其余五行（目录类与 SKILLS 文件）行为不变，见 REQ-20261221-004。手动条目与默认清单
+        重复时只在默认行显示一次；想移除这条隐藏的手动条目，走清单对比页签该文件行上的「移出」。</p>
+      <pre class="pkg" id="pkgView"></pre>
+      <div class="ts-block" id="pdTable"></div>
+      <div class="dep-toolbar">
+        <button class="btn primary small" id="pdSave" type="button" disabled>保存</button>
+        <button class="btn small" id="pdCancel" type="button" disabled>取消</button>
+        <span class="status-muted" id="pdStatus">已加载设置</span>
+        <span class="pd-feedback" id="pdFeedback"></span>
+      </div>
+    </div>
+
+    <!-- ================ 右：清单对比归组 ================ -->
+    <div class="card">
+      <h2>发布 → 清单对比（dev 相对 main 的变更分组）</h2>
+      <p class="hint" id="diffHint"></p>
+      <div id="diffGroups"></div>
+      <ul class="notes">
+        <li>入口文件：出现在 package.json 四字段（通配按实际文件展开）且扩展名与存在性合格的文件。</li>
+        <li>手动条目整体优先于默认清单；手动条目命中的行带「补充」标记。</li>
+        <li>内部实现、开发用测试不属四组，未命中任何条目的文件如实留在候选。</li>
+        <li>已发布版本按版本标签侧「当时」的 package.json 归组，不随当前工作区清单变化。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- 添加弹窗 -->
+<div class="dialog-wrap" id="dialogWrap" hidden>
+  <div class="dialog" role="dialog" aria-label="往「对外接口文件」添加">
+    <h2 style="margin:0 0 8px">往「对外接口文件」添加</h2>
+    <div class="radio-line" role="radiogroup">
+      <label><input type="radio" name="pdAddMode" value="dir"> 按目录（加一条「目录/*」，整个目录连子目录都算）</label>
+      <label><input type="radio" name="pdAddMode" value="file" checked> 按文件（填一个或多个具体文件，一行一个）</label>
+    </div>
+    <label>文件路径（仓库根相对路径，一行一个）
+      <textarea id="pdAddInput" placeholder="如 docs/guide/setup.md"></textarea>
+    </label>
+    <p class="form-err" id="pdAddError"></p>
+    <div class="dep-toolbar">
+      <button class="btn small" id="pdAddCancel" type="button">取消</button>
+      <button class="btn small primary" id="pdAddConfirm" type="button">添加</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ---------- 演示词典（中 → EN，与 scripts/web/i18n.js 同机制：中文原文为键） ---------- */
+var EN = {
+  '未从 package.json 识别出对外接口入口，可手动添加': 'No public interface entries identified from package.json; add entries manually',
+  '默认规则按代码符号自动判定，没有固定清单': 'Defaults are decided automatically by code symbols; there is no fixed list',
+  '对外接口文件': 'Public interface files',
+  '配置文件': 'Config files',
+  '产品使用文档': 'Product docs',
+  'SKILLS 文件': 'SKILLS files',
+  '未归类候选': 'Unclassified candidates',
+  '已加载设置': 'Settings loaded',
+  '有未保存的更改': 'Unsaved changes',
+  '已保存': 'Saved',
+  '已取消更改': 'Changes reverted',
+  '已添加': 'Added',
+  '已删除': 'Removed',
+  '项': ' item(s)',
+  '（无 package.json，以下为空演示）': '(no package.json; empty demo below)',
+  '+ 添加': '+ Add',
+  '保存': 'Save',
+  '取消': 'Cancel',
+  '条手动条目与默认清单重复，只在默认行显示一次（移除走清单对比页签「移出」）': ' manual entr(ies) duplicate the default list; shown once in the default row (remove via the diff tab)',
+};
+var lang = 'zh';
+function t(zh) { return lang === 'en' ? (EN[zh] || zh) : zh; }
+
+/* ---------- 三个项目形态夹具 ---------- */
+var PRESETS = {
+  plugin: {
+    manifest: {
+      name: 'eslint-plugin-demo', version: '1.2.0',
+      main: './scripts/plugin.mjs',
+      types: './types/plugin.d.ts',
+      bin: './bin/cli.mjs',
+      exports: { '.': './scripts/plugin.mjs', './config': './scripts/config.mjs', './rules/*': './scripts/rules/*.mjs' },
+    },
+    files: [
+      'package.json', 'README.md', 'eslint.config.mjs',
+      'scripts/plugin.mjs', 'scripts/config.mjs', 'scripts/rules/a.mjs', 'scripts/rules/b.mjs',
+      'scripts/lib/inner.mjs', 'bin/cli.mjs', 'types/plugin.d.ts',
+    ],
+    manual: { config: [], docs: [], api: ['scripts/config.mjs'] },
+    changes: [
+      { status: 'M', path: 'package.json' },
+      { status: 'M', path: 'scripts/plugin.mjs' },
+      { status: 'M', path: 'scripts/config.mjs' },
+      { status: 'M', path: 'scripts/rules/a.mjs' },
+      { status: 'M', path: 'scripts/lib/inner.mjs' },
+    ],
+  },
+  nopkg: {
+    manifest: null,
+    files: ['README.md', 'scripts/lib/inner.mjs'],
+    manual: { config: [], docs: [], api: [] },
+    changes: [{ status: 'M', path: 'scripts/lib/inner.mjs' }],
+  },
+  swift: {
+    manifest: null,
+    files: ['Package.swift', 'Sources/Demo/Demo.swift'],
+    manual: { config: [], docs: [], api: [] },
+    changes: [{ status: 'A', path: 'Sources/Demo/New.swift' }],
+  },
+};
+
+var EXT = /\.(mjs|js|cjs|ts|tsx|jsx)$/i;
+var SKIP = ['node_modules', '.git', '.build', 'agent-team-board'];
+var state = { preset: 'plugin', legacy: false, saved: {}, draft: {}, dirty: false, status: 0, feedback: '' };
+
+/* ---------- 入口清单识别（按 README SPEC-01 ～ SPEC-03 的演示口径） ---------- */
+function collectStrings(value, out) {
+  if (typeof value === 'string') { out.push(value); return; }
+  if (Array.isArray(value)) { value.forEach(function (v) { collectStrings(v, out); }); return; }
+  if (value && typeof value === 'object') {
+    Object.keys(value).forEach(function (k) { collectStrings(value[k], out); });
+  }
+}
+function globToRegExp(pattern) {
+  var parts = pattern.split('*').map(function (s) { return s.replace(/[.+^${}()|[\]\\]/g, '\\$&'); });
+  return new RegExp('^' + parts.join('.*') + '$');
+}
+function apiEntriesOf(preset) {
+  if (!preset.manifest) return [];
+  var raw = [];
+  ['exports', 'bin', 'main', 'types'].forEach(function (key) {
+    collectStrings(preset.manifest[key], raw);
+  });
+  var files = preset.files.filter(function (f) { return !SKIP.some(function (d) { return f === d || f.indexOf(d + '/') === 0; }); });
+  var seen = {};
+  var out = [];
+  raw.forEach(function (value) {
+    var rel = String(value).trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+    if (!rel) return;
+    if (rel.indexOf('*') >= 0) {
+      var re = globToRegExp(rel);
+      files.forEach(function (f) { if (re.test(f) && EXT.test(f)) out.push(f); });
+      return;
+    }
+    if (files.indexOf(rel) >= 0 && EXT.test(rel)) out.push(rel);
+  });
+  var uniq = [];
+  out.forEach(function (p) { if (!seen[p]) { seen[p] = 1; uniq.push(p); } });
+  return uniq.sort(function (a, b) { return a.localeCompare(b); });
+}
+function configDefaultsOf(preset) {
+  return preset.files.filter(function (f) { return f === 'package.json' || /^eslint\.config\./.test(f); })
+    .sort(function (a, b) { return a.localeCompare(b); });
+}
+function docsDefaultsOf(preset) {
+  return preset.files.filter(function (f) { return f === 'README.md' || (/^[^/]+\.md$/.test(f) && f !== 'README.md'); })
+    .sort(function (a, b) { return a.localeCompare(b); });
+}
+
+/* ---------- 设置面板渲染 ---------- */
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function fileRow(key, titleKey, defaults, manual) {
+  var legacyNote = state.legacy && key === 'api'
+    ? '<span class="pd-default-note">' + esc(t('默认规则按代码符号自动判定，没有固定清单')) + '</span>' : '';
+  var note = (!state.legacy && key === 'api' && defaults.length === 0)
+    ? '<span class="pd-default-note">' + esc(t('未从 package.json 识别出对外接口入口，可手动添加')) + '</span>' : '';
+  var defaultHtml = (key !== 'api' || !state.legacy)
+    ? defaults.map(function (p) { return '<span class="pd-default" data-pd-default="' + esc(p) + '">' + esc(p) + '</span>'; }).join('') : '';
+  var manualHtml = manual.map(function (e) {
+    return '<span class="pd-entry" data-pd-entry="' + esc(e) + '"><span class="pd-entry-path">' + esc(e) + '</span>'
+      + '<button type="button" class="pd-remove" data-pd-remove="' + esc(e) + '" title="删除该条目（未保存的更改，点「保存」后生效）">×</button></span>';
+  }).join('');
+  return '<div class="pd-row pd-row-files" data-pd-row="' + key + '">'
+    + '<span class="pd-cat">' + esc(t(titleKey)) + '</span>'
+    + '<span class="pd-subrows">'
+    + '<span class="pd-sub">' + defaultHtml + legacyNote + note + '</span>'
+    + '<span class="pd-sub">' + manualHtml + '<button type="button" class="btn small pd-add" data-pd-add="' + key + '">' + esc(t('+ 添加')) + '</button></span>'
+    + '</span></div>';
+}
+function paintPanel() {
+  var preset = PRESETS[state.preset];
+  document.getElementById('pkgView').textContent = preset.manifest
+    ? JSON.stringify(preset.manifest, null, 2) : t('（无 package.json，以下为空演示）');
+  var defaults = {
+    config: configDefaultsOf(preset),
+    docs: docsDefaultsOf(preset),
+    api: state.legacy ? [] : apiEntriesOf(preset),
+  };
+  var html = '';
+  [['config', '配置文件'], ['docs', '产品使用文档'], ['api', '对外接口文件']].forEach(function (pair) {
+    var manual = state.draft[pair[0]] || [];
+    // SPEC-07：手动行不重复显示与默认清单同路径的文件条目（仅 api 默认清单来自本单）
+    var shown = pair[0] === 'api' ? manual.filter(function (p) { return defaults.api.indexOf(p) < 0; }) : manual;
+    var hiddenCount = manual.length - shown.length;
+    html += fileRow(pair[0], pair[1], defaults[pair[0]], shown);
+    if (hiddenCount > 0) {
+      html += '<div class="pd-row" data-pd-row="' + pair[0] + '-note"><span class="pd-cat"></span><span class="pd-sub">'
+        + '<span class="pd-feedback">' + esc(String(hiddenCount)) + esc(t('条手动条目与默认清单重复，只在默认行显示一次（移除走清单对比页签「移出」）')) + '</span></span></div>';
+    }
+  });
+  document.getElementById('pdTable').innerHTML = html;
+  var save = document.getElementById('pdSave');
+  var cancel = document.getElementById('pdCancel');
+  save.disabled = !state.dirty;
+  cancel.disabled = !state.dirty;
+  document.getElementById('pdStatus').textContent = [t('已加载设置'), t('有未保存的更改'), t('已保存'), t('已取消更改')][state.status];
+  document.getElementById('pdFeedback').textContent = state.feedback;
+}
+function markDirty(feedback) {
+  state.dirty = true;
+  state.status = 1;
+  if (feedback) state.feedback = feedback;
+  paintPanel();
+}
+
+/* ---------- 清单对比渲染 ---------- */
+function paintDiff() {
+  var preset = PRESETS[state.preset];
+  var entries = state.legacy ? [] : apiEntriesOf(preset);
+  var manualApi = state.saved.api || [];
+  var groups = { skills: [], config: [], docs: [], api: [] };
+  var extra = [];
+  preset.changes.forEach(function (change) {
+    var p = change.path;
+    if (p === 'package.json' || /^eslint\.config\./.test(p)) { groups.config.push(change); return; }
+    if (/^[^/]+\.md$/.test(p)) { groups.docs.push(change); return; }
+    if (manualApi.indexOf(p) >= 0 || (!state.legacy && entries.indexOf(p) >= 0)) { groups.api.push(change); return; }
+    extra.push(change);
+  });
+  var order = [['api', '对外接口文件'], ['config', '配置文件'], ['docs', '产品使用文档'], ['skills', 'SKILLS 文件']];
+  var html = '';
+  order.forEach(function (pair) {
+    var rows = groups[pair[0]] || [];
+    html += '<div class="grp"><div class="grp-title">' + esc(t(pair[1])) + '（' + rows.length + '）</div>';
+    rows.forEach(function (r) {
+      var mark = pair[0] === 'api' && manualApi.indexOf(r.path) >= 0 ? '<span class="manual-mark">补充</span>' : '';
+      html += '<div class="diff-row"><span class="badge">' + esc(r.status) + '</span>' + esc(r.path) + mark + '</div>';
+    });
+    html += '</div>';
+  });
+  html += '<div class="grp"><div class="grp-title">' + esc(t('未归类候选')) + '（' + extra.length + '）</div>';
+  extra.forEach(function (r) {
+    html += '<div class="diff-row"><span class="badge">' + esc(r.status) + '</span>' + esc(r.path) + '</div>';
+  });
+  html += '</div>';
+  document.getElementById('diffGroups').innerHTML = html;
+  var hint = state.legacy
+    ? '本单之前：默认行没有固定清单，入口文件的改动落到未归类候选，只能手动逐个添加。'
+    : (state.preset === 'plugin'
+      ? '本单之后：package.json 识别出的入口文件改动进入「对外接口文件」组；与手动条目重复的行仍带「补充」标记。'
+      : '本单之后：没有 package.json 或识别不出入口时，清单对比沿用手动条目归组，其余文件如实留候选。');
+  document.getElementById('diffHint').textContent = hint;
+}
+
+/* ---------- 添加弹窗 ---------- */
+function openDialog() {
+  document.getElementById('dialogWrap').hidden = false;
+  document.getElementById('pdAddInput').value = '';
+  document.getElementById('pdAddError').textContent = '';
+}
+function closeDialog() { document.getElementById('dialogWrap').hidden = true; }
+function confirmAdd() {
+  var lines = document.getElementById('pdAddInput').value.split('\n').map(function (s) {
+    return s.trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  }).filter(Boolean);
+  var bad = lines.filter(function (s) { return s.startsWith('/') || s.split('/').indexOf('..') >= 0 || /^[A-Za-z]:/.test(s); });
+  if (bad.length) {
+    document.getElementById('pdAddError').textContent = '只能填仓库根相对路径：' + bad.join('、');
+    return;
+  }
+  if (!lines.length) { closeDialog(); return; }
+  lines.forEach(function (p) { if (state.draft.api.indexOf(p) < 0) state.draft.api.push(p); });
+  closeDialog();
+  markDirty(t('已添加') + ' ' + lines.length + t('项'));
+}
+
+/* ---------- 事件接线 ---------- */
+function applyPreset(name) {
+  state.preset = name;
+  state.saved = JSON.parse(JSON.stringify(PRESETS[name].manual));
+  state.draft = JSON.parse(JSON.stringify(PRESETS[name].manual));
+  state.dirty = false;
+  state.status = 0;
+  state.feedback = '';
+  ['presetPlugin', 'presetNoPkg', 'presetSwift'].forEach(function (id) {
+    document.getElementById(id).classList.remove('active');
+  });
+  document.getElementById({ plugin: 'presetPlugin', nopkg: 'presetNoPkg', swift: 'presetSwift' }[name]).classList.add('active');
+  paintPanel();
+  paintDiff();
+}
+document.getElementById('presetPlugin').addEventListener('click', function () { applyPreset('plugin'); });
+document.getElementById('presetNoPkg').addEventListener('click', function () { applyPreset('nopkg'); });
+document.getElementById('presetSwift').addEventListener('click', function () { applyPreset('swift'); });
+document.getElementById('legacyToggle').addEventListener('change', function (e) {
+  state.legacy = e.target.checked;
+  paintPanel();
+  paintDiff();
+});
+document.getElementById('btnLang').addEventListener('click', function () {
+  lang = lang === 'zh' ? 'en' : 'zh';
+  this.textContent = lang === 'zh' ? 'EN' : '中';
+  paintPanel();
+  paintDiff();
+});
+document.getElementById('pdTable').addEventListener('click', function (e) {
+  var add = e.target.closest('[data-pd-add]');
+  if (add) { openDialog(); return; }
+  var remove = e.target.closest('[data-pd-remove]');
+  if (remove) {
+    var path = remove.getAttribute('data-pd-remove');
+    state.draft.api = state.draft.api.filter(function (p) { return p !== path; });
+    markDirty(t('已删除') + ' ' + path);
+  }
+});
+document.getElementById('pdSave').addEventListener('click', function () {
+  state.saved = JSON.parse(JSON.stringify(state.draft));
+  state.dirty = false;
+  state.status = 2;
+  state.feedback = '';
+  paintPanel();
+  paintDiff();
+});
+document.getElementById('pdCancel').addEventListener('click', function () {
+  state.draft = JSON.parse(JSON.stringify(state.saved));
+  state.dirty = false;
+  state.status = 3;
+  state.feedback = '';
+  paintPanel();
+});
+document.getElementById('pdAddCancel').addEventListener('click', closeDialog);
+document.getElementById('pdAddConfirm').addEventListener('click', confirmAdd);
+document.getElementById('pdAddInput').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); confirmAdd(); }
+  if (e.key === 'Escape') closeDialog();
+});
+
+/* ---------- 初始渲染 ---------- */
+applyPreset('plugin');
+</script>
+</body>
+</html>

@@ -164,7 +164,8 @@ async function f_openGlobalRegion(f) {
  * 预期：全量命令仍是 npm test（一次）；账本 coverage.branch=76.25、无基准；摘要含
  * 「分支覆盖率 76.25%（暂无比较基准）」；界面摘要卡显示覆盖率说明，不显示下降告警。
  * 单号 REQ-20261203-003（SPEC-03 / SPEC-05b）。
- * 当前红灯原因：代码不解析覆盖率，账本没有 coverage 字段，摘要与界面都没有覆盖率内容。 */
+ * 当前红灯原因：代码不解析覆盖率，账本没有 coverage 字段，摘要与界面都没有覆盖率内容。
+ * 单号：REQ-20261203-003。 */
 test('SC-CV-01 首次运行采集覆盖率并说明暂无比较基准', async function testCronCoverageFirstRunNoBaseline(t) {
   await f_mockClock(t);
   const calls = [];
@@ -195,7 +196,8 @@ test('SC-CV-01 首次运行采集覆盖率并说明暂无比较基准', async fu
  * 「分支覆盖率 75.50%（较基准 80.00% 下降 4.50%，告警）」；界面摘要卡以告警样式显示本次值、
  * 基准值与下降幅度。
  * 单号 REQ-20261203-003（SPEC-04 正常）。
- * 当前红灯原因：代码没有覆盖率基准比较与告警，摘要与界面都没有下降告警。 */
+ * 当前红灯原因：代码没有覆盖率基准比较与告警，摘要与界面都没有下降告警。
+ * 单号：REQ-20261203-003。 */
 test('SC-CV-02 覆盖率低于基准时告警', async function testCronCoverageDropAlert(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
@@ -224,7 +226,8 @@ test('SC-CV-02 覆盖率低于基准时告警', async function testCronCoverageD
  * 输入：【文件】一条历史 ok 运行（coverage.branch=70）；【命令】npm 替身退出码 0、覆盖率 70.00。
  * 预期：相等不算下降：摘要写「基准 70.00%，未下降」，账本 alert=false，界面无告警。
  * 单号 REQ-20261203-003（SPEC-04）。
- * 当前红灯原因：无基准比较逻辑，摘要没有未下降说明。 */
+ * 当前红灯原因：无基准比较逻辑，摘要没有未下降说明。
+ * 单号：REQ-20261203-003。 */
 test('SC-CV-03 覆盖率与基准持平不算下降', async function testCronCoverageEqualNoAlert(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
@@ -249,7 +252,8 @@ test('SC-CV-03 覆盖率与基准持平不算下降', async function testCronCov
  * 预期：基准选取跳过无覆盖率的 ok 运行与 failed 运行，取更早的 82.40：摘要含「较基准 82.40% 下降」，
  * 界面告警显示基准 82.40%。
  * 单号 REQ-20261203-003（SPEC-04 异常：基准选取）。
- * 当前红灯原因：无基准选取逻辑，无法跳过不可比运行。 */
+ * 当前红灯原因：无基准选取逻辑，无法跳过不可比运行。
+ * 单号：REQ-20261203-003。 */
 test('SC-CV-04 基准选取跳过失败运行与无覆盖率运行', async function testCronCoverageBaselineSelection(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
@@ -279,7 +283,8 @@ test('SC-CV-04 基准选取跳过失败运行与无覆盖率运行', async funct
  * 输入：【命令】npm 替身退出码 0、无覆盖率段的 TAP。
  * 预期：账本 coverage 为空；摘要含「本次未采集到分支覆盖率」；无告警；界面无覆盖率告警。
  * 单号 REQ-20261203-003（SPEC-05a）。
- * 当前红灯原因：代码没有覆盖率采集分支，摘要没有未采集说明。 */
+ * 当前红灯原因：代码没有覆盖率采集分支，摘要没有未采集说明。
+ * 单号：REQ-20261203-003。 */
 test('SC-CV-05 未采集到覆盖率时如实说明', async function testCronCoverageNotCollected(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -305,7 +310,8 @@ test('SC-CV-05 未采集到覆盖率时如实说明', async function testCronCov
  * 超过上限」并点名用例；界面摘要卡以告警样式列出该用例与耗时。
  * 单号 REQ-20261203-003（SPEC-06 正常）；修订 REQ-20261211-004（SPEC-01 slowCases 带 file、
  * SPEC-03 首行「超过上限」——登记时该断言未执行到，本轮按新规格修订后为红灯）。
- * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。 */
+ * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。
+ * 单号：REQ-20261211-004；REQ-20261203-003。 */
 test('SC-DU-01 用例超过 2 秒时告警', async function testCronSlowCaseAlert(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -339,7 +345,8 @@ test('SC-DU-01 用例超过 2 秒时告警', async function testCronSlowCaseAler
  * 输入：【命令】npm 替身退出码 0、含 duration_ms 的 TAP。
  * 预期：slowCases 为空、摘要不含耗时告警、界面无耗时告警块。
  * 单号 REQ-20261203-003（SPEC-06）。
- * 当前红灯原因：无耗时统计口径，无法验证不超时分支的账本与界面表现。 */
+ * 当前红灯原因：无耗时统计口径，无法验证不超时分支的账本与界面表现。
+ * 单号：REQ-20261203-003。 */
 test('SC-DU-02 用例均不超 2 秒时不告警', async function testCronSlowCaseNone(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -365,7 +372,8 @@ test('SC-DU-02 用例均不超 2 秒时不告警', async function testCronSlowCa
  * 预期：本次运行没有 mutation 记录（账本字段缺失、视图为 null），摘要不含「变异测试」；
  * 运行成败只由全量阶段决定。
  * 单号 REQ-20261203-003（SPEC-01）。
- * 当前红灯原因：代码仍执行变异测试阶段，摘要追加「变异测试」行、账本带 mutation 字段。 */
+ * 当前红灯原因：代码仍执行变异测试阶段，摘要追加「变异测试」行、账本带 mutation 字段。
+ * 单号：REQ-20261203-003。 */
 test('SC-MU-01 新运行不再执行变异测试', async function testCronNoMutationNewRuns(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -388,7 +396,8 @@ test('SC-MU-01 新运行不再执行变异测试', async function testCronNoMuta
  * 预期：历史运行在界面「查看输出」展开里仍显示变异测试明细（基线、用例结论）——只读保留；
  * 新运行没有 mutation 记录、摘要不含「变异测试」。
  * 单号 REQ-20261203-003（SPEC-02，关联 SPEC-01）。
- * 当前红灯原因：新运行仍执行变异测试并在摘要追加变异行，SPEC-01 部分失败。 */
+ * 当前红灯原因：新运行仍执行变异测试并在摘要追加变异行，SPEC-01 部分失败。
+ * 单号：REQ-20261203-003。 */
 test('SC-MU-02 历史变异记录只读保留且新运行无变异内容', async function testCronMutationHistoryReadOnly(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
@@ -474,7 +483,8 @@ function f_setupNodeRerun(options) {
  * 预期：高于基准不算下降：账本 alert=false、baseline 指向历史运行；摘要写
  * 「分支覆盖率 88.00%（基准 70.00%，未下降）」；界面无覆盖率告警。
  * 单号 REQ-20261203-003（SPEC-04 头脑风暴：上升分支）。
- * 当前红灯原因：无基准比较逻辑（SC-CV-02/03 同源缺口）。 */
+ * 当前红灯原因：无基准比较逻辑（SC-CV-02/03 同源缺口）。
+ * 单号：REQ-20261203-003。 */
 test('SC-CV-06 覆盖率高于基准时不算下降', async function testCronCoverageRiseNoAlert(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
@@ -499,7 +509,8 @@ test('SC-CV-06 覆盖率高于基准时不算下降', async function testCronCov
  * 输入：【命令】npm 替身退出码 0、覆盖率段分支列 76.246。
  * 预期：账本 coverage.branch 落为保留两位的 76.25；摘要写「分支覆盖率 76.25%（暂无比较基准）」。
  * 单号 REQ-20261203-003（SPEC-03 头脑风暴：小数位舍入边界）。
- * 当前红灯原因：无覆盖率解析（SC-CV-01 同源缺口）。 */
+ * 当前红灯原因：无覆盖率解析（SC-CV-01 同源缺口）。
+ * 单号：REQ-20261203-003。 */
 test('SC-CV-07 覆盖率百分比保留两位小数落账', async function testCronCoverageRoundsTwoDecimals(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -519,7 +530,8 @@ test('SC-CV-07 覆盖率百分比保留两位小数落账', async function testC
  * 输入：【命令】npm 替身退出码 0、含 duration_ms 的 TAP。
  * 预期：2000ms 不算超时：slowCases 为空、摘要不含耗时告警、界面无耗时告警块。
  * 单号 REQ-20261203-003（SPEC-06 头脑风暴：恰好 2 秒边界）。
- * 当前红灯原因：无耗时统计口径（SC-DU-01 同源缺口）。 */
+ * 当前红灯原因：无耗时统计口径（SC-DU-01 同源缺口）。
+ * 单号：REQ-20261203-003。 */
 test('SC-DU-03 恰好 2000ms 不算超时', async function testCronSlowCaseExactBoundary(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -549,7 +561,8 @@ test('SC-DU-03 恰好 2000ms 不算超时', async function testCronSlowCaseExact
  * 「经重跑与预期红灯排除后无保留失败」与「用例耗时告警：1 条用例超过上限」——重跑轮次不重复计。
  * 单号 REQ-20261203-003（SPEC-06 头脑风暴：失败重跑路径照常统计）；修订 REQ-20261211-004
  *（SPEC-01 slowCases 带 file、SPEC-03 首行「超过上限」——本轮按新规格修订后为红灯）。
- * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。 */
+ * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。
+ * 单号：REQ-20261211-004；REQ-20261203-003。 */
 test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function testCronSlowCaseWithRerunPass(t) {
   await f_mockClock(t);
   const nodeCalls = [];
@@ -589,11 +602,13 @@ test('SC-DU-04 失败重跑通过后仍按首轮统计耗时', async function te
  * 场景：首轮全量失败的用例自身耗时 3000ms（not ok 块带 duration_ms），重跑通过后终态 ok。
  * 输入：【命令】npm 替身退出码 1、首轮 TAP 的 not ok 块带 duration_ms: 3000；【命令】sidecar
  * 事件文件带两条用例的文件与耗时（REQ-20261211-004 SPEC-01）；node 替身返回通过。
+ * 预期：SC-DU-05 失败用例自身超时也应计入耗时告警（下列各项逐条成立）。
  * 预期（按规格「解析每条用例的执行毫秒数」「有任一用例严格大于 2000ms」）：slowCases 应含该
  * 失败慢用例并告警——失败用例同样是「用例」，不因 not ok 形态被排除。
  * 单号 REQ-20261203-003（SPEC-06 头脑风暴：not ok 用例的耗时是否计入）；修订 REQ-20261211-004
  *（SPEC-01 slowCases 带 file、SPEC-03 首行「超过上限」——本轮按新规格修订后为红灯）。
- * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。 */
+ * 当前红灯原因：代码不附加 sidecar 参数、slowCases 不带 file，首行文案仍为「超过 2 秒」。
+ * 单号：REQ-20261211-004；REQ-20261203-003。 */
 test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function testCronSlowCaseIncludesFailingCase(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -632,7 +647,8 @@ test('SC-DU-05 失败用例自身超时也应计入耗时告警', async function
  * 预期：运行按 lint 失败落账（failed）；不采集覆盖率与耗时：账本无 coverage / slowCases 字段，
  * 摘要含「lint 失败，测试未运行」且不含覆盖率与耗时告警内容。
  * 单号 REQ-20261203-003（SPEC-05a / SPEC-06 头脑风暴：测试未运行时不统计）。
- * 当前红灯原因：未采集分支与耗时统计缺失（SC-CV-05 / SC-DU-01 同源缺口）。 */
+ * 当前红灯原因：未采集分支与耗时统计缺失（SC-CV-05 / SC-DU-01 同源缺口）。
+ * 单号：REQ-20261203-003。 */
 test('SC-DU-06 lint 失败测试未运行时不采集覆盖率与耗时', async function testCronNoStatsWhenLintFailed(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -654,10 +670,12 @@ test('SC-DU-06 lint 失败测试未运行时不采集覆盖率与耗时', async 
 /**
  * 场景：账本种子一条含 mutation 字段的历史运行，随后触发一次新运行并等待终态 ok。
  * 输入：【文件】一条历史运行（含完整 mutation 字段）；【命令】npm 替身退出码 0。
+ * 预期：SC-MU-03 历史 mutation 账本字段不被改写（下列各项逐条成立）。
  * 预期（SPEC-01「历史运行已有的 mutation 记录不被改写、不追加新结论」）：新运行落终态后，
  * 账本里历史运行的 mutation 字段与种子内容逐字深等（results 条数不变、状态不变），不被改写。
  * 单号 REQ-20261203-003（SPEC-01 头脑风暴：账本级不可变校验，SC-MU-02 只验了界面）。
- * 当前红灯原因：当前代码仍执行变异测试阶段（SC-MU-01 同源缺口）。 */
+ * 当前红灯原因：当前代码仍执行变异测试阶段（SC-MU-01 同源缺口）。
+ * 单号：REQ-20261203-003。 */
 test('SC-MU-03 历史 mutation 账本字段不被改写', async function testCronMutationLedgerUntouched(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {

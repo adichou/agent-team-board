@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261220-013 清单对比默认识别：缺陷现状 vs 修复后（对照演示）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f5f6f8; color: #1f2329; padding: 24px; line-height: 1.6; }
+  header h1 { font-size: 20px; margin-bottom: 6px; }
+  header p.note { color: #646a73; font-size: 13px; margin-bottom: 16px; }
+  .switch { display: inline-flex; border: 1px solid #d0d3d9; border-radius: 8px; overflow: hidden; margin-bottom: 16px; }
+  .switch button { border: none; background: #fff; padding: 8px 18px; font-size: 14px; cursor: pointer; color: #1f2329; }
+  .switch button.active { background: #2f66d0; color: #fff; }
+  .board { background: #fff; border: 1px solid #e1e4e8; border-radius: 10px; padding: 18px 20px; max-width: 880px; }
+  .board h2 { font-size: 16px; margin-bottom: 4px; }
+  .board .sub { color: #646a73; font-size: 12px; margin-bottom: 12px; }
+  .notice { background: #fff7e6; border: 1px solid #ffd591; border-radius: 6px; padding: 8px 12px; font-size: 13px; margin-bottom: 12px; display: none; }
+  .notice.show { display: block; }
+  .group { margin-bottom: 14px; }
+  .group h3 { font-size: 13px; color: #4e5ba6; margin-bottom: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f0f1f3; }
+  th { color: #8a8f99; font-weight: 500; font-size: 12px; }
+  .badge { display: inline-block; background: #e6f4ff; color: #2f66d0; border: 1px solid #91caff; border-radius: 4px; font-size: 11px; padding: 0 6px; margin-left: 6px; }
+  .btn { border: 1px solid #d0d3d9; background: #fff; border-radius: 4px; font-size: 12px; padding: 2px 8px; cursor: pointer; color: #b42318; }
+  .btn:disabled { color: #b9bdc4; border-color: #e5e7eb; cursor: not-allowed; background: #fafafa; }
+  .btn.add { color: #2f66d0; border-color: #91caff; }
+  .empty { color: #8a8f99; font-size: 12px; padding: 6px 8px; }
+  .explain { background: #f7f8fa; border-left: 3px solid #2f66d0; padding: 8px 12px; font-size: 13px; margin-top: 14px; border-radius: 0 6px 6px 0; }
+  .explain.b { border-left-color: #d4a017; }
+  code { background: #f2f3f5; border-radius: 3px; padding: 0 4px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261220-013 清单对比默认识别：缺陷现状 vs 修复后（对照演示）</h1>
+  <p class="note">本页为可交互示意，数据为模拟，不代表真实接口返回。用上方按钮切换「缺陷现状 / 修复后」，并在表格里点「手动补充」「移出」体验差异。</p>
+  <div class="switch" role="tablist">
+    <button id="tabBefore" class="active" onclick="show('before')">缺陷现状（修复前）</button>
+    <button id="tabAfter" onclick="show('after')">修复后（期望）</button>
+  </div>
+</header>
+
+<div class="board" id="boardBefore">
+  <h2>版本计划 2.0.2 · 清单对比（页签）</h2>
+  <p class="sub">识别依据：package.json 的 bin / main / exports；默认规则只认 bin 指向的 bin/atb 本身，不追包装器转发目标。</p>
+  <div class="group">
+    <h3>公开接口变更（1）</h3>
+    <table>
+      <tr><th>状态</th><th>文件</th><th>标记</th><th>操作</th></tr>
+      <tr><td>M</td><td>bin/atb</td><td></td><td></td></tr>
+      <tr id="rowSupplemented" style="display:none"><td>M</td><td>scripts/atb.mjs<span class="badge">补充</span></td><td>手动补充</td><td><button class="btn" onclick="moveOut()">移出</button></td></tr>
+    </table>
+    <p id="beforeEmptyHint" class="empty">scripts/atb.mjs 不在默认清单里——需要手动补充才会出现。</p>
+  </div>
+  <div class="group">
+    <h3>配置变更（1）</h3>
+    <table><tr><td>M</td><td>package.json</td></tr></table>
+  </div>
+  <div class="group">
+    <h3>添加文件候选（未归类）</h3>
+    <table id="extraBefore"><tr><td>M</td><td>scripts/atb.mjs</td><td><button class="btn add" onclick="supplement()">手动补充为公开接口</button></td></tr></table>
+    <p id="extraBeforeEmpty" class="empty" style="display:none">（无未归类候选）</p>
+  </div>
+  <div class="explain"><strong>缺陷点：</strong>最核心的对外入口 <code>scripts/atb.mjs</code> 只能靠手动补充列出；一点「移出」它就从清单里消失、回到候选，发布前检视会漏掉它。</div>
+</div>
+
+<div class="board" id="boardAfter" style="display:none">
+  <h2>版本计划 2.0.2 · 清单对比（页签）</h2>
+  <p class="sub">识别依据：package.json 的 bin / main / exports + Shell 包装器转发目标（bin/atb → scripts/atb.mjs）。</p>
+  <div class="group">
+    <h3>公开接口变更（2）</h3>
+    <table>
+      <tr><th>状态</th><th>文件</th><th>标记</th><th>操作</th></tr>
+      <tr><td>M</td><td>scripts/atb.mjs</td><td></td><td><span class="empty">默认识别，无需操作</span></td></tr>
+      <tr><td>M</td><td>bin/atb</td><td></td><td></td></tr>
+    </table>
+  </div>
+  <div class="group">
+    <h3>配置变更（1）</h3>
+    <table><tr><td>M</td><td>package.json</td></tr></table>
+  </div>
+  <div class="group">
+    <h3>添加文件候选（未归类）</h3>
+    <p class="empty">（无未归类候选）</p>
+  </div>
+  <div class="notice" id="noticeDemo" style="display:block">
+    提示示例（EXPECT-02）：包装器 <code>bin/legacy</code> 的转发目标写的是变量路径（<code>exec node "$root/scripts/$ENTRY"</code>），识别不了转发目标——已保持现状只列 <code>bin/legacy</code> 本身，请人工核对该文件是否需要补充。
+  </div>
+  <div class="explain"><strong>修复后：</strong><code>scripts/atb.mjs</code> 默认列在「公开接口变更」，无「补充」标记、无「移出」按钮；手动补充与默认识别同时命中时只列一行、分类以手动补充为准；转发目标解析不了时保持现状并在页签顶部如实提示。</div>
+  <div class="explain b"><strong>验收动作：</strong>在真实看板上核对——「公开接口变更」里能看到 <code>scripts/atb.mjs</code>；设置 → 「清单对比补充文件」分区里它不再是必须的手动补充项。</div>
+</div>
+
+<script>
+  function show(which) {
+    document.getElementById('boardBefore').style.display = which === 'before' ? 'block' : 'none';
+    document.getElementById('boardAfter').style.display = which === 'after' ? 'block' : 'none';
+    document.getElementById('tabBefore').className = which === 'before' ? 'active' : '';
+    document.getElementById('tabAfter').className = which === 'after' ? 'active' : '';
+  }
+  function supplement() {
+    document.getElementById('rowSupplemented').style.display = '';
+    document.getElementById('beforeEmptyHint').style.display = 'none';
+    document.getElementById('extraBefore').querySelector('tr').style.display = 'none';
+    document.getElementById('extraBeforeEmpty').style.display = 'block';
+  }
+  function moveOut() {
+    document.getElementById('rowSupplemented').style.display = 'none';
+    document.getElementById('beforeEmptyHint').style.display = 'block';
+    document.getElementById('extraBefore').querySelector('tr').style.display = '';
+    document.getElementById('extraBeforeEmpty').style.display = 'none';
+  }
+</script>
+</body>
+</html>

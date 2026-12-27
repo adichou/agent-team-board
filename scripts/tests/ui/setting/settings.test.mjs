@@ -22,7 +22,10 @@ function f_seedSecondProject(fs) {
 
 /** 场景：批量任务设置初态关闭，保存一次持久化；刷新恢复且不重复保存、零 Git 留痕。设置分区
  * 精简到位（无运行参数/运行环境残留、无「项目设置」大标题）、说明为单句口径，独立配置字段
- * （分支覆盖率开关 / 皮下 TDD / MEIT）在页面保存时原样保留。单号 REQ-20261025-001（来源 settings-api.mjs#taskSettingsRoundtrip、settings-flow.mjs#taskSettingsRoundtrip）。 单号 REQ-20260909-001（来源 task-settings-simplify-20260909-001.test.mjs）。 单号 BUG-20260909-002（来源 settings-simplify-20260909-002.test.mjs）。 单号 BUG-20260909-011（来源 settings-runparams-removed-20260909-011.test.mjs）。 单号 BUG-20260908-008（来源 settings-title-removed.test.mjs）。 单号 BUG-20260909-016（来源 settings-copy-simplify-20260909-016.test.mjs）。 单号 REQ-20260909-010（来源 refine-auto-plan-20260909-010.test.mjs）。 单号 REQ-20261007-001（来源 task-settings-quality-devtesting-req-20261007-001.test.mjs）。 */
+ * （分支覆盖率开关 / 皮下 TDD / MEIT）在页面保存时原样保留。
+ * 输入：【数据】settings.json 预置独立配置字段；【界面】进入设置页勾选自动转计划并保存，连续两次整页刷新。
+ * 预期：自动转计划初态关闭；编辑态提示未保存且不提前写入；保存真实落盘且独立配置字段原样保留；刷新后开关保持勾选、不重复保存；全程零 Git 留痕、分区说明与字段精简到位。
+ * 单号：REQ-20261025-001（来源 settings-api.mjs#taskSettingsRoundtrip、settings-flow.mjs#taskSettingsRoundtrip）；REQ-20260909-001；BUG-20260909-002；BUG-20260909-011；BUG-20260908-008；BUG-20260909-016；REQ-20260909-010；REQ-20261007-001（来源明细见用例体各行注释）。 */
 test('SC-SETTING-01 批量任务设置保存与刷新', async function test_SC_SETTING_01_批量任务设置保存与刷新(t) {
   // 输入：空看板（settings.json 预置独立配置字段），进入设置页
   const f = await i_openSettings(t, { seed(fs) {
@@ -66,7 +69,11 @@ test('SC-SETTING-01 批量任务设置保存与刷新', async function test_SC_S
   assert.deepEqual(f.environment.git.i_log(), commits, '运行设置不应产生 Git 留痕');
 });
 
-/** 场景：任务设置保存失败保留勾选与按钮态，重试真实成功（失败与重试各一次请求）。单号 REQ-20261025-001（来源 app-controls-completion.mjs#settingsFailureRetainsDraftAndRestoresBusy）。 单号 REQ-20260909-001（来源 task-settings-simplify-20260909-001.test.mjs）。 */
+/** 场景：任务设置保存失败保留勾选与按钮态，重试真实成功（失败与重试各一次请求）。
+ * 输入：【接口】保存 POST 注入一次 503 故障；【界面】勾选后保存（失败）再保存重试。
+ * 预期：失败文案可见、勾选保留、按钮恢复；重试保存成功且失败与重试各一次请求。
+ * 单号：REQ-20261025-001（来源 app-controls-completion.mjs#settingsFailureRetainsDraftAndRestoresBusy）；
+ * REQ-20260909-001（来源 task-settings-simplify-20260909-001.test.mjs）。 */
 test('SC-SETTING-02 设置保存失败保留选择与重试', async function test_SC_SETTING_02_设置保存失败保留选择与重试(t) {
   // 输入：空看板；保存 POST 一次 503「设置写入失败」
   const f = await i_openSettings(t);
@@ -87,7 +94,13 @@ test('SC-SETTING-02 设置保存失败保留选择与重试', async function tes
 });
 
 /** 场景：任务设置读取失败显示明确错误，重试恢复默认表单且零保存请求；派发配置读取失败只
- * 降级所在分区，页面其余分区（Git 工作流 / 数据布局迁移）照常呈现。单号 REQ-20261025-001（来源 settings-factory-completion.mjs#renderSettingsViewFlowAndPresentationBranches）。 单号 REQ-20260909-001（来源 task-settings-simplify-20260909-001.test.mjs）。 单号 BUG-20260920-001（来源 bug-20260920-001.test.mjs）。 */
+ * 降级所在分区，页面其余分区（Git 工作流 / 数据布局迁移）照常呈现。
+ * 输入：【接口】GET tasks/settings 注入 503 故障后重试；另注入派发配置读取故障看分区降级。
+ * 预期：任务设置错误区原样展示、重试恢复默认表单且零保存请求；派发配置失败只降级所在分区
+ * （带重试）、Git 工作流与数据布局分区照常呈现、显式重试只补读一次。
+ * 单号：REQ-20261025-001（来源 settings-factory-completion.mjs#renderSettingsViewFlowAndPresentationBranches）；
+ * REQ-20260909-001（来源 task-settings-simplify-20260909-001.test.mjs）；BUG-20260920-001
+ * （来源 bug-20260920-001.test.mjs）。 */
 test('SC-SETTING-03 任务设置读取失败重试', async function test_SC_SETTING_03_任务设置读取失败重试(t) {
   // 输入：GET tasks/settings 一次 503「任务设置不可读」
   const f = await i_openSettings(t, { faults: [{ method: 'GET', path: '/api/tasks/settings', status: 503, body: { error: '任务设置不可读' } }] });
@@ -120,7 +133,11 @@ test('SC-SETTING-03 任务设置读取失败重试', async function test_SC_SETT
   assert.equal(f2.requests('GET', '/api/dispatch/settings').length, failedReads + 1, '已缓存的派发设置不能在重开设置时重复获取');
 });
 
-/** 场景：上架目标只更新当前项目键（其他项目保留），保存一次、刷新维持。单号 REQ-20261025-001（来源 settings-completion.mjs#targetSaveSingleFlightAndReleaseContextPreserved）。 */
+/** 场景：上架目标只更新当前项目键（其他项目保留），保存一次、刷新维持。
+ * 输入：【数据】官网配置种子（当前项目 none、其他项目 app-store）；【界面】上架目标分区选
+ * App Store 保存，连续两次刷新。
+ * 预期：配置文件只改当前项目键、other 保持；刷新维持 App Store；目标只保存一次。
+ * 单号：REQ-20261025-001（来源 settings-completion.mjs#targetSaveSingleFlightAndReleaseContextPreserved）。 */
 test('SC-SETTING-04 上架目标保存与项目隔离', async function test_SC_SETTING_04_上架目标保存与项目隔离(t) {
   // 输入：官网配置种子（project=none、other=app-store）
   const f = await i_openSettings(t, { seed: i_seedHomepageData, panel: '上架目标' });
@@ -144,7 +161,10 @@ test('SC-SETTING-04 上架目标保存与项目隔离', async function test_SC_S
   assert.equal(f.requests('POST', '/api/build-publish/config').length, 1, '目标只保存一次');
 });
 
-/** 场景：上架目标读取失败展示错误并提供重试，重试恢复默认 none 且零写入。单号 REQ-20261025-001（来源 settings-factory-completion.mjs#homepageAndReleaseLoadBranches）。 */
+/** 场景：上架目标读取失败展示错误并提供重试，重试恢复默认 none 且零写入。
+ * 输入：【接口】目标 GET 注入 503 故障；【界面】看错误后清除故障点重试。
+ * 预期：错误展示；重试后默认 none 恢复且不写配置。
+ * 单号：REQ-20261025-001（来源 settings-factory-completion.mjs#homepageAndReleaseLoadBranches）。 */
 test('SC-SETTING-05 上架目标读取失败恢复', async function test_SC_SETTING_05_上架目标读取失败恢复(t) {
   // 输入：目标 GET 一次 503「目标不可读」
   const f = await i_openSettings(t, { faults: [{ method: 'GET', path: '/api/build-publish/config', status: 503, body: { error: '目标不可读' } }], panel: '上架目标' });
@@ -162,7 +182,11 @@ test('SC-SETTING-05 上架目标读取失败恢复', async function test_SC_SETT
 // 面板与入口移除后无可观测对象；下线后行为由 settings-homepage-offline-req-20261210-006.test.mjs
 // 的 HP-OFFLINE-03 承接（读取失败只落上架目标分区且恢复零写入）。
 
-/** 场景：新布局检测显示「已是新布局」且迁移入口只读，不执行迁移或 Git 提交。单号 REQ-20261025-001（来源 settings-flow.mjs#layoutDetect、settings-api.mjs#layoutStateProbe）。 单号 REQ-20260916-007（来源 layout-migration-20260916-007.test.mjs）。 */
+/** 场景：新布局检测显示「已是新布局」且迁移入口只读，不执行迁移或 Git 提交。
+ * 输入：【界面】标准新布局空看板打开设置。
+ * 预期：迁移按钮禁用、状态明示已是新布局；零迁移请求、零 Git 提交。
+ * 单号：REQ-20261025-001（来源 settings-flow.mjs#layoutDetect、settings-api.mjs#layoutStateProbe）；
+ * REQ-20260916-007（来源 layout-migration-20260916-007.test.mjs）。 */
 test('SC-SETTING-08 新布局检测只读', async function test_SC_SETTING_08_新布局检测只读(t) {
   // 输入：标准新布局空看板，打开设置
   const f = await i_openSettings(t);
@@ -175,7 +199,14 @@ test('SC-SETTING-08 新布局检测只读', async function test_SC_SETTING_08_�
 });
 
 /** 场景：设置页初始化 dev 工作流并刷新读取，重复读取不再次切换；Git 工作流分区描述覆盖
- * 双分支职责与本地自动提交三点，状态行分支名与 dev 状态词为独立文本节点。单号 REQ-20261025-001（来源 settings-flow.mjs#gitBranchFlow、git-workflow.mjs#initDevWorkflowLifecycle）。 单号 REQ-20260920-002（来源 req-20260920-002.test.mjs）。 单号 REQ-20260912-001（来源 git-workflow-desc-20260912-001.test.mjs）。 单号 BUG-20260912-001（来源 bug-git-status-i18n-20260912-001.test.mjs）。 */
+ * 双分支职责与本地自动提交三点，状态行分支名与 dev 状态词为独立文本节点。
+ * 输入：【数据】Git main 初始提交并建 dev 分支（初始不在 dev）；【界面】Git 工作流分区点
+ * 初始化并确认切换，连续两次刷新。
+ * 预期：初始化入口可用；确认后按钮明示已在 dev；刷新后按钮禁用并明示已在 dev；真实 Git 查询
+ * 确认 dev、写请求仅一次；状态行分支名与 dev 状态词为独立 span 文本节点。
+ * 单号：REQ-20261025-001（来源 settings-flow.mjs#gitBranchFlow、git-workflow.mjs#initDevWorkflowLifecycle）；
+ * REQ-20260920-002（来源 req-20260920-002.test.mjs）；REQ-20260912-001（来源 git-workflow-desc-20260912-001.test.mjs）；
+ * BUG-20260912-001（来源 bug-git-status-i18n-20260912-001.test.mjs）。 */
 test('SC-SETTING-09 切换dev与重复读取', async function test_SC_SETTING_09_切换dev与重复读取(t) {
   // 输入：Git main 初始提交并建立 dev 分支（lite 分支账本缺省停在 dev，显式切回 main
   // 才满足「初始不在 dev」的用例前提）
@@ -207,7 +238,12 @@ test('SC-SETTING-09 切换dev与重复读取', async function test_SC_SETTING_09
   assert.equal(await statusLine.locator('span').count(), 2, '分支名与 dev 状态词应为独立 span 文本节点');
 });
 
-/** 场景：旧项目保存响应迟到不能覆盖新项目设置（busy 不跨项目释放）。单号 REQ-20261025-001（来源 settings-completion.mjs#saveAfterProjectSwitchReleasesItsBusyWithoutReplacingNewDraft）。 */
+/** 场景：旧项目保存响应迟到不能覆盖新项目设置（busy 不跨项目释放）。
+ * 输入：【数据】两个独立内存项目双注册；【接口】主项目保存响应被闸门挂起；【界面】挂起期间
+ * 切到第二项目，放行迟到响应。
+ * 预期：第二项目表单恢复可操作且默认关闭、busy 不被旧响应释放；主项目真实落盘、第二项目零
+ * 文件。
+ * 单号：REQ-20261025-001（来源 settings-completion.mjs#saveAfterProjectSwitchReleasesItsBusyWithoutReplacingNewDraft）。 */
 test('SC-SETTING-10 旧保存不覆盖新项目设置', async function test_SC_SETTING_10_旧保存不覆盖新项目设置(t) {
   // 输入：两个独立内存项目（第二项目为卷内 scratch 根独立播种、registry 双注册；原 Git
   // worktree 承接口径随 lite 化退役），默认自动计划均关闭
@@ -237,10 +273,16 @@ test('SC-SETTING-10 旧保存不覆盖新项目设置', async function test_SC_S
 // 官网面板与读取移除后该竞态无可观测对象；跨项目迟到隔离的同类保障由 SC-SETTING-18（上架目标）继续覆盖。
 
 /** 场景：统一工作台壳层——顶栏承载品牌/模块页签/右侧动作组，模块页签顺序与激活态视觉区分，
- * 全局任务入口位于「管理项目」右侧同行。单号 REQ-20260906-008（来源 view-tabs-right.test.mjs）。 单号 REQ-20260906-001（来源 view-tabs-style.test.mjs）。 单号 REQ-20260907-004（来源 workbench-layout.test.mjs）。 单号 BUG-20260910-004（来源 global-entry-panel-20260910-004.test.mjs）。 */
+ * 全局任务入口位于「管理项目」右侧同行。
+ * 输入：【界面】标准看板进入设置页看壳层布局，点全局任务入口。
+ * 预期：模块页签并入顶栏（顺序需求 / 发布 / 任务 / 命令 / 设置）且激活态有视觉区分；搜索与
+ * 排序不在副标题行（设置模块副标题行整行收起）；全局任务入口在「管理项目」右侧同行；点开为
+ * 右侧跨项目面板。
+ * 单号：REQ-20260906-008（来源 view-tabs-right.test.mjs）；REQ-20260906-001（来源 view-tabs-style.test.mjs）；
+ * REQ-20260907-004（来源 workbench-layout.test.mjs）；BUG-20260910-004（来源 global-entry-panel-20260910-004.test.mjs）。 */
 test('SC-SETTING-12 工作台壳层与模块页签布局', async function test_SC_SETTING_12_工作台壳层与模块页签布局(t) {
-  // 输入：标准看板进入设置页
-  const f = await i_openSettings(t);
+  // 输入：标准看板进入设置页（REQ-20261219-004 修订：显式开启发布模块，保持本例五页签布局口径）
+  const f = await i_openSettings(t, { storageSeed: { 'atb.moduleFlags.build': 'on' } });
   // 预期 1：模块页签并入顶栏，顺序为 需求/发布/任务/命令/设置（隐藏模块不再出现）
   const tabs = f.page.locator('.module-nav .view-tab');
   await expect(tabs, "模块页签并入顶栏，顺序为 需求/发布/任务/命令/设置（隐藏模块不再出现）：tabs").toHaveText(['需求', '发布', '任务', '命令', '设置']);
@@ -284,7 +326,12 @@ function f_seedLegacyProject(fs, root, { conflict = false } = {}) {
 
 /** 场景：数据布局迁移入口——旧布局项目「一键迁移到新布局」确认后真实落位（条目文档进 data/、
  * 状态与锁进 runtime/、旧目录移除、分区刷新为已是新布局）；同名异内容冲突如实报「迁移冲突」并
- * 定位路径（不附「可重试」提示、双方数据原样保留）。 单号 BUG-20260924-001（来源 bug-20260924-001.test.mjs）。 */
+ * 定位路径（不附「可重试」提示、双方数据原样保留）。
+ * 输入：【数据】两个旧布局项目（成功场景 + 同名异内容冲突场景）；【界面】数据布局分区分别
+ * 执行迁移并确认。
+ * 预期：成功场景真实落位（条目文档进 data/、状态与锁进 runtime/、旧目录移除、分区刷新为已
+ * 是新布局）；冲突场景如实报「迁移冲突」并定位路径、不附「可重试」、双方数据原样保留。
+ * 单号：BUG-20260924-001（来源 bug-20260924-001.test.mjs）。 */
 test('SC-SETTING-13 一键迁移成功与冲突如实反馈', async function test_SC_SETTING_13_一键迁移成功与冲突如实反馈(t) {
   // 输入：两个旧布局项目（成功场景目标侧预存空 runtime/.locks；冲突场景目标侧同名异内容），
   // 注册表一并登记后进入设置页
@@ -330,7 +377,10 @@ test('SC-SETTING-13 一键迁移成功与冲突如实反馈', async function tes
 
 /** 场景：界面语言切换——顶栏按钮切 English 后模块页签译为英文、html lang 属性与 localStorage
  * 记忆更新；刷新后手动选择仍优先于中文系统语言；条目用户数据不误翻；再切回中文界面还原。
- * 单号 REQ-20260911-005（来源 i18n-lang.test.mjs）。 */
+ * 输入：【数据】一个待接受条目（用户数据）；【界面】顶栏切 English、刷新、再切回中文。
+ * 预期：切换后页签译为英文、html lang 与 localStorage 记忆更新、条目标题不误翻；刷新后手动
+ * 选择优先于系统语言；切回中文界面还原、记忆更新为 zh。
+ * 单号：REQ-20260911-005（来源 i18n-lang.test.mjs）。 */
 test('SC-SETTING-14 界面语言切换与记忆', async function test_SC_SETTING_14_界面语言切换与记忆(t) {
   // 输入：一个待接受条目（用户数据），进入设置页
   const a = i_item(1);
@@ -368,7 +418,7 @@ test('SC-SETTING-14 界面语言切换与记忆', async function test_SC_SETTING
  * 【界面】打开设置页读开关。
  * 预期：开关默认未勾选（仅 true 开启自动计划）。
  * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#taskSettingsRetainStrictBooleanDefault）。
- */
+ * 单号：REQ-20261031-004。 */
 test('SC-SETTING-15 历史非布尔设置默认关闭', async function test_SC_SETTING_15_历史非布尔设置默认关闭(t) {
   // 输入：【文件】任务设置账本直接写入 autoPlanAfterDone=1（历史脏值，绕过页面校验）。  【界面】打开设置页读开关。
   const f = await i_openSettings(t, { seed(fs) {
@@ -493,7 +543,9 @@ test('SC-SETTING-18 配置读取保存迟到成功与错误矩阵', async functi
 
 /** 场景：设置页无批量 Commit 分区——就绪态分区不含批量 Commit，保存载荷不携带 commit 键
  * （2026-11-02 承接顶层退役的 commit-rollback-20260911-006 设置页面）。
- * 单号 REQ-20260911-006（来源 commit-rollback-20260911-006.test.mjs#E1、S1）。 */
+ * 输入：【界面】空看板进入设置页，勾选批量任务开关并保存。
+ * 预期：设置页无「批量 Commit」分区文案；保存载荷不含 commit 键。
+ * 单号：REQ-20260911-006（来源 commit-rollback-20260911-006.test.mjs#E1、S1）。 */
 test('SC-SETTING-19 无批量Commit分区且保存载荷不含commit', async function test_SC_SETTING_19_无批量Commit分区且保存载荷不含commit(t) {
   // 输入：空看板进入设置页
   const f = await i_openSettings(t);

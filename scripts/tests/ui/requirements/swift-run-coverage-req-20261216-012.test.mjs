@@ -13,6 +13,8 @@ import fs from 'litenvi-node/lite-fs.mjs';
 import { i_item, i_openBoard, i_boardData, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 
 const f_TARGET = 'ATBSwiftLintTests';
+// 样例方法的包裹 suite 类型名（BUG-20261221-011 起实参带链：目标.suite/方法）。
+const f_SUITE = 'ExampleTests';
 const f_SWIFT_FILE = 'Tests/ExampleTests.swift';
 const f_PROJECT_Q = `?project=${encodeURIComponent(i_PROJECT_ROOT)}`;
 
@@ -156,6 +158,7 @@ async function f_openSwiftBoard(t, { packageSwift, swiftCalls, responses = {}, c
  * 输入：【文件】清单同时声明 litenvi-swift 与 atb-lintest 插件的 SwiftPM 项目、Tests/ExampleTests.swift
  * 含 testSave / testDelete；【接口】POST /api/testing/case-run 单跑 testSave、再整文件运行（页面
  * 「运行」同一接口）；【命令】两个方法的范围实参均装配为通过。
+ * 预期：单跑与整文件都按插件范围入口执行（下列各项逐条成立）。
  * 预期 1：单跑完成且 swift 调用为 swift package --disable-sandbox atb-lintest --filter
  * ATBSwiftLintTests.testSave（修复前固定 swift test --filter → 断言红灯）；预期 2：整文件对两个方法
  * 各发起一条插件范围入口调用；预期 3：两次运行均在项目根执行。
@@ -168,15 +171,16 @@ test('SC-05 V2 项目手动运行按插件范围入口执行', async function te
   const { f, itemId } = await f_openSwiftBoard(t, {
     packageSwift: f_PACKAGE_BOTH,
     swiftCalls,
-    responses: { [`${f_TARGET}.testSave`]: pass, [`${f_TARGET}.testDelete`]: passDel },
+    responses: { [`${f_TARGET}.${f_SUITE}/testSave`]: pass, [`${f_TARGET}.${f_SUITE}/testDelete`]: passDel },
   });
   // 输入：单跑 testSave
   const single = await f.environment.http.request('POST', `/api/testing/case-run${f_PROJECT_Q}`, { path: f_SWIFT_FILE, method: 'testSave' });
   assert.equal(single.status, 200, `单跑应完成：${JSON.stringify(single.json)}`);
-  // 预期 1：V2 项目走插件范围入口（修复前固定 swift test --filter → 断言红灯）
+  // 预期 1：V2 项目走插件范围入口（修复前固定 swift test --filter → 断言红灯）。
+  // BUG-20261221-011 起登记方法在 struct ExampleTests 内，实参带 suite 链（目标.suite/方法）。
   const rangeCalls = swiftCalls.filter((c) => c.argv[0] === 'package' && c.argv.includes('atb-lintest'));
   assert.ok(rangeCalls.length >= 1, `V2 单跑应经 swift package atb-lintest 执行：${JSON.stringify(swiftCalls)}`);
-  assert.ok(rangeCalls[0].argv.includes('--filter') && rangeCalls[0].argv.includes(`${f_TARGET}.testSave`), `范围实参应为「目标.方法」字面量：${JSON.stringify(rangeCalls[0].argv)}`);
+  assert.ok(rangeCalls[0].argv.includes('--filter') && rangeCalls[0].argv.includes(`${f_TARGET}.${f_SUITE}/testSave`), `范围实参应为「目标.suite/方法」字面量：${JSON.stringify(rangeCalls[0].argv)}`);
   // 输入：整文件运行
   const whole = await f.environment.http.request('POST', `/api/testing/case-run${f_PROJECT_Q}`, { path: f_SWIFT_FILE, method: 'testSave', wholeFile: true });
   // 预期 2：整文件对两个方法各发起一条范围调用
@@ -184,13 +188,13 @@ test('SC-05 V2 项目手动运行按插件范围入口执行', async function te
   const rangeArgs = swiftCalls
     .filter((c) => c.argv[0] === 'package' && c.argv.includes('atb-lintest') && c.argv.includes('--filter'))
     .map((c) => c.argv[c.argv.indexOf('--filter') + 1]);
-  assert.ok(rangeArgs.includes(`${f_TARGET}.testDelete`), `整文件应对 testDelete 发起范围执行：${JSON.stringify(swiftCalls)}`);
+  assert.ok(rangeArgs.includes(`${f_TARGET}.${f_SUITE}/testDelete`), `整文件应对 testDelete 发起范围执行：${JSON.stringify(swiftCalls)}`);
   // 预期 3：均在项目根执行
   assert.ok(swiftCalls.every((c) => c.cwd === i_PROJECT_ROOT), `swift 命令应在项目根执行：${JSON.stringify(swiftCalls.map((c) => c.cwd))}`);
 });
 
 /**
- * 场景（护栏，不登记）：V1 项目手动运行保持 swift test --filter。
+ * 场景：V1 项目手动运行保持 swift test --filter（护栏用例，不登记）。
  * 输入：【文件】只声明 litenvi-swift 的清单；【接口】POST /api/testing/case-run 单跑 testSave；
  * 【命令】该过滤实参装配为通过。
  * 预期：运行通过，swift 调用为 swift test --filter ATBSwiftLintTests.testSave 字面量、项目根执行。
@@ -201,12 +205,13 @@ test('SC-GUARD-01 V1 项目手动运行保持 swift test', async function testMa
   const { f } = await f_openSwiftBoard(t, {
     packageSwift: f_PACKAGE_LITENVI,
     swiftCalls,
-    responses: { [`${f_TARGET}.testSave`]: { status: 0, stdout: f_passOutput(['testSave']) } },
+    responses: { [`${f_TARGET}.${f_SUITE}/testSave`]: { status: 0, stdout: f_passOutput(['testSave']) } },
   });
   const r = await f.environment.http.request('POST', `/api/testing/case-run${f_PROJECT_Q}`, { path: f_SWIFT_FILE, method: 'testSave' });
   assert.equal(r.status, 200, `V1 单跑应完成：${JSON.stringify(r.json)}`);
   assert.equal(r.json.passed, true, `V1 单跑应通过：${JSON.stringify(r.json)}`);
-  assert.deepEqual(swiftCalls[0]?.argv, ['test', '--filter', `${f_TARGET}.testSave`], `V1 应保持 swift test --filter 字面量实参：${JSON.stringify(swiftCalls)}`);
+  // BUG-20261221-011 起登记方法在 struct ExampleTests 内，实参带 suite 链（目标.suite/方法）
+  assert.deepEqual(swiftCalls[0]?.argv, ['test', '--filter', `${f_TARGET}.${f_SUITE}/testSave`], `V1 应保持 swift test --filter 带链字面量实参：${JSON.stringify(swiftCalls)}`);
   assert.equal(swiftCalls[0]?.cwd, i_PROJECT_ROOT, 'V1 单跑应在项目根执行');
 });
 
@@ -215,6 +220,7 @@ test('SC-GUARD-01 V1 项目手动运行保持 swift test', async function testMa
  * 输入：【文件】只声明 litenvi-swift 的清单、条目 test-cases.md 登记 Swift 引用；【接口】POST
  * /api/testing/case-coverage；【命令】swift test --enable-code-coverage 通过并在边界写入同轮
  * .build/demo.xcresult，xcrun xccov 回覆盖率表。
+ * 预期：按 V1 生成覆盖率并读取同轮产物（下列各项逐条成立）。
  * 预期 1：覆盖率生成成功（修复前 400「没有 code-ref-js 引用」→ 断言红灯）；预期 2：按 V1 发起
  * swift test --enable-code-coverage 并经 xcrun xccov 读取产物；预期 3：coverage-report.md 落盘且
  * 记录真实命令与登记用例。
@@ -245,6 +251,7 @@ test('SC-08 条目覆盖率按 V1 生成并读取同轮产物', async function t
  * 场景：SC-09 覆盖率产物缺失时以可定位错误结束，不产生通过记录。
  * 输入：【文件】同 SC-08 的 V1 项目与条目；【命令】swift test --enable-code-coverage 通过但边界
  * 不写产物（模拟同轮产物缺失）；【接口】POST /api/testing/case-coverage。
+ * 预期：产物缺失时以可定位错误结束且不产生通过记录（下列各项逐条成立）。
  * 预期 1：运行以错误结束且错误指明覆盖率产物（修复前错误只提 code-ref-js、与产物无关 → 断言红灯）；
  * 预期 2：不生成 coverage-report.md（不产生通过记录）。
  * 单号：REQ-20261216-012（SPEC-09）。
@@ -270,6 +277,7 @@ test('SC-09 产物缺失时覆盖率以可定位错误结束', async function te
  * 场景：SC-10 V2 项目条目覆盖率走插件覆盖率入口。
  * 输入：【文件】两依赖齐备的清单；【接口】POST /api/testing/case-coverage；【命令】swift package
  * --disable-sandbox atb-lintest --enable-code-coverage 通过并输出插件覆盖率数据。
+ * 预期：V2 项目覆盖率走插件覆盖率入口（下列各项逐条成立）。
  * 预期 1：覆盖率生成成功（修复前 400「没有 code-ref-js 引用」→ 断言红灯）；预期 2：按 V2 发起
  * 插件覆盖率命令（项目根）且不执行 swift test。
  * 单号：REQ-20261216-012（SPEC-09）。

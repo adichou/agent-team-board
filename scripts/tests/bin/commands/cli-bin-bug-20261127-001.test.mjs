@@ -35,11 +35,6 @@ async function f_runAtb(argv, cwd) {
   return { code, stdout, stderr };
 }
 
-// 私有：经安装生成的全局命令运行帮助与列表，返回两次执行的结果。
-async function f_runInstalledCommands() {
-  return { help: await f_runAtb(['--help'], f_ELSEWHERE), list: await f_runAtb(['list', '--json'], f_PROJECT) };
-}
-
 // 私有：在源码根执行内存 Git 命令，返回原始结果（断言留在用例中）。
 function f_git(root, ...argv) {
   return liteChildProcess.spawnSync('git', argv, { cwd: root, encoding: 'utf8' });
@@ -72,7 +67,7 @@ function f_seedSource(root, files) {
  * 输入：【文件】独立源码根含 Shell 启动器、npm 清单与 CLI 实现，内存 Git 有两个内容不同的修复分支；内存卷另有已播种的临时看板项目。
  * 预期：安装退出 0，全局链接指向 bin/atb；经链接运行帮助与列表成功；切换分支重写启动器与 CLI 实现后，同一条链接无需重装仍能运行两命令。
  * 单号 BUG-20261127-001。
- */
+ * 单号：BUG-20261127-001。 */
 test('SC-ATB-01 分支切换重写脚本后全局 atb 仍可执行', async function test_SC_ATB_01_分支切换重写脚本后全局atb仍可执行(t) {
   // 输入：【文件】独立源码根含 Shell 启动器、npm 清单与 CLI 实现，内存 Git 有两个内容不同的修复分支；内存卷另有已播种的临时看板项目。
   t_installGit();
@@ -137,9 +132,10 @@ test('SC-ATB-01 分支切换重写脚本后全局 atb 仍可执行', async funct
         assert.equal(path.resolve(path.dirname(commandLink), liteFs.readlinkSync(commandLink)), launcherPath, `${name}：原安装链接的目标应保持不变`);
       }
 
-      const { help, list } = await f_runInstalledCommands();
+      const help = await f_runAtb(['--help'], f_ELSEWHERE);
       assert.equal(help.code, 0, `${name}：经全局链接运行 atb --help 应成功：${help.stderr}`);
       assert.ok(help.stdout.includes('atb —— 智能体团队看板 CLI'), `${name}：帮助应输出用法主体（真实源码执行证据）`);
+      const list = await f_runAtb(['list', '--json'], f_PROJECT);
       assert.equal(list.code, 0, `${name}：经全局链接运行 atb list --json 应成功：${list.stderr}`);
       const listed = JSON.parse(list.stdout);
       assert.equal(listed.count, 1, `${name}：列表应恰好列出播种的 1 条条目`);

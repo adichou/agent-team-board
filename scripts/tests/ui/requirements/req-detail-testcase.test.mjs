@@ -14,6 +14,7 @@ import { expect } from '@playwright/test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_openReqBoard as openBaseBoard, i_boardData as baseBoardData, i_clipboard, i_item, i_itemDirectory as baseItemDirectory } from '../../lib/lite-board.mjs';
 import { i_openItem, i_SEL, i_drawerTab, i_lane } from '../../lib/req-selectors.mjs';
+import { i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_DEMO_TEST_FILE = 'scripts/tests/demo.test.mjs';
 const f_RULE_FIXTURE_FILE = 'scripts/tests/requirements/fixtures/coverage-rule.fixture.mjs';
@@ -126,9 +127,11 @@ function f_seedFixture(filesystem) {
 }
 
 // REQ-20261116-002 SC-CASES-TAB-07 真实归属装配：真实临时项目承载可被原生加载器执行的
-// 夹具（受检项目数据仍在夹具内的内存卷）；node_modules 逐包软链镜像真实仓库（按 realpath，
-// 各包自身依赖回到真实仓库解析），覆盖率命令经 lite-cmd-node 真实执行；真实仓库根经
-// BroadcastChannel 输入通道提供给夹具（临时项目无根文档，按位置推不出）。磁盘操作经
+// 夹具（受检项目数据仍在夹具内的内存卷）；node_modules 逐包软链镜像仓库依赖实际所在的那份
+//（镜像源经共享助手 i_dependencyRoot() 定位，与运行布局无关——BUG-20261227-004；按 realpath，
+// 各包自身依赖回到真实依赖解析），覆盖率命令经 lite-cmd-node 真实执行；真实仓库根经
+// BroadcastChannel 输入通道提供给夹具（临时项目无根文档，按位置推不出；夹具只从仓库根读
+// eslint.config.mjs，其自身依赖沿父目录解析，两种布局都能命中）。磁盘操作经
 // lite-fs 门面（模块加载时尚未 mock，原生透传）。
 const f_ATTR_ROOT = liteFs.realpathSync(liteFs.mkdirSync(path.join(os.tmpdir(), `atb-coverage-attr-${crypto.randomUUID()}`), { recursive: true }));
 const f_ATTR_SOURCE_DIRECTORY = path.join(f_ATTR_ROOT, 'scripts/tests');
@@ -136,9 +139,9 @@ liteFs.mkdirSync(path.join(f_ATTR_SOURCE_DIRECTORY, 'requirements/fixtures'), { 
 liteFs.copyFileSync(fileURLToPath(new URL('../../lib/fixtures/coverage-rule-attribution.fixture.mjs', import.meta.url)), path.join(f_ATTR_ROOT, f_RULE_FIXTURE_FILE));
 const f_REPOSITORY_ROOT = liteFs.realpathSync(fileURLToPath(new URL('../../../../', import.meta.url)));
 liteFs.mkdirSync(path.join(f_ATTR_ROOT, 'node_modules'), { recursive: true });
-for (const pkg of liteFs.readdirSync(path.join(f_REPOSITORY_ROOT, 'node_modules'), { withFileTypes: true })) {
+for (const pkg of liteFs.readdirSync(i_dependencyRoot(), { withFileTypes: true })) {
   if (pkg.name === '.bin') continue;
-  liteFs.symlinkSync(liteFs.realpathSync(path.join(f_REPOSITORY_ROOT, 'node_modules', pkg.name)),
+  liteFs.symlinkSync(liteFs.realpathSync(path.join(i_dependencyRoot(), pkg.name)),
     path.join(f_ATTR_ROOT, 'node_modules', pkg.name));
 }
 const f_attrInputs = new BroadcastChannel(`atb-case-inputs:${f_ATTR_ROOT}`);
@@ -182,7 +185,11 @@ const f_awaitCasesRendered = async (f) => {
 
 /** 场景：测试用例页签按 Markdown 渲染文档，code-ref-js/java/swift 渲染为引用卡片，运行按钮出现在
  * JS 与 Swift 卡片（BUG-20261215-018 起 Swift 卡补上单跑入口），Java 卡仍仅展示源码。
- * 单号 REQ-20261107-001、BUG-20261215-018。 */
+ * 输入：【数据】含标题/列表/表格/行内代码/普通围栏与三种 code-ref 围栏的 test-cases.md，项目根
+ * 含对应源码文件；【界面】打开详情切「测试用例」页签。
+ * 预期：文档自带一级标题被剥除、其余 Markdown 结构齐全且普通围栏不转卡片；四张引用卡片头部含
+ * 路径与方法、源码高亮；运行按钮出现在 JS 与 Swift 卡（Java 卡没有）；卡片源码来自服务端解析。
+ * 单号：REQ-20261107-001、BUG-20261215-018。 */
 test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async function testCasesTabRendersMarkdownAndRefCards(t) {
   // 输入：含标题/列表/表格/行内代码/普通围栏与三种 code-ref 围栏的 test-cases.md；项目根含对应源码文件
   const a = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
@@ -216,7 +223,11 @@ test('SC-CASES-TAB-01 测试用例页签 Markdown 与引用卡片渲染', async 
 
 /** 场景：JS 单用例运行状态机——运行中禁用防重复、通过提勾、失败 tips 详情、再次运行以新结果替换
  * 旧结果、两块互不串联。
- * 单号 REQ-20261107-001。 */
+ * 输入：【数据】两个可运行 JS 引用块，命令钩子首跑 α 通过、再跑 α 失败、β 恒失败；【界面】
+ * 测试用例页签分别点两块「运行」，α 通过后改命令输出再跑一次。
+ * 预期：运行中按钮禁用防重复，放行后绿勾且可复跑；失败块出错误详情 tips、不出现提勾；再次运行
+ * 即使退出码 0 也按 TAP 失败替换旧结果且两块互不串联；命令为 node --test 精确锚定用例名 + 文件。
+ * 单号：REQ-20261107-001。 */
 test('SC-CASES-TAB-02 JS 单用例运行状态机与结果归属', async function testSingleCaseRunStateMachineAndResultOwnership(t) {
   // 输入：两个可运行 JS 引用块；命令钩子首次返回 α 通过、再次返回 α 失败，β 始终失败；首次经闸门等待。
   const a = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
@@ -264,7 +275,11 @@ test('SC-CASES-TAB-02 JS 单用例运行状态机与结果归属', async functio
 });
 
 /** 场景：JSON 无效与文件缺失的块级错误只影响对应块；缺 test-cases.md 显示明确空态。
- * 单号 REQ-20261107-001。 */
+ * 输入：【数据】坏 JSON 块 + 指向不存在文件的块 + 正常块同页的 test-cases.md；对照条目无
+ * test-cases.md；【界面】分别打开两条目切「测试用例」页签。
+ * 预期：坏块显示块级错误（JSON 提示 / 引用错误），正常块继续渲染、整页不空白；无文档条目显示
+ * 「暂无测试用例文档」空态。
+ * 单号：REQ-20261107-001。 */
 test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function testRefBlockErrorIsolationAndEmptyState(t) {
   // 输入：坏 JSON 块 + 指向不存在文件的块 + 正常块同页；对照条目无 test-cases.md
   const brokenMd = [
@@ -307,7 +322,11 @@ test('SC-CASES-TAB-03 引用块错误隔离与缺文档空态', async function t
 /** 场景：「运行全部」逐个运行页签内全部可运行 JS 用例（Java／Swift 卡不参与），运行中
  * 工具栏与各卡按钮禁用防重复、进度逐卡推进，完成后结果逐卡归属，出现失败时显示失败导航；
  * 工具栏位于条目详情头部需求标题行右侧（靠右对齐），页签切换清空、切回随重渲染恢复。
- * 单号 REQ-20261107-001。 */
+ * 输入：【数据】α、β 两个可运行 JS 块 + Java／Swift 仅展示块，α 通过（闸门观察运行中）、β 失败；
+ * 【界面】点「运行全部」，完成后切走页签再切回。
+ * 预期：工具栏在头部需求标题行内右侧；运行中工具栏与各卡按钮禁用、进度逐卡推进；完成后 α 绿勾、
+ * β 失败 tips、按钮恢复；失败导航显示失败计数；仅派发两次 node 命令；切走清空、切回恢复。
+ * 单号：REQ-20261107-001。 */
 test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async function testRunAllStateMachineAndPerCardResults(t) {
   // 输入：CASES_MD（α、β 两个可运行 JS 块 + Java／Swift 仅展示块）；命令输出 α 通过（闸门观察运行中中间态）、β 失败
   const a = i_item(1, { docs: { 'test-cases.md': f_CASES_MD } });
@@ -361,7 +380,11 @@ test('SC-CASES-TAB-04 运行全部状态机与逐卡结果归属', async functio
 
 /** 场景：运行全部出现失败后，↑／↓ 在失败用例卡片间循环导航并高亮定位（wrap-around，↑ 反向）；
  * 全部通过时不显示失败导航并显示全部通过计数；不同条目结果互不串联。
- * 单号 REQ-20261107-001。 */
+ * 输入：【数据】条目 A 三张 JS 卡（α 通过、β 失败、β 再失败），条目 B 单张 α 卡；【界面】A 跑
+ * 运行全部后用失败导航 ↑／↓，B 跑运行全部。
+ * 预期：结果逐卡归属、导航计数「失败 2」；↓ 逐张定位并高亮、计数 1/2→2/2、末尾循环回第一张；
+ * ↑ 反向回退；全部通过显示通过计数、失败导航隐藏、无 tips；两条目共派发 4 次 node 命令。
+ * 单号：REQ-20261107-001。 */
 test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async function testFailedCaseNavigationAndAllPassedState(t) {
   // 输入：条目 A 三张 JS 卡（α 通过、β 失败、β 再失败）；条目 B 单张 α 卡（全部通过对照）
   const refBlock = (method) => ['```code-ref-js', JSON.stringify({ path: f_DEMO_TEST_FILE, method }, null, 2), '```', ''].join('\n');
@@ -417,7 +440,12 @@ test('SC-CASES-TAB-05 失败用例上下导航与全部通过态', async functio
  * 生成统一由「代码检视」按钮触发）；重复生成内容无差异时跳过留痕（命令输出相同时报告内容确定；
  * 报告里的执行日期行已由 REQ-20261126-006 取消，报告不含任何元信息行）；块头「复制」写入剪贴板
  * 的内容带条目编号、标题与「未覆盖」说明，清单部分仍是「路径: 行号」（BUG-20261126-009）。
- * 单号 REQ-20261107-001、REQ-20261031-001、BUG-20261126-009。 */
+ * 输入：【数据】test-cases.md 引用同一测试文件的两个方法（去重为一次运行）、命令返回相同覆盖率
+ * 表、预置板外脏文件对照；【界面】已合入档打开详情点基本信息「代码检视」，再重复生成一次。
+ * 预期：覆盖率报告落条目目录并经系统通道自动提交（仅该文件 pathspec、消息带单号），开发代码
+ * 变更报告同步落盘；测试报告页签只读无生成按钮；重复生成无差异时跳过留痕；块头「复制」内容带
+ * 条目编号、标题与「未覆盖」说明。
+ * 单号：REQ-20261107-001、REQ-20261031-001、BUG-20261126-009。 */
 test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重复生成跳过', async function testCoverageReportGenerationAndCommit(t) {
   // 输入：test-cases.md 引用同一测试文件的两个方法（去重为一次运行）；命令返回相同覆盖率表；预置板外脏文件作对照
   const covMd = [
@@ -581,7 +609,11 @@ test('SC-CASES-TAB-06 测试按钮一键生成覆盖率报告落盘留痕与重�
  * 夹具（真实配置 + 真实规则，REQ-20261116-002 迁移口径，不经内存 ESLint 命令）；覆盖率只算
  * 当前仓库自己的代码，依赖包（atb-eslint-plugin、litenvi-node）是第三方，不属于被测范围；
  * 报告生成、Git 留痕与页签展示口径保持。
- * 单号 REQ-20261107-001、REQ-20261031-001、REQ-20261116-002。 */
+ * 输入：【数据】真实临时项目内夹具（官方 Linter + 真实配置执行真实规则）经 code-ref 引用，
+ * 条目开发提交向夹具追加探针行；【界面】开发中档点「代码检视」一键生成。
+ * 预期：覆盖率命令真实执行（TAP 汇总与原生覆盖率表）、依赖包整包排除；报告落盘留痕、用例统计
+ * 与未覆盖行按当前仓库源码归属（未覆盖行只列真实未覆盖的探针函数体）。
+ * 单号：REQ-20261107-001、REQ-20261031-001、REQ-20261116-002。 */
 test('SC-CASES-TAB-07 覆盖率报告按源码文件归属真实规则模块', async function testCoverageReportAttributesRealRuleModules(t) {
   // 输入：真实临时项目内夹具（官方 Linter + 真实配置执行真实规则）经 code-ref 引用；条目
   // 开发提交（feat，主题含单号）向夹具追加一行探针——本单新增行范围与未覆盖行号据此生效。

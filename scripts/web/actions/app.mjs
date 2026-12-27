@@ -751,6 +751,12 @@ function f_createAppActions(components) {
       openGlobalPanel();
       return;
     }
+    // REQ-20261219-004：发布模块特性开关关闭时 'build' 视图按未知模块同口径回落需求模块——
+    // 页签、?view=build 深链、搜索版本命中、「去发布」等所有通道最终都汇入 setView，统一在此
+    // 收口；守卫只挡「进入视图」，不拦发布模块 API 与 CLI。components 未提供开关生效值时
+    // （旧装配契约）不拦，保持向后兼容。
+    if (v === 'build' && components.moduleFlagEnabled && !components.moduleFlagEnabled())
+      v = 'status';
     if (!VIEWS.includes(v))
       v = 'status';
     const prevView = state.view;
@@ -1715,7 +1721,7 @@ function f_createAppActions(components) {
     // 操作区归位（只留取消合入类入口）；testFlag（「待测试」小旗）随「待测试」口径退出整体
     // 移除（已上报未合入就是开发中，上报只是条目信息，不另加专门标记）；提交状态可见面
     // （commitVisible）把 merged 纳入（已合入卡片照常显示提交状态，SPEC-12）。
-    return { submitted: it.status === 'submitted', accepted: it.status === 'accepted', planned: it.status === 'planned', developing: it.status === 'in-progress', merged: it.status === 'merged', done: it.status === 'done', isRequirement: it.type === 'requirement', testFlag: false, refining: it.refineState === 'refining', holding: !!(it.hold && it.hold.state === 'holding'), confirmWaiting: !!it.confirm && it.confirm.state === 'waiting', confirmDevelop: it.confirm?.kind === 'develop', commitVisible: it.status === 'done' || it.status === 'merged' || (it.status === 'in-progress' && !!it.agentCompletedAt), actionLayout: ({ submitted: 'submitted', accepted: 'accepted', planned: 'planned', 'in-progress': 'in-progress', merged: 'merged', done: 'done' })[it.status] || null };
+    return { submitted: it.status === 'submitted', accepted: it.status === 'accepted', planned: it.status === 'planned', developing: it.status === 'in-progress', merged: it.status === 'merged', done: it.status === 'done', isRequirement: it.type === 'requirement', testFlag: false, refining: it.refineState === 'refining', holding: !!(it.hold && it.hold.state === 'holding'), confirmWaiting: !!it.confirm && it.confirm.state === 'waiting', confirmDevelop: it.confirm?.kind === 'develop', confirmProtected: !!it.confirm && it.confirm.state === 'waiting' && it.confirm.protected === true, commitVisible: it.status === 'done' || it.status === 'merged' || (it.status === 'in-progress' && !!it.agentCompletedAt), actionLayout: ({ submitted: 'submitted', accepted: 'accepted', planned: 'planned', 'in-progress': 'in-progress', merged: 'merged', done: 'done' })[it.status] || null };
   }
   function confirmPresentation(c = {}) {
     const isDev = c.kind === 'develop', taskRunning = !!(c.task && c.task.status === 'running');
@@ -1841,7 +1847,9 @@ function f_createAppActions(components) {
     // BUG-20261204-004：工作区标注（独立工作区 / 已停放 / 已合回清理待处理）同理进签名——解除清理记录
     // 只写工作区记录、不动条目数据（updatedAt 不变），签名缺工作区字段时卡片会一直显示旧的「已合回」
     // 标注；标注同为纯展示派生，state + reason 摘要进签名即可在下一拍重绘。
-    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.worktree ? `${it.worktree.state || ''}:${it.worktree.reason || ''}` : ''])]);
+    // REQ-20261220-001：「全量测试中」标注同为纯展示派生，事实源是看板级字段（/api/board 的
+    // fulltestRunning，条目字段不变）——不进签名时标注出现 / 消失的那一拍列表不会重绘。
+    const sig = JSON.stringify([state.search.q, state.reqFilter, state.reqSort, state.drawer.id, [...state.codexPending.byItem], state.board?.fulltestRunning === true, commitParts, items.map((it) => [it.id, it.title, it.owner, it.agentCompletedAt, it.updatedAt, it.bugCount, it.openBugCount, it.status, it.refineState || '', it.hold ? `${it.hold.unanswered}/${it.hold.total}` : '', it.worktree ? `${it.worktree.state || ''}:${it.worktree.reason || ''}` : ''])]);
     return sig;
   }
   function i_apiUrl(pathname, project = state.project) {
@@ -2209,6 +2217,7 @@ function f_createAppActions(components) {
     renderBoard();
     // REQ-20261211-009 SPEC-02：切到「已完成 / 已合入」档时立即拉取提交状态，不等下一个
     // 2 秒节拍，卡片「未提交」标记及时出现；离开两档不清空已拿到的数据（切回即走本入口）。
+    // BUG-20261220-019：切档属用户主动刷新，不带 poll 标记——不走轮询重建预算，失效即时重建。
     if (domains.board.COMMIT_LANES.includes(lane)) void refreshCommitStatus();
     domains.board.saveViewSnapshot({ state });
     return lane;

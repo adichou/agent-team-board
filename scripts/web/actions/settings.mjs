@@ -29,6 +29,16 @@ const f_applyDepDebug = (components, payload) => f_post(components, '/api/dep-de
 const f_fetchPublishConfig = (project) => i_fetchApi('/api/build-publish/config', {}, project);
 const f_savePublishConfig = (project, payload) =>
   i_fetchApi('/api/build-publish/config', { method: 'POST', body: payload ?? {} }, project);
+// REQ-20261221-004 SPEC-01 ～ 05：设置「项目目录」分区——分类目录读取（GET，eslint 识别
+// 结果 + 八分类行 + 迁移标记）、整份手动条目保存（POST save，服务端校验跨分类重复与路径）、
+// 单条移除（POST remove，面板 × 与页签「移出」同通道）。走 i_fetchApi（非 2xx 抛错、2xx
+// 解包 body），视图层直接拿数据与可操作错误文案。
+const f_fetchProjectDirs = (components) => i_fetchApi('/api/project-dirs', {}, components.state.project);
+const f_saveProjectDirs = (components, payload) => i_fetchApi('/api/project-dirs/save', { method: 'POST', body: payload ?? {} }, components.state.project);
+const f_removeProjectDir = (components, payload) => i_fetchApi('/api/project-dirs/remove', { method: 'POST', body: payload ?? {} }, components.state.project);
+// REQ-20261220-004 设置「受保护路径」只读展示：清单文件位置与当前生效的路径模式（GET，服务端
+// 按仓库根现读；缺失 / 损坏形态随载荷带出供页面如实提示。可编辑形态由 REQ-20261221-011 确定）。
+const f_fetchProtectedPaths = (components) => i_fetchApi('/api/protected-paths', {}, components.state.project);
 
 // ---------- 业务 action（View–Action 契约，行为覆盖见 web-actions/settings-flow.mjs） ----------
 
@@ -342,4 +352,4 @@ function f_createSettingsInteractionActions(components) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_settingsActions = { fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, fetchDepDebugList: f_fetchDepDebugList, applyDepDebug: f_applyDepDebug, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };
+export const i_settingsActions = { fetchProtectedPaths: f_fetchProtectedPaths, fetchTaskSettings: f_fetchTaskSettings, saveTaskSettings: f_saveTaskSettings, fetchProjectDirs: f_fetchProjectDirs, saveProjectDirs: f_saveProjectDirs, removeProjectDir: f_removeProjectDir, fetchDispatchSettings: f_fetchDispatchSettings, saveDispatchSettings: f_saveDispatchSettings, fetchCliCommands: f_fetchCliCommands, fetchLayoutState: f_fetchLayoutState, fetchDepDebugList: f_fetchDepDebugList, applyDepDebug: f_applyDepDebug, refreshTaskSettingsData: f_refreshTaskSettingsData, saveTaskSettingsFlow: f_saveTaskSettingsFlow, refreshLayoutStateData: f_refreshLayoutStateData, createSettingsInteractionActions: f_createSettingsInteractionActions };

@@ -68,6 +68,28 @@ export function i_resolveCaseRef({ root, path: rel, method, lang }) {
 // lang 为围栏语言；语言清单取自栈目录，不再各写一份，SPEC-02）。坏块（JSON 解析失败、缺 path）
 // 整块跳过；同一引用保序返回、不在此去重（文件级去重与引用级去重口径不同，由调用方按用途
 // 选择）。覆盖率运行范围与检视用例总数共用同一解析。
+// 内部（BUG-20261226-004）：写法不合规的引用块的拦截文案——raw 为围栏内原文，index 为它在用例
+// 文档里的序号（从 0 起），docName 为用例文档文件名。不是合法 JSON、不是对象、或 path / method
+// 缺失或为空时返回一行点名文案（文档、第几个引用块、块内原文首行、原因与正确写法），写法合规
+// 返回 null。上报 / 回执的用例登记检查与分析回执的引用核验共用同一份文案。
+export function i_badCodeRefLine(docName, index, raw) {
+  let ref = null;
+  let problem = null;
+  try {
+    ref = JSON.parse(raw);
+  } catch (error) {
+    problem = '不是合法 JSON';
+  }
+  if (!problem && (!ref || typeof ref !== 'object' || Array.isArray(ref))) problem = '不是一个 JSON 对象';
+  if (!problem && (typeof ref.path !== 'string' || !ref.path.trim())) problem = '缺少 "path" 字段或它不是非空字符串';
+  if (!problem && (typeof ref.method !== 'string' || !ref.method.trim())) problem = '缺少 "method" 字段或它不是非空字符串';
+  if (!problem) return null;
+  const firstLine = String(raw ?? '').split(/\r?\n/).map((l) => l.trim()).find(Boolean) || '(空)';
+  return `${docName} · 引用块 ${index + 1}：写法不合规（${problem}）。块内原文首行：${firstLine}`
+    + '。正确写法（键与值都加双引号的 JSON，含 "path" 与 "method"）：'
+    + '{"path": "scripts/tests/示例.test.mjs", "method": "test示例用例"}';
+}
+
 export function i_codeRefJsBlocks(text) {
   const refs = [];
   const fenceRe = new RegExp(`\`\`\`code-ref-(${i_stackLanguagePattern()})[ \\t]*\\r?\\n([\\s\\S]*?)\`\`\``, 'g');

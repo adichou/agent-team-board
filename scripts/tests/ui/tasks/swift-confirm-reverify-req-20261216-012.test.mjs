@@ -101,7 +101,7 @@ async function f_openConfirmWorld(t, { packageSwift, swiftCalls, responses }) {
  * 场景：SC-04 Swift V2 项目的挂起确认重新核验按插件范围入口执行本单涉及的测试。
  * 输入：【文件】两依赖齐备的清单、Tests/ExampleTests.swift 以含单号消息入库、任务设置 testDirs 声明
  * Tests；【界面】任务页确认卡点「重新核验」；【命令】目标过滤实参装配为通过。
- * 预期 1：核验任务完成且核验测试结论为通过；预期 2：swift 调用为 swift package --disable-sandbox
+ * 预期：核验任务完成且核验测试结论为通过；预期 2：swift 调用为 swift package --disable-sandbox
  * atb-lintest --filter ExampleTests（修复前固定 swift test --filter → 断言红灯）；预期 3：调用
  * 在项目根执行、恰一次（本单只涉及一个 Swift 目标）。
  * 单号：REQ-20261216-012（SPEC-04）。
@@ -130,7 +130,7 @@ test('SC-04 确认重新核验按插件范围入口执行', async function testC
 });
 
 /**
- * 场景（护栏，不登记）：Swift V1 项目的确认重新核验保持 swift test --filter。
+ * 场景：Swift V1 项目的确认重新核验保持 swift test --filter（护栏用例，不登记）。
  * 输入：【文件】只声明 litenvi-swift 的清单，涉及文件同样入库；【界面】点「重新核验」；【命令】
  * 目标过滤实参装配为通过。
  * 预期：核验通过，swift 调用为 swift test --filter ExampleTests 字面量、项目根执行。

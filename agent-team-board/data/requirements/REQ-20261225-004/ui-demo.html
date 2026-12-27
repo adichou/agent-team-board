@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261225-004 项目目录分区（去掉「所有代码」）交互演示</title>
+<style>
+  /* 主题变量取自看板 scripts/web/style.css，深浅色随系统切换，与本体现在观感一致。 */
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --viewrail-accent-soft: rgba(79, 70, 229, 0.1);
+    --bg-soft: rgba(127, 127, 127, .12); --danger: #d33;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b; --panel: #161d29; --text: #e5eaf3; --muted: #8b98ad;
+      --border: #263241; --primary: #3b82f6; --viewrail-accent-soft: rgba(129, 140, 248, 0.16);
+      --bg-soft: rgba(127, 127, 127, .18);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    padding: 24px 20px 48px;
+  }
+  .demo-head { max-width: 980px; margin: 0 auto 16px; }
+  .demo-head h1 { font-size: 17px; margin: 0 0 4px; }
+  .demo-head p { margin: 0; color: var(--muted); font-size: 13px; }
+  .demo-controls {
+    max-width: 980px; margin: 0 auto 14px; display: flex; flex-wrap: wrap; gap: 8px 18px;
+    padding: 10px 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    font-size: 13px;
+  }
+  .demo-controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .settings-layout { max-width: 980px; margin: 0 auto; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .settings-nav { display: grid; gap: 3px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+  .settings-nav-item { appearance: none; border: 0; background: none; text-align: left; padding: 10px 12px; border-radius: 8px; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .settings-nav-item:hover { background: var(--bg); color: var(--primary); }
+  .settings-nav-item[aria-current="true"] { background: var(--viewrail-accent-soft); color: var(--primary); box-shadow: inset 3px 0 0 var(--primary); }
+  .settings-panel { background: var(--panel); border-radius: 12px; padding: 20px 24px; min-width: 0; }
+  .settings-panel h2 { margin: 0; font-size: 15px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .ts-block { margin: 8px 0 12px; padding-left: 4px; }
+  .pd-table { display: grid; gap: 2px; }
+  .pd-row { display: grid; grid-template-columns: 9em 1fr; gap: 8px; align-items: start; padding: 3px 0; }
+  .pd-row-files { grid-template-rows: auto auto; }
+  .pd-cat { font-size: 13px; padding-top: 2px; }
+  .pd-paths, .pd-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; min-width: 0; }
+  .pd-subrows { display: grid; gap: 4px; }
+  .pd-entry { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; background: var(--bg-soft); border-radius: 5px; padding: 1px 6px; }
+  .pd-entry-path { word-break: break-all; }
+  .pd-remove { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; }
+  .pd-remove:hover { color: var(--danger); }
+  .pd-default, .pd-readonly { font-size: 12.5px; word-break: break-all; }
+  .pd-ro-note, .pd-default-note, .pd-feedback { font-size: 12px; }
+  .pd-removed { text-decoration: line-through; opacity: .55; }
+  .btn { appearance: none; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover:not(:disabled) { color: #fff; filter: brightness(1.08); }
+  .btn.small { padding: 4px 10px; font-size: 12px; font-weight: 400; }
+  .btn.quiet { border-color: transparent; background: none; color: var(--muted); }
+  .btn.quiet:hover { color: var(--text); background: rgba(127, 140, 170, 0.12); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .dep-toolbar { display: flex; align-items: center; gap: 10px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+  .pd-savebar { margin-top: 8px; }
+  .pd-dialog-wrap { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 90; }
+  .pd-dialog-wrap[hidden] { display: none; }
+  .pd-dialog { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; width: min(520px, 92vw); }
+  .pd-dialog h4 { margin: 0 0 8px; font-size: 14px; }
+  .field { display: block; margin: 8px 0; }
+  .field textarea { width: 100%; margin-top: 4px; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font: inherit; background: var(--bg); color: var(--text); }
+  .field-inline { display: inline-flex; align-items: center; gap: 5px; margin-right: 14px; font-size: 13px; }
+  .rd-declare-cats { margin: 4px 0 2px; }
+  .rel-form-err { color: var(--danger); font-size: 12.5px; margin: 4px 0 0; }
+  .demo-note { max-width: 980px; margin: 18px auto 0; color: var(--muted); font-size: 12.5px; }
+  @media (max-width: 720px) { .settings-layout { display: block; } .settings-nav { margin-bottom: 14px; display: flex; flex-wrap: wrap; } }
+</style>
+</head>
+<body>
+  <div class="demo-head">
+    <h1>设置 →「项目目录」：去掉「所有代码」配置项（REQ-20261225-004）</h1>
+    <p>可交互演示：分类表由八行收敛为七行。其余布局、交互与状态反馈沿用现有面板，不做样式改动。</p>
+  </div>
+
+  <div class="demo-controls">
+    <label><input type="radio" name="rowsMode" value="7" checked> 去掉之后（七行，本单目标形态）</label>
+    <label><input type="radio" name="rowsMode" value="8"> 去掉之前（八行，对照用）</label>
+    <label><input type="checkbox" id="eslintToggle"> 检测到 eslint.config.mjs（四项目录类转只读）</label>
+    <button type="button" class="btn small" id="seedLegacy">预置旧版「所有代码」条目</button>
+  </div>
+
+  <div class="settings-layout">
+    <nav class="settings-nav" aria-label="设置分区">
+      <button type="button" class="settings-nav-item">任务流程</button>
+      <button type="button" class="settings-nav-item" aria-current="true">项目目录</button>
+      <button type="button" class="settings-nav-item">定时发布</button>
+      <button type="button" class="settings-nav-item">依赖库调试</button>
+      <button type="button" class="settings-nav-item">上架目标</button>
+      <button type="button" class="settings-nav-item">Git 工作流</button>
+      <button type="button" class="settings-nav-item">数据布局</button>
+      <button type="button" class="settings-nav-item">模块开关</button>
+    </nav>
+
+    <section class="settings-panel">
+      <h2>项目目录</h2>
+      <p class="muted small" style="margin:0">项目目录与路径类配置统一在此管理：看板靠这张表决定去哪里找源码、测试、界面和文档，以及哪些文件归哪一类；清单对比与代码检视也按它归类。</p>
+
+      <div class="ts-block">
+        <p class="pd-eslint-hint muted small" id="pdHint" role="note"></p>
+        <div class="pd-table" id="pdTable"></div>
+        <div class="dep-toolbar pd-savebar">
+          <button type="button" class="btn primary" id="pdSave" disabled>保存</button>
+          <button type="button" class="btn" id="pdCancel" disabled>取消</button>
+          <span class="muted small" id="pdStatus" role="status">已加载设置</span>
+          <span class="pd-feedback muted small" id="pdFeedback"></span>
+          <p class="rel-form-err" id="pdSaveError" role="alert" hidden></p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <p class="demo-note">
+    演示说明：数据只保存在本页内存里（对应真实页面的草稿与 catalog 落盘语义）。「预置旧版「所有代码」条目」模拟已保存数据里遗留了旧的「所有代码」条目——七行形态下读取时静默丢弃、保存后不再写回；八行形态（对照）则仍显示这一行。
+  </p>
+
+  <div class="pd-dialog-wrap" id="pdDialogWrap" hidden>
+    <div class="pd-dialog" role="dialog" aria-label="添加条目" id="pdDialog">
+      <h4 id="pdDialogTitle">往「」添加</h4>
+      <div class="rd-declare-cats" role="radiogroup" aria-label="添加方式">
+        <label class="field-inline"><input type="radio" name="pdAddMode" value="dir"> 按目录（加一条「目录/*」，整个目录连子目录都算）</label>
+        <label class="field-inline"><input type="radio" name="pdAddMode" value="file"> 按文件（填一个或多个具体文件，一行一个）</label>
+      </div>
+      <label class="field"><span id="pdInputLabel">路径</span>
+        <textarea id="pdAddInput" rows="1" autocomplete="off" spellcheck="false"></textarea>
+      </label>
+      <p class="rel-form-err" id="pdAddError" role="alert" hidden></p>
+      <div class="dep-toolbar" style="margin-top:10px;padding-top:10px;">
+        <button type="button" class="btn small" id="pdAddCancel">取消</button>
+        <button type="button" class="btn small primary" id="pdAddConfirm">添加</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  'use strict';
+  // 七类固定顺序（本单目标形态）；八行形态仅作对照，首行为「所有代码」。
+  var CATS7 = [['tests', '测试代码'], ['build', '构建代码'], ['ui', '界面代码'], ['skills', 'SKILLS 文件'], ['config', '配置文件'], ['docs', '产品使用文档'], ['api', '对外接口文件']];
+  var CATS8 = [['allCode', '所有代码']].concat(CATS7);
+  var DIR_CATS = { allCode: true, tests: true, build: true, ui: true, skills: true };
+  // 目录类四行读 eslint.config.mjs 的缺省展示值（build 未显式声明时为空）。
+  var ESLINT_VALUES = { tests: 'scripts/tests', build: '', ui: 'scripts/web', skills: 'skills' };
+
+  var state = {
+    rowsMode: '7',
+    eslint: false,
+    // 已保存数据（模拟 catalog）：seven 模式读取时丢弃 allCode 键。
+    saved: { tests: [], build: [], ui: [], skills: [], config: [{ path: '.claude-plugin/marketplace.json', type: 'file' }, { path: '.vscode/settings.json', type: 'file' }], docs: [{ path: 'AGENTS.md', type: 'file' }, { path: 'AGENTS_en.md', type: 'file' }], api: [{ path: 'scripts/atb.mjs', type: 'file' }] },
+    legacyAllCode: [],
+    draft: null,
+    dirty: false,
+    dialog: null
+  };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function cats() { return state.rowsMode === '7' ? CATS7 : CATS8; }
+  function savedOf(key) { return key === 'allCode' ? state.legacyAllCode : (state.saved[key] || []); }
+  function status(v) { el('pdStatus').textContent = v; }
+  function feedback(v) { el('pdFeedback').textContent = v || ''; }
+  function saveError(v) { var p = el('pdSaveError'); p.textContent = v || ''; p.hidden = !v; }
+  function refreshBars() {
+    el('pdSave').disabled = !state.dirty;
+    el('pdCancel').disabled = !state.dirty;
+  }
+
+  // 读取：七行形态把旧的「所有代码」条目静默丢弃（不报错），八行形态（对照）保留展示。
+  function loadDraft() {
+    state.draft = {};
+    for (var i = 0; i < cats().length; i++) {
+      var key = cats()[i][0];
+      state.draft[key] = (key === 'allCode' ? state.legacyAllCode.slice() : (state.saved[key] || []).slice());
+    }
+    state.dirty = false;
+    status('已加载设置'); feedback(''); saveError('');
+    refreshBars();
+  }
+
+  function entryHtml(key, entry) {
+    var text = entry.type === 'dir' ? entry.path + '/*' : entry.path;
+    return '<span class="pd-entry" data-key="' + key + '" data-path="' + esc(entry.path) + '" data-type="' + entry.type + '">' +
+      '<span class="pd-entry-path">' + esc(text) + '</span>' +
+      '<button type="button" class="pd-remove" data-remove-path="' + esc(entry.path) + '" title="删除该条目（未保存的更改，点「保存」后生效）">×</button></span>';
+  }
+
+  function rowHtml(key, title) {
+    var readonly = state.eslint && DIR_CATS[key] && key !== 'allCode';
+    var addBtn = '<button type="button" class="btn small quiet pd-add" data-add="' + key + '">+ 添加</button>';
+    if (readonly) {
+      var dir = ESLINT_VALUES[key] || '';
+      var shown = dir ? '<span class="pd-readonly">' + esc(dir) + '/*</span>' : '';
+      return '<div class="pd-row" data-row="' + key + '"><span class="pd-cat">' + esc(title) + '</span>' +
+        '<span class="pd-paths">' + shown + '<span class="muted small pd-ro-note">（只读，取值来自 eslint.config.mjs）</span></span></div>';
+    }
+    var manual = state.draft[key] || [];
+    var manualHtml = manual.map(function (e) { return entryHtml(key, e); }).join('');
+    if (!DIR_CATS[key]) {
+      var defaults = { config: ['package.json', 'package-lock.json', 'eslint.config.mjs'], docs: ['AGENTS.md', 'GUIDE.md', 'README.md'], api: [] }[key] || [];
+      var defaultsHtml = defaults.map(function (p) { return '<span class="pd-default">' + esc(p) + '</span>'; }).join('');
+      var note = key === 'api' ? '<span class="muted small pd-default-note">默认规则按代码符号自动判定，没有固定清单</span>' : '';
+      return '<div class="pd-row pd-row-files" data-row="' + key + '"><span class="pd-cat">' + esc(title) + '</span>' +
+        '<span class="pd-subrows"><span class="pd-sub">' + defaultsHtml + note + '</span>' +
+        '<span class="pd-sub">' + manualHtml + addBtn + '</span></span></div>';
+    }
+    return '<div class="pd-row" data-row="' + key + '"><span class="pd-cat">' + esc(title) + '</span>' +
+      '<span class="pd-paths">' + manualHtml + addBtn + '</span></div>';
+  }
+
+  function paint() {
+    var present = state.eslint;
+    el('pdHint').textContent = present
+      ? '已读取 eslint.config.mjs：其中已声明的目录项（测试代码、构建代码、界面代码、SKILLS 文件）以该文件为准，这里只读；要改这些项，请编辑该文件；其余各行可以在下面修改或补充。'
+      : (state.rowsMode === '7'
+        ? '未检测到 eslint.config.mjs：七行都可以在下面修改或补充。'
+        : '未检测到 eslint.config.mjs：八行都可以在下面修改或补充。');
+    var html = '';
+    for (var i = 0; i < cats().length; i++) html += rowHtml(cats()[i][0], cats()[i][1]);
+    el('pdTable').innerHTML = html;
+    var nodes = el('pdTable').querySelectorAll('[data-add], [data-remove-path]');
+    for (var j = 0; j < nodes.length; j++) bind(nodes[j]);
+    refreshBars();
+  }
+
+  function bind(node) {
+    if (node.dataset.add) {
+      node.addEventListener('click', function () { openDialog(node.dataset.add); });
+    } else if (node.dataset.removePath) {
+      node.addEventListener('click', function () {
+        var key = node.closest('[data-row]').dataset.row;
+        var path = node.dataset.removePath;
+        state.draft[key] = state.draft[key].filter(function (e) { return e.path !== path; });
+        state.dirty = true;
+        status('有未保存的更改'); saveError('');
+        feedback('已删除 ' + path);
+        paint();
+      });
+    }
+  }
+
+  function openDialog(key) {
+    var catsNow = cats();
+    var title = '';
+    for (var i = 0; i < catsNow.length; i++) if (catsNow[i][0] === key) title = catsNow[i][1];
+    state.dialog = { key: key, mode: DIR_CATS[key] ? 'dir' : 'file' };
+    el('pdDialogTitle').textContent = '往「' + title + '」添加';
+    var dirRadio = document.querySelector('[name="pdAddMode"][value="dir"]');
+    var fileRadio = document.querySelector('[name="pdAddMode"][value="file"]');
+    dirRadio.checked = state.dialog.mode === 'dir';
+    fileRadio.checked = state.dialog.mode === 'file';
+    el('pdInputLabel').textContent = state.dialog.mode === 'dir' ? '目录路径（仓库根相对目录）' : '文件路径（仓库根相对路径，一行一个）';
+    var input = el('pdAddInput');
+    input.value = '';
+    input.rows = state.dialog.mode === 'dir' ? 1 : 3;
+    input.placeholder = state.dialog.mode === 'dir' ? '如 docs/guide' : '如 docs/guide/setup.md';
+    var err = el('pdAddError');
+    err.hidden = true; err.textContent = '';
+    el('pdDialogWrap').hidden = false;
+    input.focus();
+  }
+
+  function closeDialog() { state.dialog = null; el('pdDialogWrap').hidden = true; }
+
+  function validatePath(raw) {
+    var s = String(raw == null ? '' : raw).trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+    if (!s) throw new Error('路径不能为空：请填写仓库根相对路径');
+    if (s.charAt(0) === '/' || /^[A-Za-z]:/.test(s) || s.split('/').indexOf('..') >= 0) {
+      throw new Error('只能填仓库根相对路径（不要用绝对路径或带 .. 的路径）：' + s);
+    }
+    return s;
+  }
+
+  function confirmDialog() {
+    if (!state.dialog) return;
+    var mode = document.querySelector('[name="pdAddMode"]:checked').value;
+    var lines = el('pdAddInput').value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+    var added = 0;
+    try {
+      if (!lines.length) throw new Error('请先填写至少一个路径（仓库根相对路径）');
+      for (var i = 0; i < lines.length; i++) {
+        var p = validatePath(lines[i]);
+        var type = mode === 'dir' ? 'dir' : 'file';
+        var list = state.draft[state.dialog.key];
+        var dup = false;
+        for (var jdx = 0; jdx < list.length; jdx++) if (list[jdx].path === p && list[jdx].type === type) dup = true;
+        if (!dup) { list.push({ path: p, type: type }); added++; }
+      }
+    } catch (e) {
+      var err = el('pdAddError');
+      err.textContent = e.message; err.hidden = false;
+      return; // 被拒：已填内容保留，改完再点即重试
+    }
+    closeDialog();
+    if (added) {
+      state.dirty = true;
+      status('有未保存的更改'); saveError('');
+      feedback('已添加 ' + added + ' 项');
+    }
+    paint();
+  }
+
+  function save() {
+    if (!state.dirty) return;
+    // 模拟服务端保存：按当前形态的分类表归一落盘——七行形态不写回「所有代码」键。
+    var manual = {};
+    for (var i = 0; i < cats().length; i++) manual[cats()[i][0]] = state.draft[cats()[i][0]].slice();
+    state.saved = manual;
+    if (state.rowsMode === '7') state.legacyAllCode = []; // 读取丢弃后，保存不再写回
+    state.dirty = false;
+    status('已保存'); feedback(''); saveError('');
+    refreshBars();
+  }
+
+  function cancel() {
+    if (!state.dirty) return;
+    loadDraft();
+    paint();
+  }
+
+  el('pdSave').addEventListener('click', save);
+  el('pdCancel').addEventListener('click', cancel);
+  el('pdAddConfirm').addEventListener('click', confirmDialog);
+  el('pdAddCancel').addEventListener('click', closeDialog);
+  el('pdAddInput').addEventListener('keydown', function (e) {
+    var mode = document.querySelector('[name="pdAddMode"]:checked');
+    if (e.key === 'Enter' && mode && mode.value === 'dir') { e.preventDefault(); confirmDialog(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeDialog(); }
+  });
+  var modeRadios = document.querySelectorAll('[name="rowsMode"]');
+  for (var m = 0; m < modeRadios.length; m++) {
+    modeRadios[m].addEventListener('change', function (e) {
+      state.rowsMode = e.target.value;
+      loadDraft();
+      paint();
+    });
+  }
+  el('eslintToggle').addEventListener('change', function (e) {
+    state.eslint = e.target.checked;
+    paint();
+  });
+  el('seedLegacy').addEventListener('click', function () {
+    state.legacyAllCode = [{ path: 'scripts', type: 'dir' }, { path: 'lib', type: 'dir' }];
+    loadDraft();
+    paint();
+  });
+
+  loadDraft();
+  paint();
+})();
+</script>
+</body>
+</html>

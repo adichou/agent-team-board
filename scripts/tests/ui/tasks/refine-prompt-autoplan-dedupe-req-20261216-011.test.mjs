@@ -13,7 +13,7 @@ import { i_BOARD_ROOT, i_openBoard, i_boardData, i_item } from '../../lib/lite-b
  * 且混入 worker 口径（「你（完善子代理）的 refine done…」）行。
  * 输入：【文件】一条已接受需求 + 任务设置种子 refine.autoPlanAfterDone=true；
  *       【界面】任务页 AI 分析模式点「创建/开始一轮」，捕获创建响应。
- * 预期 1：prompt 含「本轮已开启「完善完成后自动转入计划」」恰好一次。
+ * 预期：prompt 含「本轮已开启「完善完成后自动转入计划」」恰好一次。
  * 预期 2：展开形态为调度员口径——「子代理 refine done 回执核验通过后，系统（非 Agent）会自动把条目
  *         accepted → planned」在位；worker 口径「你（完善子代理）的 refine done」不出现。
  * 单号：REQ-20261216-011（SPEC-06）

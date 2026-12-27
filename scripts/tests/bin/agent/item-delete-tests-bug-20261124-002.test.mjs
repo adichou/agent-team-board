@@ -8,7 +8,7 @@
 // 守护，本文件只验证它们与测试文件清理合并之后的行为。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import path from 'node:path';
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
@@ -18,9 +18,8 @@ import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 世界根：内存卷内的独立项目，每个用例整体重建
 const f_ROOT = '/mock/item-delete';
 const f_BOARD = `${f_ROOT}/agent-team-board`;
@@ -55,7 +54,7 @@ const f_path = (file) => `${f_ROOT}/${file}`;
 // 修改 / deleted 工作区已删除）；没有出现在 states 里的文件都是「已入库且无未提交改动」。litenvi 为 true 时
 // 项目清单声明 litenvi-node 依赖（启用 litenvi 的 Git 项目，领取分析时会创建条目工作区）。
 function f_world(t, { git = true, files = f_FILES, states = {}, testCases = null, status = 'submitted', litenvi = false } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

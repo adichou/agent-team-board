@@ -20,9 +20,9 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_ID = 'REQ-20261008-001';
 const f_ITEM_DIR = `agent-team-board/data/requirements/${f_ID}`;
 // 业务项目基线：根文档 + 子目录 SKILL 文档 + 配置文件 + 疑似密钥文件（全部进 dev 基线提交）。
@@ -48,7 +48,7 @@ function f_world(t) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-doc-config-closeout-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

@@ -15,7 +15,7 @@
 // design.md「分析轮裁定与修订记录」。
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import { expect } from '@playwright/test';
 import { test } from 'node:test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
@@ -25,13 +25,11 @@ import liteServer from 'litenvi-node/lite-server.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）；不给 npm 登记替身——npm run 用内置 npm
 // 按 package.json 真实派发
 t_installNodeCommands();
 t_installOsCommands();
-
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 
 // 私有：取一个真实空闲端口（默认转发真实 http Server 绑定后关闭），供内存看板声明监听
 async function f_freePort() {
@@ -82,7 +80,7 @@ async function f_startRealBoard(t, { scripts, files }) {
     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteFs.t_unmock();
     liteFs.rmSync(root, { recursive: true, force: true });
   });
-  liteFs.t_mock({ exclude: [f_REPO, root] }); // 仓库源码与夹具目录留真实磁盘，其余落内存卷
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots([root]) }); // 仓库源码与夹具目录留真实磁盘，其余落内存卷
   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
   liteFs.mkdirSync('/tmp', { recursive: true }); // atb serve 的日志落 /tmp（内存卷需先有该目录，与 cron-abort 同装配）
   const cli = liteChildProcess.spawn('atb', ['serve'], { cwd: root, env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ATB_HOST: '127.0.0.1', ATB_REGISTRY: registryFile }) });

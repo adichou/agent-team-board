@@ -27,7 +27,8 @@ function f_confirmTasks(f) {
  * 输入：一条「待人工确认提交」记录（waiting）；任务页打开其确认面板，点「解除挂起」，对话框再点「解除挂起」。
  * 预期：记录 state=cancelled 且留 cancelled 事件、原原因保留；活动卡片数量为 0；
  * 面板消息含「已解除挂起」；确认任务账本中没有该条目的任务（没有跑核验 / 测试）。
- * 单号 BUG-20261128-006（EXPECT-03）。 */
+ * 单号 BUG-20261128-006（EXPECT-03）。
+ * 单号：BUG-20261128-006。 */
 test('SC-04 解除挂起入口作废记录且不触发核验', async function test_SC_04_解除挂起入口作废记录且不触发核验(t) {
   // 输入：打开「待人工确认提交」面板
   const f = await i_openConfirmation(t, 'develop');
@@ -66,7 +67,8 @@ test('SC-04 解除挂起入口作废记录且不触发核验', async function te
  * 重试成功后再次进入面板点「解除挂起」、对话框点「取消」。
  * 预期：失败期间记录仍 waiting、面板显示失败消息且按钮恢复可用；重试后记录 cancelled；
  * 对话框点「取消」不产生任何写请求。
- * 单号 BUG-20261128-006（EXPECT-04）。 */
+ * 单号 BUG-20261128-006（EXPECT-04）。
+ * 单号：BUG-20261128-006。 */
 test('SC-05 解除挂起失败保留现场且可重试', async function test_SC_05_解除挂起失败保留现场且可重试(t) {
   // 输入：打开面板；为解除请求注入一次失败回包（传输层替换响应，请求根本不到达服务端）
   const f = await i_openConfirmation(t, 'develop');
@@ -96,7 +98,8 @@ test('SC-05 解除挂起失败保留现场且可重试', async function test_SC_
  * 场景：EXPECT-04 对话框点「取消」不解除挂起。
  * 输入：同 SC-04 现场；点「解除挂起」后在对话框点「取消」。
  * 预期：记录仍 waiting、没有 cancelled 事件、没有发出解除请求、活动卡片仍在。
- * 单号 BUG-20261128-006（EXPECT-04）。 */
+ * 单号 BUG-20261128-006（EXPECT-04）。
+ * 单号：BUG-20261128-006。 */
 test('SC-06 放弃解除挂起不改变记录', async function test_SC_06_放弃解除挂起不改变记录(t) {
   // 输入：打开面板，点「解除挂起」后对话框点「取消」
   const f = await i_openConfirmation(t, 'develop');
@@ -120,7 +123,8 @@ test('SC-06 放弃解除挂起不改变记录', async function test_SC_06_放弃
  * 场景：EXPECT-05 「解除挂起」只属于提交挂起——分析问题挂起不提供入口，直接调接口也被拒绝。
  * 输入：一条「待人工确认分析」记录；打开其面板；再直接 POST /api/confirms/<ID>/cancel。
  * 预期：面板没有「解除挂起」按钮；接口返回 400 且说明只有提交挂起可解除；记录保持 waiting。
- * 单号 BUG-20261128-006（EXPECT-05）。 */
+ * 单号 BUG-20261128-006（EXPECT-05）。
+ * 单号：BUG-20261128-006。 */
 test('SC-07 分析类挂起不提供解除入口且接口拒绝', async function test_SC_07_分析类挂起不提供解除入口且接口拒绝(t) {
   // 输入：打开分析挂起面板
   const f = await i_openConfirmation(t, 'analyze');

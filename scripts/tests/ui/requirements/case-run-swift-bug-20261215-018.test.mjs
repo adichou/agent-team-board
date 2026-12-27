@@ -16,6 +16,8 @@ import { i_item, i_openBoard, i_boardData, i_PROJECT_ROOT } from '../../lib/lite
 import { i_openItem, i_SEL, i_drawerTab } from '../../lib/req-selectors.mjs';
 
 const f_TARGET = 'ATBSwiftLintTests';
+// 样例方法的包裹 suite 类型名（BUG-20261221-011 起实参带链：目标.suite/方法）。
+const f_SUITE = 'ExampleTests';
 const f_SWIFT_FILE = 'Tests/ExampleTests.swift';
 const f_PROJECT_Q = `?project=${encodeURIComponent(i_PROJECT_ROOT)}`;
 
@@ -32,6 +34,8 @@ const f_PACKAGE = [
 ].join('\n');
 
 // Swift 测试文件夹具：两个测试方法（test 前缀），方法带紧邻注释供卡片源码展示。
+// （BUG-20261221-011 修订：方法在 struct ExampleTests 内，真实测试 ID 是「目标.suite/方法()」，
+// 单跑 / 整文件实参与响应表按键自 BUG-20261221-011 起按「目标.suite/方法」带链形态断言。）
 const f_SWIFT_SOURCE = [
   'struct ExampleTests {',
   '    /// 保存用例',
@@ -120,6 +124,7 @@ async function f_openCasesTab(f, itemId) {
  * 输入：【文件】Package.swift 声明测试目标 ATBSwiftLintTests（path Tests）、Tests/ExampleTests.swift 含
  * testSave / testDelete；【界面】条目「测试用例」页签 Swift 卡点「运行」；【命令】swift 装配为
  * testSave 通过（✔ 记录 + 退出码 0）。
+ * 预期：Swift 卡可单跑且真实执行通过（下列各项逐条成立）。
  * 预期 1：Swift 卡出现「运行」按钮（修复前没有该按钮 → 断言红灯）；预期 2：点击后卡片显示绿勾、
  * 按钮恢复可再次运行；预期 3：swift 账本恰一次调用，argv 为 test --filter ATBSwiftLintTests.testSave
  * 字面量、cwd 为项目根。
@@ -129,7 +134,7 @@ test('SC-01 Swift 卡单跑按字面量实参真实运行并通过', async funct
   const swiftCalls = [];
   const { f, itemId } = await f_openSwiftBoard(t, {
     swiftCalls,
-    responses: { [`${f_TARGET}.testSave`]: { status: 0, stdout: f_passOutput(['testSave']) } },
+    responses: { [`${f_TARGET}.${f_SUITE}/testSave`]: { status: 0, stdout: f_passOutput(['testSave']) } },
   });
   const card = await f_openCasesTab(f, itemId);
   const runBtn = card.locator('.cr-run');
@@ -142,9 +147,9 @@ test('SC-01 Swift 卡单跑按字面量实参真实运行并通过', async funct
   // 预期 2：通过显示绿勾，按钮恢复可再次运行
   await expect(card.locator('.badge-ok'), 'swift test 通过后卡片应显示绿勾').toHaveText('✓');
   await expect(runBtn, '运行结束后按钮应恢复可再次运行').toBeEnabled();
-  // 预期 3：swift 账本恰一次调用，实参为「目标.方法」字面量、执行目录为项目根
+  // 预期 3：swift 账本恰一次调用，实参为「目标.suite/方法」带链字面量（BUG-20261221-011）、执行目录为项目根
   assert.equal(swiftCalls.length, 1, `应恰一次 swift 调用：${JSON.stringify(swiftCalls)}`);
-  assert.deepEqual(swiftCalls[0].argv, ['test', '--filter', `${f_TARGET}.testSave`], `过滤实参应为字面量：${JSON.stringify(swiftCalls[0].argv)}`);
+  assert.deepEqual(swiftCalls[0].argv, ['test', '--filter', `${f_TARGET}.${f_SUITE}/testSave`], `过滤实参应为带链字面量：${JSON.stringify(swiftCalls[0].argv)}`);
   assert.equal(swiftCalls[0].cwd, i_PROJECT_ROOT, `swift test 应在项目根执行：${swiftCalls[0].cwd}`);
 });
 
@@ -152,6 +157,7 @@ test('SC-01 Swift 卡单跑按字面量实参真实运行并通过', async funct
  * 场景：SC-02 零匹配不假通过——swift 退出码 0 但输出没有该方法的 ✔/✘ 执行记录时判不通过。
  * 输入：【接口】POST /api/testing/case-run 单跑 Tests/ExampleTests.swift 的 testSave（页面「运行」
  * 同一接口）；【命令】swift 装配为退出码 0、输出无执行记录。
+ * 预期：零匹配不判通过，接口如实回传结果（下列各项逐条成立）。
  * 预期 1：接口完成运行（修复前入口直接 400 拒绝 → 断言红灯）；预期 2：passed 为 false、退出码 0 如实
  * 回传、命令携带字面量实参；预期 3：swift 账本恰一次调用。
  * 单号：BUG-20261215-018（EXPECT-03）。
@@ -160,7 +166,7 @@ test('SC-02 零匹配退出码 0 不假通过', async function testSwiftSingleRu
   const swiftCalls = [];
   const { f } = await f_openSwiftBoard(t, {
     swiftCalls,
-    responses: { [`${f_TARGET}.testSave`]: { status: 0, stdout: 'Test run finished after 0.001 seconds\n' } },
+    responses: { [`${f_TARGET}.${f_SUITE}/testSave`]: { status: 0, stdout: 'Test run finished after 0.001 seconds\n' } },
   });
   // 输入：单用例运行入口直调 Swift 文件（与页面「运行」同一接口）
   const r = await f.environment.http.request('POST', `/api/testing/case-run${f_PROJECT_Q}`, { path: f_SWIFT_FILE, method: 'testSave' });
@@ -169,7 +175,7 @@ test('SC-02 零匹配退出码 0 不假通过', async function testSwiftSingleRu
   // 预期 2：零匹配判不通过，退出码与命令如实回传
   assert.equal(r.json.passed, false, `零匹配应判不通过：${JSON.stringify(r.json)}`);
   assert.equal(r.json.exitCode, 0, `退出码应如实回传：${JSON.stringify(r.json)}`);
-  assert.match(String(r.json.command), new RegExp(`--filter ${f_TARGET}\\.testSave`), `命令应携带字面量实参：${r.json.command}`);
+  assert.match(String(r.json.command), new RegExp(`--filter ${f_TARGET}\\.${f_SUITE}/testSave`), `命令应携带带链字面量实参：${r.json.command}`);
   // 预期 3：恰一次 swift 调用
   assert.equal(swiftCalls.length, 1, `应恰一次 swift 调用：${JSON.stringify(swiftCalls)}`);
 });
@@ -178,6 +184,7 @@ test('SC-02 零匹配退出码 0 不假通过', async function testSwiftSingleRu
  * 场景：SC-03 「运行整个文件」枚举文件内全部测试方法，逐方法一条 swift test，全部通过判通过。
  * 输入：【界面】Swift 卡点「运行整个文件」；【文件】ExampleTests.swift 含 testSave / testDelete 两个
  * 测试方法；【命令】两个方法的过滤实参均装配为通过。
+ * 预期：整文件运行逐方法执行并全部通过（下列各项逐条成立）。
  * 预期 1：运行完成且全部通过（修复前 400「暂不支持」→ 断言红灯）；预期 2：卡片显示绿勾；预期 3：
  * swift 账本恰两次调用，两条 --filter 实参分别携带两个方法的字面量，cwd 均为项目根。
  * 单号：BUG-20261215-018（EXPECT-02）。
@@ -187,8 +194,8 @@ test('SC-03 整文件运行枚举文件内全部测试方法并通过', async fu
   const { f, itemId } = await f_openSwiftBoard(t, {
     swiftCalls,
     responses: {
-      [`${f_TARGET}.testSave`]: { status: 0, stdout: f_passOutput(['testSave']) },
-      [`${f_TARGET}.testDelete`]: { status: 0, stdout: f_passOutput(['testDelete']) },
+      [`${f_TARGET}.${f_SUITE}/testSave`]: { status: 0, stdout: f_passOutput(['testSave']) },
+      [`${f_TARGET}.${f_SUITE}/testDelete`]: { status: 0, stdout: f_passOutput(['testDelete']) },
     },
   });
   const card = await f_openCasesTab(f, itemId);
@@ -203,11 +210,11 @@ test('SC-03 整文件运行枚举文件内全部测试方法并通过', async fu
   assert.equal(body.passed, true, `文件内全部方法通过应判通过：${JSON.stringify(body)}`);
   // 预期 2：卡片显示绿勾
   await expect(card.locator('.badge-ok'), '整文件全部方法通过应显示绿勾').toHaveText('✓');
-  // 预期 3：两个方法各一条 swift test，实参为各方法字面量，均在项目根执行
+  // 预期 3：两个方法各一条 swift test，实参为各方法带链字面量（BUG-20261221-011），均在项目根执行
   assert.equal(swiftCalls.length, 2, `应逐方法各一条 swift test：${JSON.stringify(swiftCalls)}`);
   const args = swiftCalls.map((call) => call.argv[call.argv.indexOf('--filter') + 1]);
-  assert.ok(args.includes(`${f_TARGET}.testSave`), `应包含 testSave 的字面量实参：${JSON.stringify(args)}`);
-  assert.ok(args.includes(`${f_TARGET}.testDelete`), `应包含 testDelete 的字面量实参：${JSON.stringify(args)}`);
+  assert.ok(args.includes(`${f_TARGET}.${f_SUITE}/testSave`), `应包含 testSave 的带链实参：${JSON.stringify(args)}`);
+  assert.ok(args.includes(`${f_TARGET}.${f_SUITE}/testDelete`), `应包含 testDelete 的带链实参：${JSON.stringify(args)}`);
   assert.deepEqual(swiftCalls.map((call) => call.cwd), [i_PROJECT_ROOT, i_PROJECT_ROOT], `swift test 应在项目根执行：${JSON.stringify(swiftCalls.map((call) => call.cwd))}`);
 });
 
@@ -215,6 +222,7 @@ test('SC-03 整文件运行枚举文件内全部测试方法并通过', async fu
  * 场景：SC-04 整文件运行部分失败判失败且错误详情可定位——testSave 通过、testDelete 失败。
  * 输入：【界面】Swift 卡点「运行整个文件」后打开「错误详情」；【命令】testSave 装配为通过、
  * testDelete 装配为失败（✘ 记录 + 退出码 1）。
+ * 预期：部分失败判不通过且错误详情可定位（下列各项逐条成立）。
  * 预期 1：运行完成但判不通过（修复前 400「暂不支持」→ 断言红灯）；预期 2：卡片不出现绿勾、出现
  * 「错误详情」入口；预期 3：弹层能找到失败方法名与 swift test 命令。
  * 单号：BUG-20261215-018（EXPECT-04）。
@@ -224,8 +232,8 @@ test('SC-04 整文件部分失败判失败且错误详情可定位', async funct
   const { f, itemId } = await f_openSwiftBoard(t, {
     swiftCalls,
     responses: {
-      [`${f_TARGET}.testSave`]: { status: 0, stdout: f_passOutput(['testSave']) },
-      [`${f_TARGET}.testDelete`]: { status: 1, stdout: f_failOutput(['testSave', 'testDelete']) },
+      [`${f_TARGET}.${f_SUITE}/testSave`]: { status: 0, stdout: f_passOutput(['testSave']) },
+      [`${f_TARGET}.${f_SUITE}/testDelete`]: { status: 1, stdout: f_failOutput(['testSave', 'testDelete']) },
     },
   });
   const card = await f_openCasesTab(f, itemId);
@@ -252,6 +260,7 @@ test('SC-04 整文件部分失败判失败且错误详情可定位', async funct
 /**
  * 场景：SC-05 方法定位失败不执行命令——登记的方法在文件里不存在时返回定位错误，不发起 swift。
  * 输入：【接口】POST /api/testing/case-run 单跑不存在的方法 testGhost（页面「运行」同一接口）。
+ * 预期：定位失败即拒绝且不发起 swift（下列各项逐条成立）。
  * 预期 1：返回明确的「未找到方法」定位错误（修复前是「不支持单用例」拒绝文案 → 断言红灯）；预期 2：
  * swift 账本为零条调用。
  * 单号：BUG-20261215-018（EXPECT-05）。
@@ -274,6 +283,7 @@ test('SC-05 方法定位失败不执行命令', async function testSwiftRunUnkno
  * 开发阶段新增用例：随实现写出即绿）。
  * 输入：【文件】ExampleTests.swift 只含非测试辅助方法 save() / remove()（无 test 前缀、无 @Test）；
  * 【接口】POST /api/testing/case-run 整文件运行该文件（页面「运行整个文件」同一接口）。
+ * 预期：枚举不到测试方法即拒绝且不发起 swift（下列各项逐条成立）。
  * 预期 1：400 拒绝且错误指向「文件中未发现测试方法」；预期 2：swift 账本为零条调用。
  * 单号：BUG-20261215-018（EXPECT-02）。
  */

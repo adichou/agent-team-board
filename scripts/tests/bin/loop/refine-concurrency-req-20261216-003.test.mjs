@@ -38,7 +38,7 @@ async function f_openWorld(t, { items, refineConcurrency }) {
  * 实现前红灯：上限仍为常量 3，第二个领取照常成功。
  * 输入：2 条已接受条目；种子任务设置 concurrency: { refine: 1, develop: 3 }。
  * 操作：r1 refine next 领取第一条（保持在途）→ r2 refine next --json 再领取 → refine check --json 核对。
- * 预期 1：r1 领取成功（itemId 存在）。
+ * 预期：r1 领取成功（itemId 存在）。
  * 预期 2：r2 不派发条目（无 itemId、stop=busy），提示含「在途已达 1」。
  * 预期 3：check 的 nextAction 为 needs_attention（等待任一子代理回执）。
  * 单号：REQ-20261216-003（SPEC-04）
@@ -67,7 +67,7 @@ test('SC-06 分析并发度为一时第二个领取被拒且核对报等待', as
  * 实现前红灯：上限仍为常量 3，第 4 个领取即被拒。
  * 输入：6 条已接受条目；种子任务设置 concurrency: { refine: 5, develop: 3 }。
  * 操作：r1～r5 依次 refine next --json 领取（均保持在途）；r6 再领取。
- * 预期 1：r1～r5 全部领取成功且条目互不相同（上限 5 放行五个在途）。
+ * 预期：r1～r5 全部领取成功且条目互不相同（上限 5 放行五个在途）。
  * 预期 2：r6 不派发（stop=busy），提示含「在途已达 5」。
  * 单号：REQ-20261216-003（SPEC-04）
  */

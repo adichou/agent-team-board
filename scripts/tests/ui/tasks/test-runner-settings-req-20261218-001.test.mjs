@@ -57,6 +57,10 @@ function f_setupCommandLedger({ pythonCalls = [], nodeCalls = [] } = {}) {
  * py3custom（及 scheme / destination 旧值），重新保存测试运行器分区其他字段。预期保存响应与
  * 重新读取的 testing 分区都不含 pythonCommand（旧值清除）；scheme / destination 隐藏保留字段
  * 原样保留；保存不报错。
+ * 输入：【数据】种子含 pythonCommand 旧值的设置文件；【接口】重新保存 testing 分区（只提交
+ * 现存字段）后读回。
+ * 预期：保存响应与重新读取的分区都不含 pythonCommand；scheme / destination 原样保留；设置
+ * 文件里的旧值清除（不只响应层删字段）。
  * 单号：REQ-20261218-001（SPEC-01 / SPEC-05）。 */
 test('SC-01 旧pythonCommand随保存清除且隐藏字段保留', async function test_SC_01_旧pythonCommand随保存清除且隐藏字段保留(t) {
   const f = await i_openBoard(t, {
@@ -102,6 +106,8 @@ test('SC-01 旧pythonCommand随保存清除且隐藏字段保留', async functio
 /** 场景：SC-03 看板运行入口对 .py 拒绝且不执行（SPEC-02 运行入口半边）——对 .py 文件点单用例
  * 运行与「运行整个文件」都返回明确的不支持提示（提示口径「没有对应运行器」），python3 / node
  * 零调用。现状：单用例报「此脚本不支持单用例运行」、整文件真实执行 python3 → 红灯。
+ * 输入：【接口】对 .py 文件分别调用单用例运行与「运行整个文件」入口。
+ * 预期：两个入口都返回 400 并写明「没有对应运行器」；python3 / node 零调用（不执行任何命令）。
  * 单号：REQ-20261218-001（SPEC-02）。 */
 test('SC-03 看板运行入口对py拒绝且不执行命令', async function test_SC_03_看板运行入口对py拒绝且不执行命令(t) {
   const pythonCalls = [];
@@ -139,6 +145,8 @@ test('SC-03 看板运行入口对py拒绝且不执行命令', async function tes
 /** 场景：SC-04 设置读取接口返回技术栈识别结果——TypeScript 项目（package.json 声明 typescript
  * 依赖）识别为 node + typescript。识别结果现算不落盘、随 GET /api/tasks/settings 一起返回。
  * 现状响应无 stacks 字段 → 红灯。
+ * 输入：【数据】package.json 声明 typescript 依赖的项目；【接口】GET /api/tasks/settings。
+ * 预期：响应带识别结果 stacks = ['node', 'typescript']。
  * 单号：REQ-20261218-001（SPEC-03）。 */
 test('SC-04 设置读取返回TypeScript项目技术栈', async function test_SC_04_设置读取返回TypeScript项目技术栈(t) {
   const f = await i_openBoard(t, {
@@ -158,6 +166,8 @@ test('SC-04 设置读取返回TypeScript项目技术栈', async function test_SC
 
 /** 场景：SC-05 SwiftPM 项目识别为 swift 栈——项目根有 Package.swift、无 package.json，识别
  * 结果 stacks = ['swift']，不因缺 package.json 而为空。现状响应无 stacks 字段 → 红灯。
+ * 输入：【数据】项目根只有 Package.swift；【接口】GET /api/tasks/settings。
+ * 预期：响应带识别结果 stacks = ['swift']。
  * 单号：REQ-20261218-001（SPEC-03）。 */
 test('SC-05 设置读取返回Swift项目技术栈', async function test_SC_05_设置读取返回Swift项目技术栈(t) {
   const f = await i_openBoard(t, {
@@ -173,6 +183,8 @@ test('SC-05 设置读取返回Swift项目技术栈', async function test_SC_05_�
 
 /** 场景：SC-06 无清单项目识别结果为空数组——项目根既无 package.json 也无 Package.swift /
  * Xcode 工程文件时 stacks = []，不报错、设置读取照常返回。现状响应无 stacks 字段 → 红灯。
+ * 输入：【数据】无任何清单的项目；【接口】GET /api/tasks/settings。
+ * 预期：stacks 为空数组、设置读取照常 200。
  * 单号：REQ-20261218-001（SPEC-06）。 */
 test('SC-06 无清单项目技术栈识别为空', async function test_SC_06_无清单项目技术栈识别为空(t) {
   const f = await i_openBoard(t, {});
@@ -183,9 +195,13 @@ test('SC-06 无清单项目技术栈识别为空', async function test_SC_06_无
 });
 
 /** 场景：SC-07 TypeScript 项目设置页字段显隐（SPEC-03 / SPEC-04）——识别到 node + typescript
- * 时「测试运行器」分区只显示测试目录与 TypeScript 测试命令，并有「已识别技术栈」提示；
+ * 时「测试运行器」分区显示 TypeScript 测试命令，并有「已识别技术栈」提示；
  * Swift target、scheme、destination、Python 命令一律不渲染。现状六字段平铺 → 红灯。
- * 单号：REQ-20261218-001（SPEC-03 / SPEC-04）。 */
+ * 输入：【界面】TypeScript 项目打开设置「任务流程」分区的测试运行器区块。
+ * 预期：显示 TypeScript 测试命令；技术栈提示行出现并点名 TypeScript；Swift
+ * target、scheme、destination、Python 命令一律不渲染。
+ * 单号：REQ-20261218-001（SPEC-03 / SPEC-04；2026-12-25 分析修订：REQ-20261221-004 移除
+ * 「测试目录」输入框，字段显隐断言不再包含该输入框——测试目录改由「项目目录」管理）。 */
 test('SC-07 TypeScript项目设置页只显示适用字段', async function test_SC_07_TypeScript项目设置页只显示适用字段(t) {
   const f = await i_openSettings(t, {
     panel: '任务流程',
@@ -198,8 +214,7 @@ test('SC-07 TypeScript项目设置页只显示适用字段', async function test
   });
   const section = f.page.locator('section.test-runner-settings');
   await section.waitFor({ state: 'visible', timeout: 10_000 });
-  // 预期 1：适用字段显示
-  assert.equal(await section.locator('#trtDirs').isVisible(), true, '测试目录应显示');
+  // 预期 1：适用字段显示（测试目录输入框随 REQ-20261221-004 移除，不再断言）
   assert.equal(await section.locator('#trtTsTestCommand').isVisible(), true, 'TypeScript 测试命令应显示');
   // 预期 2：技术栈提示行出现并点名 TypeScript（现状无提示行 → 红灯）
   await section.locator('#trtStackHint').waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {});
@@ -214,15 +229,18 @@ test('SC-07 TypeScript项目设置页只显示适用字段', async function test
   assert.equal(await section.locator('#trtPython').count(), 0, 'Python 命令不应显示');
 });
 
-/** 场景：SC-08 无识别技术栈项目的设置页空态（SPEC-06）——一个栈都没有时只显示测试目录，
- * 并显示「未识别到技术栈，其他配置项不适用」说明；保存仍可用。现状无提示行且字段全显 → 红灯。
- * 单号：REQ-20261218-001（SPEC-06）。 */
+/** 场景：SC-08 无识别技术栈项目的设置页空态（SPEC-06）——一个栈都没有时不显示其他运行器
+ * 配置项，并显示「未识别到技术栈，其他配置项不适用」说明；保存仍可用。现状无提示行且字段
+ * 全显 → 红灯。
+ * 输入：【界面】无技术栈项目打开设置「任务流程」分区的测试运行器区块。
+ * 预期：不显示 Swift target 与 TypeScript 命令；显示「未识别到技术栈，其他配置项不适用」说明。
+ * 单号：REQ-20261218-001（SPEC-06；2026-12-25 分析修订：REQ-20261221-004 移除「测试目录」
+ * 输入框，本用例不再断言该输入框的显隐）。 */
 test('SC-08 无技术栈项目显示不适用提示', async function test_SC_08_无技术栈项目显示不适用提示(t) {
   const f = await i_openSettings(t, { panel: '任务流程' });
   const section = f.page.locator('section.test-runner-settings');
   await section.waitFor({ state: 'visible', timeout: 10_000 });
-  // 预期 1：只显示测试目录
-  assert.equal(await section.locator('#trtDirs').isVisible(), true, '测试目录应显示');
+  // 预期 1：不显示其他运行器配置项
   assert.equal(await section.locator('#trtSwiftTargets').count(), 0, 'Swift target 不应显示');
   assert.equal(await section.locator('#trtTsTestCommand').count(), 0, 'TypeScript 测试命令不应显示');
   // 预期 2：显示「未识别到技术栈，其他配置项不适用」说明（现状无提示行 → 红灯）
@@ -235,6 +253,8 @@ test('SC-08 无技术栈项目显示不适用提示', async function test_SC_08_
 /** 场景：SC-09 界面文案中英同步（SPEC-07）——翻译表不再含「Python 命令」键；新增的技术栈
  * 提示键「未识别到技术栈，其他配置项不适用」有非空英文翻译。现状「Python 命令」键仍在、新键
  * 缺失 → 红灯。
+ * 输入：【接口】读取页面实际发布的翻译脚本（真实发布源，非工作区副本）。
+ * 预期：翻译表不含「Python 命令」键；新提示键有非空英文翻译（中英同步）。
  * 单号：REQ-20261218-001（SPEC-07）。 */
 test('SC-09 界面文案中英同步', async function test_SC_09_界面文案中英同步(t) {
   const f = await i_openBoard(t, {});

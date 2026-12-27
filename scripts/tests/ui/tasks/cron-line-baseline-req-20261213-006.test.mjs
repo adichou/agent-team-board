@@ -113,6 +113,7 @@ async function f_openGlobalRegion(f) {
  * 行覆盖率较较近一条（70）下降，分支高于其基准（76）。
  * 输入：【文件】两条历史 ok 运行；【命令】npm 替身退出码 0、行/分支两列分别为 65.00 / 80.00 的
  * 覆盖率报告；【时钟】推进到触发分钟。
+ * 预期：LC-02 行覆盖率低于基准时告警且与分支结论互不影响（下列各项逐条成立）。
  * 预期（SPEC-03 / SPEC-04 告警态 / SCEN-01 / SCEN-02）：行覆盖基准取最近一次成功且采集到行覆盖率
  * 的运行（cr-lc-mid，行 70），65 < 70 判下降——coverage.lineBaseline = { runId: 'cr-lc-mid', line: 70 }、
  * coverage.lineAlert = true，摘要含「行覆盖率 65.00%（较基准 70.00% 下降 5.00%，告警）」；分支 80
@@ -120,7 +121,8 @@ async function f_openGlobalRegion(f) {
  * 界面摘要卡显示行覆盖告警行（.cron-coverage-line-alert）且无分支告警行；历史展开 cr-lc-mid 按其
  * 账本快照渲染「行覆盖率 70.00%，较基准 75.00% 下降 5.00%，告警」。
  * 单号 REQ-20261213-006（SPEC-03 / SPEC-04）。
- * 当前红灯原因：无行覆盖基准比较与告警，账本无 lineBaseline / lineAlert，摘要与界面无行覆盖告警。 */
+ * 当前红灯原因：无行覆盖基准比较与告警，账本无 lineBaseline / lineAlert，摘要与界面无行覆盖告警。
+ * 单号：REQ-20261213-006。 */
 test('LC-02 行覆盖率低于基准时告警且与分支结论互不影响', async function testCronLineCoverageDropAlert(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {
@@ -161,11 +163,13 @@ test('LC-02 行覆盖率低于基准时告警且与分支结论互不影响', as
  * 分支列 80.00——两个指标都与各自基准持平。
  * 输入：【文件】一条历史 ok 运行；【命令】npm 替身退出码 0、行/分支两列分别为 75.00 / 80.00 的
  * 覆盖率报告；【时钟】推进到触发分钟。
+ * 预期：LC-03 行覆盖率与基准持平不算下降（下列各项逐条成立）。
  * 预期（SPEC-03）：相等不算下降——coverage.lineBaseline 照记基准 { runId: 'cr-lc-base', line: 75 }、
  * coverage.lineAlert = false，摘要含「行覆盖率 75.00%（基准 75.00%，未下降）」与分支句未下降结论；
  * 界面只有行覆盖说明行（.cron-coverage-line-note），没有行覆盖告警行。
  * 单号 REQ-20261213-006（SPEC-03）。
- * 当前红灯原因：无行覆盖基准记录（LC-02 同源缺口）。 */
+ * 当前红灯原因：无行覆盖基准记录（LC-02 同源缺口）。
+ * 单号：REQ-20261213-006。 */
 test('LC-03 行覆盖率与基准持平不算下降', async function testCronLineCoverageNoDrop(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { seed: (fs) => {

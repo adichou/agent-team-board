@@ -9,17 +9,14 @@
 // CLI 经安装得到的 atb 命令启动（i_createMockAgent 内部 i_installedAtbEnv），不 Mock 自研业务函数。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import path from 'node:path';
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
-
-// 真实仓库根与 litenvi-node 安装源（fs mock 的 exclude 项：CLI 链读真实源码、npm 内存安装读安装源）。
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 本单迁移的 lib 模块清单与各自抽查的具名导出（证明加载到的是真实模块，不是空壳）。
 const f_MIGRATED_MODULES = [
@@ -54,7 +51,7 @@ test('冻结时钟下真实 atb CLI 正常启动且迁移模块逐个加载成�
   // CLI 链的显式导入同享）
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'timer-explicit-import-')));
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteChildProcess.t_mock();
   t.after(() => { liteChildProcess.t_unmock(); fs.t_unmock(); });
   liteTimer.t_mock({ now: Date.parse('2026-12-17T08:00:00.000Z') });

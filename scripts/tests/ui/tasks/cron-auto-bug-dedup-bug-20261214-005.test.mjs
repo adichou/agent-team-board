@@ -120,7 +120,8 @@ function f_seedReadme({ bugId, titleCase, failureLines, summaryLine }) {
  * 「- 失败用例：」；运行记录 bugIds 只关联新单。
  * 单号 BUG-20261214-005（EXPECT-03）。
  * 当前红灯原因：f_findOpenAutoBug 用整份 README 全文 includes 比对用例名，摘要清单里的名字也会
- * 命中旧单并追加（run.bugIds 是旧单、没有新单）。 */
+ * 命中旧单并追加（run.bugIds 是旧单、没有新单）。
+ * 单号：BUG-20261214-005。 */
 test('SC-01 摘要清单里的用例名不命中去重应新建Bug', async function testSummarySlowListNameDoesNotDedupAppend(t) {
   await f_mockClock(t);
   const f_OLD_ID = 'BUG-20261214-901';
@@ -173,7 +174,8 @@ test('SC-01 摘要清单里的用例名不命中去重应新建Bug', async funct
  * 新单；运行记录无 bugReturnError，即不再出现「已合入 dev，不能退回」的退回受阻提示。
  * 单号 BUG-20261214-005（EXPECT-02）。
  * 当前红灯原因：f_findOpenAutoBug 不看状态、f_ensureAutoBug 先追加后退回——旧单被写入追加记录，
- * 退回被合回防呆拦下，bugReturnError 写入「已合入 dev，不能退回」。 */
+ * 退回被合回防呆拦下，bugReturnError 写入「已合入 dev，不能退回」。
+ * 单号：BUG-20261214-005。 */
 test('SC-02 已合入旧单真复发不写入不退回并新建Bug', async function testMergedAutoBugNotAppendedAndNewBugFiled(t) {
   await f_mockClock(t);
   const f_OLD_ID = 'BUG-20261214-902';

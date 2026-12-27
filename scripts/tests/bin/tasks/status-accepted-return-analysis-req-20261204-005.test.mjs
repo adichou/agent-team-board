@@ -11,15 +11,13 @@
 import assert from 'node:assert/strict';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
-const f_REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 // litenvi-node 自身源码目录：门面与虚拟命令实现须留在真实盘（与既有内存世界用例同口径）
-const f_LITENVI_ROOT = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 虚拟 node/npm 命令集：显式安装（导入不登记，mgr 不自动加载命令集）；幂等
 t_installNodeCommands();
 // 内存卷里的项目根计数：逐卷新建的项目互不串账
@@ -79,7 +77,7 @@ function f_confirms(p) {
 function f_mountWorld() {
   liteChildProcess.t_unmock();
   fs.t_unmock();
-  fs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteChildProcess.t_mock();
 }
 
@@ -185,7 +183,8 @@ function f_cleanup(p) {
  * 输入：条目处于待测试（开发中 + 上报标记 + 认领者 + 认领锁）；人工执行 atb status <ID> accepted。
  * 预期：命令成功；状态回已接受；认领者、上报标记（agentCompletedAt）与上次上报摘要（lastReport）
  * 清空；认领锁删除；历史新增「开发中 → 已接受」记录且备注含「人工退回已接受」「交回分析」。
- * 单号 REQ-20261204-005（SPEC-01；本例同时覆盖 SPEC-03 的无工作区分支）。 */
+ * 单号 REQ-20261204-005（SPEC-01；本例同时覆盖 SPEC-03 的无工作区分支）。
+ * 单号：REQ-20261204-005。 */
 test('SC-01 待测试条目一步退回已接受并完成清理', async function testReportedItemReturnsToAcceptedWithCleanup() {
   const p = await f_mkProject();
   try {
@@ -225,7 +224,8 @@ test('SC-01 待测试条目一步退回已接受并完成清理', async function
  * 输入：待测试条目此前已有完善索引记录（创建与接受产生）；人工执行退回已接受。
  * 预期：完善索引（runtime/refine/states.json）里该条目状态为 unrefined，且按「进入已接受」钩子的
  * 再接受口径带 reaccepted: true——条目会被下一轮批量完善（refine next）重新领取。
- * 单号 REQ-20261204-005（SPEC-02）。 */
+ * 单号 REQ-20261204-005（SPEC-02）。
+ * 单号：REQ-20261204-005。 */
 test('SC-02 退回后重新排进分析队列', async function testReturnReschedulesRefineWithReaccepted() {
   const p = await f_mkProject();
   try {
@@ -251,7 +251,8 @@ test('SC-02 退回后重新排进分析队列', async function testReturnResched
  * 输入：待测试条目没有任何工作区记录（运行数据 runtime/workspaces/ 无该条目）；人工执行退回已接受。
  * 预期：退回成功；不新建工作区记录、不产生停放书签登记（工作区通道整体跳过，行为与 atb
  * return-analysis 的无工作区分支一致）。
- * 单号 REQ-20261204-005（SPEC-03）。 */
+ * 单号 REQ-20261204-005（SPEC-03）。
+ * 单号：REQ-20261204-005。 */
 test('SC-03 无工作区条目退回不受影响', async function testReturnWithoutWorktreeSkipsParking() {
   const p = await f_mkProject();
   try {
@@ -276,7 +277,8 @@ test('SC-03 无工作区条目退回不受影响', async function testReturnWith
  * 输入：待测试条目带活跃 hold（含未答问题）；人工执行 atb status <ID> accepted。
  * 预期：命令失败，错误说明待人工决策中、指引先补齐决策或作废声明；条目保持待测试原状
  * （状态、上报标记、认领者都不变），不得借退回绕过决策闭环。
- * 单号 REQ-20261204-005（SPEC-05）。 */
+ * 单号 REQ-20261204-005（SPEC-05）。
+ * 单号：REQ-20261204-005。 */
 test('SC-04 待人工决策中拒绝退回', async function testActiveHoldBlocksReturnToAccepted() {
   const p = await f_mkProject();
   try {
@@ -301,7 +303,8 @@ test('SC-04 待人工决策中拒绝退回', async function testActiveHoldBlocks
  * 场景：SC-05 未作答的分析确认记录拒绝退回（README SPEC-06 异常流程）。
  * 输入：待测试条目带 waiting 的分析确认记录；人工执行 atb status <ID> accepted。
  * 预期：命令失败，错误说明有未作答的分析确认记录、指引先作答或作废；条目保持待测试原状。
- * 单号 REQ-20261204-005（SPEC-06）。 */
+ * 单号 REQ-20261204-005（SPEC-06）。
+ * 单号：REQ-20261204-005。 */
 test('SC-05 未作答分析确认记录拒绝退回', async function testWaitingAnalysisConfirmBlocksReturn() {
   const p = await f_mkProject();
   try {
@@ -326,7 +329,8 @@ test('SC-05 未作答分析确认记录拒绝退回', async function testWaiting
  * 输入：待测试条目名下有 waiting 的提交挂起记录与实施占用挂起标记；人工执行退回已接受。
  * 预期：退回成功；挂起记录转 cancelled 且留 cancelled 事件，原挂起原因与 Git 失败原文保留；
  * 实施占用上的挂起标记解除（与人工退回已计划同口径，BUG-20261128-006）。
- * 单号 REQ-20261204-005（SPEC-07）。 */
+ * 单号 REQ-20261204-005（SPEC-07）。
+ * 单号：BUG-20261128-006；REQ-20261204-005。 */
 test('SC-06 提交挂起随退回作废且现场保留', async function testCommitConfirmCancelledOnReturn() {
   const p = await f_mkProject();
   try {
@@ -363,7 +367,8 @@ test('SC-06 提交挂起随退回作废且现场保留', async function testComm
  * 输入：条目处于开发中但没有上报标记（仍在开发）；人工执行 atb status <ID> accepted。
  * 预期：命令失败，错误说明条目仍在开发中未上报并指引既有路径（退回已计划 / 认领会话交回分析）；
  * 条目保持开发中原状。
- * 单号 REQ-20261204-005（SPEC-08）。 */
+ * 单号 REQ-20261204-005（SPEC-08）。
+ * 单号：REQ-20261204-005。 */
 test('SC-07 开发中未上报条目拒绝直退', async function testDevelopingItemCannotReturnDirectly() {
   const p = await f_mkProject();
   try {
@@ -413,7 +418,8 @@ function f_seedConfirmRecord(p, id, rec) {
  * 场景：SC-11 重复退回幂等（README SPEC-01 / SPEC-02 的重复操作分支）。
  * 输入：待测试条目退回已接受成功后，再执行一次 atb status <ID> accepted。
  * 预期：第二次命令成功并提示无变化；历史里「开发中 → 已接受」只有一条；完善索引记录不再被改写。
- * 单号 REQ-20261204-005（SPEC-01、SPEC-02）。 */
+ * 单号 REQ-20261204-005（SPEC-01、SPEC-02）。
+ * 单号：REQ-20261204-005。 */
 test('SC-11 重复退回已接受幂等', async function testRepeatReturnIsIdempotent(t) {
   const p = await f_mkProject();
   try {
@@ -440,7 +446,8 @@ test('SC-11 重复退回已接受幂等', async function testRepeatReturnIsIdemp
  * 场景：SC-12 已作废的待人工决策声明不阻断退回（README SPEC-05 的反向分支）。
  * 输入：待测试条目的 hold 记录已被人工作废（state=cancelled）；人工执行退回已接受。
  * 预期：退回成功；条目已接受、上报标记清除。
- * 单号 REQ-20261204-005（SPEC-05）。 */
+ * 单号 REQ-20261204-005（SPEC-05）。
+ * 单号：REQ-20261204-005。 */
 test('SC-12 已作废的待人工决策声明不阻断退回', async function testCancelledHoldDoesNotBlockReturn(t) {
   const p = await f_mkProject();
   try {
@@ -468,7 +475,8 @@ test('SC-12 已作废的待人工决策声明不阻断退回', async function te
  * 场景：SC-13 手工实施占用随退回释放（README SPEC-01「认领锁与手工实施占用释放」）。
  * 输入：待测试条目名下有一枚手工实施占用（impl.lock，kind=manual）；人工执行退回已接受。
  * 预期：退回成功；impl.lock 被删除。
- * 单号 REQ-20261204-005（SPEC-01）。 */
+ * 单号 REQ-20261204-005（SPEC-01）。
+ * 单号：REQ-20261204-005。 */
 test('SC-13 手工实施占用随退回释放', async function testManualImplLockReleasedOnReturn(t) {
   const p = await f_mkProject();
   try {
@@ -493,7 +501,8 @@ test('SC-13 手工实施占用随退回释放', async function testManualImplLoc
  * 场景：SC-14 退回不误删其他条目的占用（隔离分支）。
  * 输入：条目甲待测试；手工实施占用与认领锁都属于条目乙；人工退回甲。
  * 预期：甲退回成功；乙的手工实施占用与认领锁原样保留。
- * 单号 REQ-20261204-005（SPEC-01 清理范围的隔离护栏）。 */
+ * 单号 REQ-20261204-005（SPEC-01 清理范围的隔离护栏）。
+ * 单号：REQ-20261204-005。 */
 test('SC-14 退回不误删其他条目的占用', async function testReturnKeepsOtherItemsLocks(t) {
   const p = await f_mkProject();
   try {
@@ -523,7 +532,8 @@ test('SC-14 退回不误删其他条目的占用', async function testReturnKeep
  * 场景：SC-15 Bug 条目的退回口径与需求一致。
  * 输入：一条 Bug 被播种成待测试；人工执行退回已接受。
  * 预期：退回成功；状态、认领者、上报标记的清理与历史留痕同需求条目。
- * 单号 REQ-20261204-005（SPEC-01；README 背景写明机制与类型无关）。 */
+ * 单号 REQ-20261204-005（SPEC-01；README 背景写明机制与类型无关）。
+ * 单号：REQ-20261204-005。 */
 test('SC-15 Bug 待测试条目同样可退回已接受', async function testBugItemReturnsToAccepted(t) {
   const p = await f_mkProject();
   try {
@@ -550,7 +560,8 @@ test('SC-15 Bug 待测试条目同样可退回已接受', async function testBug
  * 场景：SC-16 分析确认已答并确认续跑时不按「未作答」拦截（README SPEC-06 的反向分支）。
  * 输入：待测试条目带 confirmed（已作答、确认继续）的分析确认记录；人工执行退回已接受。
  * 预期：退回成功（规格只对 waiting 记录要求拒绝）；条目已接受。
- * 单号 REQ-20261204-005（SPEC-06）。 */
+ * 单号 REQ-20261204-005（SPEC-06）。
+ * 单号：REQ-20261204-005。 */
 test('SC-16 分析确认已作答时不阻断退回', async function testConfirmedAnalysisConfirmDoesNotBlockReturn(t) {
   const p = await f_mkProject();
   try {
@@ -578,7 +589,8 @@ test('SC-16 分析确认已作答时不阻断退回', async function testConfirm
  * 场景：SC-17 已完成条目不能退回已接受（非法状态流转）。
  * 输入：条目已人工确认完成（done）；人工执行 atb status <ID> accepted。
  * 预期：命令失败并说明非法流转；条目保持已完成、历史不变。
- * 单号 REQ-20261204-005（SPEC-01 入口限定为待测试条目的护栏）。 */
+ * 单号 REQ-20261204-005（SPEC-01 入口限定为待测试条目的护栏）。
+ * 单号：REQ-20261204-005。 */
 test('SC-17 已完成条目不能退回已接受', async function testDoneItemCannotReturnToAccepted(t) {
   const p = await f_mkProject();
   try {

@@ -8,7 +8,7 @@
 // 「待测试」现场只播种初始条件（上报标记 + 上次上报摘要）；退回之后的全部变化由真实命令产生。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -18,11 +18,10 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-return-accepted-wt-')));
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID_A = 'REQ-20261008-001';
 const f_WIP = 'export const wip = 1;\n';
@@ -55,7 +54,7 @@ function f_write(root, rel, text) {
 
 // 私有：装配一个独立项目：内存卷里的看板目录、一条已计划条目、dev 上的一笔基线提交。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -108,7 +107,8 @@ async function f_worktreeOf(agent) {
  * 预期：退出 0 并提示工作区已停放；条目回已接受、认领锁释放；工作区保留且记为已停放，停放原因写明
  * 交回分析；书签分支里有改动、工作区没有未提交改动、dev 上没有这些改动；refine next 能领到它，
  * 条目目录在停放的工作区里。
- * 单号 REQ-20261204-005（SPEC-03 有工作区分支；SPEC-02 重新领取）。 */
+ * 单号 REQ-20261204-005（SPEC-03 有工作区分支；SPEC-02 重新领取）。
+ * 单号：REQ-20261204-005。 */
 test('SC-19 有工作区的待测试条目退回已接受并停放', async function testReturnParksDirtyWorktreeAndRefineReclaims(t) {
   const { agent, human, git } = f_world(t);
   const worktree = await f_claimedReported(agent);
@@ -146,7 +146,8 @@ test('SC-19 有工作区的待测试条目退回已接受并停放', async funct
  * 输入：【Git 注入】工作区有未提交改动；停放提交（git commit）被注入失败；人工执行 atb status accepted。
  * 预期：退回成功（条目已接受、认领锁释放），输出如实说明书签未建立；工作区目录保留，改动仍是
  * 未提交文件、内容原样；dev 不变；可排除故障后重试（再次执行同一命令不报错、条目仍为已接受）。
- * 单号 REQ-20261204-005（SPEC-03 停放失败不阻断退回）。 */
+ * 单号 REQ-20261204-005（SPEC-03 停放失败不阻断退回）。
+ * 单号：REQ-20261204-005。 */
 test('SC-20 书签提交失败时退回仍完成且现场保留', async function testBookmarkCommitFailureKeepsWorktreeOnReturn(t) {
   const { agent, human, git } = f_world(t);
   const worktree = await f_claimedReported(agent);

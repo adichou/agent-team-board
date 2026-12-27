@@ -18,9 +18,9 @@ import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 私有：真盘临时世界（文件门面 mock 之前创建，父目录先取真实路径，避免 macOS 临时目录的 /var 软链）；
 // 项目根既是看板目录也是插件根，条目用 Bug 类型（与单号 BUG-20261126-006 同构）。
 const f_WORLD = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'atb-worktree-cd-'));
@@ -75,7 +75,7 @@ function f_clearLocks() {
 function f_world(t) {
   child.t_mock();
   fs.t_unmock();
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_WORLD] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots([f_WORLD]) });
   t_installNode();
   t_installGit();
   t_installOs();
@@ -88,9 +88,10 @@ function f_world(t) {
   // 守卫副本来源可追踪：从仓库 hooks 声明入口原样复制，插件根即世界里的项目根。
   fs.copyFileSync(path.join(f_REPOSITORY, 'scripts/state-guard.mjs'), path.join(f_PROJECT, 'scripts/state-guard.mjs'));
   f_copyRelativeImports('scripts/state-guard.mjs');
-  // 守卫副本的裸说明符（litenvi-node）经世界根下的 node_modules 链接解析（仓库那一份）；链接放在
+  // 守卫副本的裸说明符（litenvi-node）经世界根下的 node_modules 链接解析（依赖实际所在的那份，
+  // i_dependencyRoot——写死仓库根在工作区布局悬空，BUG-20261222-007）；链接放在
   // 项目之外，避免内存 Git 每次扫描工作树遍历整棵依赖树。
-  fs.symlinkSync(path.join(f_REPOSITORY, 'node_modules'), path.join(f_WORLD, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_WORLD, 'node_modules'), 'dir');
   fs.writeFileSync(path.join(f_PROJECT, f_SOURCE), f_ORIGINAL);
   fs.writeFileSync(path.join(f_PROJECT, '.gitignore'), 'agent-team-board/runtime/\nnode_modules/\n');
   for (const id of [f_ID, f_ID_OTHER]) {
@@ -134,7 +135,13 @@ async function f_parkedWorldWithOtherLock(t) {
  * 单号：BUG-20261126-006。
  */
 test('SC-01 停放后 cd 进工作区再用相对路径重定向写源码应被拦截', async function testCdThenRelativeRedirectDenied(t) {
-  const { worktreePath, target } = await f_parkedWorldWithOtherLock(t);
+  // 装配有效性断言（BUG-20261222-007）：自建夹具的依赖链接与排除清单失效时，经模拟 Agent 的
+  // 首个交互以断言失败呈现，不静默抛装配错误。
+  let parked;
+  await assert.doesNotReject(async () => {
+    parked = await f_parkedWorldWithOtherLock(t);
+  }, '装配有效性：模拟安装与停放认领应能解析依赖（自建夹具的依赖链接与排除清单）');
+  const { worktreePath, target } = parked;
   // 前置（对照）：同一写入用绝对路径（不 cd）会被拦截，说明守卫认得该工作区的源码写入
   const control = await f_guard('Bash', { command: `echo x > ${target}` }, f_PROJECT);
   assert.equal(control.blocked, true, `对照：绝对路径写已停放工作区源码应被拦截：${control.reason}`);

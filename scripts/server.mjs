@@ -5,8 +5,13 @@ import { i_withBrowserVendorResource } from './lib/browser-timer-resource.mjs';
 // Status Board 本地服务 —— 零依赖 Node http，默认端口 8888。
 // 单服务多项目：所有数据 API 支持 ?project=<项目根绝对路径>，
 // 未传时用默认项目（注册表第一项，首启以启动目录播种）。
-// 人工专属状态（accepted / planned / done / 驳回）通过本服务的 API 由人在网页上操作；
+// 人工专属状态（accepted / planned / done）通过本服务的 API 由人在网页上操作；
 // Agent 侧的 Bash 调用会被 hooks/state-guard.mjs 拦截。
+// REQ-20261222-006 单实例互斥：本机同一时刻只允许一个看板服务实例（atb serve 与直接启动本文件
+// 同受约束）——启动前查实例登记（~/.agent-team-board/server.json，ATB_SERVER_REGISTRY 可覆盖；
+// 判定与报错文案在 lib/server-instance.mjs）：异端口已有实例或僵死进程（登记进程号存在但不响应
+// 健康检查）报错退出；端口相同与残留登记（进程号已不存在）放行。listen 成功后写入本实例登记，
+// 优雅关停（SIGINT/SIGTERM）时清除；并发启动经登记认领闸（O_EXCL 锁）原子化，最终只有一个实例。
 
 // http 经 lite-http 门面（默认原样转发 node:http，生产行为不变）；测试 mock() 时服务落
 // 内存路由——spawn 内存执行本入口后，loopback 探活/请求直接拿到真实路由代码的回包。
@@ -26,7 +31,9 @@ import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 // 返回虚拟根——本服务经 lite-cmd-node 进程内执行时，默认项目的启动目录播种落在假根世界。
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { fileURLToPath } from 'node:url';
-import { i_parkWorktreeForReturnToAccepted, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+import { i_parkWorktreeForReturnToAccepted, i_readWorktree, i_releaseWorktreeCleanup, i_retryWorktreeCleanupAsync, i_worktreeItemDirOf, i_worktreeView } from './lib/worktree.mjs';
+// REQ-20261220-004 受保护路径：设置页只读展示清单位置与当前生效的模式（叶子模块）。
+import { i_loadProtectedList, i_protectedListRel } from './lib/protected-paths.mjs';
 import { i_AtbError, i_BOARD_SORTS, i_DATA_REL_DIR, i_attachmentMime, i_boardData, i_cancelMerge, i_cancelPublish, i_createItem, i_dataDirFrom, i_deleteItem, i_editItem, i_getItemDetail, i_gitRootFrom, i_initData, i_listItems, i_orderedDocs, i_projectRootOfBoard, i_readDoc, i_readDocMtime, i_readItemAttachment, i_readStatus, i_renameItem, i_resolveItemDir, i_setStatus, i_sortBoardItems } from './lib/core.mjs';
 // REQ-20261215-003：已合入独立状态——服务启动 / 看板轮询时的存量迁移（SPEC-06）
 import { i_migrateLegacyMergedItems } from './lib/merged-status.mjs';
@@ -35,16 +42,19 @@ import { i_statusFileOfItemDir } from './lib/core-base.mjs';
 // REQ-20261211-007 需求特性开关：登记清单只读接口（版本计划创建面板提示区数据源）
 import { i_readFeatureFlagRegistry } from './lib/feature-flags.mjs';
 import { i_candidateItems, i_checkLoop, i_forceCloseoutRun, i_loopAbort, i_loopBrief, i_loopPrompt, i_loopStart, i_listLoopRuns, i_resumeAfterConfirm, i_resumeAfterConfirmCancel } from './lib/batch.mjs';
-import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_gitBranchState, i_itemCommitStatusIndexAsync, i_resolveMainBranch } from './lib/git-flow.mjs';
+import { i_commitItemCreation, i_commitItemDeletion, i_ensureDevWorkflow, i_fileDiffText, i_fileDiffTextBetween, i_gitBranchState, i_itemCommitStatusIndexAsync, i_resolveMainBranch } from './lib/git-flow.mjs';
 import { i_getRun, i_lastRunForItem, i_listModelPending, i_listRuns as dispatchStore__listRuns, i_loadSettings, i_readLog, i_runDir, i_saveSettings } from './lib/dispatch-store.mjs';
 import { i_BuildConflictError, i_TARGET_BRANCH, i_VERSION_STATUS_LABEL, i_addCustomDoc, i_assertUnpublished, i_createVersion, i_deleteVersion, i_isReleased, i_listVersions, i_mutateVersion, i_publishedByBld, i_readVersion, i_recordDocsCommit, i_recordDocsMerge, i_recordDocsReview, i_recordDocsSkillsCommit, i_recordPushSuccess, i_recordSiteScan, i_recoverMerging, i_removeCustomDoc, i_saveDocLangs } from './lib/build-store.mjs';
-import { i_assertOnDev, i_branchLog, i_branchSearchLog, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushBranch, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog, i_syncRemote } from './lib/build-git.mjs';
+import { i_assertOnDev, i_commitPublishDocs, i_commitSkillDocs, i_isGitRepo, i_listBranches, i_mergeDocsCommitIntoMain, i_pushMainBranch, i_siteEvidenceReachable, i_siteMainLog } from './lib/build-git.mjs';
 // BUG-20261218-013：构建身份（构建根 + git 提交 / 脏标记 + package.json 真实版本）经 /api/health
 // 下发，与 CLI 侧同源同口径（调度执行入口的同源校验以 health.build.root 为服务侧对照面）。
 import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 // REQ-20261215-004：版本稳定性判定 / 发布检查需求 / 清单对比与变更记录引用（服务端事实源）。
 import { i_backfillVersionStability, i_evaluateVersionStability, i_mergedContext, i_mergedScope, i_registerMergeStabilityRefreshOnMerged, i_sweepVersionStability } from './lib/release-stability.mjs';
-import { i_changelogSection, i_declareFiles, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPreviewDir, i_releaseDiffPrompt, i_undeclareFiles } from './lib/release-inspect.mjs';
+import { i_changelogSection, i_releaseAnchorsOf, i_releaseDiffFileText, i_releaseDiffOfVersion, i_releaseDiffPrompt } from './lib/release-inspect.mjs';
+// REQ-20261221-004：「项目目录」分区读写接口的数据层（设置面板唯一维护入口；清单对比与
+// 代码检视读同一份 catalog 存储）。
+import { i_projectDirsView, i_removeProjectDir, i_saveProjectDirs } from './lib/project-dirs-store.mjs';
 import { i_readConfig, i_releaseTargetOf } from './lib/build-publish-store.mjs';
 import { i_DOCS_FLOW_LABEL, i_buildDocProofreadPrompt, i_buildDocSummaryPrompt, i_buildDocTranslatePrompt, i_buildSiteWritingPrompt, i_customDocFilesOf, i_customDocsOf, i_docLangsOf, i_evaluateDocsFlow, i_evaluateDocsState, i_hasGuideOf, i_isPublishDocFile, i_publishDocFiles, i_publishScopeFingerprint, i_publishStepsState, i_readmeDocLinks, i_scanSiteCommitsForPlan, i_versionNumberOf } from './lib/publish-flow.mjs';
 // REQ-20260929-004：版本计划内测（TestFlight）与上架（ASC）流程（六步页签 / 发布检测项）。
@@ -67,7 +77,7 @@ import { i_licenseCatalogView } from './lib/license-catalog.mjs';
 import { i_readRefineStates, i_refineStateOf } from './lib/refine-states.mjs';
 import { i_activeHoldOf, i_readHolds, i_unansweredCount } from './lib/hold-states.mjs';
 import { i_answerHold, i_cancelHold, i_holdDetail, i_listHolds, i_readHoldAnswersFile, i_resumeHold } from './lib/hold-store.mjs';
-import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_readConfirmAnswersFile, i_releaseCommitConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
+import { i_answerAnalysisConfirm, i_confirmAnalysisContinue, i_confirmCommitContinue, i_confirmDetail, i_confirmOf, i_confirmTestTimeoutMs, i_declareCommitConfirm, i_keepConfirm, i_legacyConfirmViews, i_listConfirms, i_readConfirmAnswersFile, i_releaseCommitConfirm, i_returnProtectedConfirm, i_runProjectTestsAsync, i_verifyCommitConfirm, i_resolveConfirmAfterMerge } from './lib/confirm-store.mjs';
 import { i_confirmTaskOf, i_readConfirms, i_saveConfirmTask } from './lib/confirm-states.mjs';
 import { i_recoverAbandonedConfirmTask, i_recoverConfirmTasks } from './lib/confirm-recovery.mjs';
 // BUG-20261202-007 收口复验异步任务账本（worktree-cleanup 后台任务的账本、互斥恢复与重启收场）
@@ -102,6 +112,9 @@ import {
 import { i_beginPerfRequest, i_endPerfRequest, i_installSyncCommandLogging, i_runInRequest, i_startPerfBlockWatch } from './lib/perf-log.mjs';
 // REQ-20261206-002 beta/默认双模式：serve 把判定结论经环境传入，未拿到有效结论时按同口径兜底自判
 import { i_isValidMode, i_launchModeOf, i_MODE_ENV } from './lib/launch-mode.mjs';
+// REQ-20261222-006 看板服务单实例互斥：启动闸门（异端口已有实例 / 僵死进程报错退出）、启动成功
+// 写实例登记、正常退出清除登记——判定与报错文案与 atb serve 共用同一份实现（lib/server-instance.mjs）
+import { i_assertSingleInstance, i_clearServerRegistration, i_instanceGateMessage, i_registerServerInstance, i_serverRegistryPath } from './lib/server-instance.mjs';
 
 const HOST = process.env.ATB_HOST || '127.0.0.1';
 const cwd = liteProcess.cwd();
@@ -1320,45 +1333,26 @@ const refineRunners = new Map(); // 项目根 → runner
 //                                    CHANGELOG_en.md）对应段；没有该版本号段返回 missing:true
 //   GET  /api/build/release-diff      REQ-20261215-004（SPEC-17 / SPEC-18）：?id= 版本计划编号；
 //                                    以 main 为基准列 dev 相对 main 的发布文件对比，按
-//                                    配置变更 / 公开接口变更 / 产品文档变更三类分组；
-//                                    REQ-20261216-018：三类识别改为技术栈默认规则（读项目
-//                                    package.json / Package.swift）+ 手动补充，另返回
-//                                    extra（未归类变更文件）/ manual（补充清单）/ stack（识别
-//                                    结果与提示）；可选 &path= 取单文件行内差异
+//                                    SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件
+//                                    四组分组（REQ-20261221-004：分类判定统一读「项目目录」
+//                                    存储，页签不再自带技术栈内置规则），另返回
+//                                    extra（未归类变更文件候选）/ manual（手动条目清单）/
+//                                    stack（识别结果与提示）；可选 &path= 取单文件行内差异
 //   POST /api/build/release-diff/prompt  REQ-20261216-017（SPEC-02）：body { id=版本计划编号 }；
 //                                    服务端按版本计划生成变更分析提示词，返回 { prompt }
 //                                    （前端不自行拼装业务事实；编号非法 / 不存在 → 400）
-//   POST /api/build/release-diff/declare    REQ-20261216-018：补充 / 改分类（{ paths, category }）；
-//                                    REQ-20261218-017：看板条目数据目录（agent-team-board/data）
-//                                    下的路径拒绝（400）
-//   POST /api/build/release-diff/undeclare  REQ-20261216-018：移出补充清单（{ paths }）
-//   POST /api/build/release-diff/preview-dir REQ-20261218-017（SPEC-02 / SPEC-03）：按目录
-//                                    预览变更文件（{ id, directory } → { directory, paths,
-//                                    total }，含子目录；清单对比同源、看板数据目录已排除；
-//                                    无匹配返回空清单，不写任何数据）
+//   （REQ-20261221-004：release-diff/declare、undeclare、preview-dir、declares 四个补充声明
+//    端点随「清单对比补充文件」分区下线撤除，未命中统一 404；手动条目改经 /api/project-dirs*）
 //   GET  /api/build/feature-flags     REQ-20261211-007 特性开关登记清单（只读）：登记文件缺失按
 //                                    空清单（{ flags: [] }）；损坏返回 200 + { error }（面板
 //                                    失败态，不阻断版本计划创建）
-//   GET  /api/build/branches          分支列表：current / local[] / remote[]（origin/xxx 短名）
-//   GET  /api/build/branch-log        指定分支提交记录（BUG-20260914-009 分页：?limit= 默认 50 上限 500、
-//                                    ?offset= 偏移默认 0；返回 hash/short/subject/author/date + total 总数；
-//                                    REQ-20260914-002：可选 ?q= 关键词 → 搜索模式，subject/author/hash
-//                                    大小写不敏感子串匹配，服务端全量过滤后分页，total 为命中总数；
-//                                    REQ-20260920-001：每条 commit 附 parents 父提交 hash 数组，供前端
-//                                    按真实父子关系绘制历史拓扑图；
-//                                    BUG-20260921-008：所有分支（含主分支 main / master 回退）一律
-//                                    单支口径——只显示所选分支可达提交（等价 git log <branch>），
-//                                    回退 BUG-20260920-002 为主分支引入的 main∪dev 双支并集
-//                                    （heads / mergeBase / side 载荷字段随之不再下发；
-//                                    BUG-20260921-006 起 dev 侧已是单支口径））
 //   POST /api/build/version           创建版本计划（REQ-20261215-004 SPEC-01 ～ SPEC-03：只填版本号；
 //                                    范围自动为当前已合入条目；创建即判定稳定性并落盘，稳定触发
 //                                    第 1 次发布检查需求）
 //   POST /api/build/version/delete    删除版本（REQ-20260913-004 显式确认后调用；draft/failed/merged 可删，
 //                                    merging 409 拒绝；整目录移除，前端删除后统一刷新）
-//   POST /api/build/sync             与远端同步（BUG-20260914-011：fetch --all --prune 后推送
-//                                    除 main 外的本地分支，main 归发布模块不在此推送）
-//   POST /api/build/push              推送本地分支（未建立上游时首推 -u 建立跟踪）
+//   （REQ-20261220-008：/api/build/branches、/api/build/branch-log、/api/build/sync、
+//    /api/build/push 四个分支浏览专属端点随页签退役，未命中走静态资源未命中 404 口径）
 async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
   const notFound = () => f_sendJson(res, 404, { error: `未知接口：${req.method} ${pathname}` });
   // 冲突类（409）：合并重入 / 锁定态操作
@@ -1443,32 +1437,6 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     if (registry.state === 'broken') return f_sendJson(res, 200, { error: registry.reason });
     return f_sendJson(res, 200, { flags: registry.flags });
   }
-  if (req.method === 'GET' && pathname === '/api/build/branches') {
-    return f_sendJson(res, 200, i_listBranches(root));
-  }
-  if (req.method === 'GET' && pathname === '/api/build/branch-log') {
-    const branch = u.searchParams.get('branch') || '';
-    // BUG-20260914-009：limit/offset 分页参数（缺省/非法由数据层归一：默认 50/0，负数 clamp）
-    // REQ-20260914-002：可选 q 关键词 → 搜索模式（subject/author/hash/tags/分支名大小写不敏感
-    // 子串匹配，服务端全量匹配后分页；q 空白走默认分页，只读口径不变）
-    // REQ-20260921-002：可选 mode 双模式——filter（默认：保留集 = 匹配 ∪ 祖先闭包）/
-    // highlight（数据集不变 + 全量命中清单 matchedHashes）；非法值由数据层归一为 filter
-    const q = (u.searchParams.get('q') || '').trim();
-    if (q) {
-      const modeRaw = u.searchParams.get('mode') || '';
-      const mode = modeRaw === 'highlight' ? 'highlight' : 'filter';
-      return f_sendJson(res, 200, i_branchSearchLog(root, branch, {
-        q,
-        mode,
-        limit: u.searchParams.get('limit'),
-        offset: u.searchParams.get('offset'),
-      }));
-    }
-    return f_sendJson(res, 200, i_branchLog(root, branch, {
-      limit: u.searchParams.get('limit'),
-      offset: u.searchParams.get('offset'),
-    }));
-  }
   // REQ-20261215-004（SPEC-01 ～ SPEC-03）：创建版本计划只填版本号——不再填名称、不再手选
   // 条目；范围自动为当前已合入条目（待测试中已合入，含全部关联提交）。创建即判定稳定性并
   // 落盘（SPEC-10）；创建时就已稳定的同样触发第 1 次发布检查需求（SPEC-11）。判定失败不
@@ -1536,34 +1504,10 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
     return f_sendJson(res, 200, i_releaseDiffPrompt(board, root, String(body.id || '')));
   }
 
-  // REQ-20261216-018（SPEC-05 ～ SPEC-07）：清单对比手动补充声明——按项目落盘、跨版本沿用。
-  //   POST /api/build/release-diff/declare    { paths: [...], category } 添加 / 改分类
-  //   POST /api/build/release-diff/undeclare  { paths: [...] } 移出补充清单
-  // 路径只收仓库根相对（绝对 / 含 .. 拒绝 400）；补充清单不绑定版本计划，与已发布校验无关。
-  if (req.method === 'POST' && pathname === '/api/build/release-diff/declare') {
-    return runPost((body) => {
-      const board = requireBoard();
-      return f_sendJson(res, 200, i_declareFiles(board, root, Array.isArray(body.paths) ? body.paths : [], String(body.category || '')));
-    });
-  }
-  if (req.method === 'POST' && pathname === '/api/build/release-diff/undeclare') {
-    return runPost((body) => {
-      const board = requireBoard();
-      return f_sendJson(res, 200, i_undeclareFiles(board, root, Array.isArray(body.paths) ? body.paths : []));
-    });
-  }
-
-  // REQ-20261218-017（SPEC-02 ～ SPEC-03）：清单对比「按目录批量添加」的目录预览——
-  // body { id=版本计划编号, directory=仓库根相对目录 }，返回 { directory, paths, total }
-  //（新增 / 修改 / 删除沿用对比里的路径与状态，含子目录与删除文件旧路径；看板数据目录已在
-  // 对比层排除）。只读、无写副作用，不走 runPost 的已发布守卫（同 prompt 口径）；空值 /
-  // 越界 / 看板目录 / 目录不存在由数据层报错（400），目录存在但无匹配变更返回空清单
-  //（界面显示空态、确认不可用）。
-  if (req.method === 'POST' && pathname === '/api/build/release-diff/preview-dir') {
-    const board = requireBoard();
-    const body = JSON.parse((await f_readBody(req)) || '{}');
-    return f_sendJson(res, 200, i_releaseDiffPreviewDir(board, root, String(body.id || ''), String(body.directory || '')));
-  }
+  // REQ-20261216-018 / REQ-20261218-017 / REQ-20261220-009 的 declare / undeclare /
+  // preview-dir / declares 四个清单对比补充声明接口已随 REQ-20261221-004「清单对比补充文件」
+  // 分区下线一并撤除：手动条目改由设置「项目目录」分区统一维护（下方 /api/project-dirs*），
+  // 存量声明数据经 catalog 首读迁移并入；未命中的请求落入未知接口统一 404。
 
   // REQ-20260913-004 删除版本：POST + JSON 范式（对齐 /api/batch/delete）。透传数据层结果与
   // 错误（BuildConflictError → 409，经 runPost）；删除后的最新版本状态由前端统一刷新 /state。
@@ -1690,14 +1634,6 @@ async function f_handleBuildApi(req, res, u, pathname, root, dataDir) {
       const storefront = await i_runStorefront({ dataDir: board, verId: v.id, adapter: i_createBetaAdapter() });
       return f_sendJson(res, 200, { ok: true, storefront });
     });
-  }
-
-  // BUG-20260914-011：同步 = 先 fetch 再 push（旧 /api/build/fetch 仅拉取、语义名不副实，随本单移除）
-  if (req.method === 'POST' && pathname === '/api/build/sync') {
-    return runPost(() => f_sendJson(res, 200, i_syncRemote(root)));
-  }
-  if (req.method === 'POST' && pathname === '/api/build/push') {
-    return runPost((body) => f_sendJson(res, 200, i_pushBranch(root, { remote: body.remote, branch: body.branch })));
   }
 
   /* ---------- REQ-20260920-003 发布流程：计划总览 / 文档 / 正式发布 ---------- */
@@ -3660,8 +3596,12 @@ async function f_handleApi(req, res, u, pathname) {
   // 缓存，命中零 git log），git 失败 / 超时降级为仅账本聚合（perf.log kind:"degrade" 留痕）。
   if (req.method === 'GET' && pathname === '/api/commit/item-status') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    // BUG-20261220-019：前端主轮询链的请求带 poll=1 查询参数标记后台取数——这类请求的
+    // 失效重建走限频预算（连续失效不逐拍全量重扫）；用户主动刷新（切档立即拉取 / 重试 /
+    // 详情展开，不带标记）不受预算约束，失效即时重建。
+    const background = u.searchParams.get('poll') === '1';
     const statuses = {};
-    for (const rec of (await i_itemCommitStatusIndexAsync(dataDir, root)).values()) {
+    for (const rec of (await i_itemCommitStatusIndexAsync(dataDir, root, { background })).values()) {
       statuses[rec.itemId] = { commits: rec.commits, lastCommittedAt: rec.lastCommittedAt };
     }
     return f_sendJson(res, 200, { statuses });
@@ -3674,6 +3614,21 @@ async function f_handleApi(req, res, u, pathname) {
       try { i_migrateLegacyMergedItems(dataDir); } catch (error) { console.warn(`存量已合入迁移失败（不阻塞看板读取）：${error.message}`); }
     }
     const data = i_boardData(root);
+    // REQ-20261220-001：合回后全量测试「运行中」随看板载荷下发——事实源 runtime/dispatch/loop.json
+    // 的 fulltestRun.status === "running"，与 atb loop check 的既有口径一致（不做陈旧性判定：
+    // 测试进程中断遗留的 running 留痕如实显示，直到重新发起合回产生新留痕或按真实结果留痕为止）。
+    // 轻量直读（单文件一次 readFileSync）：文件不存在 / 解析失败 / 无 fulltestRun 字段都不下发
+    // 字段；纯只读派生，读取失败按「无本轮运行」处理，不阻断看板读取。
+    if (dataDir) {
+      try {
+        const loopState = JSON.parse(fs.readFileSync(path.join(dataDir, 'runtime', 'dispatch', 'loop.json'), 'utf8'));
+        if (loopState?.fulltestRun?.status === 'running') data.fulltestRunning = true;
+      } catch (error) {
+        // 无 loop 账本（ENOENT）属常态：按「无本轮运行」处理（REQ-20261220-001 SPEC-03）；
+        // 其余读取 / 解析失败同样不阻断看板读取，但留痕以便排查。
+        if (error?.code !== 'ENOENT') console.warn(`全量测试运行状态读取失败（不阻塞看板读取，按无本轮运行处理）：${error.message}`);
+      }
+    }
     // REQ-20261211-009 SPEC-03b：深链登记等未经 f_registerProject 的项目首次看板请求也把
     // 服务端补做定时器补齐（幂等 ensure，已在跑则原样返回）。
     if (dataDir) i_ensureIdleCatchUpLoop({ projectRoot: root, dataDir });
@@ -3723,6 +3678,10 @@ async function f_handleApi(req, res, u, pathname) {
             reason: confirmRec.reason || null,
             declaredAt: confirmRec.declaredAt,
             runId: confirmRec.runId || null,
+            // REQ-20261220-004：受保护路径挂起标记——列表卡片「等待确认受保护改动」琥珀徽标
+            // 与「待人工确认提交」紫色提示旗的区分依据（文件清单与差异经确认详情接口取）。
+            // 仅受保护挂起携带该键（普通挂起不带，徽标载荷形状对既有账本一致）。
+            ...(confirmRec.protectedBlock ? { protected: true } : {}),
           };
         }
       }
@@ -3838,6 +3797,28 @@ async function f_handleApi(req, res, u, pathname) {
     return f_sendJson(res, 200, r);
   }
 
+  // REQ-20261220-004 SPEC-04 退回修改（人工专属）：受保护路径挂起的人工处置之二——填写原因后退回，
+  // 挂起作废（闭环关闭），条目保持开发中、工作区现场保留，开发方可修改后重新上报；退回留痕条目
+  // 历史。与「解除挂起」同口径互斥：核验/确认任务运行中返回 409。原因必填由 i_returnProtectedConfirm
+  // 校验（空原因经 AtbError → 400）。
+  const confirmReturnMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/protected-return$/);
+  if (confirmReturnMatch && req.method === 'POST') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const id = decodeURIComponent(confirmReturnMatch[1]);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    const cur = i_confirmTaskOf(dataDir, id);
+    if (cur && cur.status === 'running' && !i_recoverAbandonedConfirmTask(dataDir, cur)) {
+      return f_sendJson(res, 409, {
+        ok: false,
+        error: `${id} 核验/确认任务运行中（${CONFIRM_TASK_ACTION_LABEL[cur.action] || cur.action}，开始于 ${String(cur.startedAt || '').slice(11, 19)}）：完成后再退回`,
+        task: f_confirmTaskView(cur),
+      });
+    }
+    const r = i_returnProtectedConfirm(dataDir, id, { reason: body.reason || '', by: 'board' });
+    i_resumeAfterConfirmCancel(dataDir, r);
+    return f_sendJson(res, 200, r);
+  }
+
   const confirmActMatch = pathname.match(/^\/api\/confirms\/([^/]+)\/(answer|verify|keep|continue)$/);
   if (confirmActMatch && req.method === 'POST') {
     if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
@@ -3929,7 +3910,20 @@ async function f_handleApi(req, res, u, pathname) {
     const id = decodeURIComponent(confirmDiffMatch[1]);
     const p = String(u.searchParams.get('path') || '');
     if (!p) return f_sendJson(res, 400, { error: '缺少 path 查询参数' });
-    const diff = i_fileDiffText(root, p);
+    // REQ-20261220-004：条目在独立工作区时差异按工作区读——受保护挂起的改动还在工作区里，
+    // 主仓工作树看不到这些路径（非工作区条目照旧按主仓读）。
+    const wtRec = i_readWorktree(dataDir, id);
+    const diffRoot = wtRec && wtRec.path && fs.existsSync(path.join(wtRec.path, '.git')) ? wtRec.path : root;
+    let diff = i_fileDiffText(diffRoot, p);
+    // BUG-20261224-001：受保护挂起前现场保存已把工作区改动收编进工作分支——工作区相对 HEAD
+    // 干净时按「认领基点 → HEAD」兜底读，人工看到的仍是挂起的本单改动，不误报「无差异」。
+    // 基点不是 HEAD 祖先（记录过期等）时不动，照旧呈现空差异提示。
+    if (diff != null && !String(diff).trim() && wtRec && wtRec.path === diffRoot && wtRec.baseCommit
+        && liteChildProcess.spawnSync('git', ['merge-base', '--is-ancestor', String(wtRec.baseCommit), 'HEAD'],
+          { cwd: diffRoot, encoding: 'utf8', timeout: 15000 }).status === 0) {
+      const baseDiff = i_fileDiffTextBetween(diffRoot, wtRec.baseCommit, p);
+      if (baseDiff != null && String(baseDiff).trim()) diff = baseDiff;
+    }
     // BUG-20260915-003：读取失败（null）明确报错并可重试——不冒充「无差异」（空字符串）
     // 只表示工作区与 Git 基线一致（如已补交入库）。
     if (diff == null) {
@@ -3948,6 +3942,47 @@ async function f_handleApi(req, res, u, pathname) {
     // BUG-20260915-008：详情附带核验/确认任务运行态（侧拉面板进度数据源）
     if (d.kind === 'develop') d.task = f_confirmTaskView(i_confirmTaskOf(dataDir, id));
     return f_sendJson(res, 200, d);
+  }
+
+  // REQ-20261220-004：项目设置「受保护路径」只读展示数据源——清单文件位置与当前生效的路径
+  // 模式；清单缺失时 exists=false（页面提示未配置、上报照常自动合回），损坏时 ok=false 并带
+  // 解析错误。清单位置的终态与可编辑形态由 REQ-20261221-011 确定，本单只读。
+  if (pathname === '/api/protected-paths' && req.method === 'GET') {
+    const list = i_loadProtectedList(root);
+    return f_sendJson(res, 200, {
+      listPath: i_protectedListRel(),
+      exists: list.exists,
+      ok: list.ok,
+      parseError: list.ok ? null : (list.error || null),
+      patterns: list.patterns,
+    });
+  }
+
+  /* ---------- REQ-20261221-004 设置「项目目录」分区（SPEC-01 ～ SPEC-05 / SPEC-08 / SPEC-09） ----------
+     分类目录的唯一维护入口；发布清单对比（release-inspect）与代码检视（case-dev-changes）读
+     同一份 catalog 存储（SPEC-08 三处读取一致）。 */
+  //   GET  /api/project-dirs         读取：eslint 识别结果（present + 四键值，未显式写的取
+  //                                  插件工厂缺省值）+ 八分类行（readonly / defaults /
+  //                                  defaultsNote / manual）+ 迁移标记（首读触发旧数据迁移）
+  //   POST /api/project-dirs/save    整份手动条目保存 { manual }：先校验（SPEC-09 跨分类重复
+  //                                  与路径校验）后原子写并回读；校验失败 400，不落盘
+  //   POST /api/project-dirs/remove  删除单条手动条目 { category, path, type }（面板 × 与
+  //                                  清单对比页签「移出」同通道，幂等）
+  if (req.method === 'GET' && pathname === '/api/project-dirs') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    return f_sendJson(res, 200, i_projectDirsView(dataDir, root));
+  }
+  if (req.method === 'POST' && pathname === '/api/project-dirs/save') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    i_saveProjectDirs(dataDir, body.manual);
+    return f_sendJson(res, 200, i_projectDirsView(dataDir, root));
+  }
+  if (req.method === 'POST' && pathname === '/api/project-dirs/remove') {
+    if (!dataDir) throw new i_AtbError(`未找到 ${i_DATA_REL_DIR}，请先初始化`);
+    const body = JSON.parse((await f_readBody(req)) || '{}');
+    i_removeProjectDir(dataDir, { category: body.category, path: body.path, type: body.type });
+    return f_sendJson(res, 200, i_projectDirsView(dataDir, root));
   }
 
 
@@ -4471,11 +4506,36 @@ const server = liteServer.createServer(i_withBrowserVendorResource((req, res) =>
 i_installSyncCommandLogging();
 i_startPerfBlockWatch();
 
-function f_onListening() {
+async function f_onListening() {
   console.log(`agent-team-board Status Board → http://${HOST}:${PORT}`);
   console.log(`  默认项目：${f_defaultProjectRoot()}`);
   console.log(`  数据：${i_dataDirFrom(f_defaultProjectRoot()) || '（未初始化，可在网页上点「初始化」）'}`);
   console.log(`  已知项目：${f_loadRegistry().projects.join(' ; ') || '（无）'}`);
+  // REQ-20261222-006：启动成功即登记本实例（进程号 / 端口 / 构建根 / 模式 / 启动时间 / 健康地址），
+  // 其他启动凭这份登记执行单实例闸门；并发认领在登记闸内原子完成——被并发占先且对方是存活异端口
+  // 实例时让位退出（最终只有一个实例完成登记）。让位退出经定时器边界触发（listen 回调是异步函数，
+  // 退出意图不能以 rejecting promise 形式逸出回调）；登记写入失败（磁盘不可写等）只留日志、不拒绝
+  // 启动：服务本身可用，缺登记的代价是其他启动感知不到本实例（与改动前行为一致）。
+  let registered;
+  try {
+    registered = await i_registerServerInstance({
+      pid: SERVER_PID,
+      port: PORT,
+      buildRoot: i_executingBuildIdentity().root,
+      mode: SERVER_MODE,
+      startedAt: SERVER_STARTED_AT,
+      healthUrl: `http://127.0.0.1:${PORT}/api/health`, // 探测地址恒写回环：监听地址可能是 0.0.0.0
+    });
+  } catch (e) {
+    console.error(`  实例登记写入失败（服务继续运行，其他启动感知不到本实例）：${e && e.message ? e.message : e}`);
+    registered = { ok: true };
+  }
+  if (!registered.ok) {
+    console.error(i_instanceGateMessage(registered));
+    setTimeout(() => process.exit(1), 0).unref?.(); // 假世界经定时器错误边界按退出码收场；下一行先停掉本实例的恢复步骤
+    return;
+  }
+  console.log(`  实例登记：${i_serverRegistryPath()}`);
   // BUG-20261219-001：登记「合回落账置为已合入后刷新版本稳定性」钩子（幂等）——服务进程内的
   // 确认补交与 cron 空闲补做合回走异步落账通路，不登记则旧判定无人刷新；CLI 侧由 atb.mjs
   // 入口各自登记，两条入口覆盖全部合回通路。
@@ -4552,6 +4612,22 @@ server.on('error', (e) => {
   process.exit(1);
 });
 
+// REQ-20261222-006：listen 前先过单实例闸门——登记指向的已有实例与本次端口不同（或僵死进程）
+// 时报错退出，不绑定端口、不另起新实例；端口相同与残留登记放行（同端口已有实例由 EADDRINUSE
+// 报错兜底，行为与现在完全一致）。并发窗口的最终裁决在 listen 回调的登记认领闸内重做。
+// 闸门等待经模块顶层 await（求值链上的拒绝由运行时按退出码收场）；探测自身失败与闸门拒绝同一
+// 出口：报错退出，不启动服务。
+let f_instanceGate;
+try {
+  f_instanceGate = await i_assertSingleInstance({ port: PORT });
+} catch (e) {
+  console.error(`单实例检测失败，未启动看板服务：${e && e.message ? e.message : e}`);
+  process.exit(1); // 真实世界立即退出；lite 假世界以 ProcessExitError 随模块求值失败上抛，按退出码收场
+}
+if (!f_instanceGate.ok) {
+  console.error(i_instanceGateMessage(f_instanceGate));
+  process.exit(1); // 同上：假世界经 ProcessExitError 沿模块求值链上抛，不经由脱离求值链的回调
+}
 server.listen(PORT, HOST, f_onListening);
 
 // 优雅关停：停止取单 → 取消受管执行并等收尾（有界）→ 落盘退出。
@@ -4562,6 +4638,10 @@ server.listen(PORT, HOST, f_onListening);
 const shutdownForceMs = Number(process.env.ATB_SHUTDOWN_FORCE_MS) > 0 ? Number(process.env.ATB_SHUTDOWN_FORCE_MS) : 20_000;
 async function f_shutdownServer() {
   setTimeout(() => process.exit(0), shutdownForceMs).unref();
+  // REQ-20261222-006：正常退出先清本实例登记（只清 pid 与自己一致的，防误删后起实例的登记）
+  // ——放在关停等待之前：紧随其后的重启（serve 过旧自动重启）不致把本进程误判成僵死实例。
+  // 清除入口内部不抛（读取失败按无登记、删除失败留待下次启动自愈），关停路径不为它加错误分支。
+  i_clearServerRegistration(SERVER_PID);
   // BUG-20260915-008：终止运行中的核验/确认测试子进程（整组终止防孤儿测试执行器；
   // 账本遗留 running 由下次启动的恢复核对标记 interrupted，不出现「测试跑完但确认没落账」的中间态）
   for (const child of confirmTaskChildren) {
@@ -4569,8 +4649,13 @@ async function f_shutdownServer() {
       if (process.platform === 'win32') child.kill('SIGKILL');
       else process.kill(-child.pid, 'SIGKILL');
     } catch {
-      // eslint-disable-next-line atb/no-silent-catch -- 关停兜底强退阶段的清理 catch：子进程多半已自行退出（ESRCH），静默即预期语义，退出路径既无法上抛也无渠道呈现
-      try { child.kill('SIGKILL'); } catch { /* 已退出 */ }
+      // 进程组 kill 失败多半是子进程已自行退出（ESRCH）：退回单独 kill 再试一次；仍失败时
+      // 记录 stderr 供排障，不上抛——关停强退路径不因清理失败中断，退出时限照旧兜底。
+      try {
+        child.kill('SIGKILL');
+      } catch (e) {
+        console.error(`关停兜底强退：终止核验/确认测试子进程（pid=${child.pid}）失败：${e && e.message ? e.message : e}`);
+      }
     }
   }
   i_killActiveCronChildren(); // BUG-20261204-006：运行中的定时测试子进程随服务关停一并整组结束（句柄在 cron-tasks 模块内，经此入口清理，不留孤儿）

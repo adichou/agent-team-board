@@ -7,6 +7,12 @@
 import { i_recordLegacyRecovery } from './lib/legacy-recovery.mjs';
 // REQ-20261206-002 beta/默认双模式：serve 进程内判定启动模式，缺省端口与守护进程模式结论共用同一口径
 import { i_isValidMode, i_launchModeOf, i_modeDefaultPort, i_MODE_ENV, i_stripWrapperLaunchFlag } from './lib/launch-mode.mjs';
+// REQ-20261222-006 看板服务单实例互斥：serve 启动前查实例登记（异端口已有实例 / 僵死进程报错退出，
+// 同端口与残留登记放行走既有探活流程），判定与报错文案与 server.mjs 共用同一份实现
+import { i_assertSingleInstance, i_instanceGateMessage } from './lib/server-instance.mjs';
+// REQ-20261221-002 serve 打印当前版本：冷启动出口的版本取执行构建自身 package.json 的 version
+//（与 /api/health 下发的 version 同源同口径，BUG-20261218-013 构建身份），读不到按「未知」占位
+import { i_executingBuildIdentity } from './lib/build-consistency.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 const { spawn, spawnSync } = liteChildProcess;
 // 进程环境面门面：cwd/argv/exit 默认透传真实 process（生产行为不变）；lite 世界 liteProcess.mock
@@ -36,11 +42,8 @@ import { i_refreshRuntimeSkills } from './lib/skills-runtime.mjs';
 // REQ-20260911-010：commit-store（提交规范内核）不再被 CLI 直接引用——批量 commit 命令组已回退，
 // 索引查询走 gitFlow（REQ-20260911-009）。
 import { i_normalizePromptForDisplay } from './lib/task-settings.mjs';
-// REQ-20261218-011 SPEC-04 / SPEC-07：栈目录静态路由门禁——serve / refine next / loop prompt
-// 等命令入口装配前经语言路由的 i_stackOf 按静态路由表逐项核对内置栈目录，不合规即非 0 退出。
-import { i_stackOf } from './lib/stack-support/lang-router.mjs';
 // REQ-20261216-004 依赖库本地调试：清单识别视图与开关动作（与设置页共用同一核心与落盘通道）
-import { i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
+import { i_alignWorktreeDepDebug, i_depDebugView, i_setDepDebug } from './lib/dep-debug.mjs';
 // REQ-20261125-004 用例登记检查：report 拦截 / --dry-run 只读试运行（判定与批量回执共用）
 import { i_checkCaseRegistration } from './lib/case-registration.mjs';
 // REQ-20261201-003 规格映射核对：report（含 --dry-run）在登记检查之后核对 README 规格与用例文档的逐项对应
@@ -161,10 +164,11 @@ const USAGE = `atb —— 智能体团队看板 CLI
   atb show <ID>                                查看条目详情（--json 输出 JSON）
   atb deps list [--json]                       列出项目依赖清单与各库调试状态（--json 输出 JSON）
   atb deps debug <库名> --on|--off             打开/关闭依赖库本地调试模式（与设置页同一通道）
+  atb deps sync <条目ID>                       把项目根调试中的库对齐进该条目工作区（装完依赖后补救入口）
   atb move <BUG-ID> [--req <REQ-ID>|--standalone]
                                                移动 Bug 归属
   atb prune-locks [--dry-run]                  清理失效认领锁（条目不在办/不存在/已过期的锁）
-  atb serve [--port N] [--open] [--log FILE]   后台启动看板服务；--open 同时打开系统浏览器
+  atb serve [--port N] [--open] [--log FILE]   后台启动看板服务（本机只允许一个实例）；--open 同时打开系统浏览器
 
   atb refine next [--by 会话]                子 Agent 领取一项（并行 ≤3：不同子代理同时领取不同条目；在途满 3 提示等待回执；领取即开新一轮）
   atb refine done <RUN-ID> --summary <要点>  完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；
@@ -593,6 +597,16 @@ async function f_main() {
       }
       if (!result.reason && atCurrent && result.verifiedTip) console.log('✓ 已在当前 dev 上复验通过，工作区和临时分支已清理');
       else console.log(result.reason || '✓ 工作区和临时分支已清理');
+      // BUG-20261222-014：带回解析结果补印——冲突文件已在 reason 点名（含后续动作）；
+      // 删除未带回与人工受理的冲突文件在此列明（--json 消费方按 keptMainFiles / resolvedConflicts 字段读取）。
+      if (Array.isArray(result.keptMainFiles) && result.keptMainFiles.length) {
+        console.log(`以下文件的删除未带回、主仓内容保留：${result.keptMainFiles.join('、')}`);
+      }
+      if (Array.isArray(result.resolvedConflicts) && result.resolvedConflicts.length) {
+        for (const row of result.resolvedConflicts) {
+          console.log(`已按主仓现状受理冲突文件 ${row.rel}，工作区版本另存备份：${row.backup}（并入后可删除）`);
+        }
+      }
     }
     if (result.reason) {
       process.exitCode = 1;
@@ -628,12 +642,15 @@ async function f_main() {
       process.exitCode = registration.kind === 'blocked' ? 1 : 0;
       // REQ-20261201-003 SPEC-06：登记检查没拦下时，试运行同样列出规格映射问题——按工作区当前文档
       // 核对（不提交），原因行与随后正式上报列出的相同；登记检查先不通过时不进入映射核对。
-      if (registration.kind !== 'blocked') {
+      // BUG-20261227-003：因坏引用块拦下时同样列出映射问题——BUG-20261226-004 的写法前置拦截
+      // 不吞掉 REQ-20260916-008 的规格编号、「登记内容不可解析」与豁免形态反馈；映射本就通过或
+      // 无编号规格时不叠加输出，「未登记开发新增用例」的拦下维持现状。
+      if (registration.kind !== 'blocked' || registration.badRefs) {
         const mapping = await i_checkReportSpecMapping({ dataDir, itemId: pos[0], dryRun: true });
         if (mapping.kind === 'blocked') {
           console.log(`✗ ${mapping.lines.join('\n')}`);
           process.exitCode = 1;
-        } else {
+        } else if (registration.kind !== 'blocked') {
           f_printSpecMapping(mapping);
         }
       }
@@ -643,7 +660,17 @@ async function f_main() {
     if (confirmed.kind === 'blocked') f_die(confirmed.lines.join('\n'));
     if (confirmed.kind === 'unverified') console.log(confirmed.lines[0]);
     else if (confirmed.kind === 'pass') console.log(`✓ ${confirmed.lines[0]}`);
-    if (registration.kind === 'blocked') f_die(registration.lines.join('\n'));
+    if (registration.kind === 'blocked') {
+      // BUG-20261227-003：坏引用块拦下时并排给出同一份文档的规格映射判定（只读核对，不提交、
+      // 不写报告、不改状态、不动认领锁）——REQ-20260916-008 的规格编号、「登记内容不可解析」
+      // 与豁免标准形态不因 BUG-20261226-004 的写法前置拦截丢失；映射未拦下或无编号规格时不
+      // 叠加，「未登记开发新增用例」的拦下维持现状（先登记问题、不做映射核对）。
+      if (registration.badRefs) {
+        const mapping = await i_checkReportSpecMapping({ dataDir, itemId: pos[0], dryRun: true });
+        if (mapping.kind === 'blocked') f_die([...registration.lines, ...mapping.lines].join('\n'));
+      }
+      f_die(registration.lines.join('\n'));
+    }
     if (registration.kind === 'unverified') console.log(registration.lines[0]);
     else if (registration.kind === 'pass') console.log(`✓ ${registration.lines[0]}`);
     // REQ-20261201-003 SPEC-01～03：用例登记检查之后核对规格映射（带工作区的条目先把本轮条目文档提交
@@ -927,63 +954,10 @@ ASCII 线框仅作可选补充）；design/test-cases 留待开发阶段；Bug �
 accepted → planned（回显「已自动转入计划」，属预期系统行为，Agent 不得据此暂停；Agent 自身仍不得改条目状态）；
 仅子代理模式（提示词单一通用版，任意 Agent 会话可执行，不再按执行 Agent 分叉）`;
 
-// REQ-20261218-011 SPEC-04 / SPEC-07：命令入口的栈目录静态核对——atb serve 启动与
-// atb refine next / atb loop prompt 等命令入口在装配前经 i_stackOf 按静态路由表逐语言逐栈文件组
-// 核对 version 为 1、必选方法齐全，任一不合规即非 0 退出并在输出中指出语言、栈文件类型与方法名；
-// 不合规的栈目录不允许带着运行（002 SPEC-09 的「启动即失败」语义）。路由表本身就是那张表：
-// 原按目录的动态校验（登记表形态、目录名大小写、可注入伪造目录）随动态加载取消一并作废。
-
-// 私有：静态路由表的语言清单（与 lang-router 的 i_stackOf case 一一对应，新增语言时随 case
-// 一起追加）；各栈文件类型的必选方法表（承接 002 SPEC-05 的必选方法机制）：version 为 1、
-// 必选方法齐全，lint 可选（swift 栈文件无 lint 不报错）。package-info 已由 REQ-20261218-003
-// 接入：002 SPEC-05 已确认的六个方法 + 003 分析轮新增的 getDependencies（当前契约七方法），
-// 按同一机制在此登记；release-info 已由 REQ-20261218-007 接入（pack / target，js / ts 提供，
-// swift 本单不提供——纯 SwiftPM 项目由发布链路按 SPEC-04 在流程开始前拦阻，组缺失不报错）；
-// code-parser 由 REQ-20261218-004 接入，必选方法（locate / listMethods / extensions）即
-// 004 SPEC-01 的合同方法集；其余新栈文件类型接入时照此补充。
-const f_STACK_ROUTE_LANGUAGES = ['js', 'ts', 'swift'];
-const f_REQUIRED_STACK_METHODS = {
-  'lintest-info': ['testOne', 'testFile', 'testAll', 'lintestAll', 'lintestAllWithCoverage', 'parseResults'],
-  'package-info': ['getName', 'getVersion', 'getDependencies', 'setVersion', 'getLitenviDependency', 'getLintDependency', 'getLintConfigFile'],
-  'release-info': ['pack', 'target'],
-  'code-parser': ['locate', 'listMethods', 'extensions'],
-};
-
-function f_ensureStackSupport() {
-  try {
-    // REQ-20261218-004 SPEC-03：code-parser 扩展名跨语言比对（原动态加载器检查随静态路由改由
-    // 门禁静态核对）——不同栈不得重复声明同一扩展名，重复即报错并指出冲突的两个栈；三个栈的
-    // extensions 都在路由装配的栈对象上，冲突在命令入口即暴露。
-    const parserExtensionOwners = new Map();
-    for (const language of f_STACK_ROUTE_LANGUAGES) {
-      const stack = i_stackOf(language);
-      for (const [fileType, group] of Object.entries(stack)) {
-        if (group.version !== 1) {
-          throw new Error(`栈文件版本不合规：${language}/${fileType}.mjs 的 version 应为 1，实际为 ${JSON.stringify(group.version)}。`);
-        }
-        for (const method of f_REQUIRED_STACK_METHODS[fileType] ?? []) {
-          if (typeof group[method] !== 'function') {
-            throw new Error(`栈文件不合规：${language}/${fileType}.mjs 缺少必选方法 ${method}（${fileType} 必选方法须齐全）。`);
-          }
-        }
-        if (fileType === 'code-parser') {
-          for (const ext of group.extensions()) {
-            const owner = parserExtensionOwners.get(ext);
-            if (owner && owner !== language) {
-              throw new Error(`扩展名冲突：${ext} 同时由栈 ${owner} 与 ${language} 声明（code-parser 扩展名不得重复）。`);
-            }
-            parserExtensionOwners.set(ext, language);
-          }
-        }
-      }
-    }
-    return true;
-  } catch (error) {
-    console.error(`内置栈目录不合规，命令中止：${error.message}`);
-    process.exitCode = 1;
-    return false;
-  }
-}
+// REQ-20261221-005 SPEC-03：命令入口的栈目录启动门禁（门禁函数、必选方法表、语言清单与
+// refine next / loop prompt / serve 三处调用点）已删除——架构检查不属业务入口，改由 lint
+// 在开发期与收口期承担（atb-local/stack-api-manifest-consistency，经 npm run lint 检查
+// arch/ 清单与栈目录的一致性），坏目录进不了 dev。
 
 async function f_refineCmd(rest) {
   const [sub, ...subRest] = rest;
@@ -999,8 +973,6 @@ async function f_refineCmd(rest) {
   }
 
   if (sub === 'next') {
-    // REQ-20261218-011 SPEC-04 / SPEC-07：领取装配前先按静态路由表核对内置栈目录，不合规即非 0 退出。
-    if (!f_ensureStackSupport()) return;
     const { opts } = f_parseOpts(subRest, new Set(['by']));
     // 复制时机：领取回执的技能路径说明引用 runtime/skills，先刷新再领取。
     i_refreshRuntimeSkills(i_projectRootOfBoard(dataDir));
@@ -1744,13 +1716,18 @@ async function f_commitCmd(rest) {
 // ---------- 依赖库本地调试（REQ-20261216-004）：deps 子命令 ----------
 // Agent 与人工共用的查询与开关通道：list 输出当前项目依赖清单与各库调试状态；debug 打开 /
 // 关闭某库的本地调试模式，与设置页「依赖库调试」开关同一落盘、同一机制命令（npm install
-// --no-save / npm install / swift package edit / end-edit）。识别与机制细节在 lib/dep-debug.mjs。
+// --no-save / npm install / swift package edit / end-edit）；sync 把项目根调试中的库对齐进
+// 条目工作区（BUG-20261222-016：工作区自己的 node_modules 会遮蔽存放根共享链接，认领时刻
+// 已自动补一次，装完依赖后的补救靠本命令）。识别与机制细节在 lib/dep-debug.mjs。
 
 const DEPS_USAGE = `用法：
   atb deps list [--json]            列出当前项目依赖清单与各库调试状态（--json 输出与
                                     GET /api/dep-debug/list 同构的 JSON）
   atb deps debug <库名> --on|--off  打开 / 关闭该库的本地调试模式（与设置页同一通道；
-                                    成功回显执行结果，失败输出人话原因并以非 0 退出码结束）`;
+                                    成功回显执行结果，失败输出人话原因并以非 0 退出码结束）
+  atb deps sync <条目ID>            把「项目根处于调试中 ∩ 工作区清单声明」的库经统一应用通道
+                                    对齐进该条目工作区（主仓根执行；在条目工作区内安装或重装
+                                    依赖后调用；失败点名库并附手动指引，非 0 退出）`;
 
 const f_depStackLabel = (stack) => (stack === 'node' ? 'Node' : 'SwiftPM');
 
@@ -1790,6 +1767,22 @@ function f_depsCmd(rest) {
     const mechanism = dep.stack === 'node' ? (on ? 'npm install --no-save' : 'npm install') : (on ? 'swift package edit' : 'swift package end-edit');
     const detail = dep.applied === false ? `${f_depStackLabel(dep.stack)} · 磁盘已是要的状态，无需执行命令` : `${f_depStackLabel(dep.stack)} · ${mechanism}`;
     console.log(`✓ 已${on ? '开启' : '关闭'} ${dep.name} 的调试模式（${detail}）`);
+    return;
+  }
+
+  // 工作区对齐（BUG-20261222-016）：在主仓根执行，把项目根调试中的库装进条目工作区——
+  // Agent 在工作区内安装或重装依赖（npm install / npm ci）后的补救入口。对齐动作、回读
+  // 校验与失败点名都在 i_alignWorktreeDepDebug（与项目根同一机制通道）；失败经 f_die 非 0 退出。
+  if (sub === 'sync') {
+    const id = pos[0];
+    if (!id) f_die(DEPS_USAGE);
+    const wt = i_readWorktree(dataDir, id);
+    if (!wt?.path) f_die(`${id} 没有独立的条目工作区（未认领过或非 git 项目），无需对齐`);
+    if (!fs.existsSync(wt.path)) f_die(`条目工作区目录不存在：${wt.path}（已停放或已清理时无需对齐；复工认领后目录会重建）`);
+    const r = i_alignWorktreeDepDebug({ projectRoot, worktreePath: wt.path, dataDir });
+    if (r.action === 'align') console.log(`✓ 已把 ${r.on.join('、')} 的本地调试链接对齐进工作区 ${wt.path}`);
+    else if (r.reason === 'no-node-modules') console.log('无需对齐：工作区还没有自己的 node_modules（依赖解析沿存放根共享链接已能看到调试链接）');
+    else console.log(`无需对齐：${r.detail}`);
     return;
   }
 
@@ -1997,6 +1990,35 @@ async function f_confirmCmd(rest) {
     console.log(`  声明：${d.declaredAt}（${d.declaredBy}）${d.runId ? ` · 运行 ${d.runId}` : ''} · 已等待 ${confirmStore__waitingText(d.declaredAt)}`);
     if (d.reason) console.log(`  原因：${d.reason}`);
     if (d.kind === 'develop') {
+      // REQ-20261220-004：受保护路径挂起详情（SPEC-02）——受保护文件与差异摘要（+新增 −删除）、
+      // 普通改动一并呈现；人工按 Status Board 的「确认合回 / 退回修改」处置。
+      if (d.protectedBlock) {
+        const pb = d.protectedBlock;
+        // BUG-20261224-001 / REQ-20261224-004：listPath 为空 = 内置人工确认（项目没有清单）——
+        // 按命中的内置来源如实标注（ESLint 配置 / package.json，可同时命中），不虚构清单路径。
+        // 历史记录无 builtins 字段时按旧口径回退为 ESLint 配置（当时唯一的内置来源）。
+        const builtins = Array.isArray(pb.builtins) && pb.builtins.length
+          ? pb.builtins
+          : (pb.listPath ? [] : ['eslint']);
+        const hasEslint = builtins.includes('eslint');
+        const hasManifest = builtins.includes('manifest');
+        const sourceLabel = hasEslint && hasManifest
+          ? 'ESLint 配置与 package.json'
+          : (hasManifest ? 'package.json' : 'ESLint 配置');
+        const policyLabel = hasEslint && hasManifest
+          ? '按工作区版配置与清单执行'
+          : (hasManifest ? '按工作区版清单执行' : '按工作区版配置执行');
+        console.log(pb.listPath
+          ? `  受保护改动（清单 ${pb.listPath}${pb.unparsable ? `，无法解析${pb.parseError ? `：${pb.parseError}` : ''}——宁可误拦，整体转确认` : ''}${hasEslint ? '；含 ESLint 配置内置确认' : ''}${hasManifest ? '；含 package.json 内置确认' : ''}）：`
+          : `  受保护改动（${sourceLabel}，内置人工确认；确认后合回前验证${policyLabel}）：`);
+        for (const f of pb.files || []) {
+          console.log(`    - ${f.path}  ${f.kind}${f.adds == null ? '  行数待核对' : `  +${f.adds} −${f.dels}`}`);
+        }
+        if ((pb.others || []).length) {
+          console.log('  普通改动（整体一并确认，不拆分合回）：');
+          for (const p of pb.others) console.log(`    - ${p}`);
+        }
+      }
       if (d.committedCount != null) {
         const pending = d.pendingCount == null ? '待核对' : `${d.pendingCount} 路径`;
         const parts = d.attributedCount != null && d.uncertainCount != null
@@ -2121,8 +2143,6 @@ async function f_loopCmd(rest) {
   }
 
   if (sub === 'prompt') {
-    // REQ-20261218-011 SPEC-04 / SPEC-07：提示词装配前先按静态路由表核对内置栈目录，不合规即非 0 退出。
-    if (!f_ensureStackSupport()) return;
     // 复制时机：提示词引用 runtime/skills 路径，路径必须先就位——生成前先刷新。
     i_refreshRuntimeSkills(projectRoot);
     const prompt = i_normalizePromptForDisplay(i_loopPrompt(dataDir, { projectRoot, modelSource: 'follow' }));
@@ -2150,13 +2170,25 @@ async function f_loopCmd(rest) {
       return;
     }
     if (jsonOut) { console.log(JSON.stringify(r)); return; }
-    if (Array.isArray(r.unmerged) && r.unmerged.length) {
-      console.log(`⚠ ${r.unmerged.length} 条合回失败未处理（本轮未合回任何条目，被测 dev 不含这些条目）：`);
-      for (const e of r.unmerged) console.log(`  · ${e.itemId}（${e.runId}）${e.reason ? `：${e.reason}` : ''}`);
-      console.log('  处理入口：atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续');
-    } else {
+    const failedNow = r.results.filter((e) => e.state === 'failed');
+    if (r.results.length) {
       console.log(`✓ 串行合回已处理完：成功 ${r.merged} 条 · 失败 ${r.failed} 条`);
-      for (const e of r.results) console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+      for (const e of r.results) {
+        console.log(`  · ${e.itemId}（${e.runId}）${e.state === 'merged' ? '已合回' : `合回失败：${e.reason}`}`);
+        // BUG-20261226-004：失败条目下缩进打印完整原因（含异常堆栈），能看出是哪一步出错
+        if (e.state === 'failed' && e.errorFull) console.log(e.errorFull.split('\n').map((line) => `      ${line}`).join('\n'));
+      }
+    }
+    if (Array.isArray(r.unmerged) && r.unmerged.length) {
+      const processedBefore = failedNow.map((e) => `${e.itemId}（${e.runId}）`);
+      const leftover = r.unmerged.filter((e) => !processedBefore.includes(`${e.itemId}（${e.runId}）`));
+      if (leftover.length) {
+        console.log(`⚠ ${leftover.length} 条合回失败未处理（${r.results.length ? '往轮遗留，' : '本轮未合回任何条目，'}被测 dev 不含这些条目）：`);
+        for (const e of leftover) console.log(`  · ${e.itemId}（${e.runId}）${e.reason ? `：${e.reason}` : ''}`);
+      }
+    }
+    if (failedNow.length || (Array.isArray(r.unmerged) && r.unmerged.length)) {
+      console.log('  处理入口：atb run autocommit <RUN-ID> 逐条重试合回，或到任务页「待人工确认」确认并继续');
     }
     console.log(`  ${r.notice}`);
     return;
@@ -2249,6 +2281,11 @@ async function f_runCmd(rest) {
 }
 
 // ---------- serve：一键启动看板服务（REQ-20260902-003） ----------
+// REQ-20261222-006 单实例互斥：本机同一时刻只允许一个看板服务实例——启动前先查实例登记
+// （~/.agent-team-board/server.json，ATB_SERVER_REGISTRY 可覆盖；判定与报错文案与 server.mjs
+// 共用 lib/server-instance.mjs）：异端口已有实例或僵死进程（登记进程号存在但不响应健康检查）
+// 报错退出、不起第二个；端口相同（已运行则复用 / 版本过旧自动重启，行为不变）与残留登记
+// （进程号已不存在，由新实例覆盖登记）放行。并发启动的原子性由守护进程的登记认领闸兜底。
 // 探活经 lite-http 门面（默认原样转发 node:http，生产行为不变）；测试可 mock() 换入内存实现
 // 注入错误响应（如 500 模拟心跳接口不可达）——同进程同实例，无需改 f_serveCmd 逻辑。
 const http = await import('litenvi-node/lite-http.mjs');
@@ -2349,7 +2386,7 @@ const f_waitPortFree = async (port, timeoutMs = 10_000) => {
 async function f_serveCmd(rest) {
   const { pos, opts } = f_parseOpts(rest, new Set(['port', 'log']));
   if (opts.help || opts.h) {
-    console.log('用法：atb serve [--port N] [--open] [--log FILE]\n后台启动看板服务（已运行则复用；版本过旧时自动重启）；--open 同时用系统浏览器打开当前项目看板。');
+    console.log('用法：atb serve [--port N] [--open] [--log FILE]\n后台启动看板服务（已运行则复用；版本过旧时自动重启；本机同一时刻只允许一个实例，发现另一端口的实例直接报错）；--open 同时用系统浏览器打开当前项目看板。');
     return;
   }
   // REQ-20261206-002：模式在 serve 进程内判定（源码启动=beta、命令启动=default，口径见
@@ -2359,11 +2396,19 @@ async function f_serveCmd(rest) {
   const port = Number(opts.port || process.env.ATB_PORT || i_modeDefaultPort(mode));
   const dataDir = i_dataDirFrom(cwd);
   const projectRoot = dataDir ? i_projectRootOfBoard(dataDir) : path.resolve(cwd);
-  // REQ-20261218-011 SPEC-04 / SPEC-07：serve 启动前先按静态路由表核对内置栈目录，不合规即非 0 退出。
-  if (!f_ensureStackSupport()) return;
   // 复制时机：serve 先刷新 runtime/skills（看板生成的提示词引用项目内运行时技能路径），再探活启动。
   if (dataDir) i_refreshRuntimeSkills(projectRoot);
   const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
+
+  // REQ-20261222-006：单实例闸门——本机同一时刻只允许一个看板服务实例。登记指向的已有实例
+  // 与本次端口不同（或登记进程存活但不响应健康检查的僵死进程）时直接报错退出，不另起第二个；
+  // 端口相同与残留登记（进程已死）放行，走下方既有探活流程（已运行则复用 / 版本过旧自动重启）。
+  // 并发窗口的最终裁决由守护进程在登记认领闸内重做（lib/server-instance.mjs）。
+  const instanceGate = await i_assertSingleInstance({ port });
+  if (!instanceGate.ok) {
+    console.error(i_instanceGateMessage(instanceGate));
+    liteProcess.exit(1);
+  }
 
   // 探活：已运行 → 校验版本（过旧自动重启，否则复用）
   let health = await f_probeHealth(port);
@@ -2383,6 +2428,9 @@ async function f_serveCmd(rest) {
     if (!stale) {
       console.log(`✓ 看板已在运行（复用现有实例）：http://127.0.0.1:${port}`);
       console.log(`  项目：${projectRoot}`);
+      // REQ-20261221-002：复用时打印的是运行实例健康载荷里的 version（正在运行的看板版本，
+      // 不是本次命令所在构建的版本）；旧实例未下发 version 按「未知」占位，复用不受影响。
+      console.log(`  版本：${info && info.version ? String(info.version) : '未知'}`);
     } else {
       const oldPid = (info && Number.isFinite(Number(info.pid)) ? Number(info.pid) : null) ?? f_pidOnPort(port);
       console.log(`⚠ 看板服务版本过旧${Number.isFinite(startedAt) ? `（启动于 ${info.startedAt}，磁盘代码已更新）` : '（早于本版本，health 无启动时间）'}，正在自动重启加载新版本…`);
@@ -2438,6 +2486,9 @@ async function f_serveCmd(rest) {
     console.log(`✓ 看板服务已后台启动：http://127.0.0.1:${port}`);
     console.log(`  项目：${projectRoot}`);
     console.log(`  PID：${child.pid}（停止：kill ${child.pid}）· 日志：${logFile}`);
+    // REQ-20261221-002：冷启动出口打印本次启动构建自身的 version（版本过旧自动重启成功后走同
+    // 一出口，随本条一并满足）；清单缺失等读不到时按「未知」占位，不因版本行阻断或新增失败。
+    console.log(`  版本：${i_executingBuildIdentity().version || '未知'}`);
   }
 
   if (opts.open) {

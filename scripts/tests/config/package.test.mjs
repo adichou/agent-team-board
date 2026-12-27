@@ -68,7 +68,7 @@ test('SC-06-01 清单不声明 exports 入口面', function testManifestDeclares
 // 登记条目一行一条，形如「devDependencies.atb-eslint-plugin=<精确正式版本>」；其余行是给人看的说明。
 const DEP_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const ECOSYSTEM_PACKAGES = ['atb-eslint-plugin', 'litenvi-node'];
-const REGISTERED_VERSION = '1.3.0'; // 本仓登记表约定的精确正式版本（package.json「//」键）；REQ-20261214-014 升级依赖时随登记表一起修订，REQ-20261217-001 升级 atb-eslint-plugin 时同步（litenvi-node 已先随 dev 升至 1.3.0）
+const REGISTERED_VERSION = '1.4.0'; // 本仓登记表约定的精确正式版本（package.json「//」键）；REQ-20261214-014 升级依赖时随登记表一起修订，REQ-20261217-001 升级 atb-eslint-plugin 时同步，REQ-20261226-006 升级 litenvi-node 与 atb-eslint-plugin 到 1.4.0 时同步（升级前为 1.3.0）
 const LOCAL_SPEC = /^(?:file|link):/;
 const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/;
 const REGISTRY_ENTRY = /^(\w+)\.([\w-]+)=(\S+)$/;
@@ -177,21 +177,31 @@ test('清单登记键含五部分约定内容', function testManifestRegistryKey
 });
 
 /** 场景：登记键与真实依赖字段保持一致，登记不随依赖变化而过期（兼验 SPEC-04「登记不一致会报红」）。
- * 输入：【文件】仓库 package.json 四个依赖分组与顶层 "//" 登记键。
- * 预期：登记条目恰好是本仓登记表两行（分组+包名）；每个生态依赖的真实条目在登记里恰有一行且写法逐字相同；条目写法都是精确正式版本；以依赖分组名开头的行必须能解析成条目，写坏行不得静默忽略。
- * 单号：REQ-20261106-003 */
+ * 输入：【文件】仓库 package.json 四个依赖分组、顶层 "//" 登记键和 package-lock.json。
+ * 预期：node-diff3 保留在真实运行依赖与锁文件中；生态依赖登记恰有两行，分组、包名和精确版本与真实依赖相同；以依赖分组名开头的行必须能解析成条目。
+ * 单号：REQ-20261106-003、BUG-20261224-002 */
 test('清单登记与真实依赖字段保持一致', function testManifestRegistryMatchesRealDependencies() {
-  // 输入：读取仓库真实 package.json 的依赖分组与顶层登记键
+  // 输入：读取仓库真实清单、锁文件和依赖登记键
   const manifest = f_readManifest();
+  const lockfile = f_readLockfile();
   const note = manifest['//'];
+
+  // 预期 1：node-diff3 保留为真实的运行依赖，锁文件仍记录同一写法和版本
+  const dependencyVersion = manifest.dependencies?.['node-diff3'];
+  assert.match(dependencyVersion ?? '', EXACT_VERSION, '真实运行依赖应保留 node-diff3 的精确版本');
+  assert.equal(lockfile.packages?.['']?.dependencies?.['node-diff3'], dependencyVersion,
+    '锁文件根依赖应保留与清单一致的 node-diff3 声明');
+  assert.equal(lockfile.packages?.['node_modules/node-diff3']?.version, dependencyVersion,
+    '锁文件安装条目应保留与清单一致的 node-diff3 版本');
+
+  // 预期 2：登记条目恰好是本仓登记表两行（分组+包名），无多余、错分组或错包条目
   assert.equal(typeof note, 'string', 'package.json 顶层应有 npm 会忽略的 "//" 登记键，值是字符串');
   const registry = f_registryOf(note);
-  // 预期 1：登记条目恰好是本仓登记表两行（分组+包名），无多余、错分组或错包条目
   assert.deepEqual(registry.map(entry => `${entry.group}.${entry.name}`).sort(), [
     'dependencies.litenvi-node',
     'devDependencies.atb-eslint-plugin',
   ], '登记条目应恰好是本仓登记表的两行（分组+包名），无多余、错分组或错包条目');
-  // 预期 2：每个生态依赖的真实条目在登记里恰有一行，分组、包名、写法逐字相同（登记过期即报红）
+  // 预期 3：每个生态依赖的真实条目在登记里恰有一行，分组、包名、写法逐字相同（登记过期即报红）
   for (const name of ECOSYSTEM_PACKAGES) {
     for (const real of f_realEntriesOf(manifest, name)) {
       const matches = registry.filter(entry => entry.group === real.group && entry.name === real.name);
@@ -199,11 +209,11 @@ test('清单登记与真实依赖字段保持一致', function testManifestRegis
       assert.equal(matches[0].spec, real.spec, `${real.group}.${name} 的登记写法应与真实依赖分组逐字相同`);
     }
   }
-  // 预期 3：登记条目的写法都是精确正式版本
+  // 预期 4：登记条目的写法都是精确正式版本
   for (const entry of registry) {
     assert.match(entry.spec, EXACT_VERSION, `登记条目 ${entry.group}.${entry.name} 的写法应是纯 x.y.z 精确正式版本`);
   }
-  // 预期 4：以依赖分组名开头的登记行必须能解析成条目，写坏的行不能被静默忽略
+  // 预期 5：以依赖分组名开头的登记行必须能解析成条目，写坏的行不能被静默忽略
   for (const line of String(note).split('\n')) {
     const trimmed = line.trim();
     if (!REGISTRY_LINE_PREFIX.test(trimmed)) continue;
@@ -355,18 +365,18 @@ test('SC-PACK-01 打包 skills 文档全文无单号且扫描覆盖发布清单'
   } finally { fs.t_unmock(); }
 });
 
-/** 场景：页面全局写入检查的依赖接入——atb-eslint-plugin 升级到含
+/** 场景：页面全局写入检查的依赖接入——atb-eslint-plugin 为含
  * atb/no-unregistered-browser-global-export 的精确正式版本，依赖写法登记同步。
  * 输入：【文件】仓库 package.json（devDependencies 与顶部「依赖写法登记」键）。
- * 预期：devDependencies.atb-eslint-plugin 为 1.3.0；「依赖写法登记」行
- *       devDependencies.atb-eslint-plugin=1.3.0 与真实依赖逐字一致。
+ * 预期：devDependencies.atb-eslint-plugin 为 1.4.0；「依赖写法登记」行
+ *       devDependencies.atb-eslint-plugin=1.4.0 与真实依赖逐字一致。
  * 单号：REQ-20261217-001（SPEC-01） */
 test('REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plugin 版本', function test_依赖接入含页面全局写入检查的插件版本() {
   fs.t_mock({ exclude: [REAL_ROOT] });
   try {
     const manifest = JSON.parse(fs.readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'));
-    assert.equal(manifest.devDependencies['atb-eslint-plugin'], '1.3.0', 'atb-eslint-plugin 应精确升级到含规则的 1.3.0');
-    assert.equal(typeof manifest['//'] === 'string' && manifest['//'].includes('devDependencies.atb-eslint-plugin=1.3.0'), true,
+    assert.equal(manifest.devDependencies['atb-eslint-plugin'], '1.4.0', 'atb-eslint-plugin 应为含页面全局写入检查规则的精确正式版本 1.4.0（REQ-20261226-006 升级时随登记表同步修订本例）');
+    assert.equal(typeof manifest['//'] === 'string' && manifest['//'].includes('devDependencies.atb-eslint-plugin=1.4.0'), true,
       'package.json 依赖写法登记应与真实依赖版本逐字同步');
   } finally { fs.t_unmock(); }
 });
@@ -374,7 +384,7 @@ test('REQ-20261217-001 依赖接入含页面全局写入检查的 atb-eslint-plu
 /**
  * 场景：本仓清单显式声明 ATB 项目语言为 js（全仓 .mjs 源码与用例，typescript 仅作类型工具依赖）。
  * 输入：【文件】仓库 package.json 的 atb 字段。
- * 预期 1：atb 是对象且 atb.language 为 "js"。
+ * 预期：atb 是对象且 atb.language 为 "js"。
  * 预期 2：typescript 依赖仍在清单里（声明语言不等于删依赖，类型检查照常可用）。
  * 预期 3：声明值不是大小写变体（只接受小写 js / ts，SPEC-04）。
  * 单号：REQ-20261218-014（SPEC-11）
@@ -391,4 +401,80 @@ test('本仓清单显式声明 ATB 项目语言为 js', function test_本仓清�
     // 预期 3：atb 字段是对象（字符串等形态属非法声明，会回落自动检测）
     assert.equal(typeof manifest.atb, 'object', 'atb 字段应为对象');
   } finally { fs.t_unmock(); }
+});
+
+// REQ-20261226-006 升级依赖 litenvi-node 与 atb-eslint-plugin 到 1.4.0 的清单守护：断言两条
+// 生态依赖的清单声明、「//」登记键两行与锁文件条目都是精确 1.4.0 且无本地链接残留。升级合入前
+// （清单为 1.3.0）以下 SC-01～SC-03 按断言红灯，升级合入后转绿；用例并入本约定守护文件
+//（config 分区守护名口径，参照 REQ-20261217-001 先例不另建文件）。
+const TARGET_VERSION = '1.4.0'; // REQ-20261226-006 的目标精确版本
+
+/** 场景：清单两条生态依赖升级到 1.4.0 精确写法（REQ-20261226-006 SPEC-01）。
+ * 输入：【文件】仓库 package.json 的 dependencies 与 devDependencies 分组。
+ * 预期：dependencies.litenvi-node 与 devDependencies.atb-eslint-plugin 都精确等于 1.4.0——
+ *       纯 x.y.z，不带 ^、~、latest，不是 file:/link: 本地写法。
+ * 单号：REQ-20261226-006
+ */
+test('SC-01 清单两条生态依赖升级到 1.4.0 精确写法', function testManifestEcosystemDepsUpgradeToExact140() {
+  // 输入：读取仓库真实 package.json 的两条生态依赖声明
+  const manifest = f_readManifest();
+  const litenvi = manifest.dependencies?.['litenvi-node'];
+  const plugin = manifest.devDependencies?.['atb-eslint-plugin'];
+  // 预期 1：litenvi-node 精确等于 1.4.0
+  assert.equal(litenvi, TARGET_VERSION, `dependencies.litenvi-node 应精确升级到 ${TARGET_VERSION}（实际 ${litenvi}；写法须是纯 x.y.z，不带 ^、~、latest，不是 file:/link: 本地写法）`);
+  // 预期 2：atb-eslint-plugin 精确等于 1.4.0
+  assert.equal(plugin, TARGET_VERSION, `devDependencies.atb-eslint-plugin 应精确升级到 ${TARGET_VERSION}（实际 ${plugin}；按「//」登记键升级第 2 步用 npm install <包名>@1.4.0 --save-exact 重装，不要只手改清单）`);
+});
+
+/** 场景：登记键「当前写法登记」两行同步为 1.4.0 且与真实依赖分组逐字相同（REQ-20261226-006 SPEC-02）。
+ * 输入：【文件】仓库 package.json 顶层「//」登记键与依赖分组。
+ * 预期：登记键仍是合法 JSON 里的字符串，且恰含 devDependencies.atb-eslint-plugin=1.4.0 与
+ *       dependencies.litenvi-node=1.4.0 两行；真实分组声明与登记行逐字一致（1.4.0）。
+ * 单号：REQ-20261226-006
+ */
+test('SC-02 登记键当前写法登记两行同步为 1.4.0', function testRegistryKeyNotesUpgradeTo140() {
+  // 输入：读取仓库真实清单与「//」登记键
+  const manifest = f_readManifest();
+  const note = manifest['//'];
+  // 预期 1：登记键是字符串（JSON 合法性由解析成功保证）
+  assert.equal(typeof note, 'string', 'package.json 顶层应有 npm 会忽略的「//」登记键，值是字符串（JSON 写坏会让 npm install 与 lint 直接报解析错误）');
+  // 预期 2：登记键含两行 1.4.0 写法登记（逐字核对）
+  assert.ok(note.includes(`devDependencies.atb-eslint-plugin=${TARGET_VERSION}`), `登记键「当前写法登记」应含 devDependencies.atb-eslint-plugin=${TARGET_VERSION}（REQ-20261226-006 SPEC-02）`);
+  assert.ok(note.includes(`dependencies.litenvi-node=${TARGET_VERSION}`), `登记键「当前写法登记」应含 dependencies.litenvi-node=${TARGET_VERSION}（REQ-20261226-006 SPEC-02）`);
+  // 预期 3：登记行与真实依赖分组逐字相同（不得只改登记不改清单，或反之）
+  assert.equal(manifest.devDependencies?.['atb-eslint-plugin'], TARGET_VERSION, `真实依赖 devDependencies.atb-eslint-plugin 应与登记行逐字相同为 ${TARGET_VERSION}（登记与真实不一致时「清单登记与真实依赖字段保持一致」守护也会报红）`);
+  assert.equal(manifest.dependencies?.['litenvi-node'], TARGET_VERSION, `真实依赖 dependencies.litenvi-node 应与登记行逐字相同为 ${TARGET_VERSION}（登记与真实不一致时既有守护也会报红）`);
+});
+
+/** 场景：锁文件与 1.4.0 清单一致且无本地链接残留（REQ-20261226-006 SPEC-03）。
+ * 输入：【文件】仓库 package-lock.json 与 package.json。
+ * 预期：packages[""] 的两条生态依赖声明与清单一致（1.4.0）；顶层 node_modules 两个生态包条目
+ *       版本为 1.4.0；packages 里没有以 ../ 开头的键、没有 link: true 的条目；插件自带的嵌套
+ *       litenvi-node（其自身私有依赖 1.2.0）不算残留。
+ * 单号：REQ-20261226-006
+ */
+test('SC-03 锁文件生态依赖条目升级到 1.4.0 且无本地链接残留', function testLockfileEcosystemEntriesUpgradeTo140() {
+  // 输入：读取仓库真实 package-lock.json 与 package.json
+  const lock = f_readLockfile();
+  const packages = lock.packages || {};
+  const manifest = f_readManifest();
+  // 预期 1：清单两条声明都是 1.4.0（锁文件核对以此为基准）
+  assert.equal(manifest.dependencies?.['litenvi-node'], TARGET_VERSION, `清单 dependencies.litenvi-node 应为 ${TARGET_VERSION}（锁文件核对以此为基准）`);
+  assert.equal(manifest.devDependencies?.['atb-eslint-plugin'], TARGET_VERSION, `清单 devDependencies.atb-eslint-plugin 应为 ${TARGET_VERSION}（锁文件核对以此为基准）`);
+  // 预期 2：锁根声明的两条生态依赖与清单逐字一致，且都是 1.4.0
+  assert.equal(packages['']?.dependencies?.['litenvi-node'], manifest.dependencies?.['litenvi-node'], `锁文件根声明 dependencies.litenvi-node 应与 package.json 逐字一致（实际锁 ${packages['']?.dependencies?.['litenvi-node']} / 清单 ${manifest.dependencies?.['litenvi-node']}）`);
+  assert.equal(packages['']?.devDependencies?.['atb-eslint-plugin'], manifest.devDependencies?.['atb-eslint-plugin'], `锁文件根声明 devDependencies.atb-eslint-plugin 应与 package.json 逐字一致（实际锁 ${packages['']?.devDependencies?.['atb-eslint-plugin']} / 清单 ${manifest.devDependencies?.['atb-eslint-plugin']}）`);
+  assert.equal(packages['']?.dependencies?.['litenvi-node'], TARGET_VERSION, `锁文件根声明 dependencies.litenvi-node 应升级为 ${TARGET_VERSION}`);
+  assert.equal(packages['']?.devDependencies?.['atb-eslint-plugin'], TARGET_VERSION, `锁文件根声明 devDependencies.atb-eslint-plugin 应升级为 ${TARGET_VERSION}`);
+  // 预期 3：顶层两个生态包是 1.4.0 的 npm 安装条目（不是链接，resolved 指向注册表）
+  for (const name of ['litenvi-node', 'atb-eslint-plugin']) {
+    const entry = packages[`node_modules/${name}`];
+    assert.ok(entry, `锁文件里应有 node_modules/${name} 条目`);
+    assert.equal(entry.link, undefined, `node_modules/${name} 不得是 link 条目（本地链接不写进锁文件，按「//」登记键升级第 2 步重装清链接）`);
+    assert.equal(entry.version, TARGET_VERSION, `node_modules/${name} 应升级为 ${TARGET_VERSION}（实际 ${entry?.version}）`);
+    assert.ok(String(entry.resolved || '').startsWith('https://'), `node_modules/${name} 的 resolved 应指向注册表（实际 ${entry?.resolved}）`);
+  }
+  // 预期 4：锁文件无本地链接残留
+  assert.deepEqual(Object.keys(packages).filter(key => key.startsWith('../')), [], '锁文件 packages 里不得有以 ../ 开头的本地目录键');
+  assert.deepEqual(Object.keys(packages).filter(key => packages[key] && packages[key].link === true), [], '锁文件里不得有 link: true 的本地链接条目');
 });

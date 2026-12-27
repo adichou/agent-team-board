@@ -39,6 +39,12 @@
 - `litenvi-node` 与 `atb-eslint-plugin` 按依赖方式经 npm 引入，写法以 `package.json` 头部「//」登记为准：开发态用 `file:../<包名>` 本地链接，发布态用精确正式版本；两种写法的切换按登记说明执行（依赖包先于使用方发布、`--save-exact` 精确安装、核对锁文件无本地链接）。
 - `npm install`（本仓库）即可完成依赖接入；node_modules 里的包由 npm 按锁文件装配。不要复制库源码进仓库，也不要写死某台开发机的绝对路径；来源必须在本机可解析，安装失败如实报告，不能以文字说明代替依赖接入。
 
+## 测试夹具的仓库依赖定位（统一经 i_dependencyRoot）
+
+- **统一做法**：测试夹具要把仓库的真实依赖（node_modules）链接进假世界（比如在临时目录里 `symlinkSync` 出一份 node_modules）时，链接目标一律经共享助手 `i_dependencyRoot()`（`scripts/tests/lib/installed-atb.mjs`）取得；配套的 lite 卷排除清单用同一文件的 `i_sourceExcludeRoots()` 装配，不自己维护仓库根或存放根路径常量。
+- **禁止的写法**：不得从测试文件位置**相对向上数级数**定位仓库 node_modules（如 `new URL('../../../../node_modules', import.meta.url)`），也包括先算出仓库根常量再拼接 node_modules 的同义变体——它们都隐含「测试文件在仓库根下固定深度、仓库根自己就有 node_modules」的假设。
+- **为什么禁止**：条目独立工作区布局（BUG-20261212-011 起）把依赖软链建在工作区**存放根**（`agent-team-board-worktrees/node_modules`，供所有工作区共享），工作区内没有 node_modules。写死级数的夹具在条目工作区内运行时会解析到工作区根，链进假世界的是悬空链接，假世界内 ESLint 无法启动、本单关联用例批量误报失败（BUG-20261227-004）。`i_dependencyRoot()` 逐级向上找装有本仓声明依赖的那份 node_modules：主仓布局命中源码根内那份，工作区布局命中存放根链接那份，两种布局都与「依赖实际所在」一致（BUG-20261222-007 引入）。
+
 ## 用例文件与运行
 
 - `npm test` 先经 `pretest` 跑 lint（`npm run lint`，`--max-warnings 0`），再执行 `node --test "scripts/tests/**/*.test.mjs"`：node:test 递归发现所有 `*.test.mjs`，**没有聚合入口脚本**（run-all / action.test.mjs 均已退役）。

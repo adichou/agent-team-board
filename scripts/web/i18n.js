@@ -173,6 +173,10 @@ const EN = {
   // REQ-20261031-001 设置页：左栏分类 + 单屏面板（代码规范去配置化，规则以项目 eslint.config.mjs 为准）
   "设置分区": "Settings sections",
   "任务流程": "Task workflow",
+  // REQ-20261224-003 设置页「项目目录」面板：左栏入口与面板标题同键；面板说明句随本单新增
+  //（「受保护路径」分区文案沿用既有词条）
+  "项目目录": "Project directories",
+  "项目目录与路径类配置统一在此管理；先迁入「受保护路径」分类，其余分类后续扩展。": "Project and path settings are managed here together; the protected-paths category moves in first, and more categories follow later.",
   "上架目标": "Release target",
   "Git 工作流": "Git workflow",
   "数据布局": "Data layout",
@@ -196,13 +200,11 @@ const EN = {
   '智能体团队看板': 'Agent Team Board',
   // REQ-20260913-001 构建模块（顶栏页签 + 模块副标题 + 搜索 + 高频标签）
   '构建': 'Build',
-  '版本计划与分支，集中在这里': 'Version plans and branches, all in one place',
   '搜版本 / 单号 / 分支…': 'Search versions / items / branches…',
   '版本计划': 'Version plans',
-  '分支浏览': 'Branches',
-  // REQ-20261207-004 布局迁移：左缘竖向导航（aria-label）与版本页签行（aria-label /「更多」
-  // 按钮及悬停提示、零版本详情引导文案改「上方页签」）；「显示其余 ◇ 个版本计划」插值句见 EN_DYNAMIC
-  '发布模块导航': 'Release module navigation',
+  // REQ-20261207-004 布局迁移：版本页签行（aria-label /「更多」按钮及悬停提示、零版本详情
+  // 引导文案改「上方页签」）；「显示其余 ◇ 个版本计划」插值句见 EN_DYNAMIC。
+  // BUG-20261221-010：左缘竖向导航随单页签导航退役，其 aria-label 键「发布模块导航」中英同步删除
   '版本计划页签': 'Version plan tabs',
   '更多': 'More',
   '点击上方版本页签查看详情': 'Click a version tab above to see details',
@@ -343,21 +345,12 @@ const EN = {
   '解析并预览': 'Parse & preview',
   // BUG-20260914-005：分支浏览同步按钮更名「和远端同步」。⟳ 前缀与文案同处一个文本节点，
   // 全文命中需键含前缀；旧键「同步远端」（原值 Sync remote）随更名清理。
-  '⟳ 和远端同步': '⟳ Sync with remote',
-  '推送': 'Push',
   // BUG-20260914-006：分支浏览远端空态区分；BUG-20260914-011 同步改 fetch+push 后，
   // 未同步空态说明随之更新（同步后仍空 = 推送未成功或远端为空），并新增按推送结果细分的
   // 两条空态解释（推送失败 / 无可推分支——main 由发布模块管理不在此推送）。
-  '本地无远端跟踪分支：尚未与远端同步，可点上方「⟳ 和远端同步」拉取并推送；若同步后仍为空，说明推送未成功或远端仓库尚无任何分支（从未推送），可在上方「本地」分组推送分支。': 'No remote-tracking branches yet: the list is not synced with the remote — click "⟳ Sync with remote" above to fetch and push; if it is still empty after syncing, the push did not succeed or the remote repository has no branches (never pushed), and you can push branches in the "Local" group above.',
-  '远端仓库尚无任何分支（从未推送）。': 'The remote repository has no branches yet (never pushed).',
-  '刚才的同步已成功——列表仍为空说明远端仓库本身就是空的。可在上方「本地」分组对分支点「推送」，首推将建立上游跟踪。': 'The sync just succeeded — an empty list means the remote repository itself is empty. Click "Push" on a branch in the "Local" group above; the first push will set up upstream tracking.',
-  '同步拉取已完成，但推送失败。': 'Fetch completed, but the push failed.',
-  '本次推送未能完成：失败分支与原因见上方提示。可在上方「本地」分组对分支点「推送」重试，或再次点击「⟳ 和远端同步」。': 'The push did not complete: see the toast above for the failed branches and reasons. Click "Push" on a branch in the "Local" group above to retry, or click "⟳ Sync with remote" again.',
-  '本次同步未推送任何分支：没有可推送的开发分支；main 必须通过发布流程推送。': 'No branch was pushed in this sync: there is no development branch to push; main must be pushed through the release process.',
   // BUG-20260914-017：同步范围（排除 main）常驻说明 + 悬停提示补译（title 原为
   // 词典缺口，英文界面悬停仍为中文）；toast 拼接句见 EN_DYNAMIC。
   // BUG-20260914-018：main 行「通过发布流程推送」徽标与 title 详释两条词条随界面删除一并清理。
-  '同步仅推送 main 以外的本地分支；main 必须通过发布流程推送。': 'Sync pushes local branches other than main only; main must be pushed through the release process.',
   // REQ-20260927-002 选择条目和提交面板整组自动关联：来源徽标（颜色+文字双重区分的文案
   // 部分）与缺省主题占位（静态词条）；区块头 / 折叠行 / 计数等插值句见 EN_DYNAMIC。
   '自动·账本': 'Auto · ledger',
@@ -366,6 +359,10 @@ const EN = {
   '（无主题）': '(no subject)',
   // REQ-20261215-003：两个面板副标题词条随候选口径改「已合入」整体更新，
   // 新词条见上方「暂无已合入的条目…」区块（旧待测试口径词条移除）
+  // REQ-20261220-001：合回后全量测试运行中的条目标注（列表卡片与详情抽屉状态行同款）
+  // 及其悬停提示——标注文案与 title 都是静态整词，中英各一条；结果留痕后标注消失，词条保留
+  '全量测试中': 'Full test running',
+  '合回后的全量测试正在运行：结果留痕后本标注消失': 'Full test after merge-back is running; this badge disappears once the result is recorded',
   // REQ-20260923-004：删除同步提交反馈的兜底短句（server reason 缺省时前端兜底文案）
   '同步提交失败：请在终端人工补提交该删除差异': 'Sync commit failed: please commit the deletion manually in the terminal',
   '已跳过同步提交': 'sync commit skipped',
@@ -384,9 +381,6 @@ const EN = {
   // 编号为插值，见 EN_DYNAMIC 的「强制删除 ◇？」；取消按钮与成功提示沿用既有词条）
   '强制删除': 'Force delete',
   '将丢弃工作区里的全部未提交改动，以及工作分支、书签分支上尚未合入目标分支的提交；整个工作区目录连同条目一并删除，不可恢复。': 'This discards all uncommitted changes in the workspace and the commits on the work and bookmark branches that are not merged into the target branch; the entire workspace folder is deleted together with the item. This cannot be undone.',
-  'fetch --all --prune 拉取远端，再推送本地开发分支（main 除外）：确保本地与远端一致': 'fetch --all --prune to pull from the remote, then push local development branches (main excluded): keep local and remote consistent',
-  '✓ 已同步远端：fetch 完成，没有可推送的开发分支；main 必须通过发布流程推送': '✓ Remote synced: fetch done; no development branch to push; main must be pushed through the release process',
-  '✓ 已同步远端：fetch 完成，无可推送的开发分支': '✓ Remote synced: fetch done; no branch to push',
   '计划中': 'Planning',
   '合并中': 'Merging',
   '已合并': 'Merged',
@@ -397,29 +391,15 @@ const EN = {
   // REQ-20260914-002 分支浏览提交记录搜索（搜索行静态文案；计数 / 空态 / 末页动态拼接见 EN_DYNAMIC）
   // REQ-20260921-002：搜索范围扩展 message / 分支名 / tag（忽略大小写）+ 双模式 radio；
   // 旧键「搜提交说明 / 作者 / hash…」随 placeholder 更新清理
-  '搜 message / 分支 / tag / 作者 / hash…': 'Search message / branch / tag / author / hash…',
-  '搜索': 'Search',
-  '清除': 'Clear',
-  '搜索中…': 'Searching commits…',
-  // REQ-20260921-002 分支浏览提交树双模式搜索（模式 radio 静态文案；计数动态拼接见 EN_DYNAMIC）
-  '高亮定位': 'Highlight',
-  '过滤（保留祖先）': 'Filter (keep ancestors)',
-  '搜索模式': 'Search mode',
+      // REQ-20260921-002 分支浏览提交树双模式搜索（模式 radio 静态文案；计数动态拼接见 EN_DYNAMIC）
   // REQ-20260920-001 分支浏览历史拓扑图（详情区「父提交：」为独立文本节点后接父 hash code 列表，
   // 故为静态键；REQ-20260921-002 树化后详情口径保留，旧键「搜索已隐藏中间提交…」随虚线语义清理）
-  '父提交：': 'Parents: ',
-  '无父提交（根提交）': 'No parents (root commit)',
-  '父提交在后续页，轨道继续；此处不是历史起点。': 'Parent commits continue on the next page; the track continues — this is not the start of history.',
   // BUG-20260920-002 分支浏览双支并集（merge-base 悬停提示与详情区标注；并集提示行见 EN_DYNAMIC）
-  'main 与 dev 的汇聚点（merge-base）': 'Convergence point of main and dev (merge-base)',
-  'main ∩ dev 汇聚点': 'main ∩ dev convergence',
   // REQ-20260915-003 构建模块：产品发布入口迁入版本卡片 + 关联条目联合列表搜索分页 +
   // 新建版本上移页签工具行（计数 / 页码 / 无匹配空态动态拼接见 EN_DYNAMIC；
   // 「清空」值不用 Clear/Clear search——与「清除」「清除搜索」的受检唯一值口径错开）
   '清空': 'Reset',
-  '上一页': 'Previous page',
-  '下一页': 'Next page',
-  '关联条目与 commit': 'Linked items & commits',
+      '关联条目与 commit': 'Linked items & commits',
   '搜索关联条目与 commit': 'Search linked items & commits',
   '搜单号 / 标题 / commit…': 'Search item id / title / commit…',
   '关联条目分页': 'Linked items pagination',
@@ -539,12 +519,19 @@ const EN = {
   '正在发布到 npm 仓库…': 'Publishing to the npm registry…',
   '正在查询仓库版本…': 'Querying the registry for this version…',
   '查询版本': 'Query version',
-  // BUG-20261218-019 npm 补传（Git 发布成功而 npm 被跳过的历史运行）：查询入口扩展到跳过运行、
-  // 查询确认缺失后的补传入口与两段说明；带 npm 报错摘要的拼接句见 EN_DYNAMIC。
-  '补传 npm 包': 'Re-upload npm package',
-  'npm 上传已跳过：可先查询仓库是否已有该版本（只查询不上传）；确认缺失时可用原运行产物补传。': 'npm upload was skipped: query the registry first to check whether the version already exists (query only, no upload); once it is confirmed missing, re-upload using the original run artifact.',
-  '仓库确认该版本尚未发布：可用原运行的打包产物补传 npm 包（按原包名与版本上传，成功后写回本运行）。': 'The registry confirmed the version is missing: re-upload the npm package from the original run artifact (uploaded under the original package name and version; on success the result is written back to this run).',
-  '✓ 补传完成：npm 结果已写回原发布运行': '✓ Re-upload finished — the npm result is written back to the original release run',
+  // BUG-20261221-003 发布第⑬步不再由看板自动上传 npm：等待人工上传徽标（运行与步骤同词）、
+  // 上传命令指引与查询收口面板、未命中如实提示（命令本身语言无关，不走词条）。旧「补传 npm 包」
+  // 入口与两段说明词条随入口下线一并清理。
+  '等待人工上传': 'Waiting for manual upload',
+  '在终端执行上传后点「查询版本」收口': 'Run the upload in your terminal, then click "Query version" to finish',
+  '等待人工上传：复制上方命令在终端执行上传，完成后点「查询版本」收口。': 'Waiting for manual upload: copy the command above, run the upload in your terminal, then click "Query version" to finish.',
+  '仓库里还没有这个版本': 'The registry does not have this version yet',
+  'npm 上传已跳过：可查询仓库是否已有该版本（只查询不上传）。': 'npm upload was skipped: you can query whether the registry already has this version (query only, no upload).',
+  // BUG-20261221-005 发布自动完成跳过条目面板与「补做完成」入口（跳过原因行是服务端数据，
+  // 原样透传不翻译；补做结果计数提示带数字插值，见 EN_DYNAMIC）
+  '发布自动完成跳过的条目': 'Items the release auto-complete skipped',
+  '以下条目发布成功时未能自动完成，原因见各条说明；文档收口提交后可点「补做完成」。': 'These items could not be auto-completed when the release succeeded; commit or clean up their pending docs, then click "Redo auto-complete".',
+  '补做完成': 'Redo auto-complete',
   'npm 发布结果待核对': 'npm release result pending verification',
   'npm 发布结果未确认': 'npm release result unconfirmed',
   'npm 发布失败': 'npm release failed',
@@ -564,7 +551,6 @@ const EN = {
   '验证并继续上传': 'Verify and continue upload',
   '等待你在浏览器完成验证…': 'Waiting for you to finish verification in the browser…',
   '验证网址：': 'Verification URL: ',
-  '取消等待': 'Cancel wait',
   '请输入验证码后再提交': 'Enter the verification code before submitting',
   '发布已取消：网页验证等待中被取消，已完成的步骤与「已发布」状态保持不变。': 'Release canceled: canceled while waiting for web verification. Completed steps and the "Published" status stay unchanged.',
   // BUG-20261215-011 两步验证面板下方兜底操作区的灰字引语（「重试」「查询版本」按钮与两条
@@ -721,7 +707,8 @@ const EN = {
   '任务已收尾：待完善队列已清空（条目保持已接受）。': 'Task wrapped up: the refine queue is empty (items stay accepted).',
   '任务已收尾：本轮待处理队列已清空。': 'Task wrapped up: this round\'s pending queue is empty.',
   '任务已终止': 'Task aborted',
-  // REQ-20261212-002 布局迁移：任务模块左缘竖向导航（aria-label），口径对齐 REQ-20261207-004 的「发布模块导航」
+  // REQ-20261212-002 布局迁移：任务模块左缘竖向导航（aria-label），口径对齐 REQ-20261207-004
+  // 的发布模块左缘导航（该导航已随 BUG-20261221-010 退役，对应键已删）
   '任务模块导航': 'Task module navigation',
   '任务面板': 'Task panel',
   '会话 ID': 'Session ID',
@@ -1099,6 +1086,10 @@ const EN = {
   '「重新核验」或「确认并继续」即可重试补交': '"Re-verify" or "Confirm & continue" retries the supplement commit',
   '关联用例未通过': 'Related tests failed',
   '查看失败用例和完整输出，修复后重新核验。': 'Review the failed tests and full output, then recheck after fixing the failures.',
+  // BUG-20261224-007 挂起原因归类新增 Swift 收口聚合类：各类计数（动态插值）见 EN_DYNAMIC；
+  // 结论与指引整句在此精确命中
+  '登记的 Swift 用例筛选没有匹配到执行记录：核对测试目标与方法名登记后重新上报，或交回分析修订用例。': 'The registered Swift test case filter matched no execution record: check the test target and method name registration and report again, or return the item to analysis for case revision.',
+  '按各失败类别处理后重新上报；完整标识清单在详情原因区逐行列出。': 'Handle each failure class and report again; the full identifier list is shown line by line in the detail reason area.',
   '原因未知（未匹配已知失败归类）': 'Cause unknown (no known failure class matched)',
   '展开完整原始输出结合现场判断，再选择重新核验 / 确认并继续 / 保持挂起': 'Expand the full raw output and judge by the scene, then Re-verify / Confirm & continue / Keep suspended',
   // BUG-20261013-001 挂起原因归类按失败形态细分：权限/身份类与残留锁（重试无效，红色警示，
@@ -1567,7 +1558,6 @@ const EN = {
   '隔离分析': 'Isolation analysis',
   // BUG-20261215-006 版本详情合并警告区块标题（警告正文为服务端动态文本，原样展示不翻译）
   '合并警告': 'Merge warnings',
-  '目标远端': 'Target remote',
   '（空文档）': '(empty document)',
   // BUG-20260923-002 预览富媒体增强层（md-rich.js 插入时经 t() 自译——容器整体 data-i18n-skip，
   // MutationObserver 接不住，动态插值句见 EN_DYNAMIC）
@@ -2083,6 +2073,42 @@ const EN = {
   // BUG-20261212-012 确认面板挂起原因归类「非常规文件」类：处理指引（静态整句）；带路径插值的
   // 归类结论整句见 EN_DYNAMIC（路径是 Git 原因数据，不翻译）
   '请人工移除该软链接/目录，或改为普通文件并提交后重新核验；直接重试无效。': 'Have a human remove the symlink/directory, or commit it as a regular file, then re-verify; retrying as-is will not help.',
+  // REQ-20261221-004 设置「项目目录」分区：分区名、说明句、eslint 识别提示两句、加载与
+  // 保存栏静态词（状态三句「已加载设置 / 有未保存的更改 / 已保存」沿用既有词条）、
+  // 测试运行器迁移指引与清单对比四组分组名（页签与提示词同组名）
+  '项目目录': 'Project directories',
+  '看板靠这张表决定去哪里找源码、测试、界面和文档，以及哪些文件归哪一类；清单对比与代码检视也按它归类。': 'The board uses this table to decide where to find source, tests, UI and docs, and which files count as which kind; the manifest diff and code review classify by it too.',
+  '正在加载项目目录…': 'Loading project directories…',
+  '已读取 eslint.config.mjs：其中已声明的目录项（测试代码、构建代码、界面代码、SKILLS 文件）以该文件为准，这里只读；要改这些项，请编辑该文件；其余各行可以在下面修改或补充。': 'Loaded eslint.config.mjs: the directory rows declared there (tests, build, UI, SKILLS files) follow that file and are read-only here; edit that file to change them; the other rows can be edited or extended below.',
+  '未检测到 eslint.config.mjs：七行都可以在下面修改或补充。': 'No eslint.config.mjs detected: all seven rows can be edited or extended below.',
+  '（只读，取值来自 eslint.config.mjs）': '(read-only, values come from eslint.config.mjs)',
+  // REQ-20261225-005：对外接口文件行未识别出入口的说明句（服务端下发中文原文，词典按原文
+  // 词条译英文）；旧说明句「默认规则按代码符号自动判定，没有固定清单」随文案下线一并移除
+  '未从 package.json 识别出对外接口入口，可手动添加': 'No public interface entries identified from package.json; add entries manually',
+  '+ 添加': '+ Add',
+  '删除该条目（未保存的更改，点「保存」后生效）': 'Remove this entry (an unsaved change; takes effect when you click Save)',
+  '添加方式': 'How to add',
+  '按目录（加一条「目录/*」，整个目录连子目录都算）': 'By directory (adds one "dir/*" entry; the whole directory including subdirectories counts)',
+  '按文件（填一个或多个具体文件，一行一个）': 'By file (enter one or more specific files, one per line)',
+  '目录路径（仓库根相对目录）': 'Directory path (repo-root relative)',
+  '文件路径（仓库根相对路径，一行一个）': 'File paths (repo-root relative, one per line)',
+  '如 docs/guide': 'e.g. docs/guide',
+  '如 docs/guide/setup.md': 'e.g. docs/guide/setup.md',
+  '添加': 'Add',
+  '取消': 'Cancel',
+  '请先填写至少一个路径（仓库根相对路径）': 'Enter at least one path (repo-root relative) first',
+  '路径不能为空：请填写仓库根相对路径': 'Path cannot be empty: enter a repo-root relative path',
+  '测试目录已移到项目目录的测试代码。': 'Test directories have moved to "Project directories" (tests row).',
+  'SKILLS 文件': 'SKILLS files',
+  '配置文件': 'Config files',
+  '产品使用文档': 'Product docs',
+  '对外接口文件': 'Public interface files',
+  '测试代码': 'Tests',
+  '构建代码': 'Build code',
+  '界面代码': 'UI code',
+  '移出该手动条目（项目目录存储同步删除，回到默认规则归类）': 'Remove this manual entry (deleted from the project-directories store; back to default classification)',
+  '✓ 已移出，该文件回到默认规则归类': '✓ Removed; the file is back to default classification',
+  '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。四组按设置 → 项目目录的分类条目（默认规则与手动条目）归类。': 'Compared against main: lists added / modified / deleted files from dev that ship with this build; internal implementation and dev-only tests are not listed. Click a file on the left to see its diff on the right. The four groups are classified by the category entries in Settings → Project directories (defaults and manual entries).',
 };
 
 // 命令注册表词条（REQ-20260920-004，scripts/lib/cli-registry.mjs 数据：分组名 / 说明 / 参数
@@ -2397,6 +2423,12 @@ const EN_CLI = {
   '检测到定时发布计划尚未发布，建议先完成发布再继续。本次启动不受影响。': 'A scheduled release plan has not been released yet; consider finishing its release before continuing. This launch is not affected.',
   '去发布': 'Go release',
   '知道了': 'Got it',
+  // REQ-20261219-004 发布模块特性开关：设置页分区（左栏入口 / 面板标题 / 开关项
+  // 名称与说明）。顶栏「发布」页签文本沿用既有词条；保存失败提示「保存失败：◇」沿用既有词条。
+  // BUG-20261225-004：分区名「模块开关」改为「特性开关」（REQ-20261219-004 交付时名「模块开关」），
+  // 英文直接复用 REQ-20261211-007 既有词条 '特性开关': 'Feature flags'，不再单列 Module flags 词条。
+  '发布模块': 'Build module',
+  '发布模块特性开关。标准模式默认关，调试模式默认开；关闭后顶栏不显示发布页签。': 'Feature flag for the build module. Off by default in standard mode, on in beta mode; when off, the release tab does not appear in the top navigation.',
   // REQ-20261214-004 设置页「任务流程」面板「V1 / V2 模式」分区（三个单选 / 生效标注 /
   // 模式说明折叠 / 保存与状态反馈 / 代办创建反馈）。保存反馈「保存失败：◇」与「保存」「保存中…」
   // 「已加载设置」「有未保存的更改」「已保存」「创建中…」「重试」「创建失败：◇」
@@ -2474,12 +2506,10 @@ const EN_CLI = {
   '暂无版本计划：点右上「＋ 新建版本」创建（只填版本号，范围自动为当前已合入条目）': 'No release plans yet: click “＋ New plan” at the top right (version number only; scope is all currently merged items)',
   '稳定性随条目状态变化由服务端重新判定并落盘（已接受 / 已计划 / 开发中的条目会使版本未稳定，发布检查需求不计入）；发布检查需求在版本从不稳定变为稳定时自动创建并直接置为已接受。': 'Stability is re-evaluated and persisted by the server as item statuses change (accepted / planned / in-progress items make the version unstable, while release-check requirements are not counted); release-check requirements are created automatically and accepted in place whenever the version becomes stable again.',
   '本页签只做引用展示，不提供编辑；变更记录由发布检查需求在 CHANGELOG.md 中按版本号生成。': 'This tab is a read-only quote; the changelog entry is generated in CHANGELOG.md by the release-check requirement.',
-  '正在等待 npm 返回验证网址…': 'Waiting for npm to return the verification URL…',
-  '请在浏览器完成验证': 'Finish verification in your browser',
-  '验证码': 'One-time code',
-  '网页验证': 'Web verification',
-  '提交验证码': 'Submit code',
-  'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交），或完成两步验证后重试。': 'npm upload is incomplete: query whether the registry already has this version (query only, never re-submit), or complete two-factor verification and retry.',
+  // BUG-20261221-003：npm 面板只剩查询收口——两步验证等待面板（验证网址 / 取消等待 / 手动打开
+  // 提示）与验证码 / 网页验证 / 提交验证码入口词条随入口下线清理；「npm 上传未完成」说明句
+  // 改为只保留查询指引，键随新文案同步。
+  'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交）。': 'npm upload is incomplete: you can query whether the registry already has this version (query only, never re-submit).',
   // REQ-20261216-018 清单对比识别规则改为「技术栈默认规则读项目配置 + 手动补充」：添加文件
   // 面板、补充标记与移出、识别不到技术栈 / 清单解析失败的如实提示（带插值的整句见 EN_DYNAMIC）
   '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点开一行在面板内看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。': 'Based on main, lists files to ship with this build among added / modified / deleted between dev and main; internal implementation and dev-only tests are excluded. Click a row to see its content diff. The three categories are recognized from project config (package.json / Package.swift); you can also add files manually.',
@@ -2518,6 +2548,17 @@ const EN_CLI = {
   '无法还原发布对比：版本计划未填写版本号，取不到版本标签。': 'Cannot restore the release diff: the version plan has no version number, so its version tag cannot be determined.',
   '已发布版本：无法还原发布对比——本地缺少还原该版本发布差异所需的锚点，原因见下方提示；三组清单不再展示实时对比。': 'Released version: the release diff cannot be restored — the anchors needed to reconstruct it are missing locally; see the note below. The three lists no longer show a live comparison.',
   '请先勾选文件或手填至少一个路径': 'Pick a file or type at least one path first',
+  // REQ-20261220-009：清单对比添加入口迁到设置「任务流程」的「清单对比补充文件」分区（页签
+  // 撤除添加入口，说明文字改指向设置分区；分区控件与反馈词条，带插值的整句见 EN_DYNAMIC）
+  '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以在设置 → 任务流程的「清单对比补充文件」里手动补充。': 'Based on main, lists files to ship with this build among added / modified / deleted between dev and main; internal implementation and dev-only tests are excluded. Click a file on the left to see its diff on the right. The three categories are recognized from project config (package.json / Package.swift); you can also add files manually under Settings → Workflow → “Release diff extra files”.',
+  '清单对比补充文件': 'Release diff extra files',
+  '补充清单按项目跨版本沿用，供清单对比与代码检视「配置变更」检查项使用。': 'The manual list is kept across versions for this project; it feeds the manifest diff and the config-change check of the code review.',
+  '正在加载补充清单…': 'Loading the manual list…',
+  '本次没有待归类的变更文件': 'No changed files awaiting categorization this time',
+  '仓库根相对路径，如 docs/guide': 'Repo-root relative path, e.g. docs/guide',
+  '改分类': 'Change category',
+  '还没有补充的文件': 'No manually added files yet',
+  '已添加（跨版本沿用）：在行上改分类或「移出」，清单对比与代码检视随后即按新声明读取。': 'Added (kept across versions): change the category or click Remove on a row, and the manifest diff and code review pick up the new declaration from then on.',
   '路径不能为空': 'Path is empty',
   '至少勾选一个文件或手填一个路径': 'Pick a file or type at least one path',
   '✓ 已添加到清单对比，添加的文件在之后的版本里也会带上': '✓ Added to the manifest diff; these files will be carried into later versions too',
@@ -2531,6 +2572,39 @@ const EN_CLI = {
   '无变更，无需分析': 'No changes; nothing to analyze',
   '清单对比加载中': 'Manifest diff is loading',
   '清单对比读取失败，重试后可用': 'Manifest diff failed to load; available again after retry',
+  // REQ-20261220-004 受保护路径：条目卡片琥珀徽标 / 确认面板受保护块 / 确认合回与退回修改
+  //（两个处置按钮、原因填写区、对照说明与成功态）；带插值的整句（提示条 / 卡片结论行 /
+  // 确认对话框正文）见下方 EN_DYNAMIC。清单损坏提示句里的原因属服务端文案透传不走翻译。
+  '等待确认受保护改动': 'Awaiting protected-change review',
+  '确认合回': 'Merge with confirmation',
+  '退回修改': 'Return for rework',
+  '确认退回': 'Confirm return',
+  '退回原因（必填，写明为什么退回）': 'Return reason (required — state why you are returning it)',
+  '已确认合回': 'Merge confirmed',
+  '受保护改动': 'Protected changes',
+  '普通改动': 'Regular changes',
+  '行数待核对': 'line count pending',
+  '本次改动集整体转人工确认：受保护与普通改动一起等待确认，确认前不写入 dev': 'The whole change set is sent to a human: protected and regular changes wait together, and nothing lands on dev before confirmation',
+  '确认合回：看过受保护差异后，整个改动集按原有流程合回（其余核验照常）': 'Merge with confirmation: after reviewing the protected diffs, the whole change set merges back through the standard flow (all other checks still run)',
+  '退回修改：填写原因后退回开发，工作区现场保留，开发方可修改后重新上报': 'Return for rework: give a reason and send it back to development; the workspace scene is kept so the developer can revise and report again',
+  '确认合回＝看过差异后整个改动集按原有流程合回（其余核验照常）· 退回修改＝填写原因后退回开发，工作区保留，可修改后重新上报 · 保持挂起＝暂不处理，说明留档': 'Merge with confirmation = after reviewing the diffs the whole change set merges back through the standard flow (other checks still run) · Return for rework = give a reason and send it back to development; the workspace is kept for revised re-reporting · Keep suspended = not now; note archived',
+  '退回原因必填：请写明为什么退回（人工看过差异后的处置说明）': 'Return reason is required: state why you are returning it (the reviewer\'s disposition after reading the diff)',
+  // BUG-20261224-001 确认面板提示条（ESLint 配置内置人工确认形态，无清单；清单命中形态带插值见 EN_DYNAMIC）
+  '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行': 'This change touches the ESLint config; a human must review the diff before it can merge back. After confirmation, the pre-merge check runs with the workspace version of the config',
+  // REQ-20261224-004 确认面板提示条（package.json 内置人工确认形态，无清单；两类内置确认同时
+  // 命中时两句各自成行，分别命中下方两个整句词条）
+  '本次改动触及 package.json，需要人工确认后才能合回；确认后合回前验证按工作区版清单执行': 'This change touches package.json; a human must review the diff before it can merge back. After confirmation, the pre-merge check runs with the workspace version of the manifest',
+  // REQ-20261220-004 项目设置「受保护路径」只读分区（清单缺失 / 损坏形态的整句与带插值计数见 EN_DYNAMIC）
+  '受保护路径': 'Protected paths',
+  // REQ-20261221-011 SPEC-06：代码检视弹层与发布清单对比的「受保护」徽标、清单对比
+  // 「只看受保护」筛选开关（静态精确词条；摘要行「受保护 N」计数段沿现有计数口径不翻译）
+  '受保护': 'Protected',
+  '只看受保护': 'Protected only',
+  '清单里的文件被 AI 改动后不自动合回 dev，转人工确认差异；清单文件随仓库 git 管理。': 'Changes by AI to files on the list do not merge back to dev automatically; a human reviews the diff. The list file is managed in the repo git.',
+  '正在读取受保护路径清单…': 'Loading the protected-paths list…',
+  '未配置（仓库根没有 arch/protected-paths.json）：所有上报照常自动合回，不新增任何环节。': 'Not configured (no arch/protected-paths.json at the repo root): every report merges back automatically, with no extra step.',
+  '清单文件：': 'List file: ',
+  ' · paths 为空数组：当前不保护任何路径。': ' · paths is empty: no path is protected right now.',
 };
 
 // BUG-20260925-003：EN_CLI 组装并入 EN——运行时 t() 与反向词典 ZH_EXACT 同用并入后的
@@ -2541,6 +2615,26 @@ Object.assign(EN, EN_CLI);
 
 // ---------- 英文词典（动态：键中 ◇ = 插值占位，编译为 ^…(.+?)…$ 锚定正则） ----------
 const EN_DYNAMIC = {
+  // REQ-20261220-004 受保护路径：带插值的整句——确认面板顶部提示条（清单位置）、受保护 /
+  // 普通改动分组标题（计数）、挂起卡片结论行、退回确认对话框正文与成功反馈、设置分区模式计数
+  //（损坏提示句里的原因属服务端文案透传不翻译；静态控件词条见上方 EN 词典）
+  '本次改动触及受保护路径（清单 ◇），需要人工确认后才能合回': 'This change touches protected paths (list $1); a human must review the diff before it can merge back',
+  '受保护改动（◇）——逐文件核对差异后确认': 'Protected changes ($1) — review each file\'s diff before confirming',
+  '普通改动（◇）——整体一并确认，不拆分合回': 'Regular changes ($1) — confirmed together with the rest; no split merge-back',
+  '受保护改动 ◇ 个 · 普通改动 ◇ 个——整体转人工确认，确认前不写入 dev': '$1 protected change(s) · $2 regular change(s) — the whole set goes to a human; nothing lands on dev before confirmation',
+  '将退回 ◇ 的受保护改动：挂起作废，条目保持开发中，工作区现场保留，开发方可修改后重新上报。退回原因：◇': 'This returns the protected changes of $1: the suspension is voided, the item stays in development and the workspace scene is kept for the developer to revise and report again. Return reason: $2',
+  '✓ ◇ 已退回修改': '✓ $1 returned for rework',
+  '已退回修改：◇：挂起已作废，条目保持开发中，工作区现场保留；开发方可修改后重新上报': 'Returned for rework: $1 — the suspension is voided, the item stays in development and the workspace scene is kept; the developer can revise and report again',
+  '退回失败：◇（可重试）': 'Return failed: $1 (retryable)',
+  ' · 当前生效 ◇ 条模式：': ' · $1 pattern(s) in effect: ',
+  // BUG-20261221-005 发布自动完成跳过条目的「补做完成」结果提示：完成 / 仍跳过计数为数据插值
+  //（面板标题、说明句与按钮的静态词条见上方 EN 词典）
+  '补做完成：完成 ◇ 个，仍跳过 ◇ 个': 'Redo complete: $1 completed, $2 still skipped',
+  // REQ-20261220-009 设置「清单对比补充文件」分区：带插值的加载失败句与添加 / 移出反馈
+  //（静态控件词条见上方 EN 词典；服务端校验错误文案原样透传不翻译）
+  '补充清单加载失败：◇': 'Failed to load the manual list: $1',
+  '已添加 ◇ 个文件': 'Added $1 file(s)',
+  '移出失败：◇': 'Remove failed: $1',
   // REQ-20261216-017 清单对比「复制分析提示词」失败反馈：原因 = 服务端生成错误或浏览器
   // 剪贴板写入错误（原文透传不翻译，同「清理记录已解除：◇」口径）
   '✕ 复制失败：◇': '✕ Copy failed: $1',
@@ -2555,6 +2649,13 @@ const EN_DYNAMIC = {
   // BUG-20261212-012 确认面板挂起原因归类「非常规文件」类：带路径插值的归类结论整句
   //（路径是 Git 原因数据，原样透传不翻译；处理指引的静态整句见上方 EN 词典）
   '工作区存在无法按内容回带的非常规文件（软链接/目录）：◇': 'Workspace contains a non-regular file (symlink/directory) that cannot be carried back by content: $1',
+  // BUG-20261224-007 确认面板挂起原因归类「Swift 收口聚合」类：逐类「分类 N 条」计数插值
+  //（界面按类别拆节点各自命中；五类名称沿用 Swift 验证记录既有口径，零匹配在收口摘要称筛选零匹配）
+  '编译失败 ◇ 条': 'Build failure: $1',
+  '断言失败 ◇ 条': 'Assertion failure: $1',
+  '筛选零匹配 ◇ 条': 'Swift filter zero-match: $1',
+  '部分未执行 ◇ 条': 'Partially executed: $1',
+  '插件能力缺失 ◇ 条': 'Plugin capability missing: $1',
   // BUG-20261129-008：重新复验确认框里带提交号的两行
   // REQ-20261206-001 强制收尾：确认框的身份行、字数、成功提示，与运行记录的人工收尾标注
   '条目：◇ · 运行：◇ · 占用者：◇': 'Item: $1 · Run: $2 · Owner: $3',
@@ -2565,6 +2666,14 @@ const EN_DYNAMIC = {
   '本次验证的提交：◇': 'Commit to verify: $1',
   // BUG-20261211-003 已移出项目统一拒绝：服务端错误插值（项目根路径），toast / 错误条直接展示
   '项目已被移出项目列表：◇，请到「管理项目」重新导入': 'This project has been removed from the project list: $1 — re-import it under "Manage projects"',
+  // REQ-20261221-004 设置「项目目录」分区：带插值的加载失败句、添加弹窗标题（目标分类名
+  // 为数据插值）、添加 / 删除反馈与路径校验错误（具体路径插值；服务端校验错误文案原样透传
+  // 不翻译；静态控件词条见上方 EN 词典）
+  '项目目录加载失败：◇': 'Failed to load project directories: $1',
+  '往「◇」添加': 'Add to "$1"',
+  '已添加 ◇ 项': 'Added $1 entr(y/ies)',
+  '已删除 ◇': 'Removed $1',
+  '只能填仓库根相对路径（不要用绝对路径或带 .. 的路径）：◇': 'Only repo-root relative paths are accepted (no absolute paths or ".." segments): $1',
   // BUG-20261204-004：解除清理记录后卡片标注 / 提示条原因里的动态拼接句（解除原因原样透传）
   '清理记录已解除：◇': 'Pending cleanup released: $1',
   // BUG-20261212-001：详情抽屉停放提示条带原因的整句（交回原因等用户数据原样透传不翻译）
@@ -2781,15 +2890,9 @@ const EN_DYNAMIC = {
   // REQ-20260914-002 分支浏览提交记录搜索：无匹配空态 / 搜索态末页反馈（动态拼接）；
   // REQ-20260921-002：命中计数升级双模式（highlight 命中处数 / filter 匹配数 + 保留集与全量数），
   // 旧键「共 ◇ 条匹配（关键词：◇）」随计数行升级清理
-  '没有匹配的提交（关键词：◇）': 'No matching commits (keyword: $1)',
-  '已到末尾 · 共 ◇ 条匹配': 'End of results · $1 matches in total',
-  '高亮 ◇ 处匹配（message / 分支名 / tag）': '$1 matches highlighted (message / branch / tag)',
-  '匹配 ◇ 条 · 保留 ◇/◇ 条（含祖先，泳道连通）': '$1 matched · $2/$3 kept (with ancestors, lanes connected)',
   // REQ-20260920-001 分支浏览历史拓扑图：合并标签（动态拼接；REQ-20260921-002 树化后
   // 详情区沿用；旧键「◇ 个父提交未显示（虚线延续）」随虚线语义清理）
-  '合并 · ◇ 父提交': 'Merge · $1 parent commits',
   // BUG-20260920-002 分支浏览双支并集：并集视图提示（真实分支名插值，master 回退仓库如实显示）
-  '并集视图：同时显示 ◇ 与 ◇ 的提交（含未合并提交）': 'Union view: commits from both $1 and $2 (unmerged commits included)',
   // REQ-20260915-003 构建模块关联条目联合列表：搜索计数 / 页码 / 无匹配空态（动态拼接）
   '匹配 ◇ / 共 ◇ 条': '$1 of $2 matched',
   '第 ◇ / ◇ 页': 'Page $1 of $2',
@@ -2995,16 +3098,20 @@ const EN_DYNAMIC = {
   // REQ-20261210-005 npm 两步验证：EOTP 面板错误原文前缀与网页验证失败 / 超时 / 取消反馈（动态拼接，
   // 插值槽内是 npm 原文，保持不译）
   'npm 发布需要两步验证：◇': 'npm release requires two-factor authentication: $1',
-  '网页验证未完成：◇': 'Web verification did not complete: $1',
+  // BUG-20261220-005 EXPECT-04：链接已交出但未在有效期内完成验证的失败兜底句（npm 原文降为尾部
+  // 详情，插值槽内原样透传）；「网页验证未完成：◇」旧模板随旧文案退役删除
+  '网页验证未完成：验证链接未在有效期内完成验证。可重试网页验证或改用验证码方式（npm 详情：◇）': 'Web verification did not complete: the verification link was not used to finish verification within its validity period. Retry web verification or use the code method instead (npm detail: $1)',
   '网页验证未完成：◇。该账号可能仅支持验证器验证码，请改用验证码方式': 'Web verification did not complete: $1. This account may only support authenticator codes — use the code method instead',
+  // BUG-20261220-005 EXPECT-03：等待面板的已等待时长（◇ = 秒数，按服务端发起时间连续计算）
+  '已等待 ◇ 秒': 'Waited $1 s',
   // BUG-20261215-010：script 自身启动失败（npm 未被启动）的明确提示——插值槽内是 script 的报错行，保持不译
   '无法启动终端包装命令 script：◇。请在终端执行 npm publish 完成验证，或在下方输入验证器验证码': 'Cannot start the terminal wrapper command script: $1. Run npm publish in a terminal to complete verification, or enter an authenticator code below',
   '验证等待超时：可重试网页验证或改用验证码方式': 'Verification wait timed out: retry web verification or use the code method instead',
   '网页验证已取消': 'Web verification canceled',
   'npm 发布结果待核对：仓库查询失败（◇）；请稍后再次查询，确认前不会重复提交': 'npm release result pending verification: registry query failed ($1); query again later — nothing is re-submitted before confirmation',
-  // BUG-20261218-019 npm 补传的进行中反馈拼接句（◇ = 服务端消息或 HTTP 状态）
-  '补传未完成：◇': 'Re-upload not completed: $1',
-  '补传失败（◇）': 'Re-upload failed ($1)',
+  // BUG-20261221-003 等待人工上传运行的查询失败如实提示（◇ = npm 报错摘要，保持不译）；
+  // 旧补传进行中反馈拼接句随补传入口下线一并清理。
+  '查询失败：仓库查询失败（◇）；请稍后再次查询': 'Query failed: the registry query failed ($1); try again later',
   '失败阶段：◇': 'Failed stage: $1',
   '失败阶段：◇：◇': 'Failed stage: $1: $2',
   // REQ-20261213-004 发布检查新检查项「依赖版本是否存在」的明细拼接句：确认计数 / 未校验清单 /
@@ -3026,10 +3133,6 @@ const EN_DYNAMIC = {
   '续接提示词（条目 ◇ · 沿用原认领身份 ◇）：在原项目会话粘贴发送，先确认旧子代理已停止': 'Continue prompt (item $1 · original owner $2): paste and send it in an Agent session of the original project; confirm the old subagent has stopped first',
   // BUG-20260914-017：分支同步 toast 拼接句（成功 / 部分失败 × 有无 main 跳过注记四种形态；
   // main 注记按服务端 skipped 数据拼接，本地无 main 时不带注记维持原口径）
-  '✓ 已同步远端：fetch 完成，已推送 ◇ → ◇；main 已跳过，请通过发布流程推送': '✓ Remote synced: fetch done, pushed $1 → $2; main skipped — push it through the release process',
-  '✓ 已同步远端：fetch 完成，已推送 ◇ → ◇': '✓ Remote synced: fetch done, pushed $1 → $2',
-  '✕ 同步完成但部分推送失败：◇（◇）；main 已跳过，请通过发布流程推送': '✕ Sync finished with push failures: $1 ($2); main skipped — push it through the release process',
-  '✕ 同步完成但部分推送失败：◇（◇）': '✕ Sync finished with push failures: $1 ($2)',
   // REQ-20260911-009 Git 工作流：状态/失败就近反馈（动态拼接）
   'Git 状态加载失败：◇': 'Failed to load Git status: $1',
   // REQ-20260920-002 失败提示改切换导向口径：真实原因 + 可重试 + 不丢弃工作区修改
@@ -3086,6 +3189,12 @@ const EN_DYNAMIC = {
   '已从问题文件加载 ◇ 项答复，保存草稿或确认并继续后生效': 'Loaded $1 answer(s) from the answer file — save draft or confirm & continue to apply',
   // REQ-20261207-003 人工决策面板加载答案成功反馈（加载项数动态拼接；保存决策后才生效）
   '已从问题文件加载 ◇ 项答复，保存决策后生效': 'Loaded $1 answer(s) from the answer file — they take effect after saving the decision',
+  // BUG-20261222-009 加载答案超长即时提示（题号 / 实际字数 / 上限为数据插值；多题在面板反馈区
+  // 逐行呈现，i18n 层逐行整句命中）：决策面板带栏名（答复 / 补充说明两档），分析确认面板按
+  // 最终值判定不带栏名（◇ ◇ 相邻两插值）
+  '◇ 答复 ◇ 字，超过上限 ◇ 字': '$1 answer $2 characters, over the limit of $3',
+  '◇ 补充说明 ◇ 字，超过上限 ◇ 字': '$1 note $2 characters, over the limit of $3',
+  '◇ ◇ 字，超过上限 ◇ 字': '$1: $2 characters, over the limit of $3',
   // BUG-20260920-003 分析确认续跑提示词卡（元信息 / 获取失败动态拼接）
   '条目 ◇ · 项目 ◇': 'Item $1 · project $2',
   '续跑提示词获取失败：◇。已确认与排队结果保留（不会重复确认），可点「重新获取」。': 'Failed to fetch the continuation prompt: $1. The confirmation and queue placement are kept (no duplicate confirmation); click "Fetch again" to retry.',

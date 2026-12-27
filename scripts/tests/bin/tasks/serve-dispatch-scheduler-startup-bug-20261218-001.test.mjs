@@ -23,6 +23,7 @@ import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // node 命令集显式安装（导入不登记）：serve 经 lite 进程内 spawn 链以 node 运行源码入口。
 t_installNodeCommands();
@@ -30,7 +31,7 @@ t_installNodeCommands();
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根
 
 // 文件级 mock 世界：真实仓库与 litenvi 库走真实盘（纯内存 ESM 不可执行），业务数据全落内存卷。
-liteFs.t_mock({ exclude: [f_REPO, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')))] });
+liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
 liteHttp.t_mock();
 liteServer.t_mock();
 liteChildProcess.t_mock();
@@ -108,9 +109,18 @@ function f_readRun(root, runId) {
   return JSON.parse(liteFs.readFileSync(path.join(root, 'agent-team-board', 'runtime', 'dispatch', 'runs', runId, 'run.json'), 'utf8'));
 }
 
+// REQ-20261222-006 单实例闸门装配：每次 serve 启动生成独立的实例登记路径（ATB_SERVER_REGISTRY，
+// 规格「检测方式」的测试覆盖项）——文件级 mock 世界里多次真启动互不串写登记，闸门各自看到
+// 「没有实例」，既有场景与断言保持原意图。
+let f_serverRegistrySeq = 0;
+function f_nextServerRegistry() {
+  f_serverRegistrySeq += 1;
+  return `/mock/atb-bug-20261218-001/server-instance/server-${f_serverRegistrySeq}.json`;
+}
+
 // 私有：源码启动（beta 形态）——宿主终端直接以 node 运行真实源码入口，等 serve 自行退出后返回结果。
 async function f_serve(projectRoot, registryFile, port) {
-  const agent = i_createMockAgent({ projectRoot, env: { ATB_REGISTRY: registryFile, ATB_PORT: String(port) } });
+  const agent = i_createMockAgent({ projectRoot, env: { ATB_REGISTRY: registryFile, ATB_PORT: String(port), ATB_SERVER_REGISTRY: f_nextServerRegistry() } });
   const outcome = await agent.bash(`node '${f_REPO}scripts/atb.mjs' serve`);
   if (outcome.blocked) return { exitCode: null, stdout: '', stderr: `钩子拦截：${outcome.reason}` };
   return outcome.result;

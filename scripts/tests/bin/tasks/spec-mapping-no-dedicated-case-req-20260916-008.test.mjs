@@ -19,6 +19,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：两个假世界的内存卷根（真盘临时目录只借路径，数据全部落卷，结束时清理）。
 const f_TEMP_R = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-no-dedicated-refine-')));
@@ -26,15 +27,14 @@ const f_TEMP_D = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-no-d
 const f_ROOT_R = path.join(f_TEMP_R, 'project');
 const f_ROOT_D = path.join(f_TEMP_D, 'project');
 // Node 的真实依赖解析同时服务内存项目和与其同级的条目工作区。
-fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP_R, 'node_modules'), 'dir');
-fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP_D, 'node_modules'), 'dir');
+fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP_R, 'node_modules'), 'dir');
+fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP_D, 'node_modules'), 'dir');
 after(() => {
   fs.t_unmock();
   fs.rmSync(f_TEMP_R, { recursive: true, force: true });
   fs.rmSync(f_TEMP_D, { recursive: true, force: true });
 });
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_FILE = 'scripts/tests/bin/tasks/sample-req-20260916-008.test.mjs';
 // 样本用例目录：title 为用例名，name 为回调方法名。
 const f_CASE = { title: '规格映射样例红灯', name: 'testSpecMappingSample', scene: '登记进入规格映射核验的样本测试' };
@@ -61,6 +61,8 @@ import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
 // 私有：样本用例正文——回调具名，经真实 CLI 帮助命令取得退出码后断言。
 function f_sampleCase({ title, name, scene }) {
   return `/** 场景：${scene}
+ * 输入：经宿主终端执行 atb 帮助命令（node atb.mjs --help）。
+ * 预期：帮助命令的退出码等于用例期望（1）。
  * 单号：REQ-20260916-008。
  */
 test('${title}', async function ${name}(t) {
@@ -167,7 +169,7 @@ function f_boundaryCommandR(call) {
 // 私有：装配开发上报世界（claim → report / report --dry-run / loop 领取后的 run receipt）。
 // readme / cases 为条目文档原文，缺省是三项规格全绿的形态。
 function f_worldD(t, { readme = f_readmeOf(f_SPECS), cases = f_casesAllGreen() } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -207,7 +209,7 @@ function f_worldD(t, { readme = f_readmeOf(f_SPECS), cases = f_casesAllGreen() }
 // 私有：装配分析回执世界（refine next → 写文档 → refine done），带工作区口径。
 function f_worldR(t, { id = f_ID_R, type = 'requirement', readme = f_readmeOf([f_SPECS[0]]), cases = '# 测试用例 — 规格样例\n\n## 具体用例\n\n### EXPECT 样本\n\n#### SC 样本用例\n\n样本说明。\n\n' } = {}) {
   const docDir = type === 'bug' ? `${f_BOARD_R}/data/bugs/${id}` : f_DOC_R;
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

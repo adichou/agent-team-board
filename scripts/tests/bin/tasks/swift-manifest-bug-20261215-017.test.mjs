@@ -4,7 +4,8 @@
 // 的 .product(name: "Yams")，目标名被解析成 Yams，swift test --filter Yams.方法 在真实工具链上零匹配。
 // 覆盖面：refine done 分析核验路径下多行声明（含嵌套 .product）目标名取声明名（SC-01）；合回路径
 //（report 合回前验证与 loop mergeback 合回后复验）同一口径（SC-02）；省略 name: 标签解析不出名字时
-// 不猜、过滤实参退化为仅方法名，不返回依赖名（SC-03）；护栏：单行声明含嵌套 .product 时仍取声明名
+// 不猜、过滤实参退化为省略 target 的「类型/方法」形态，不返回依赖名（SC-03，BUG-20261225-011
+// 修订退化形态）；护栏：单行声明含嵌套 .product 时仍取声明名
 //（不登记，修复不得破坏单行形态）。
 // 业务真实执行：模拟 Agent 经宿主终端工具完整执行 atb.mjs（refine next/done、loop next/claim/report/
 // receipt/mergeback）；看板数据与项目文件落 lite 内存卷，Git 用真 Git（lite-cmd-git）；swift 在外部命令
@@ -23,17 +24,13 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-// 工作区运行形态下本仓内没有 node_modules：依赖按仓库布局（worktree.mjs SPEC-01，BUG-20261212-011）
-// 由工作区存放根的共享链接提供、沿父目录逐级向上解析。litenvi-node 的模拟 npm 安装做依赖准备检查时
-// 也沿同一父目录链查找，但检查路径须落在真实盘（排除清单）才能命中链接目标——因此工作区形态要把
-// 存放根一并列入排除；主仓形态自带 node_modules，检查第一步即命中，无需排除。判定在 t_mock 前执行，
-// fs 仍为真实直通。
-const f_FS_LIB = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
-const f_EXCLUDES = fs.existsSync(path.join(f_REPOSITORY, 'node_modules'))
-  ? [f_REPOSITORY, f_FS_LIB]
-  : [f_REPOSITORY, path.dirname(f_REPOSITORY), f_FS_LIB];
+// 世界排除清单换用共享装配助手（BUG-20261222-008）：源码根、litenvi 根与依赖所在的 node_modules
+// （工作区布局为存放根链接，BUG-20261212-011）由助手统一推导，替代此前按布局分支的手写清单——
+// 原清单把整个存放根目录透传，超出依赖检查实际遍历的 node_modules 子树；助手只放行依赖那一份，
+// 收窄透传范围的同时保持依赖检查通过。
 const f_ID = 'REQ-20261215-002';
 const f_TARGET = 'ATBSwiftLintTests';
 const f_METHOD = 'tupleInjectionRequiresRevocation';
@@ -186,7 +183,7 @@ async function f_refineWorld(t, { packageSwift, seedFiles, refs, filter }) {
   // 与其条目工作区。链接必须在 t_mock 前经 lite-fs 的真实直通创建。
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-swift-manifest-')));
   const f_ROOT = path.join(f_TEMP, 'project');
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   const f_DOC = `${f_BOARD}/data/requirements/${f_ID}`;
   t.after(() => {
@@ -197,7 +194,7 @@ async function f_refineWorld(t, { packageSwift, seedFiles, refs, filter }) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: f_EXCLUDES });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -254,7 +251,7 @@ function f_loopWorld(t, { packageSwift, seedFiles, filterMethods = [f_METHOD] })
     fs.t_unmock();
     fs.rmSync(f_ROOT, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: f_EXCLUDES });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -316,6 +313,7 @@ async function f_reportCycle(agent, owner, docs = []) {
  * 不取依赖里的嵌套实参名（BUG-20261215-017 现实现取到 Yams，--filter Yams.方法 真实工具链零匹配）。
  * 输入：【文件】f_MANIFEST_MULTILINE 的 Package.swift、登记文件 Tests/Plugin/Rules/ 下含方法
  * tupleInjectionRequiresRevocation；【命令】swift 装配为红灯；refine next 写文档后 refine done。
+ * 预期：SC-01 多行声明的目标名取自己的 name 不取依赖 product 名（下列各项逐条成立）。
  * 预期 1（基线）：refine done 核验流程成功且 Swift 用例真实经 swift test --filter 发起；
  * 预期 2：过滤实参恰为「ATBSwiftLintTests.方法」字面量，不携带依赖 product 名 Yams。
  * 单号：BUG-20261215-017（EXPECT-01）。
@@ -333,8 +331,9 @@ test('SC-01 多行声明的目标名取自己的 name 不取依赖 product 名',
   assert.equal(result.code, 0, `装配基线：refine done 应成功，实际 ${String(result.err || result.out).slice(0, 300)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
   assert.ok(filterArgs.length >= 1, `登记的 Swift 用例应经 swift test --filter 执行，实际账本 ${JSON.stringify(swiftCalls)}`);
-  // 预期 2：过滤实参恰为声明目标名 ATBSwiftLintTests.方法，不携带依赖 product 名 Yams
-  assert.ok(filterArgs.some((arg) => arg === `${f_TARGET}.${f_METHOD}`), `过滤实参应恰为 ${f_TARGET}.${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 2：过滤实参恰为声明目标名 + suite 链（登记方法在 struct 内，真实 ID 为
+  // 目标.suite/方法()，BUG-20261221-011 起带链），不携带依赖 product 名 Yams
+  assert.ok(filterArgs.some((arg) => arg === `${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}`), `过滤实参应恰为 ${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
   assert.ok(!filterArgs.some((arg) => arg.startsWith('Yams.')), `过滤实参不得携带依赖 product 名 Yams.方法，实际 ${JSON.stringify(filterArgs)}`);
 });
 
@@ -344,6 +343,7 @@ test('SC-01 多行声明的目标名取自己的 name 不取依赖 product 名',
  * 声明名，不取依赖 product 名（BUG-20261215-017 同一根因的合回消费点）。
  * 输入：【文件】f_MANIFEST_MULTILINE 的 Package.swift、同一 target 下两个登记文件各含一个登记
  * 方法；【命令】swift 装配为通过（✔ + 退出码 0）；loop next → claim → report → receipt → mergeback。
+ * 预期：SC-02 合回路径目标名同样取声明名（下列各项逐条成立）。
  * 预期 1（基线）：合回前验证与合回后复验通过、条目正常合回；预期 2：两个登记方法的过滤实参均恰为
  * 「ATBSwiftLintTests.方法」字面量，不携带 Yams。
  * 单号：BUG-20261215-017（EXPECT-02）。
@@ -367,24 +367,28 @@ test('SC-02 合回路径目标名同样取声明名', async function testMergeba
   assert.equal(merge.failed, 0, `装配基线：合回应成功，实际失败原因 ${JSON.stringify(merge.results)}`);
   assert.equal(merge.merged, 1, `条目应合回 1 条，实际 ${JSON.stringify(merge.results)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
-  // 预期 2：两个登记方法的过滤实参均恰为声明目标名（合回前后两阶段），不携带依赖 product 名
-  assert.ok(filterArgs.some((arg) => arg === `${f_TARGET}.${f_METHOD}`), `合回路径过滤实参应含 ${f_TARGET}.${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
-  assert.ok(filterArgs.some((arg) => arg === `${f_TARGET}.testConfigLoads`), `合回路径过滤实参应含 ${f_TARGET}.testConfigLoads，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 2：两个登记方法的过滤实参均恰为声明目标名 + suite 链（合回前后两阶段，BUG-20261221-011
+  // 起带链），不携带依赖 product 名
+  assert.ok(filterArgs.some((arg) => arg === `${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}`), `合回路径过滤实参应含 ${f_TARGET}.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
+  assert.ok(filterArgs.some((arg) => arg === `${f_TARGET}.ATBLintestTests/testConfigLoads`), `合回路径过滤实参应含 ${f_TARGET}.ATBLintestTests/testConfigLoads，实际 ${JSON.stringify(filterArgs)}`);
   assert.ok(!filterArgs.some((arg) => arg.startsWith('Yams.')), `合回路径过滤实参不得携带依赖 product 名 Yams.方法，实际 ${JSON.stringify(filterArgs)}`);
 });
 
 /**
  * 场景：SC-03 声明省略 name: 标签（首实参标签省略的合法 Swift 写法）时目标名解析不出：按
  * 「推导不出目标」既有口径退化——登记文件直接位于 Tests/ 根、无任务设置声明，缺省约定也推导
- * 不出，过滤实参退化为仅方法名；不得把依赖里的 .product(name: "Yams") 当成 target 名
+ * 不出，过滤实参退化为省略 target 的「类型/方法」形态（BUG-20261225-011 修订：方法在 struct
+ * SampleTests 内，实参为 SampleTests/tupleInjectionRequiresRevocation，保留包裹类型链，插件按
+ * 「省略 target 写法为首段 suite」解析）；不得把依赖里的 .product(name: "Yams") 当成 target 名
  *（BUG-20261215-017 现实现返回 Yams）。
  * 输入：【文件】f_MANIFEST_NO_NAME_LABEL 的 Package.swift、登记文件 Tests/SampleTests.swift
  * 含方法 tupleInjectionRequiresRevocation；【命令】swift 装配为红灯；refine done。
- * 预期 1（基线）：refine done 核验流程成功；预期 2：过滤实参恰为仅方法名（无目标名前缀），
- * 不携带 Yams。
+ * 预期：SC-03 解析不出名字时退化为省略 target 的「类型/方法」形态且不返回依赖名（下列各项逐条成立）。
+ * 预期 1（基线）：refine done 核验流程成功；预期 2：过滤实参恰为 SampleTests/方法（省略 target、
+ * 保留类型链，无目标名前缀），不携带 Yams。
  * 单号：BUG-20261215-017（EXPECT-03）。
  */
-test('SC-03 解析不出名字时退化为仅方法名不返回依赖名', async function testFilterDegradesToMethodNameOnly(t) {
+test('SC-03 解析不出名字时退化为省略target的类型方法形态不返回依赖名', async function testFilterDegradesToMethodNameOnly(t) {
   // 输入：省略 name: 标签的多行声明；登记文件直接位于 Tests/ 根（缺省约定推导不出目标）
   const testFile = 'Tests/SampleTests.swift';
   const { agent, run, swiftCalls } = await f_refineWorld(t, {
@@ -398,8 +402,9 @@ test('SC-03 解析不出名字时退化为仅方法名不返回依赖名', async
   assert.equal(result.code, 0, `装配基线：refine done 应成功，实际 ${String(result.err || result.out).slice(0, 300)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
   assert.ok(filterArgs.length >= 1, `登记的 Swift 用例应经 swift test --filter 执行，实际账本 ${JSON.stringify(swiftCalls)}`);
-  // 预期 2：解析不出目标名时过滤实参退化为仅方法名，不携带依赖 product 名 Yams
-  assert.ok(filterArgs.some((arg) => arg === f_METHOD), `解析不出目标时过滤实参应退化为仅方法名 ${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 2：解析不出目标名时过滤实参退化为省略 target 的「类型/方法」形态（保留包裹类型链），
+  // 不携带依赖 product 名 Yams（BUG-20261225-011 修订：仅方法名旧形态升级为类型/方法）
+  assert.ok(filterArgs.some((arg) => arg === `SampleTests/${f_METHOD}`), `解析不出目标时过滤实参应退化为省略 target 的类型/方法形态 SampleTests/${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
   assert.ok(!filterArgs.some((arg) => arg.includes('Yams')), `解析不出目标时不得返回依赖 product 名 Yams，实际 ${JSON.stringify(filterArgs)}`);
 });
 
@@ -410,8 +415,10 @@ test('SC-03 解析不出名字时退化为仅方法名不返回依赖名', async
  * 维持取声明名，修复不得破坏单行形态（该用例修复前后都应为绿灯，不作为红灯登记）。
  * 输入：【文件】f_MANIFEST_ONELINE_PRODUCT 的 Package.swift、登记文件 Tests/Plugin/Rules/ 下含
  * 方法 tupleInjectionRequiresRevocation；【命令】swift 装配为红灯；refine done。
+ * 预期：护栏 单行声明含嵌套 product 时仍取声明名（下列各项逐条成立）。
  * 预期 1（基线）：refine done 成功且 swift test --filter 真实发起；预期 2：过滤实参恰为
- * 「AlphaTests.方法」字面量，不携带 Yams。
+ * 「AlphaTests.套件名/方法」带链字面量，不携带 Yams（BUG-20261221-011 修订：样例方法声明在
+ * struct 内，实参按包裹类型链构造，「目标.方法」旧形态对 suite 用例零匹配）。
  * 单号：BUG-20261215-017（EXPECT-01 护栏）。
  */
 test('护栏 单行声明含嵌套 product 时仍取声明名', async function testOneLineWithProductKeepsDeclaredName(t) {
@@ -427,7 +434,7 @@ test('护栏 单行声明含嵌套 product 时仍取声明名', async function t
   assert.equal(result.code, 0, `装配基线：refine done 应成功，实际 ${String(result.err || result.out).slice(0, 300)}`);
   const filterArgs = f_filterArgsOf(swiftCalls);
   assert.ok(filterArgs.length >= 1, `登记的 Swift 用例应经 swift test --filter 执行，实际账本 ${JSON.stringify(swiftCalls)}`);
-  // 预期 2：单行形态维持声明名，不携带依赖 product 名
-  assert.ok(filterArgs.some((arg) => arg === `AlphaTests.${f_METHOD}`), `单行声明过滤实参应恰为 AlphaTests.${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
+  // 预期 2：单行形态维持声明名，实参按包裹类型链带套件名（BUG-20261221-011 修订），不携带依赖 product 名
+  assert.ok(filterArgs.some((arg) => arg === `AlphaTests.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}`), `单行声明过滤实参应恰为 AlphaTests.ATBLintestNoLitenviCleanupInTestTests/${f_METHOD}，实际 ${JSON.stringify(filterArgs)}`);
   assert.ok(!filterArgs.some((arg) => arg.startsWith('Yams.')), `单行声明过滤实参不得携带依赖 product 名 Yams.方法，实际 ${JSON.stringify(filterArgs)}`);
 });

@@ -2,10 +2,10 @@
 // 接入指南与分发守护。
 // 覆盖面：栈目录 scripts/lib/stack-support/ 全部实际文件与技术栈文档随分发包交付（SPEC-04 / SPEC-06）；
 // 接入指南按静态路由结构组织——先讲新增一门语言 / 栈文件类型要新增哪些文件（加栈目录文件 + lang-router.mjs
-// 加一行静态导入并在 i_stackOf 的 switch 加一个 case，新语言再在 scripts/atb.mjs 的启动门禁语言清单
-// f_STACK_ROUTE_LANGUAGES 追加，新栈文件类型登记必选方法表；契约导出统一 i_ 前缀、栈对象方法名保持裸名），
-// 再讲三层接入（SPEC-01）；指南写明栈文件契约必读规则（SPEC-05）；栈目录语言清单与 refine / dev 两份
-// 技术栈技能文档互相核对（SPEC-03）。
+// 加一行静态导入并在 i_stackOf 的 switch 加一个 case，新语言或新栈文件类型在 arch/ 清单里登记
+// （REQ-20261221-005 SPEC-04 修订，原门禁语言清单 / 必选方法表两步随启动门禁删除）；
+// 契约导出统一 i_ 前缀、栈对象方法名保持裸名），再讲三层接入（SPEC-01）；指南写明栈文件契约必读规则
+// （SPEC-05）；栈目录语言清单与 refine / dev 两份技术栈技能文档互相核对（SPEC-03）。
 // 分区依据：沿 stack-support-doc-req-20261216-002 的先例放 bin 分区——references 文档不在 config
 // 分区登记范围（约定守护名只登记 skills/<name>/SKILL.md）；经模拟 npm pack 生成的真实分发包读取
 // 交付原文断言。环境边界走 litenvi-node 的 lite 门面；不修改任何业务文件；不直接引用生产 i_ 导出，
@@ -13,6 +13,9 @@
 // 红绿基线（REQ-20261218-010 分析第 2 轮，静态路由口径）：SC-02 / SC-03 为本单红灯（指南仍为旧结构）；
 // SC-01 / SC-04 已随 002 / 005 / 011 合回转绿，作护栏沿用领取时登记——核对清单从实际栈目录推导，
 // 上游新栈文件（package-info、code-parser、release-info 等接入条目）合回登记进路由后自动纳入守护。
+// REQ-20261221-005 分析轮修订（SPEC-04）：SC-02 / SC-03 里与启动门禁有关的断言改为 arch 清单登记
+// 与「由 lint 在开发期检查」口径（启动门禁随该单删除，指南不再引用门禁两张表），修订后为本单红灯，
+// 随 REQ-20261221-005 合回转绿；其余断言与 SC-01 / SC-04 不受影响、原样保留。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -115,8 +118,9 @@ test('SC-01 分发包包含栈目录全部文件与技术栈文档', function te
  * 预期：指南点名 scripts/lib/stack-support/ 栈目录与静态路由器 lang-router.mjs，写明 js / ts / swift
  * 三个语言目录与四类栈文件类型名（package-info.mjs、code-parser.mjs、lintest-info.mjs、
  * release-info.mjs，文件类型名可检索；是否已合入由 SC-01 按实际目录守护）；写明新增方式——加栈目录
- * 文件 + 在 lang-router.mjs 加一行静态导入并在 i_stackOf 的 switch 加一个 case + 新语言在
- * scripts/atb.mjs 的 f_STACK_ROUTE_LANGUAGES 清单追加，契约导出统一 i_ 前缀、栈对象方法名保持裸名；
+ * 文件 + 在 lang-router.mjs 加一行静态导入并在 i_stackOf 的 switch 加一个 case + 新语言或新栈文件
+ * 类型「在 arch/ 清单里登记」（REQ-20261221-005 SPEC-04：启动门禁删除，原「启动门禁语言清单追加、
+ * 必选方法表登记」两步退役），契约导出统一 i_ 前缀、栈对象方法名保持裸名；
  * 正文以「新增哪些文件」开篇组织；原有「按模块逐处修改」清单保留为历史参考，不整段删除。
  * 单号：REQ-20261218-010。
  */
@@ -137,11 +141,12 @@ test('SC-02 指南按新结构先讲栈目录要新增哪些文件', function te
     assert.match(doc, new RegExp(`\\b${file.replace('.', '\\.')}\\b`), `指南应写明栈文件类型 ${file}`);
   }
   // 预期 3：新增方式按静态路由口径可检索——加栈目录文件 + 路由加一行静态导入并在 switch 加一个 case，
-  // 新语言在启动门禁语言清单追加；契约导出统一 i_ 前缀、栈对象方法名保持裸名（登记时指南为旧结构，
-  // 这些提法均无，红灯）。
+  // 新语言或新栈文件类型在 arch/ 清单里登记（REQ-20261221-005 SPEC-04 修订：启动门禁语言清单随门禁
+  // 删除，原 f_STACK_ROUTE_LANGUAGES 断言退役）；契约导出统一 i_ 前缀、栈对象方法名保持裸名。
   assert.match(doc, /静态导入/, '指南应写明在 lang-router.mjs 为该语言或文件类型加一行静态导入');
   assert.match(doc, /一个 case/, '指南应写明在 i_stackOf 的 switch 加一个 case');
-  assert.match(doc, /f_STACK_ROUTE_LANGUAGES/, '指南应写明新语言在 scripts/atb.mjs 的 f_STACK_ROUTE_LANGUAGES 清单追加');
+  assert.match(doc, /arch\//, '指南应写明在 arch/ 清单里登记（REQ-20261221-005 后架构检查由 lint 承担）');
+  assert.match(doc, /清单里登记/, '指南应写明新增语言或分组的 arch 清单登记步骤');
   assert.match(doc, /i_ 前缀/, '指南应写明契约文件的模块导出统一 i_ 前缀');
   assert.match(doc, /裸名/, '指南应写明栈对象上的方法名保持裸名');
   // 预期 4：正文以「新增哪些文件、每个文件必须提供什么」开篇组织（新结构）。
@@ -153,10 +158,11 @@ test('SC-02 指南按新结构先讲栈目录要新增哪些文件', function te
 /** 场景：SC-03 指南写明栈文件契约必读规则（SPEC-05）。
  * 输入：【文件】skills/references/stack-support.md 全文（仓库工作区原文）。
  * 预期：五条必读规则各自可检索，全部按静态路由口径表述——①接口版本号（栈文件 version 常量，
- * 启动门禁核对为 1）；②启动门禁静态核对（命令入口按静态路由表核对 version 与必选方法，不合规即
- * 命令中止；坏目录不可注入，改坏契约文件 lint 或任一命令入口立即失败）；③契约测试（经路由返回的
- * 栈对象、命令行或接口入口断言，测试不直接引用生产 i_ 导出）；④可选与必选方法的区别（lintest-info
- * 六个必选方法，lint 为可选方法）；⑤「不支持要明示」（未登记语言返回空，调用方按未识别处理、不抛错）。
+ * 当前必须是 1）；②契约核对由 lint 在开发期检查（REQ-20261221-005 SPEC-04 修订：启动门禁删除，
+ * arch/ 清单是契约与必选信息的事实源；坏目录进不了 dev，改坏契约文件 npm run lint 立即失败）；
+ * ③契约测试（经路由返回的栈对象、命令行或接口入口断言，测试不直接引用生产 i_ 导出）；④可选与
+ * 必选方法的区别（lintest-info 六个必选方法，lint 为可选方法）；⑤「不支持要明示」（未登记语言
+ * 返回空，调用方按未识别处理、不抛错）。
  * 单号：REQ-20261218-010。
  */
 test('SC-03 指南写明栈文件契约必读规则', function testGuideMandatoryRules(t) {
@@ -167,9 +173,10 @@ test('SC-03 指南写明栈文件契约必读规则', function testGuideMandator
 
   // 预期 ①：接口版本号约定（登记时全文均无这些提法，红灯）。
   assert.match(doc, /接口版本号/, '指南应写明栈文件的接口版本号约定');
-  // 预期 ②：启动门禁按静态路由表核对（取代动态加载口径的「加载校验」——加载器与登记表已删除）。
-  assert.match(doc, /启动门禁/, '指南应写明命令入口的启动门禁');
-  assert.match(doc, /静态核对|静态路由表/, '指南应写明启动门禁按静态路由表核对');
+  // 预期 ②：契约核对由 lint 在开发期检查（REQ-20261221-005 SPEC-04 修订：启动门禁描述退役，
+  // arch/ 清单成为事实源；当前指南仍为门禁口径，缺失即红灯）。
+  assert.match(doc, /由 lint 在开发期检查/, '指南应写明契约核对由 lint 在开发期检查');
+  assert.match(doc, /arch\//, '指南应写明 arch/ 清单是契约与必选信息的事实源');
   // 预期 ③：契约测试要求——断言入口与 i_ 导出边界。
   assert.match(doc, /契约测试/, '指南应写明栈文件的契约测试要求');
   assert.match(doc, /(不直接引用|不得直接引用)[^。\n]{0,20}i_ 导出/, '指南应写明契约测试不直接引用生产 i_ 导出');

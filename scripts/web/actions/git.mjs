@@ -44,11 +44,14 @@ async function f_switchDevBranch(components) {
 // （列表签名内部剪枝），详情打开时同步详情提交状态字段。
 // components 契约：state.commitStatus（map / sig / loading / error）/ state.drawer +
 // renderBoard() 渲染回调 + renderDrawer?() 详情同步回调。
-async function f_refreshCommitStatusData(components) {
+// BUG-20261220-019：opts.background 标记主轮询链的后台取数（请求带 poll=1 查询参数）——
+// 服务端据此对失效重建限频（连续失效不逐拍全量重扫）；用户主动刷新（切档立即拉取 /
+// 重试 / 详情展开）不带标记，失效即时重建。
+async function f_refreshCommitStatusData(components, opts = {}) {
   const cs = components.state.commitStatus;
   cs.loading = true;
   try {
-    const r = await i_fetchApi('/api/commit/item-status', {}, components.state.project);
+    const r = await i_fetchApi(opts.background ? '/api/commit/item-status?poll=1' : '/api/commit/item-status', {}, components.state.project);
     cs.loading = false;
     cs.error = null;
     cs.map = r.statuses || {};

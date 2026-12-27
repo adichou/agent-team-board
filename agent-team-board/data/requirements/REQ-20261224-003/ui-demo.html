@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261224-003 项目目录面板 · 界面演示</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --text: #1b2434;
+    --muted: #66748c;
+    --border: #e2e7ef;
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+    --primary: #2563eb;
+    --primary-weak: #eff6ff;
+    --warn: #dc2626;
+    --warn-bg: #fff4df;
+    --ok-bg: #ecfdf5;
+    --ok-text: #047857;
+    --info-bg: #eff6ff;
+    --info-text: #1d4ed8;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b;
+      --panel: #161d28;
+      --text: #e2e8f0;
+      --muted: #8b99ad;
+      --border: #2a3442;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.3);
+      --primary-weak: #17233c;
+      --warn-bg: #33261a;
+      --ok-bg: #052e1c;
+      --ok-text: #6ee7b7;
+      --info-bg: #17233c;
+      --info-text: #93c5fd;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 24px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .demo-tip {
+    background: var(--info-bg);
+    color: var(--info-text);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  .demo-tip code { font-family: var(--mono); }
+  .settings-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    padding: 16px 18px;
+  }
+  .settings-box h2 { margin: 0 0 12px; font-size: 16px; }
+  /* 左栏分类 + 单屏面板（照看板设置页布局简化） */
+  .settings-layout { display: flex; gap: 18px; align-items: flex-start; }
+  .settings-nav { display: flex; flex-direction: column; gap: 4px; min-width: 108px; }
+  .settings-nav button {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    text-align: left;
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .settings-nav button:hover { background: var(--primary-weak); }
+  .settings-nav button[aria-current="true"] { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .settings-panels { flex: 1; min-width: 0; }
+  .settings-panel[hidden] { display: none; }
+  .panel-title { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .panel-hint { color: var(--muted); font-size: 12px; margin: 0 0 12px; }
+  /* 分区（照看板 .cx-config / .ts-block 结构简化） */
+  .cx-config { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+  .cx-config h3 { margin: 0 0 4px; font-size: 14px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+  .ts-block { border-top: 1px dashed var(--border); margin-top: 8px; padding-top: 8px; }
+  .ts-block ul { margin: 6px 0 0; padding-left: 22px; }
+  .ts-block li.mono { font-family: var(--mono); font-size: 13px; }
+  .edit-error-text { color: var(--warn); font-size: 13px; margin: 0; }
+  code.path { font-family: var(--mono); background: var(--warn-bg); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+  /* 演示辅助：状态切换条 */
+  .demo-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+  .demo-toolbar .label { color: var(--muted); font-size: 12px; }
+  .demo-toolbar button {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .demo-toolbar button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  @media (max-width: 560px) {
+    .settings-layout { flex-direction: column; }
+    .settings-nav { flex-direction: row; flex-wrap: wrap; min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="demo-tip">
+    这是 REQ-20261224-003「受保护目录合并到项目目录配置」的界面演示（目标形态，尚未实现）。
+    可点击操作：点击左侧<strong>「项目目录」</strong>入口切换面板；用「演示辅助」按钮切换清单的四种形态
+    （正常 / 未配置 / 损坏 / 读取失败）观察分区提示；再点<strong>「任务流程」</strong>核对原分区已移除。
+    分区始终只读：调整保护范围走仓库内编辑 <code>arch/protected-paths.json</code> + git 流程。
+  </div>
+
+  <div class="settings-box">
+    <h2>设置</h2>
+    <div class="settings-layout">
+      <!-- 左栏七类分区：项目目录插在任务流程之后（SPEC-01） -->
+      <nav class="settings-nav" aria-label="设置分区">
+        <button type="button" data-panel="flow" aria-current="true">任务流程</button>
+        <button type="button" data-panel="dirs">项目目录</button>
+        <button type="button" data-panel="schedule">定时发布</button>
+        <button type="button" data-panel="deps">依赖库调试</button>
+        <button type="button" data-panel="target">上架目标</button>
+        <button type="button" data-panel="git">Git 工作流</button>
+        <button type="button" data-panel="layout">数据布局</button>
+      </nav>
+      <div class="settings-panels">
+        <!-- 任务流程面板：受保护路径分区已移除（SPEC-03） -->
+        <section class="settings-panel" id="panel-flow">
+          <p class="panel-title">任务流程</p>
+          <div class="cx-config">
+            <h3>任务设置</h3>
+            <p class="muted small" style="margin:0">完善完成后自动转入计划 · 并发度（演示省略具体控件）</p>
+          </div>
+          <div class="cx-config">
+            <h3>测试运行器</h3>
+            <p class="muted small" style="margin:0">测试目录等声明（演示省略具体控件）</p>
+          </div>
+          <div class="cx-config">
+            <h3>清单对比补充文件 / V1-V2 模式</h3>
+            <p class="muted small" style="margin:0">其余分区照旧（演示省略具体控件）</p>
+          </div>
+          <p class="muted small" style="margin:0">↑ 本面板末尾不再有「受保护路径」分区——它已迁到「项目目录」面板。</p>
+        </section>
+
+        <!-- 项目目录面板：受保护路径分类迁入（SPEC-02 / SPEC-04） -->
+        <section class="settings-panel" id="panel-dirs" hidden>
+          <p class="panel-title">项目目录</p>
+          <p class="panel-hint">项目目录与路径类配置统一在此管理；本单先迁入「受保护路径」分类，其余分类由 REQ-20261221-004 后续扩展。</p>
+          <section class="cx-config" aria-label="受保护路径">
+            <h3>受保护路径</h3>
+            <p class="muted small" style="margin:2px 0 8px">清单里的文件被 AI 改动后不自动合回 dev，转人工确认差异；清单文件随仓库 git 管理。</p>
+            <div class="ts-block" id="ppBlock"></div>
+            <div class="demo-toolbar" style="margin-top:10px">
+              <span class="label">演示辅助（真实页面按接口结果自动呈现，无此切换条）：</span>
+              <button type="button" data-state="ok" class="on">清单正常</button>
+              <button type="button" data-state="missing">未配置</button>
+              <button type="button" data-state="broken">清单损坏</button>
+              <button type="button" data-state="fail">读取失败</button>
+            </div>
+          </section>
+        </section>
+
+        <!-- 其余面板占位 -->
+        <section class="settings-panel" id="panel-schedule" hidden>
+          <p class="panel-title">定时发布</p>
+          <p class="muted small">（既有面板，与本单无关，演示省略内容）</p>
+        </section>
+        <section class="settings-panel" id="panel-deps" hidden>
+          <p class="panel-title">依赖库调试</p>
+          <p class="muted small">（既有面板，与本单无关，演示省略内容）</p>
+        </section>
+        <section class="settings-panel" id="panel-target" hidden>
+          <p class="panel-title">上架目标</p>
+          <p class="muted small">（既有面板，与本单无关，演示省略内容）</p>
+        </section>
+        <section class="settings-panel" id="panel-git" hidden>
+          <p class="panel-title">Git 工作流</p>
+          <p class="muted small">（既有面板，与本单无关，演示省略内容）</p>
+        </section>
+        <section class="settings-panel" id="panel-layout" hidden>
+          <p class="panel-title">数据布局</p>
+          <p class="muted small">（既有面板，与本单无关，演示省略内容）</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 面板切换：只翻可见性，不重建面板内容（与看板左栏切换同口径）。
+  var f_nav = document.querySelector('.settings-nav');
+  f_nav.addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-panel]');
+    if (!btn) return;
+    var panelId = 'panel-' + btn.dataset.panel;
+    document.querySelectorAll('.settings-nav button').forEach(function (b) {
+      if (b === btn) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('.settings-panel').forEach(function (p) { p.hidden = p.id !== panelId; });
+  });
+
+  // 受保护路径分区四种形态演示（文案与看板 BUG-20261224-004 修复后一致）。
+  var f_BLOCK = document.getElementById('ppBlock');
+  function f_renderOk() {
+    f_BLOCK.innerHTML =
+      '<p class="muted small" style="margin:0 0 4px">清单文件：<code class="path">arch/protected-paths.json</code> · 当前生效 2 条模式：</p>' +
+      '<ul><li class="mono">hooks/**</li><li class="mono">arch/**</li></ul>';
+  }
+  function f_renderMissing() {
+    f_BLOCK.innerHTML = '<p class="muted small">未配置（仓库根没有 arch/protected-paths.json）：所有上报照常自动合回，不新增任何环节。</p>';
+  }
+  function f_renderBroken() {
+    f_BLOCK.innerHTML = '<p class="edit-error-text">清单无法解析：JSON 损坏——收口时按「宁可误拦、不可漏放」把改动整体转人工确认；请修复 arch/protected-paths.json 后再看板重试。</p>';
+  }
+  function f_renderFail() {
+    f_BLOCK.innerHTML = '<p class="muted small">读取失败：受保护路径清单暂不可读</p>';
+  }
+  var f_RENDER = { ok: f_renderOk, missing: f_renderMissing, broken: f_renderBroken, fail: f_renderFail };
+  document.querySelector('.demo-toolbar').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-state]');
+    if (!btn) return;
+    document.querySelectorAll('.demo-toolbar button').forEach(function (b) {
+      if (b === btn) b.classList.add('on');
+      else b.classList.remove('on');
+    });
+    f_RENDER[btn.dataset.state]();
+  });
+  f_renderOk();
+</script>
+</body>
+</html>

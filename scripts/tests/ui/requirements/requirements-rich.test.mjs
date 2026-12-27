@@ -9,7 +9,13 @@ import { i_openItem, i_SEL, i_drawerTab } from '../../lib/req-selectors.mjs';
 import { i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
-/** 场景：官方本地 Mermaid 库渲染图表并从文档缓存重开，图表配色随看板深浅色外观自适应（每次渲染现读外观）。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-3、L3-6）。 单号 REQ-20260923-003（来源 req-20260923-003.test.mjs）。 */
+/** 场景：官方本地 Mermaid 库渲染图表并从文档缓存重开，图表配色随看板深浅色外观自适应（每次渲染现读外观）。
+ * 输入：【数据】design.md 含 flowchart 图的条目；【界面】打开设计页签，切走再切回，切换系统
+ * 深浅色外观后重开页签。
+ * 预期：真实 vendor 懒加载后生成 SVG 且含图内文本；缓存重开无重复容器、文档不重复读取；深色
+ * 外观下重渲染取深色主题（渲染产物随外观变化）。
+ * 单号：REQ-20261025-001（来源 md-rich-rules.mjs#L3-3、L3-6）；REQ-20260923-003（来源
+ * req-20260923-003.test.mjs）。 */
 test('SC-REQ-RICH-02 Mermaid真实渲染与缓存重开', async function test_SC_REQ_RICH_02_Mermaid真实渲染与缓存重开(t) {
   // 输入：条目 design.md 含 flowchart TD 的 A 到 B 图；打开设计页签
   const a = i_item(1, { docs: { 'design.md': '# 图表\n\n```mermaid\nflowchart TD\n  A[开始] --> B[结束]\n```\n' } });
@@ -36,7 +42,10 @@ test('SC-REQ-RICH-02 Mermaid真实渲染与缓存重开', async function test_SC
   assert.notEqual(darkSvg, lightSvg, '深浅色外观切换后 Mermaid 渲染配色应随外观自适应');
 });
 
-/** 场景：非法 Mermaid 输入降级为源码与错误提示。单号 REQ-20261025-001（来源 md-rich-rules.mjs#L3-4）。 */
+/** 场景：非法 Mermaid 输入降级为源码与错误提示。
+ * 输入：【数据】design.md 含无法解析的 mermaid 文本的条目；【界面】打开设计文档。
+ * 预期：真实库拒绝后给出可读失败原因并保留源码；页面不失去操作能力（抽屉可正常关闭）。
+ * 单号：REQ-20261025-001（来源 md-rich-rules.mjs#L3-4）。 */
 test('SC-REQ-RICH-03 Mermaid解析失败源码回退', async function test_SC_REQ_RICH_03_Mermaid解析失败源码回退(t) {
   // 输入：条目 design.md 含无法解析的 mermaid 文本；打开设计文档
   const a = i_item(1, { docs: { 'design.md': '# 非法图\n\n```mermaid\nthis is not a valid diagram\n```\n' } });

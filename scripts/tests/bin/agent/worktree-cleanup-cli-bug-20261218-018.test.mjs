@@ -6,7 +6,7 @@
 // 关联行为：拒绝（无清理记录）如实提示而非伪成功崩溃、失败如实回报并非 0 退出、成功后关闭待人工确认挂起。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -17,6 +17,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-cleanup-cli-')));
@@ -85,7 +86,7 @@ async function f_settle(t, turns = 8) {
 // 私有：装配一个独立项目：内存卷里的看板目录、一条已计划的条目、lint 脚本，以及 dev 上的一笔基线提交。
 // 项目清单刻意用非 ATB 构建的名字（name: demo）：被测对象是清理命令的结果回报，不涉及构建同源校验。
 function f_world(t) {
-  fs.t_mock({ exclude: [fileURLToPath(new URL('../../../../', import.meta.url))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

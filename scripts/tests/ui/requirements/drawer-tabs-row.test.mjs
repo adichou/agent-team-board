@@ -22,7 +22,11 @@ const f_FULL_DOCS = {
 
 /** 场景：页签行收进单号行——nav 位于 .card-top 内紧随条目编号右方，编号→页签→关闭按钮同排，
  * 标题仍在单号行之下，头部与内容区分隔线保留，#drawer 下不再有独立页签行。
- * 单号 REQ-20261107-002。 单号 BUG-20261129-006（上报通知不再带自报覆盖率）。 */
+ * 输入：【数据】一个全文档齐备条目；【界面】打开条目详情抽屉。
+ * 预期：页签行在单号行 .card-top 内且 #drawer 直接子级无独立页签行；单号行内顺序为编号 → 页签
+ * → 关闭按钮且同排对齐、关闭按钮保持最右；标题保持在单号行之下；头部底边分隔线保留、内容区
+ * 紧随头部。
+ * 单号：REQ-20261107-002；BUG-20261129-006（上报通知不再带自报覆盖率）。 */
 test('SC-REQ-TABSROW-01 页签行收进单号行', async function test_SC_REQ_TABSROW_01_页签行收进单号行(t) {
   // 输入：一个条目（全文档齐备），打开详情
   const a = i_item(1, { docs: f_FULL_DOCS }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -56,7 +60,11 @@ test('SC-REQ-TABSROW-01 页签行收进单号行', async function test_SC_REQ_TA
 
 /** 场景：页签集合与顺序不变——licenses.md 存在时按固定序列插入，缺失时不出现；
  * 自测报告页签在有报告与无报告时均显示。
- * 单号 REQ-20261107-002（移动位置不改变 drawerDocTabs 序列）。 */
+ * 输入：【数据】两个条目——全文档齐备（含 test-report.md）与仅 README；【界面】分别打开两个
+ * 条目的详情读页签序列。
+ * 预期：全文档条目页签序列 info → README.md → design.md → licenses.md → cases → test-report.md；
+ * 缺文档条目不出现条件页签（licenses.md）、固定页签不减少。
+ * 单号：REQ-20261107-002（移动位置不改变 drawerDocTabs 序列）。 */
 test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async function test_SC_REQ_TABSROW_02_页签集合顺序与条件显隐(t) {
   // 输入：两个条目——全文档齐备（含 test-report.md）/ 仅 README
   const full = i_item(1, { docs: f_FULL_DOCS }), bare = i_item(2), f = await i_openReqBoard(t, i_boardData({ items: [full, bare] }));
@@ -77,7 +85,11 @@ test('SC-REQ-TABSROW-02 页签集合顺序与条件显隐', async function test_
 });
 
 /** 场景：页签交互不回归——新位置点击切换面板、aria-selected 同步、正文与缺失空态保持。
- * 单号 REQ-20261107-002。 */
+ * 输入：【界面】全文档条目详情依次点「设计」「测试用例」页签；另开一个无 design.md 条目点
+ * 「设计」页签。
+ * 预期：点中的页签 aria-selected 同步为 true，面板渲染对应正文；缺失文档页签显示「尚未创建，
+ * 开发阶段补充。」空态文案不变。
+ * 单号：REQ-20261107-002。 */
 test('SC-REQ-TABSROW-03 页签切换交互不回归', async function test_SC_REQ_TABSROW_03_页签切换交互不回归(t) {
   // 输入：① 全文档条目，打开详情
   const a = i_item(1, { docs: f_FULL_DOCS }), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -100,7 +112,10 @@ test('SC-REQ-TABSROW-03 页签切换交互不回归', async function test_SC_REQ
 });
 
 /** 场景：窄屏覆盖层页签过多在单号行内换行、无横向滚动、关闭按钮保持右上可达可点。
- * 单号 REQ-20261107-002。 */
+ * 输入：【数据】一个全文档条目（长标题）；【界面】760×900 窄屏打开详情，点关闭按钮。
+ * 预期：页签行与抽屉都无横向溢出（scrollWidth 不超 clientWidth）；关闭按钮完整落在抽屉可视区
+ * 右上且点击后抽屉关闭。
+ * 单号：REQ-20261107-002。 */
 test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async function test_SC_REQ_TABSROW_04_窄屏页签换行与关闭可达(t) {
   // 输入：一个全文档条目；视口 760×900（窄屏覆盖层）
   const a = i_item(1, { docs: f_FULL_DOCS, title: '窄屏页签换行无横向滚动的条目标题示例' }),
@@ -132,7 +147,11 @@ test('SC-REQ-TABSROW-04 窄屏页签换行与关闭可达', async function test_
  * REQ-20261212-002 SPEC-01 新结构渲染：原顶部头部行 .drawer-head（横排页签 + 会话链接，连同其
  * 12px 专属内边距规则）退场，接替结构左缘竖向导航 nav.batch-rail 在位且五入口齐备，
  * #batchDrawer 内无条目详情页签行 .drawer-tabs 混入——REQ-20261107-002 的作用域隔离护栏意图
- * （#drawer 专属页签行样式不外溢任务模块）保留。单号 REQ-20261107-002。 */
+ * （#drawer 专属页签行样式不外溢任务模块）保留。
+ * 输入：【界面】打开条目详情核对页签行样式；切到任务模块打开批量抽屉核对导航与旧头部退场。
+ * 预期：#drawer 单号行内页签行 padding 0、无底边线且伸展填充；任务模块 nav.batch-rail 可见且
+ * 五入口齐备；原头部行 .drawer-head 不再渲染；#batchDrawer 无 .drawer-tabs 混入。
+ * 单号：REQ-20261107-002。 */
 test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async function test_SC_REQ_TABSROW_05_通用头部样式作用域隔离(t) {
   // 输入：一个条目（打开详情核对新样式）+ 任务模块（核对新壳与头部行退场断言）
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -159,7 +178,11 @@ test('SC-REQ-TABSROW-05 通用头部样式作用域隔离', async function test_
 });
 
 /** 场景：可达性不回归——nav 仍为 role=tablist、页签 role=tab + aria-selected；焦点顺序单号行内
- * 编号复制按钮 → 页签；focus-visible 焦点环样式保留。单号 REQ-20261107-002。 */
+ * 编号复制按钮 → 页签；focus-visible 焦点环样式保留。
+ * 输入：【界面】打开条目详情，聚焦编号复制按钮后按 Tab。
+ * 预期：nav 为 role=tablist、页签 role=tab；焦点落在首个页签；页签键盘聚焦后 outline 2px solid
+ * 焦点环可见。
+ * 单号：REQ-20261107-002。 */
 test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async function test_SC_REQ_TABSROW_06_页签语义与焦点顺序(t) {
   // 输入：一个条目，打开详情
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -185,7 +208,11 @@ test('SC-REQ-TABSROW-06 页签语义与焦点顺序', async function test_SC_REQ
  * 原断言意图保留在分支说明里；未知状态占位改用播种特殊状态条目（真实数据夹具）覆盖。
  * 讨论纪要页签、来源讨论归属行与讨论面板随 REQ-20261201-005 删除讨论模块一并移除，
  * 原讨论模块形态分支（HIDDEN_VIEWS 摘除模拟）随模块删除，不再存在。
- * 单号 REQ-20261107-002。 */
+ * 输入：【数据】覆盖 f_renderDrawer 各分支的条目矩阵（各状态 / 归属 / 报告 / 完成态 / 下属
+ * Bug / Bug 单，含词典外未知状态的真实播种）；【界面】切档逐条打开详情，点下属 Bug 链。
+ * 预期：各条目按状态渲染对应操作区、徽标、提交状态与上报通知（Bug 单通知不带自报覆盖率）；
+ * 未知状态条目操作区渲染「—」占位。
+ * 单号：REQ-20261107-002。 */
 test('SC-REQ-TABSROW-07 f_renderDrawer 全形态渲染矩阵', { timeout: 180_000 }, async function test_SC_REQ_TABSROW_07_f_renderDrawer_全形态渲染矩阵(t) {
   // 输入：覆盖 f_renderDrawer 全部分支的条目矩阵——各状态 / 归属 / 报告 / 完成态 / 下属 Bug / Bug 单
   //（oddStatus：词典外未知状态，经真实播种覆盖「操作区占位」分支）

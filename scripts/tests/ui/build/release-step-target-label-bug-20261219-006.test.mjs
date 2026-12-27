@@ -21,6 +21,7 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { i_CONFIG_FILE, i_item, i_openBoard, i_PROJECT_ROOT, i_BOARD_ROOT } from '../../lib/lite-board.mjs';
 import { i_createPublishRemote, i_installPublishRemote } from '../../lib/publish-remote.mjs';
+import { i_npmViewReplies } from '../../lib/npm-view-replies.mjs';
 
 const f_NPM_REGISTRY = 'https://registry.npmjs.org/';
 const f_VERSION = { id: 'BLD-20261008-001', name: '示例版本', status: 'draft', version: '2.0.2', items: [{ itemId: 'REQ-20261001-001', commits: ['01'.repeat(20)], title: '需求 1' }] };
@@ -44,6 +45,9 @@ const f_LOCK = `${JSON.stringify({ name: 'release-demo', version: '2.0.2', lockf
 const f_CONFIG_WITH_TARGETS = (releaseTargets) => JSON.stringify({ version: 1, revision: 1, releaseTargets });
 // 修复后第⑬步名称：按「有效上架目标」取设置页选项名（EXPECT-01 / EXPECT-02 的验收文案）
 const f_TARGET_LABELS = { npm: '发布到上架目标（NPM）', 'app-store': '发布到上架目标（App Store）', none: '发布到上架目标（不涉及）' };
+// BUG-20261221-003 随动修订：第⑬步不再由看板自动上传 npm，npm 配置有效的项目（SC-01 / SC-04）
+// 运行收尾从「发布成功」改为「停在等待人工上传（manual-upload）」；第⑬步名称断言（本单被测行为）
+// 不变。SC-02 / SC-03 无 npm 仓库、第⑬步照旧跳过，运行收尾不变。
 
 // 发布夹具：发布文档、版本计划（2.0.2）与已合入条目种子，package.json 按 npmManifest 形态真实
 // 提交进 main（dev 指向同一提交并检出）；npm view / test / publish 按脚本回包（publish 成功）；
@@ -63,10 +67,17 @@ async function f_openTargetPublish(t, { npmManifest, releaseTargetsSeed = {} } =
     t.after(i_installPublishRemote(remote));
     const npm = mgr.command('npm');
     t.after(() => npm.t_onRun(null));
+    // BUG-20261220-006：发布后仓库核对的应答句柄（发布前冲突检查仍回 E404；发布后核对回版本可见
+    // 与运行产物一致的真实摘要）。
+    const viewReplies = i_npmViewReplies({ name: 'release-demo', version: '2.0.2', runsRoot: f_RUNS_ROOT });
     npm.t_onRun(async (call) => {
       const [action] = call.argv;
       if (action === 'install' || action === 'ci') return { status: 0, stdout: 'added 120 packages in 3s\n', stderr: '' };
       if (action === 'view') {
+        // BUG-20261220-006：发布后仓库核对查询由共用助手应答（发布后核对回版本可见与真实产物摘要）；
+        // 其余依赖版本查询沿用既有回包。
+        const verifyReply = viewReplies.view(call);
+        if (verifyReply) return verifyReply;
         const target = String(call.argv[1] || '');
         if (target.includes('@2.0.2')) return { status: 1, stdout: '', stderr: 'npm error code E404' };
         return { status: 0, stdout: '1.0.0\n1.2.2\n', stderr: '' };
@@ -97,12 +108,12 @@ function f_readRun(runId) {
   }
 }
 
-// 等待运行收尾（succeeded / failed / canceled 任一终态）。
+// 等待运行收尾（succeeded / failed / canceled / manual-upload 任一停态）。
 async function f_waitRunFinished(f, runId) {
   await expect.poll(() => {
     const run = f_readRun(runId);
     return run ? run.status : 'missing';
-  }, { timeout: 30_000, message: '发布运行应收尾（进入 succeeded / failed / canceled）' }).toMatch(/^(succeeded|failed|canceled)$/);
+  }, { timeout: 30_000, message: '发布运行应收尾（进入 succeeded / failed / canceled / manual-upload）' }).toMatch(/^(succeeded|failed|canceled|manual-upload)$/);
   return f_readRun(runId);
 }
 
@@ -117,18 +128,18 @@ async function f_startPublish(f) {
   return runId;
 }
 
-/** 场景：SC-01 已配置 npm 发布、从未保存上架目标的项目，发布第⑬步名称按设置页锁定显示值显示 NPM（EXPECT-01）。
- * 输入：【文件】全局发布配置 releaseTargets 无当前项目键（从未保存）+ 项目根 package.json 配置 name 与 publishConfig.registry 并提交进 main/dev；npm 命令打桩（publish 成功）。【接口】创建发布运行并直接启动，等运行收尾。
- * 预期：运行收尾；动作清单十三步齐全且其他步骤名称不变；第⑬步名称为「发布到上架目标（NPM）」。单号：BUG-20261219-006。 */
+/** 场景：SC-01 已配置 npm 发布、从未保存上架目标的项目，发布第⑬步名称按设置页锁定显示值显示 NPM（EXPECT-01；BUG-20261221-003 起运行停在等待人工上传）。
+ * 输入：【文件】全局发布配置 releaseTargets 无当前项目键（从未保存）+ 项目根 package.json 配置 name 与 publishConfig.registry 并提交进 main/dev。【接口】创建发布运行并直接启动，等运行停下。
+ * 预期：运行停在 manual-upload；动作清单十三步齐全且其他步骤名称不变；第⑬步名称为「发布到上架目标（NPM）」。单号：BUG-20261219-006（随 BUG-20261221-003 修订）。 */
 test('SC-01 npm配置有效时发布第⑬步显示NPM', async function testNpmProjectPublishStepShowsNpmLabel(t) {
   // 输入：无当前项目上架目标键 + 已配置 npm 发布的发布夹具
   const f = await f_openTargetPublish(t, { npmManifest: f_NPM_MANIFEST, releaseTargetsSeed: { other: 'none' } });
-  // 输入：创建发布运行并直接启动，等收尾
+  // 输入：创建发布运行并直接启动，等运行停下
   const runId = await f_startPublish(f);
   const run = await f_waitRunFinished(f, runId);
-  // 预期 1（夹具基线）：运行收尾、动作清单十三步齐全（记录第⑬步名称已写进运行记录）
+  // 预期 1（夹具基线；随 BUG-20261221-003 修订）：运行停在等待人工上传、动作清单十三步齐全（记录第⑬步名称已写进运行记录）
   assert.ok(run, '运行记录应落盘');
-  assert.equal(run.status, 'succeeded', `发布条件就绪的项目应成功收尾，实得：${run.status} ${JSON.stringify(run.error)}`);
+  assert.equal(run.status, 'manual-upload', `npm 配置有效的项目应停在等待人工上传，实得：${run.status} ${JSON.stringify(run.error)}`);
   assert.equal((run.steps || []).length, 13, `动作清单应十三步齐全，实得：${(run.steps || []).length}`);
   // 预期 2（基线）：其余步骤名称不随本单变化（第①步仍为版本检查原文案）
   assert.equal(run.steps[0].label, '检查版本号已写入 dev', `第①步名称应保持原文案，实得：${run.steps[0].label}`);
@@ -171,16 +182,16 @@ test('SC-03 未配置目标时发布第⑬步显示不涉及', async function te
   assert.equal(publish.label, f_TARGET_LABELS.none, `未配置上架目标的第⑬步应显示「${f_TARGET_LABELS.none}」，实得：${publish.label}`);
 });
 
-/** 场景：SC-04 npm 配置有效但存量保存目标不同（历史保存过 App Store）的项目，第⑬步名称以设置页锁定显示值 NPM 为准（EXPECT-02）。
- * 输入：【文件】全局发布配置当前项目存量 app-store + package.json 配置 name 与 publishConfig.registry 并提交进 main/dev。【接口】创建发布运行并直接启动，等运行收尾。
- * 预期：运行收尾；第⑬步名称为「发布到上架目标（NPM）」（不按存量 app-store 显示）；存量映射原样保留。单号：BUG-20261219-006。 */
+/** 场景：SC-04 npm 配置有效但存量保存目标不同（历史保存过 App Store）的项目，第⑬步名称以设置页锁定显示值 NPM 为准（EXPECT-02；BUG-20261221-003 起运行停在等待人工上传）。
+ * 输入：【文件】全局发布配置当前项目存量 app-store + package.json 配置 name 与 publishConfig.registry 并提交进 main/dev。【接口】创建发布运行并直接启动，等运行停下。
+ * 预期：运行停在 manual-upload；第⑬步名称为「发布到上架目标（NPM）」（不按存量 app-store 显示）；存量映射原样保留。单号：BUG-20261219-006（随 BUG-20261221-003 修订）。 */
 test('SC-04 存量目标与npm配置不同时第⑬步以设置页显示值为准', async function testDivergentStoredTargetShowsSettingsDisplayValue(t) {
   // 输入：存量保存目标 app-store + 已配置 npm 发布的发布夹具
   const f = await f_openTargetPublish(t, { npmManifest: f_NPM_MANIFEST, releaseTargetsSeed: { project: 'app-store' } });
   const runId = await f_startPublish(f);
   const run = await f_waitRunFinished(f, runId);
-  // 预期 1（夹具基线）：运行成功收尾
-  assert.equal(run.status, 'succeeded', `发布条件就绪的项目应成功收尾，实得：${run.status} ${JSON.stringify(run.error)}`);
+  // 预期 1（夹具基线；随 BUG-20261221-003 修订）：运行停在等待人工上传
+  assert.equal(run.status, 'manual-upload', `npm 配置有效的项目应停在等待人工上传，实得：${run.status} ${JSON.stringify(run.error)}`);
   // 预期 2（本单新行为；未实现时此断言红灯）：第⑬步名称以设置页锁定显示值 NPM 为准，不按存量 app-store 显示
   const publish = run.steps.find((s) => s.key === 'publish');
   assert.equal(publish.label, f_TARGET_LABELS.npm, `npm 配置有效时第⑬步应以设置页显示值为准显示「${f_TARGET_LABELS.npm}」，实得：${publish.label}`);

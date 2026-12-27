@@ -9,7 +9,7 @@
 // 预检空闲口写入 ATB_PORT（server.mjs 模块加载期读取），serve 引导后取实际绑定值。
 // 装配边界：与 Agent 用例同经 CLI 入口（atb.mjs）驱动业务——不进程内 import 生产入口，
 // serve 子命令探活后守护 spawn server.mjs（同为内存执行），健康检查通过即退出。
-import { i_installedAtbEnv } from './installed-atb.mjs';
+import { i_dependencyExcludeRoots, i_installedAtbEnv } from './installed-atb.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -41,6 +41,9 @@ const f_liteBrowser = browser;
 // 文档/工作区文件与真实仓库天然隔离，杜绝越界写穿透真实磁盘。真实仓库根仅作黑名单排除——
 // 页面壳静态资源（scripts/web）与代码 mtime 探测走真实盘，其余全卷内。
 const f_REAL_ROOT = path.resolve(fileURLToPath(new URL('../../../', import.meta.url))); // scripts/tests/ → 真实仓库根
+// 源码启动 serve 装配中继（REQ-20261219-004，f_bootServe 的 ATB_MODE 分支经它转启真实 atb.mjs；
+// 位于 scripts/tests/ 内——bin 分区用例共享本装配，驱动目标直指 scripts/atb.mjs 会被入口检查报错）
+const f_SOURCE_SERVE_RELAY = path.join(f_REAL_ROOT, 'scripts', 'tests', 'lib', 'serve-source-relay.mjs');
 const i_PROJECT_ROOT = '/mock/project';
 export { i_PROJECT_ROOT };
 export const i_BOARD_ROOT = path.join(i_PROJECT_ROOT, 'agent-team-board');
@@ -78,7 +81,7 @@ after(async () => {
     liteTimer.t_unmock(); // 冻结时钟文件收尾兜底（幂等；正常由各例 t.after 自行还原）
   }
 });
-const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser.mjs')))]; // 系统源码与浏览器依赖走真实盘，业务数据留在内存卷。
+const f_excludeRoots = () => [f_REAL_ROOT, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-browser.mjs'))), ...i_dependencyExcludeRoots()]; // 系统源码与浏览器依赖走真实盘（工作区布局另排除存放根依赖链接，BUG-20261221-012），业务数据留在内存卷。
 
 // 预检一个空闲端口（绑后即放）：动态端口世界，避免与开发态 8888 常驻服务撞口
 function f_reservePort() {
@@ -157,11 +160,26 @@ async function f_bootServe(projectRoot, { env = {}, setup = null } = {}) {
   // CLI 装配：spawn `atb serve`（裸名 node 经 mgr 解析到虚拟 node 命令集，
   // 不依赖宿主 node 安装路径）；serve 探活后守护 spawn server.mjs（同为内存执行，端口经 env
   // 链传递），健康检查通过即退出——退出码非 0 即装配失败，携 stderr 定位。真实时钟窗口内
-  // 纯等退出（不设预算），退出码非 0 即装配失败
-  const child = liteChildProcess.spawn('atb', ['serve'], {
-    cwd: projectRoot,
-    env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ...env }),
-  });
+  // 纯等退出（不设预算），退出码非 0 即装配失败。
+  // REQ-20261219-004：env 注入 ATB_MODE 时按「源码启动」形态装配——经源码启动中继
+  // scripts/tests/lib/serve-source-relay.mjs 在世界内转启真实仓库根的 atb.mjs serve（真实盘
+  // exclude 白名单内），不经安装包装器：bin/atb 会在参数首位注入 `--via-wrapper`，serve 的模式
+  // 判定（lib/launch-mode.mjs 口径②）见到该标记即判 default 并把 ATB_MODE 覆写回传守护进程，
+  // env 注入的 beta 永远到不了 /api/health；源码入口物理路径不在 node_modules 内、无包装器标记，
+  // serve 自行判得 beta（与 bin/tasks 级 beta 用例同一入口口径）。中继脚本位于 scripts/tests/ 内
+  // ——bin 分区用例（经 i_openBoard / i_ensureServer 共享本装配）的驱动目标若直指 scripts/atb.mjs，
+  // 会被入口检查（atb/no-undeclared-entry-in-test）按「不在 bin 声明块」报错；测试装配目标在该
+  // 口径下放行，生产源码仍由中继在世界内真实执行。未注入 ATB_MODE 的装配维持安装包装器形态
+  // （标准模式，既有用例零改动）。
+  const child = env.ATB_MODE != null
+    ? liteChildProcess.spawn('node', [f_SOURCE_SERVE_RELAY], {
+      cwd: projectRoot,
+      env: { ...process.env, ATB_PORT: String(port), ...env },
+    })
+    : liteChildProcess.spawn('atb', ['serve'], {
+      cwd: projectRoot,
+      env: i_installedAtbEnv({ ...process.env, ATB_PORT: String(port), ...env }),
+    });
   let stderrText = '';
   child.stderr.on('data', (chunk) => { stderrText += chunk; });
   const closed = await liteChildProcess.waitForClose(child);
@@ -288,13 +306,27 @@ function f_envGit(projectRoot = i_PROJECT_ROOT) {
   return i_gitFace(projectRoot, f_gitBaseline);
 }
 
+// 模块级 storageSeed 缺省（REQ-20261221-004 随合并同步增设）：单个测试文件可在模块顶层声明本
+// 文件全部用例共用的 localStorage 缺省种子（调用方显式传入 storageSeed 时以调用方为准）。
+// node:test 每个测试文件独立进程，缺省只影响声明它的文件；不传即无缺省，全局行为不变。
+const f_defaultStorageSeeds = [];
+export function i_setDefaultStorageSeed(seed) {
+  f_defaultStorageSeeds.push({ ...seed });
+}
+
 export async function i_openBoard(t, provided = {}) {
   // backend/timeoutMs 为旧 utils 契约键：lite 口径恒为进程内后端与真实时钟，静默忽略
   // pageClock：打开看板前先安装并暂停页面时钟（REQ-20261208-006 的统一入口）。时钟必须在页面
   // 加载之前装好才能管住加载期创建的定时器；暂停时刻取安装时刻之后一小时——传入不晚于安装
   // 时刻的时刻会报 Cannot fast-forward to the past（安装与暂停同刻的竞态，见该条目 README 陷阱 1）。
-  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], pageClock: false, projectRoot: i_PROJECT_ROOT, sourceDirectories: [], ...provided };
-  await f_ensureServer(options.projectRoot); // 真实时钟窗口内启动服务（REQ-20261217-008）；浏览器打开在下方共享装配处
+  // storageSeed（REQ-20261219-004）：页面加载前注入的 localStorage 种子（键 → 字符串值）——
+  // 模块特性开关等界面偏好需要在应用脚本启动前就位才能影响首帧渲染；在存储清理之后、
+  // 打开看板页之前逐键写入。调用方未显式传入时套用 i_setDefaultStorageSeed 声明的文件级缺省。
+  const options = { seed: () => {}, faults: [], setup: null, uninitializedBoard: false, viewport: null, gitChanges: [], pageClock: false, projectRoot: i_PROJECT_ROOT, sourceDirectories: [], storageSeed: null, env: {}, ...provided };
+  if (options.storageSeed == null && f_defaultStorageSeeds.length > 0) {
+    options.storageSeed = Object.assign({}, ...f_defaultStorageSeeds);
+  }
+  await f_ensureServer(options.projectRoot, { env: options.env }); // 真实时钟窗口内启动服务（REQ-20261217-008）；浏览器打开在下方共享装配处（env 透传 serve 环境，如 ATB_MODE——REQ-20261219-004）
   for (const rm of f_faultRemovers.splice(0)) rm(); // 上一用例注入的故障统一清除
   // 共享浏览器幂等复用（同模式重复 t_open 返回既有实例）；页面句柄按「成员名即契约」从
   // t_open 返回的共享对象上取（REQ-20261208-005：lite-browser 承载接口改名 t_ 前缀）。
@@ -304,6 +336,9 @@ export async function i_openBoard(t, provided = {}) {
   // 同源健康接口没有应用脚本，可安全访问存储，且不会启动轮询消耗下一例的故障。
   await page.goto(`${f_ORIGIN}/api/health`);
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  if (options.storageSeed) {
+    await page.evaluate((seed) => { for (const [key, value] of Object.entries(seed)) localStorage.setItem(key, String(value)); }, options.storageSeed);
+  }
   mgr.command('git').t_onRun(null);
   liteChildProcess.t_reset(); // 调用账本逐例清零（命令配置与回包脚本保留）：绝对计数断言不受前例污染
   f_resetVolume(options.uninitializedBoard, options.projectRoot, options.sourceDirectories);

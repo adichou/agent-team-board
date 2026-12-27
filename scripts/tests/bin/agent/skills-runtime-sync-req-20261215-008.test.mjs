@@ -18,11 +18,11 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-skills-sync-')));
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });
 
 // 私有：atb 仓库（复制来源）里的参考文档清单。
@@ -72,7 +72,7 @@ function f_seedItem(id, title, status, createdAt) {
 // 私有：装配项目世界；isAtb 决定 package.json 的 name，fullBoard 决定是否预先搭好看板
 // 目录（loop next / loop prompt 世界需要；走 init 的世界不预搭，由 init 建目录）。
 function f_seedWorld(t, isAtb, { fullBoard }) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

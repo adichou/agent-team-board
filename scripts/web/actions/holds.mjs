@@ -174,6 +174,15 @@ function f_createHoldInteractionActions(components) {
       }
       if (filled) toast(`已从问题文件加载 ${filled} 项答复，保存决策后生效`);
       else if (mine()) holdPanelMsg('问题文件里没有与当前问题对应的答复', true);
+      // BUG-20261222-009：回填完成后按读取响应的超长清单即时提示（一处一行：题号 + 栏名 + 实际
+      // 字数 + 上限，字数口径与保存校验同源）——「哪一栏超了」不再推迟到「保存决策」才报；超长
+      // 内容仍已回填对应输入框供人工在两栏之间搬改，保存校验保持既有兜底不变。多行经面板消息
+      // 按行呈现，i18n 逐行命中动态词条（中英同步见 scripts/web/i18n.js）。
+      const overruns = Array.isArray(r.overruns) ? r.overruns : [];
+      if (overruns.length && mine()) {
+        holdPanelMsg(overruns.map((o) =>
+          `${o.id} ${o.field === 'note' ? '补充说明' : '答复'} ${o.length} 字，超过上限 ${o.limit} 字`).join('\n'), true);
+      }
     } catch (e) {
       if (mine()) toast(e?.message || String(e), true);
     } finally {

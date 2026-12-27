@@ -26,6 +26,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 // 夹具条目编号（虚构，避免与本仓真实条目混淆）；条目专属测试文件名按 `-<编号小写>.` 命中。
@@ -51,7 +52,7 @@ const f_refBlock = (lang, refPath, method) => ['```code-ref-' + lang, JSON.strin
 function f_seedWorldWithItem(t, testCasesMd) {
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-codeparser-world-')));
   const f_ROOT = path.join(f_TEMP, 'project');
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   const f_DOC = `${f_BOARD}/data/requirements/${f_ID}`;
   t.after(() => {
@@ -62,7 +63,7 @@ function f_seedWorldWithItem(t, testCasesMd) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

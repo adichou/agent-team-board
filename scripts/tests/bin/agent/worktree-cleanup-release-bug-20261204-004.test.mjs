@@ -22,17 +22,22 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-cleanup-release-')));
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+// 工作区存放根的 node_modules 链接（工作区布局的依赖解析路径）同样走真实盘：atb 安装检查沿源码
+// 目录逐级向上核对依赖，须能透过链接读到看板目录那份 node_modules（主仓布局无此路径，不受影响）。
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'BUG-20261008-001';
 const f_CASE_REL = 'scripts/tests/bin/example.test.mjs';
 const f_ITEM_REL = `agent-team-board/data/bugs/${f_ID}`;
 const f_REPORT_REL = `${f_ITEM_REL}/test-report.md`;
 const f_WORK_BRANCH = `atb/${f_ID}`;
+// 退回文件夹具路径（BUG-20261222-015 起根目录草稿不再有「暂不进 dev」归还形态，旁路未提交文件
+// 改用别的条目目录里的文档构造——按归还规则不进任何提交、合回后留在工作区、清理时带回看板目录）。
+const f_RETURNED_REL = 'agent-team-board/data/requirements/REQ-20261008-002/design.md';
 const f_RELEASE_REASON = '修复需要重新开发才能进入 dev';
 const f_RELEASE_ARGS = ['worktree-cleanup', f_ID, '--release', '--reason', f_RELEASE_REASON, '--by', 'human-ops'];
 const f_RELEASE_COMMAND = `atb worktree-cleanup ${f_ID} --release --reason`;
@@ -100,7 +105,7 @@ async function f_worktreeOf(agent, id) {
 
 // 私有：装配一个独立项目：内存卷里的看板目录、一条已计划的条目、可选的 lint 脚本，以及 dev 上的一笔基线提交。
 function f_world(t, { lint = false, lintCalls = [] } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -205,11 +210,15 @@ function f_seedPlannedForReclaim() {
 // 认领 → 登记用例 → 上报（合回后复验失败）→ 按需把条目构造回已计划 → dev 上出现别的条目的提交。
 // 只做装配、操作与读取，返回各步的原始结果（first = 首次上报的输出，pending = 上报后的工作区视图），
 // 前置条件的断言留在各用例里。
-async function f_reachDeadlock(t, agent, git, calls, { toPlanned = true, rootDraft = false } = {}) {
+async function f_reachDeadlock(t, agent, git, calls, { toPlanned = true, returnedBystander = false } = {}) {
   await agent.call(['claim', f_ID, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID);
-  // 根目录草稿按设计不随收口提交，合回后以未提交形态留在工作区，等清理时带回看板目录。
-  if (rootDraft) f_write(worktree?.path, 'DRAFT-NOTES.md', '# 发布草稿（不随收口提交）\n');
+  // 退回文件夹具（BUG-20261222-015 修订：根文档一律随文档组进 dev，根目录草稿的「暂不进 dev」
+  // 归还形态已随反向声明下线）：改别的条目目录里的文档——按归还规则不进任何提交，合回后以
+  // 未提交形态留在工作区，等清理时带回看板目录，原「未提交旁路文件不被清理触碰」的意图保持。
+  if (returnedBystander) {
+    f_write(worktree?.path, f_RETURNED_REL, '# 设计 — REQ-20261008-002\n\n在工作区里补了一笔别的条目的文档。\n');
+  }
   f_registerCase(worktree?.path);
   f_controlCase(t, calls, { failInMain: () => true });
   const first = await agent.run(['report', f_ID, '--summary', '开发自测通过', '--by', 'w1']);
@@ -663,15 +672,15 @@ test('SC-09 认领被拒与复验失败的提示都指向解除入口', async fu
 /**
  * 场景：SC-10 已合回待清理的工作区不被停放弄乱：对已合入条目，触发停放的入口（hold declare）
  * 按 REQ-20261215-003 SPEC-13 整体拒绝，工作区记录原样保留。
- * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的根目录草稿）；持有人 atb hold declare。
+ * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的退回文件）；持有人 atb hold declare。
  * 预期：声明被拒并说明条目已合入；工作区记录仍是已合回待处理、原因仍是复验失败；工作区当前提交仍等于
- *       清理记录登记的提交；根目录草稿仍是未提交形态；没有建立书签分支；atb show --json 仍显示 cleanup-pending。
+ *       清理记录登记的提交；退回文件仍是未提交形态；没有建立书签分支；atb show --json 仍显示 cleanup-pending。
  * 单号：BUG-20261204-004（EXPECT-06；声明拒绝口径随 REQ-20261215-003）。
  */
 test('SC-10 已合回待清理的工作区不再被停放', async function testParkLeavesMergedWorktreeUntouched(t) {
   const { agent, git } = f_world(t);
   const calls = [];
-  const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, rootDraft: true });
+  const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, returnedBystander: true });
   const before = f_recordOrNull();
   const worktreePath = before?.path;
   const workTip = before?.cleanup?.workTip;
@@ -679,7 +688,7 @@ test('SC-10 已合回待清理的工作区不再被停放', async function testP
   assert.equal(scene.pending?.state, 'cleanup-pending', '前置：复验失败后工作区应是已合回待处理');
   assert.equal(typeof workTip, 'string', '前置：清理记录应登记整理后的提交');
   assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '前置：上报后工作区当前提交应等于整理后的提交');
-  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '前置：根目录草稿应以未提交形态留在工作区');
+  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /REQ-20261008-002\/design\.md/, '前置：退回文件应以未提交形态留在工作区');
 
   // 输入：持有人声明待人工决策（REQ-20261215-003 SPEC-13：已合入条目该入口整体拒绝）
   const declared = await agent.run(['hold', 'declare', f_ID, '--question', '复验失败的修复是否重新开发', '--reason', '修复不在 dev 上', '--by', 'w1']);
@@ -691,7 +700,7 @@ test('SC-10 已合回待清理的工作区不再被停放', async function testP
   assert.equal(after?.state, 'cleanup-pending', '已合回待清理的工作区不应被改成已停放');
   assert.equal(after?.reason, before?.reason, '已合回待清理的工作区原因应保持为复验失败原因');
   assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '被拒的声明不得在工作分支上追加提交');
-  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '根目录草稿应仍是未提交形态');
+  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /REQ-20261008-002\/design\.md/, '退回文件应仍是未提交形态');
   assert.equal(after?.bookmark, before?.bookmark, '已合回待清理的工作区不应建立书签分支');
   // 预期 2：产品接口仍按「已合回待处理」呈现
   assert.equal((await f_worktreeOf(agent, f_ID))?.state, 'cleanup-pending', 'atb show --json 应仍显示已合回待处理');
@@ -1018,15 +1027,15 @@ test('SC-22 旧版已停放记录可经命令行解除并重新认领', async fu
 
 /**
  * 场景：SC-23 持有人交回分析（会停放工作区的入口）时，已合回待清理的工作区不被停放。
- * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的根目录草稿）；持有人 atb return-analysis。
+ * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的退回文件）；持有人 atb return-analysis。
  * 预期：交回分析本身成功（条目回到已接受）；工作区记录仍是已合回待处理、原因仍是复验失败；工作分支当前提交不变；
- *       草稿仍是未提交形态；没有建立书签分支。
+ *       退回文件仍是未提交形态；没有建立书签分支。
  * 单号：BUG-20261204-004（EXPECT-06）。
  */
 test('SC-23 已合入条目交回分析被拒不触碰已合回待清理的工作区', async function testReturnToAnalysisLeavesMergedWorktreeUntouched(t) {
   const { agent, git } = f_world(t);
   const calls = [];
-  const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, rootDraft: true });
+  const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, returnedBystander: true });
   const before = f_recordOrNull();
   const worktreePath = before?.path;
   const workTip = before?.cleanup?.workTip;
@@ -1043,22 +1052,22 @@ test('SC-23 已合入条目交回分析被拒不触碰已合回待清理的工�
   assert.equal(after?.state, 'cleanup-pending', '已合回待清理的工作区不应被改成已停放');
   assert.equal(after?.reason, before?.reason, '原因应保持为复验失败原因');
   assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '被拒的交回分析不得在工作分支上追加提交');
-  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '根目录草稿应仍是未提交形态');
+  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /REQ-20261008-002\/design\.md/, '退回文件应仍是未提交形态');
   assert.equal(after?.bookmark, before?.bookmark, '已合回待清理的工作区不应建立书签分支');
 });
 
 /**
  * 场景：SC-24 人工把带清理记录的条目退回已接受被新规格拦截时，条目与已合回待清理的工作区现场零变化。
- * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的根目录草稿）；人工终端 atb status <ID> accepted。
+ * 输入：【命令】上报（主工作区复验失败，工作区里留有不随收口提交的退回文件）；人工终端 atb status <ID> accepted。
  * 预期：命令非 0 退出，错误说明条目已合入 dev 不能退回并指引「取消合入」（REQ-20261210-002 决定①，SC-2）；
  *       条目状态文件零变化（拦截在落盘之前）；工作区记录仍是已合回待处理、原因仍是复验失败；工作分支当前提交
- *       不变；草稿仍是未提交形态；没有建立书签分支；atb show --json 仍显示已合回待处理。
+ *       不变；退回文件仍是未提交形态；没有建立书签分支；atb show --json 仍显示已合回待处理。
  * 单号：BUG-20261204-004（EXPECT-06）；修订依据 REQ-20261210-002 SC-2 与拦截原子性。
  */
 test('SC-24 人工退回已接受被拦截时条目与已合回工作区零变化', async function testReturnToAcceptedRejectedLeavesMergedWorktreeUntouched(t) {
   const { agent, git } = f_world(t);
   const calls = [];
-  const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, rootDraft: true });
+  const scene = await f_reachDeadlock(t, agent, git, calls, { toPlanned: false, returnedBystander: true });
   const before = f_recordOrNull();
   const worktreePath = before?.path;
   const workTip = before?.cleanup?.workTip;
@@ -1077,7 +1086,7 @@ test('SC-24 人工退回已接受被拦截时条目与已合回工作区零变�
   assert.equal(after?.state, 'cleanup-pending', '被拒时工作区记录不应被改成已停放');
   assert.equal(after?.reason, before?.reason, '原因应保持为复验失败原因');
   assert.equal(f_git(worktreePath, ['rev-parse', 'HEAD']).stdout.trim(), workTip, '被拒时不得在工作分支上追加提交');
-  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /DRAFT-NOTES\.md/, '根目录草稿应仍是未提交形态');
+  assert.match(f_git(worktreePath, ['status', '--porcelain', '-uall']).stdout, /REQ-20261008-002\/design\.md/, '退回文件应仍是未提交形态');
   assert.equal(after?.bookmark, before?.bookmark, '被拒时不应建立书签分支');
   assert.equal((await f_worktreeOf(agent, f_ID))?.state, 'cleanup-pending', 'atb show --json 应仍显示已合回待处理');
 });

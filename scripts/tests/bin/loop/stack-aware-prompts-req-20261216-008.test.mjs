@@ -21,9 +21,9 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 样例 Swift 清单：声明 litenvi-swift 依赖（识别按清单文本，不需要真实 Swift 工具链）。
 const f_SWIFT_MANIFEST = [
@@ -44,7 +44,7 @@ const f_SWIFT_MANIFEST = [
 function f_seedWorld(t, { typescript = false, swift = false } = {}) {
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-stack-prompts-')));
   const f_ROOT = path.join(f_TEMP, 'project');
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   const f_ID = 'REQ-20261216-008';
   t.after(() => {
@@ -55,7 +55,7 @@ function f_seedWorld(t, { typescript = false, swift = false } = {}) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -101,7 +101,7 @@ function f_seedWorld(t, { typescript = false, swift = false } = {}) {
 /** 场景：SC-01 声明 typescript 的 v2 项目，AI 分析领取提示标注 TypeScript 技术栈并写明生成约定。
  * 实现前红灯：识别只认 Node.js / Swift，提示词只有「技术栈：Node.js」且无 TypeScript 生成约定。
  * 输入：package.json devDependencies 声明 typescript 的 v2 项目世界；【Agent】atb refine next。
- * 预期 1：领取成功，输出「litenvi 引入判定」行技术栈标注含 TypeScript。
+ * 预期：领取成功，输出「litenvi 引入判定」行技术栈标注含 TypeScript。
  * 预期 2：输出写明 AI 生成的源文件按 TypeScript（.ts）编写。
  * 预期 3：输出写明测试用例文件用 .test.ts 命名。
  * 单号：REQ-20261216-008（SPEC-01 / SPEC-02）
@@ -123,7 +123,7 @@ test('SC-01 TS项目分析领取提示标注TypeScript并写明生成约定', as
 /** 场景：SC-02 同一 TS 项目，AI 开发调度提示词写明同一生成约定与技术栈标注。
  * 实现前红灯：loop prompt 装配同一 litenvi 指令来源，同样不含 TypeScript 标注与生成约定。
  * 输入：package.json devDependencies 声明 typescript 的 v2 项目世界；【Agent】atb loop prompt。
- * 预期 1：提示词成功生成，技术栈标注含 TypeScript。
+ * 预期：提示词成功生成，技术栈标注含 TypeScript。
  * 预期 2：提示词写明源文件按 TypeScript（.ts）生成。
  * 预期 3：提示词写明测试用例文件用 .test.ts 命名。
  * 单号：REQ-20261216-008（SPEC-02）
@@ -146,7 +146,7 @@ test('SC-02 TS项目开发调度提示词写明同一生成约定', async functi
  * 实现前红灯：TypeScript 不参与识别，技术栈行只有 Node.js 与 Swift。
  * 输入：package.json 声明 typescript 且 Package.swift 声明 litenvi-swift 的 v2 项目世界；
  *       【Agent】atb refine next。
- * 预期 1：领取成功，技术栈行同时标注 TypeScript 与 Swift。
+ * 预期：领取成功，技术栈行同时标注 TypeScript 与 Swift。
  * 预期 2：输出仍写明测试用例文件用 .test.ts 命名（TypeScript 生成约定在混合栈不缺位）。
  * 单号：REQ-20261216-008（SPEC-01 / SPEC-03）
  */
@@ -167,7 +167,7 @@ test('SC-03 混合栈项目技术栈标注并存且生成约定并存', async fu
  * 该口径当前实现已满足（识别里没有 TypeScript），属守护性断言，不随本单登记红灯；
  * 防止实现把 TypeScript 标注无差别加给所有 Node 项目。
  * 输入：不声明 typescript 的 v2 项目世界；【Agent】atb refine next 与 atb loop prompt。
- * 预期 1：分析领取提示技术栈标注为 Node.js，全文无 TypeScript 字样。
+ * 预期：分析领取提示技术栈标注为 Node.js，全文无 TypeScript 字样。
  * 预期 2：开发调度提示词同样无 TypeScript 字样且标注 Node.js。
  * 单号：REQ-20261216-008（SPEC-03 护栏）
  */

@@ -19,7 +19,15 @@ async function f_openProjects(t, options = {}) {
 }
 
 /** 场景：初始化前路径校验，预检不提前初始化；Windows 盘符 / UNC 绝对路径不被「以 / 开头」
- * 前端校验误拦（请求到达服务端）。单号 REQ-20261025-001（来源 app-orchestration-completion.mjs#previewBeforeInit、project-manage.mjs#previewAndInitProjectFlow）。 单号 REQ-20260910-005（来源 project-manage-20260910-005.test.mjs）。 单号 BUG-20261026-001（来源 project-preview-bug-20261026-001.test.mjs）。 单号 REQ-20260910-014（来源 side-entry-panel-20260910-014.test.mjs）。 单号 BUG-20261014-001（来源 win-path-form-bug-20261014-001.test.mjs）。 */
+ * 前端校验误拦（请求到达服务端）。
+ * 输入：【界面】初始化模式依次提交空路径、相对路径、不存在的绝对路径、带空格的有效绝对路径、
+ * Windows 盘符与 UNC 绝对路径。
+ * 预期：空 / 相对路径前端拒绝且零预检请求；缺失路径提示目录不存在；有效路径显示目标写入位置
+ * 但不提前初始化；盘符 / UNC 路径通过前端校验到达服务端。
+ * 单号：REQ-20261025-001（来源 app-orchestration-completion.mjs#previewBeforeInit、project-manage.mjs#previewAndInitProjectFlow）；
+ * REQ-20260910-005（来源 project-manage-20260910-005.test.mjs）；BUG-20261026-001（来源
+ * project-preview-bug-20261026-001.test.mjs）；REQ-20260910-014（来源 side-entry-panel-20260910-014.test.mjs）；
+ * BUG-20261014-001（来源 win-path-form-bug-20261014-001.test.mjs）。 */
 test('SC-PROJECT-01 路径校验与初始化预检', async function test_SC_PROJECT_01_路径校验与初始化预检(t) {
   // 输入：空目录 /mock/new-project；项目管理→初始化模式
   const f = await f_openProjects(t, { seed(fs) { fs.mkdirSync('/mock/new-project', { recursive: true }); } });
@@ -63,7 +71,11 @@ test('SC-PROJECT-01 路径校验与初始化预检', async function test_SC_PROJ
   await expect.poll(() => f.requests('POST', '/api/project/preview').length, { message: "盘符绝对路径通过前端校验到达服务端（由服务端判定解析结果）：() => f.requests('POST', '/api/project/preview').length" }).toBeGreaterThan(after);
 });
 
-/** 场景：修改预检路径必须重新解析，不能初始化旧目标。单号 REQ-20261025-001（来源 project-manage.mjs#previewAndInitProjectFlow、app-residual-completion.mjs#projectPreviewEligibilityAndLabels）。 */
+/** 场景：修改预检路径必须重新解析，不能初始化旧目标。
+ * 输入：【界面】初始化模式解析 new-a 后把路径改为 new-b（未重新解析），再点解析。
+ * 预期：改路径后按钮回到「解析路径」；重新解析目标更新到 new-b；两个目录均未初始化（零 init
+ * 请求）。
+ * 单号：REQ-20261025-001（来源 project-manage.mjs#previewAndInitProjectFlow、app-residual-completion.mjs#projectPreviewEligibilityAndLabels）。 */
 test('SC-PROJECT-02 修改路径使旧预检失效', async function test_SC_PROJECT_02_修改路径使旧预检失效(t) {
   // 输入：空目录 new-a/new-b；初始化模式解析 new-a
   const f = await f_openProjects(t, { seed(fs) { for (const root of ['/mock/new-a', '/mock/new-b']) fs.mkdirSync(root, { recursive: true }); } });
@@ -82,7 +94,11 @@ test('SC-PROJECT-02 修改路径使旧预检失效', async function test_SC_PROJ
   assert.equal(f.requests('POST', '/api/init').length, 0, '修改目标不能自动初始化');
 });
 
-/** 场景：项目移出确认与取消，移出最后一个项目后选择器显示空态。单号 REQ-20261025-001（来源 project-manage.mjs#removeProjectFlow）。单号 REQ-20260910-005、REQ-20260910-014、BUG-20260921-011。 */
+/** 场景：项目移出确认与取消，移出最后一个项目后选择器显示空态。
+ * 输入：【界面】项目管理面板先取消移出当前项目，再确认移出。
+ * 预期：取消保留注册且零移出请求；确认移出后无项目空态、看板文件保留、只移出一次。
+ * 单号：REQ-20261025-001（来源 project-manage.mjs#removeProjectFlow）；REQ-20260910-005、
+ * REQ-20260910-014、BUG-20260921-011。 */
 test('SC-PROJECT-03 移出取消与确认保留磁盘数据', async function test_SC_PROJECT_03_移出取消与确认保留磁盘数据(t) {
   // 输入：已注册主项目；移出当前项目→取消
   const f = await f_openProjects(t);
@@ -103,7 +119,13 @@ test('SC-PROJECT-03 移出取消与确认保留磁盘数据', async function tes
   assert.equal(f.requests('POST', '/api/project/remove').length, 1, '确认只移出一次');
 });
 
-/** 场景：注册表中不存在的目录可检测并批量移出。单号 REQ-20261025-001（来源 project-manage.mjs#scanAndRemoveMissingFlow、project-global.mjs#healthAndScanBaseline）。 单号 REQ-20260910-010（来源 missing-dir-detect-20260910-010.test.mjs）。 */
+/** 场景：注册表中不存在的目录可检测并批量移出。
+ * 输入：【数据】注册表登记一个真实项目与一个不存在目录；【界面】点「检测」后先取消批量移出、
+ * 再确认。
+ * 预期：检测报告缺失目录数；取消不写（零移出请求）；确认后保留主项目、移出丢失项，注册表
+ * 只剩主项目。
+ * 单号：REQ-20261025-001（来源 project-manage.mjs#scanAndRemoveMissingFlow、project-global.mjs#healthAndScanBaseline）；
+ * REQ-20260910-010（来源 missing-dir-detect-20260910-010.test.mjs）。 */
 test('SC-PROJECT-04 检测失效目录并批量移出', async function test_SC_PROJECT_04_检测失效目录并批量移出(t) {
   // 输入：注册表为主项目和 /mock/vanished（后者不存在）；点「检测」
   const f = await f_openProjects(t, { seed(fs) { fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify({ version: 1, projects: [i_PROJECT_ROOT, '/mock/vanished'] })); } });
@@ -126,7 +148,12 @@ test('SC-PROJECT-04 检测失效目录并批量移出', async function test_SC_P
   assert.deepEqual(registry.projects, [i_PROJECT_ROOT], '只移除不存在的项目目录');
 });
 
-/** 场景：隐藏模块的旧深链回退到需求。单号 REQ-20261025-001（来源 app-boundary-completion.mjs#navigationAndVisibilityRules、restore-completion.mjs#snapshotRejectsDeletedDrawerAndInvalidModes）。 单号 REQ-20260911-002（来源 hide-marketing-release-20260911-002.test.mjs）。 单号 REQ-20260909-013（来源 hide-modules-20260909-013.test.mjs）。 */
+/** 场景：隐藏模块的旧深链回退到需求。
+ * 输入：【界面】分别用 files / oncall / marketing / release 旧深链参数直接打开页面。
+ * 预期：需求视图可见、隐藏模块不显示、没有伪造页面入口。
+ * 单号：REQ-20261025-001（来源 app-boundary-completion.mjs#navigationAndVisibilityRules、
+ * restore-completion.mjs#snapshotRejectsDeletedDrawerAndInvalidModes）；REQ-20260911-002（来源
+ * hide-marketing-release-20260911-002.test.mjs）；REQ-20260909-013（来源 hide-modules-20260909-013.test.mjs）。 */
 test('SC-PROJECT-05 隐藏模块旧深链回落需求', async function test_SC_PROJECT_05_隐藏模块旧深链回落需求(t) {
   // 输入：空看板；分别直接打开 files/oncall/marketing/release 旧深链（lite 动态端口取当前页源）
   const f = await i_openBoard(t);
@@ -140,7 +167,11 @@ test('SC-PROJECT-05 隐藏模块旧深链回落需求', async function test_SC_P
   }
 });
 
-/** 场景：初始化预检成功后按钮明确进入人工确认步骤。单号 REQ-20261025-001（来源 app-residual-completion.mjs#projectPreviewEligibilityAndLabels）。 单号 BUG-20261026-001（来源 project-preview-bug-20261026-001.test.mjs）。 */
+/** 场景：初始化预检成功后按钮明确进入人工确认步骤。
+ * 输入：【界面】初始化模式填写绝对路径并解析。
+ * 预期：显示实际写入位置、提交按钮切换为「确认初始化」；预检期间没有初始化写请求。
+ * 单号：REQ-20261025-001（来源 app-residual-completion.mjs#projectPreviewEligibilityAndLabels）；
+ * BUG-20261026-001（来源 project-preview-bug-20261026-001.test.mjs）。 */
 test('SC-PROJECT-06 预检后显示确认初始化按钮', async function test_SC_PROJECT_06_预检后显示确认初始化按钮(t) {
   // 输入：尚未初始化的 /mock/new-project；填写绝对路径并解析
   const f = await f_openProjects(t, { seed(fs) { fs.mkdirSync('/mock/new-project', { recursive: true }); } });
@@ -153,7 +184,13 @@ test('SC-PROJECT-06 预检后显示确认初始化按钮', async function test_S
   assert.equal(f.requests('POST', '/api/init').length, 0, '确认前不得初始化');
 });
 
-/** 场景：导入已初始化项目并切换，不重新初始化其数据。单号 REQ-20261025-001（来源 project-manage.mjs#importProjectFlow、project-global.mjs#projectRegistryRoundtrip）。 单号 REQ-20260830-001（来源 multi-project.test.mjs）。 单号 REQ-20260910-005（来源 project-manage-20260910-005.test.mjs）。 */
+/** 场景：导入已初始化项目并切换，不重新初始化其数据。
+ * 输入：【数据】第二项目有标准看板目录与 config；【界面】导入模式填写第二项目路径（带首尾
+ * 空格）提交。
+ * 预期：注册表和选择器包含第二项目、当前项目切换过去；一次导入仅注册一次、不发 init 请求
+ * （不覆盖已有配置）。
+ * 单号：REQ-20261025-001（来源 project-manage.mjs#importProjectFlow、project-global.mjs#projectRegistryRoundtrip）；
+ * REQ-20260830-001（来源 multi-project.test.mjs）；REQ-20260910-005（来源 project-manage-20260910-005.test.mjs）。 */
 test('SC-PROJECT-07 导入已有项目与落位', async function test_SC_PROJECT_07_导入已有项目与落位(t) {
   // 输入：第二项目 /mock/second 有标准看板目录与 config（lite 多项目独立播种；原 Git
   // worktree 承接口径随 lite 化退役）；管理项目→导入模式，填写第二项目路径（带首尾空格）后提交
@@ -174,7 +211,12 @@ test('SC-PROJECT-07 导入已有项目与落位', async function test_SC_PROJECT
   assert.equal(f.requests('POST', '/api/init').length, 0, '导入已有项目不能重新初始化');
 });
 
-/** 场景：导入注册响应迟到仍完成入册与切换（与 SC-PROJECT-07 同口径，迟到不丢失不重复），主项目数据不被污染。单号 REQ-20261031-004（来源 application-composition.mjs#creationUsesOneFactoryAndFreezesRequestProject 迟到放行段）。 */
+/** 场景：导入注册响应迟到仍完成入册与切换（与 SC-PROJECT-07 同口径，迟到不丢失不重复），主项目数据不被污染。
+ * 输入：【接口】第二项目导入的注册 POST 响应被闸门挂起；【界面】提交导入后先切回主项目，
+ * 放行迟到响应后再切回。
+ * 预期：导入完成即切换到新项目（迟到响应不丢失切换）；注册表收录两项目、零 init 请求；主
+ * 项目数据完好（原需求仍可见）。
+ * 单号：REQ-20261031-004（来源 application-composition.mjs#creationUsesOneFactoryAndFreezesRequestProject 迟到放行段）。 */
 test('SC-PROJECT-09 导入迟到不改变当前项目', async function test_SC_PROJECT_09_导入迟到不改变当前项目(t) {
   // 输入：主项目已有一条待接受需求；第三项目 /mock/late 有标准看板目录与 config；其导入的
   // 注册 POST 响应被闸门挂起
@@ -210,7 +252,11 @@ test('SC-PROJECT-09 导入迟到不改变当前项目', async function test_SC_P
   } finally { gate.resolve(); }
 });
 
-/** 场景：未初始化目录不能作为已有项目导入。单号 REQ-20261025-001（来源 project-manage.mjs#importProjectFlow）。 单号 REQ-20260830-001（来源 multi-project.test.mjs）。 */
+/** 场景：未初始化目录不能作为已有项目导入。
+ * 输入：【数据】空目录；【界面】导入模式提交该路径。
+ * 预期：显示未初始化提示、当前项目与注册表保持；不生成看板、不污染注册表。
+ * 单号：REQ-20261025-001（来源 project-manage.mjs#importProjectFlow）；REQ-20260830-001
+ * （来源 multi-project.test.mjs）。 */
 test('SC-PROJECT-08 拒绝导入未初始化目录', async function test_SC_PROJECT_08_拒绝导入未初始化目录(t) {
   // 输入：空目录 /mock/not-initialized；导入模式提交该路径
   const f = await f_openProjects(t, { seed(fs) { fs.mkdirSync('/mock/not-initialized', { recursive: true }); } });
@@ -225,7 +271,13 @@ test('SC-PROJECT-08 拒绝导入未初始化目录', async function test_SC_PROJ
   assert.deepEqual(JSON.parse(f.environment.fs.readTextFile(i_REGISTRY_FILE)).projects, [i_PROJECT_ROOT], '失败导入不应污染注册表');
 });
 
-/** 场景：注册表读取失败时新建表单目标条明确报错并禁用提交（不猜测项目名），经选择器重试成功后恢复。单号 REQ-20261031-004（来源 app-residual-completion.mjs#projectPreviewEligibilityAndLabels）。 单号 BUG-20260921-011（来源 bug-20260921-011.test.mjs T5/T6 失败态与重试接线段）。 */
+/** 场景：注册表读取失败时新建表单目标条明确报错并禁用提交（不猜测项目名），经选择器重试成功后恢复。
+ * 输入：【接口】首轮 GET /api/health 注入一次性 503 故障；【界面】打开新建表单看目标项目条，
+ * 经选择器重试占位触发注册表重拉。
+ * 预期：失败态下选择器出现重试占位、目标条明确「无法确认目标项目」、提交按钮禁用；重试成功
+ * 后目标条恢复当前项目与路径、提交恢复可用。
+ * 单号：REQ-20261031-004（来源 app-residual-completion.mjs#projectPreviewEligibilityAndLabels）；
+ * BUG-20260921-011（来源 bug-20260921-011.test.mjs T5/T6 失败态与重试接线段）。 */
 test('SC-PROJECT-10 注册表失败禁用创建并重试恢复', async function test_SC_PROJECT_10_注册表失败禁用创建并重试恢复(t) {
   // 输入：首轮 GET /api/health 注入一次性 503「注册表暂不可读」（项目列表进入失败态）
   const f = await i_openBoard(t, { faults: [{ method: 'GET', path: '/api/health', status: 503, body: { error: '注册表暂不可读' }, once: true }] });
@@ -250,7 +302,7 @@ test('SC-PROJECT-10 注册表失败禁用创建并重试恢复', async function 
  * 输入：【界面】带 project+view=runs 深链重进；再带未注册项目 /mock/deep-view 的深链重进。
  * 预期：runs 模块与项目选择器按深链落位；未注册项目被选择器补入展示且注册表文件保持原样。
  * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#navigationAndVisibilityRules 深链/选择器段）。
- */
+ * 单号：REQ-20261031-004。 */
 test('SC-PROJECT-11 深链保留项目与模块且不改注册表', async function test_SC_PROJECT_11_深链保留项目与模块且不改注册表(t) {
   const f = await i_openBoard(t);
   // 输入：带 project+view=runs 深链重进
@@ -270,26 +322,31 @@ test('SC-PROJECT-11 深链保留项目与模块且不改注册表', async functi
 });
 
 /**
- * 场景：浏览快照恢复构建模块子页签（刷新回到离开前的分支浏览），未知模块深链回落需求列表。
- * 输入：【界面】写入含 build 子页签的浏览快照后带 view=build 重进；再带 view=zzz 重进。
- * 预期：恢复落在快照页签（分支浏览 active）；未知模块参数被忽略（沿用快照模块）。
- * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#moduleDispatchPreservesRestoreAndReleaseOrder 页签恢复段）。
- */
+ * 场景：浏览快照恢复构建模块子页签——分支浏览已退役（REQ-20261220-008），旧快照 branches
+ * 页签值回落版本计划内容（导航视图已随 BUG-20261221-010 整链路移除，回落证据从「versions
+ * 页签 active」改为「版本计划页签行照常呈现」）；未知模块深链回落需求列表。
+ * 输入：【界面】写入含 build 子页签 branches 的旧浏览快照后带 view=build 重进；再带 view=zzz 重进。
+ * 预期：旧 branches 值回落版本计划内容（不报错不落空，无任何导航页签按钮）；未知模块参数被忽略（沿用快照模块）。
+ * 单号 REQ-20261031-004（来源 app-boundary-completion.mjs#navigationAndVisibilityRules 深链/选择器段）；回落口径 REQ-20261220-008；断言口径随 BUG-20261221-010 修订。
+ * 单号：REQ-20261220-008；BUG-20261221-010；REQ-20261031-004。 */
 test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async function test_SC_PROJECT_12_构建页签快照恢复与未知模块回落(t) {
-  const f = await i_openBoard(t);
-  // 输入：写入浏览快照（build 子页签 branches），带 view=build 重进
+  // REQ-20261219-004 修订：本例深链进入发布模块，显式开启发布模块保持原口径
+  const f = await i_openBoard(t, { storageSeed: { 'atb.moduleFlags.build': 'on' } });
+  // 输入：写入旧浏览快照（build 子页签 branches，分支浏览已退役），带 view=build 重进
   await f.page.evaluate(([key, snapshot]) => sessionStorage.setItem(key, JSON.stringify(snapshot)),
     ['atb.viewstate:/mock/project', { v: 1, view: 'build', build: { tab: 'branches' } }]);
   const url = new URL(f.page.url());
   url.searchParams.set('view', 'build');
   await f.page.goto(url.href);
-  // 预期 1：恢复到快照页签——分支浏览 active
-  await expect(f.page.locator('#buildView'), "恢复到快照页签——分支浏览 active：f.page.locator('#buildView')").toBeVisible();
-  await expect(f.page.locator('[data-bld-tab="branches"]'), "恢复到快照页签——分支浏览 active：f.page.locator('[data-bld-tab=\"branches\"]')").toHaveClass(/active/);
+  // 预期 1：已退役的 branches 旧页签值回落版本计划内容（构建视图可见，不报错不落空）
+  await expect(f.page.locator('#buildView'), "已退役的 branches 旧页签值回落版本计划内容：f.page.locator('#buildView')").toBeVisible();
+  await expect(f.page.locator('#buildView .bld-ver-tabs'), '回落后应直接呈现版本计划页签行').toBeVisible();
+  // 预期 2（BUG-20261221-010 新口径；未实现时此断言红灯）：导航整链移除后无任何模块导航页签按钮
+  assert.equal(await f.page.locator('#buildView [data-bld-tab]').count(), 0, '构建模块导航整链移除后不应有任何 data-bld-tab 页签按钮');
   // 输入：带未知模块参数重进
   url.searchParams.set('view', 'zzz');
   await f.page.goto(url.href);
-  // 预期 2：未知模块参数被忽略——沿用快照模块（构建页仍可见，不因非法值落空）
+  // 预期 3：未知模块参数被忽略——沿用快照模块（构建页仍可见，不因非法值落空）
   await expect(f.page.locator('#buildView'), "未知模块参数被忽略——沿用快照模块（构建页仍可见，不因非法值落空）：f.page.locator('#buildView')").toBeVisible();
 });
 
@@ -298,7 +355,7 @@ test('SC-PROJECT-12 构建页签快照恢复与未知模块回落', async functi
  * 输入：【界面】打开项目管理，触发单项移出确认后直接关闭面板（focus 关闭）。
  * 预期：面板与两种确认框一并隐藏；焦点回到项目管理入口按钮。
  * 单号 REQ-20261031-004（来源 app-residual-completion.mjs#closeProjectPanelClearsConfirmationBeforeFocus 关闭段）。
- */
+ * 单号：REQ-20261031-004。 */
 test('SC-PROJECT-13 关闭面板清确认并还焦点', async function test_SC_PROJECT_13_关闭面板清确认并还焦点(t) {
   const f = await i_openBoard(t);
   await f.page.locator('#btnProjManage').click();
@@ -322,7 +379,7 @@ test('SC-PROJECT-13 关闭面板清确认并还焦点', async function test_SC_P
  * 输入：【界面】主项目切「已接受」档；导入第二项目后切「已完成」档；切回主项目刷新。
  * 预期：主项目刷新后回默认档——第二项目的「已完成」浏览态不串扰（快照按项目键隔离）。
  * 单号 REQ-20261031-004（来源 board-snapshot.mjs 快照项目隔离段）。 单号 BUG-20261102-001（来源 bug-20261102-001.test.mjs，切项目需求档位不跨项目串档）。
- */
+ * 单号：REQ-20261031-004；BUG-20261102-001。 */
 test('SC-PROJECT-14 浏览快照项目隔离', async function test_SC_PROJECT_14_浏览快照项目隔离(t) {
   const a = i_item(1, { status: 'accepted' }), done = i_item(2, { status: 'done' });
   const second = '/mock/snap-second';
@@ -509,7 +566,8 @@ test('SC-PROJECT-21 全失效目录移出后无项目', async function test_SC_P
 test('SC-PROJECT-22 启动优先级与失效快照恢复矩阵', async function test_SC_PROJECT_22_启动优先级与失效快照恢复矩阵(t) {
   // 输入：【文件】两个注册项目；【浏览器存储】保存第二项目及runs快照，主项目另一快照；【界面】逐步移除URL项目、保存选择，恢复旧页签和失效详情。
   const a = i_item(1), other = '/mock/restore-second';
-  const f = await i_openBoard(t, i_boardData({ items: [a], seed(fs) {
+  // REQ-20261219-004 修订：本例第一步为 view=build 深链，显式开启发布模块保持原口径
+  const f = await i_openBoard(t, i_boardData({ items: [a], storageSeed: { 'atb.moduleFlags.build': 'on' }, seed(fs) {
     for (const dir of ['data/requirements', 'data/bugs', 'runtime/status']) fs.mkdirSync(`${other}/agent-team-board/${dir}`);
     fs.writeFileSync(`${other}/agent-team-board/runtime/config.json`, JSON.stringify({ version: 1, counters: { requirement: 0, bug: 0 } }));
     const registry = JSON.parse(fs.readTextFile(i_REGISTRY_FILE)); registry.projects.push(other); fs.writeFileSync(i_REGISTRY_FILE, JSON.stringify(registry));
@@ -570,7 +628,9 @@ test('SC-PROJECT-23 批量移出复核目录恢复与并发移出', async functi
 
 /** 场景：项目选择器加载中占位明确可见且不塌缩——刷新时列表请求在途，顶栏选择器显示
  * 「加载项目中…」并禁用，保持固定宽度（模块页签不跳动），放行后正常选项就位。
- * 单号 BUG-20260921-011（来源 bug-20260921-011.test.mjs 首帧占位与宽度稳定段）。 */
+ * 输入：【界面】挂起 /api/health 回包后整页刷新复现「列表加载中」首帧，再放行。
+ * 预期：刷新后选择器可见、占位明确、宽度稳定不塌缩；加载完成选项就位、加载中占位消失。
+ * 单号：BUG-20260921-011（来源 bug-20260921-011.test.mjs 首帧占位与宽度稳定段）。 */
 test('SC-PROJECT-24 选择器加载中占位不塌缩', async function test_SC_PROJECT_24_选择器加载中占位不塌缩(t) {
   // 输入：正常装载后挂起 /api/health 回包，整页刷新复现「列表加载中」首帧
   const f = await i_openBoard(t);

@@ -33,6 +33,14 @@ import { i_isTestFilePath } from './test-baseline.mjs';
 import { i_resolveTestDirs } from './commit-store.mjs';
 import { i_codeRefJsBlocks, i_resolveRegisteredCases, i_swiftPublicDeclarations, i_swiftTestMethods } from './case-source.mjs';
 import { i_isSharedConfigPath } from './config-scope.mjs';
+// REQ-20261221-004 SPEC-07：检视检查项读「项目目录」分类（设置模块维护的唯一分类存储；
+// 共享叶子模块，避免与 release-inspect 成环）：测试代码 / SKILLS 文件 / 配置文件 / 产品使用
+// 文档 / 对外接口文件条目命中的变更文件归入对应检查项，未命中的仍按现有规则归类。
+import { i_projectDirsCatalog, i_matchProjectDir } from './project-dirs-store.mjs';
+// REQ-20261221-011 SPEC-03 / SPEC-05：配置文件的「受保护」判定与上报收口拦截共用同一导出
+//（protected-paths.mjs 是叶子模块，此处引入不构成依赖循环）——命中任一清单模式或该路径是
+// 清单文件自身即受保护；无清单项目命中集为空（展示面一律不标，行为与现在一致）。
+import { i_protectedCheckOf } from './protected-paths.mjs';
 
 const f_REPORT_NAME = 'dev-changes.md';
 const f_COMMIT_LIMIT = 200;
@@ -278,13 +286,30 @@ function f_isProductDoc(p) {
   return /^[^/]+\.md$/i.test(p) || /^skills\/.+\.md$/i.test(p);
 }
 
+// 私有：看板条目数据目录（仓库根 agent-team-board/data）路径判定（BUG-20261225-009，与
+// release-inspect 的 f_isBoardDataPath 同口径，REQ-20261218-017 SPEC-01 先例）。条目说明 /
+// 用例 / 附件是任务管理数据，不属项目源码面：catalog 默认谓词按共享扩展名命中任意目录的
+// .json/.yaml 且 catalogHit 分支排在条目目录排除之前，看板附件（含其他条目的 attachments）
+// 会借捷径漏进检视归类，须先于 catalogHit 与共享扩展名分支整目录排除。
+function f_isBoardDataPath(p) {
+  const s = String(p || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  return s === 'agent-team-board/data' || s.startsWith('agent-team-board/data/');
+}
+
 // 外部：生成条目开发代码变更报告——枚举关联提交（排除 doc 组分析/文档轮），分类归档
 // 配置变更 / 依赖引入 / 测试用例变更 / 公开接口变更 / 需求说明文档变更 / 产品文档变更 /
 // 其它代码变更，写条目目录 dev-changes.md 并留痕提交。永不抛错：非仓库按 skipped 返回；
 // 单文件导出面解析失败按空集处理。deps.commit 供测试替身接管留痕提交。
-export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
+export function i_runDevChanges({ root, itemDir, itemId, dataDir }, deps = {}) {
   const top = f_repoTop(root);
   if (!top) return { status: 'skipped', reason: '非 git 仓库，无法生成开发代码变更报告', reportFile: f_REPORT_NAME };
+  // REQ-20261221-004 SPEC-07：读「项目目录」分类（与清单对比、设置面板共用同一存储，只读
+  // 不回写，检视生成不改写 catalog）；未传数据目录（历史调用形态）按无分类处理，行为与既有
+  // 规则完全一致。命中条目的文件先于既有自动规则归类（tests → 测试用例变更、skills → SKILLS
+  // 文件变更、config → 配置变更、docs → 产品文档变更、api → 公开接口变更），未命中的落后续
+  // 既有分支。
+  const catalog = dataDir ? i_projectDirsCatalog(dataDir, root) : null;
+  const f_catalogHit = (p) => (catalog ? i_matchProjectDir(catalog, p) : null);
   const itemRel = itemDir ? path.relative(top, fs.realpathSync(itemDir)).split(path.sep).join('/') : '';
   const all = deps.commits
     ? [...deps.commits].reverse().map(({ hash, subject }) => ({
@@ -311,6 +336,13 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     included.push({ ...c, files: kept });
   }
 
+  // REQ-20261221-011 SPEC-03 / SPEC-05：受保护路径判定（与上报收口拦截同一语义，读项目根
+  // 清单现算一次）——对本单全部改动路径跑 i_protectedCheckOf，命中的路径集合供聚合与逐笔
+  // 配置行打 protected 布尔（判定在归类结果上叠加，与配置文件的归类来源无关）。无清单项目
+  // 命中集为空，所有行 protected=false，三处展示与现在完全一致；清单存在但无法解析时按
+  // 收口「宁可误拦」同一口径，全部改动视为命中（人工核对从严）。
+  const protectedPaths = new Set(i_protectedCheckOf(top, included.flatMap((c) => c.files.map((file) => file.path))).hits);
+
   // 提交 × 文件 → 聚合记录（path → 触达短号、触达哈希）：逐笔触达聚合为文件净状态，摘要行
   // 与口径行沿用既有净口径；条目目录的需求说明文档参与聚合，其余看板数据不参与
   const byPath = new Map();
@@ -328,15 +360,18 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // f_fullTestCommand）——项目根有 Package.swift 即 SwiftPM 项目，检视分类补 Swift 形态；
   // 非 SwiftPM 项目全部判定走原路径，行为不变。
   const isSwiftPM = fs.existsSync(path.join(root, 'Package.swift'));
-  // BUG-20261217-019：测试分类目录统一解析（项目配置声明 ∪ 任务设置，都解析不到回落
-  // scripts/tests），与提交分组、确认复验、基线留存同一函数，不再写死 scripts/tests 前缀，
-  // 也不再按 SwiftPM 惯例整目录认 Tests/——SwiftPM 测试目录以 Package.swift 声明的
-  // testTarget 路径为准（SPEC-02）。
+  // BUG-20261217-019：测试分类目录统一解析（项目配置声明 ∪ 项目目录存储的测试代码条目，
+  // 都解析不到回落 scripts/tests），与提交分组、确认复验、基线留存同一函数，不再写死
+  // scripts/tests 前缀，也不再按 SwiftPM 惯例整目录认 Tests/——SwiftPM 测试目录以
+  // Package.swift 声明的 testTarget 路径为准（SPEC-02）。
   const testDirs = i_resolveTestDirs(root);
 
   // REQ-20261208-004：不再读取开发基线、不再区分「基线可用 / 基线缺失」——测试文件一律按关联
   // 提交逐笔口径统计（每笔与父版本比较），条目关联范围里未进提交的临时改动不进报告。
-  const f_isTestPath = (p) => i_isTestFilePath(p, testDirs)
+  // REQ-20261221-004 SPEC-07：命中「测试代码」条目的文件并入测试判定（与既有目录声明同通道，
+  // 条目命中先于缺省回落）。
+  const f_isTestPath = (p) => f_catalogHit(p) === 'tests'
+    || i_isTestFilePath(p, testDirs)
     || Boolean(itemRel && p.startsWith(`${itemRel}/`) && /\/(test-cases|testcase)\.md$/.test(p));
 
   // 外部接口定义：入口集合文件本身（用户口径：入口即接口面，不做 import 传递链分析）——
@@ -348,7 +383,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
   // 公开接口与依赖明细（净变化口径）：对比「条目首触前」与「最后触达后」的公开导出面与
   // 清单——条目内中间演化（如无前缀 → i_ 的政策改名）相互抵消，只报告本单净增减；
   // package.json 入口字段（bin/exports/main）单独登记。
-  const groups = { config: [], deps: [], tests: [], api: [], docs: [], productDocs: [], other: [] };
+  const groups = { config: [], deps: [], tests: [], skills: [], api: [], docs: [], productDocs: [], other: [] };
   const apiList = [], depDetails = [], entryFields = [], testsList = [], configDetails = new Map();
   // REQ-20261216-019（SPEC-02）：变更行数汇总——BUG-20261217-002 收窄为源代码口径：只累加
   // 源代码文件（公开接口变更与其它代码变更两类，即生产源码）的净差异行数；依赖清单、配置
@@ -393,6 +428,35 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
           }
         }
       }
+      continue;
+    }
+    // REQ-20261221-004 SPEC-07：命中「项目目录」条目的文件按条目归入对应检查项（先于既有
+    // 自动规则；分类以设置存储为准，检视只读不改写 catalog）。skills → SKILLS 文件变更
+    //（新增检查项）；config → 配置变更；docs → 产品文档变更；tests → 测试用例变更（由
+    // f_isTestPath 承接）；api → 公开接口变更（源码文件照旧做导出面明细，非源码只列文件行，
+    // 不计入变更行数统计的源码口径）。未命中的文件完全按既有规则分类。
+    const categoryHit = f_catalogHit(p);
+    if (categoryHit === 'skills') {
+      groups.skills.push(rec);
+      continue;
+    }
+    if (categoryHit === 'config') {
+      groups.config.push(rec);
+      configDetails.set(p, f_configLineChanges(
+        existedBefore ? f_fileAt(root, baselineParent, p) : null,
+        existsAfter ? f_fileAt(root, newest, p) : null,
+      ));
+      continue;
+    }
+    if (categoryHit === 'docs') {
+      groups.productDocs.push(rec);
+      continue;
+    }
+    if (categoryHit === 'api' && !f_isProduction(p, isSwiftPM, testDirs)) {
+      // 非源码的对外接口条目命中（如 JSON 接口描述文件）：只列文件行（同配置口径，
+      // 不做导出面明细、不计入变更行数统计的源码口径）。
+      groups.api.push(rec);
+      apiList.push({ path: p, status: rec.status, external: false, added: [], changed: [], removed: [], removedFile: false, commits: rec.commits });
       continue;
     }
     // BUG-20261215-020：SwiftPM 清单 Package.swift 与依赖锁 Package.resolved 归配置变更
@@ -502,7 +566,9 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       const inManifest = isSwiftSource || (manifestEntries ? manifestEntries.has(p) : true);
       const changed = inManifest ? changedAll : [];
       const removed = inManifest ? removedAll : [];
-      if (added.length || removed.length || changed.length) {
+      // REQ-20261221-004 SPEC-07：命中「对外接口文件」条目的源码文件无条件入组（条目命中
+      // 先于导出面判定，实现微调无导出变化也按条目归类）。
+      if (added.length || removed.length || changed.length || categoryHit === 'api') {
         groups.api.push(rec);
         f_accLineStats(f_netLinesOf(p, baselineParent, existedBefore, newest, existsAfter)); // REQ-20261216-019：公开接口文件计入行数
         // external：导出所在文件在入口集合中（入口即接口面，条目末态 snapshot 判定；删除文件
@@ -536,16 +602,24 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
     const parentHash = f_parentOf(root, c.hash);
     const commitManifestEntries = f_manifestEntryPaths(root, c.hash);
     const commitEntries = f_entryPaths(root, c.hash, testDirs);
-    const entry = { short: c.short, subject: c.subject, config: [], tests: [], api: [], docs: [], productDocs: [], entryFields: [] };
+    const entry = { short: c.short, subject: c.subject, config: [], tests: [], skills: [], api: [], docs: [], productDocs: [], entryFields: [] };
     for (const file of c.files) {
       const p = file.path;
+      // BUG-20261225-009：看板数据目录（agent-team-board/data）整目录先于 catalogHit 与共享
+      // 扩展名分支排除——REQ-20261221-004 起 catalog config 默认谓词按共享扩展名命中任意目录
+      // .json/.yaml，且 catalogHit 分支排在下方条目目录排除（itemRel 行）之前，看板附件
+      //（含其他条目的 attachments）借捷径漏进逐笔配置清单；对齐 release-inspect 先例
+      //（REQ-20261218-017 SPEC-01），排除覆盖整个看板数据目录而非仅当前条目目录。条目 README
+      // 除外：继续走 f_isItemDoc 归需求说明文档变更（docs 通道保留）。聚合路径已有 byPath
+      // 层看板过滤（含条目 README 例外），逐笔此处补同一口径。
+      if (f_isBoardDataPath(p) && !f_isItemDoc(p)) continue;
       const before = file.existedBefore ? f_fileAt(root, parentHash, p) : null;
       const after = file.existsAfter ? f_fileAt(root, c.hash, p) : null;
       const lines = f_configLineChanges(before, after);
       if (p === 'package.json' || p === 'package-lock.json') {
         const diff = p === 'package.json' ? f_dependencyDiff(root, file.existedBefore ? parentHash : null, c.hash) : [];
         entry.config.push({
-          path: p, status: file.status, lines,
+          path: p, status: file.status, lines, protected: protectedPaths.has(p),
           ...(p === 'package.json' ? { deps: {
             added: diff.filter((d) => d.action === '新增').map((d) => ({ name: d.name, version: d.version, section: d.section })),
             changed: diff.filter((d) => d.action === '变更').map((d) => ({ name: d.name, section: d.section, from: d.from, to: d.to })),
@@ -561,9 +635,30 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         }
         continue;
       }
+      // REQ-20261221-004 SPEC-07：命中「项目目录」条目的文件按条目入逐笔清单（与聚合分类
+      // 同顺序：skills → SKILLS 文件变更、config → 配置变更、docs → 产品文档变更；tests 由
+      // f_isTestPath 承接；api 源码走导出面、非源码只列文件行）。未命中的文件完全按既有
+      // 规则分类。
+      const categoryHit = f_catalogHit(p);
+      if (categoryHit === 'skills') {
+        entry.skills.push({ path: p, status: file.status, lines });
+        continue;
+      }
+      if (categoryHit === 'config') {
+        entry.config.push({ path: p, status: file.status, lines, protected: protectedPaths.has(p) });
+        continue;
+      }
+      if (categoryHit === 'docs') {
+        entry.productDocs.push({ path: p, status: file.status, lines });
+        continue;
+      }
+      if (categoryHit === 'api' && !f_isProduction(p, isSwiftPM, testDirs)) {
+        entry.api.push({ path: p, status: file.status, external: false, added: [], changed: [], removed: [], removedFile: false });
+        continue;
+      }
       if (p === 'eslint.config.mjs' || p === '.gitignore' || p.startsWith('hooks/') || /(^|\/)[^/]*\.config\.(mjs|js|cjs)$/.test(p)
         || (isSwiftPM && (p === 'Package.swift' || p === 'Package.resolved'))) {
-        entry.config.push({ path: p, status: file.status, lines });
+        entry.config.push({ path: p, status: file.status, lines, protected: protectedPaths.has(p) });
         continue;
       }
       if (itemRel && p.startsWith(`${itemRel}/`) && /(^|\/)(?:test-cases|testcase)\.md$/.test(p)) continue; // 用例文档：登记变化随用例口径，不单列
@@ -596,7 +691,7 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
       // 已在前按依赖特殊项处理不落此分支。BUG-20261217-024：改用共享配置清单（排除模式在
       // 函数内先判，与汇总分支同口径）
       if (i_isSharedConfigPath(p)) {
-        entry.config.push({ path: p, status: file.status, lines });
+        entry.config.push({ path: p, status: file.status, lines, protected: protectedPaths.has(p) });
         continue;
       }
       // REQ-20261215-005：产品文档（根第一层 .md 与 skills/ 下 .md）入逐笔清单，带该笔相对
@@ -620,17 +715,21 @@ export function i_runDevChanges({ root, itemDir, itemId }, deps = {}) {
         const inManifest = isSwiftSource || commitManifestEntries.has(p);
         const changed = inManifest ? changedAll : [];
         const removed = inManifest ? removedAll : [];
-        if (added.length || removed.length || changed.length) {
+        // REQ-20261221-004 SPEC-07：命中「对外接口文件」条目的源码文件无条件入逐笔清单。
+        if (added.length || removed.length || changed.length || categoryHit === 'api') {
           entry.api.push({ path: p, status: file.status, external: commitEntries.has(p), added, changed, removed, removedFile: !file.existsAfter && file.existedBefore && inManifest });
           continue;
         }
       }
       // 其它代码变更：不进检视区（概览文件计数仍计入）
     }
+    // REQ-20261221-011 SPEC-03：同笔提交内受保护配置文件排在其余配置文件之前（稳定排序，
+    // 无受保护行时顺序与现在逐字一致）——落盘 md、界面载荷与详情弹层共用同一顺序。
+    entry.config.sort((a, b) => (b.protected === true) - (a.protected === true));
     return entry;
   });
 
-  const payload = f_payloadOf({ itemId, commits: included.length, excluded, unreadable, timeline, groups, apiList, depDetails, entryFields, testsList, configDetails, testCases, lineStats });
+  const payload = f_payloadOf({ itemId, commits: included.length, excluded, unreadable, timeline, groups, apiList, depDetails, entryFields, testsList, configDetails, testCases, lineStats, protectedPaths });
   const text = f_reportText({ included, unreadable, excluded, groups, payload,
     mergedFiles: deps.commits ? [...byPath.keys()] : null });
   const reportPath = path.join(itemDir, f_REPORT_NAME);
@@ -878,7 +977,7 @@ function f_lineStatsOf(lines) {
 // 聚合 tests 行只带文件净状态与用例标题净增减，逐笔用例明细由 timeline 承担。
 // lineStats（REQ-20261216-019）：变更行数汇总 { added, modified, deleted }（SPEC-02 配对口径，
 // 与概览「开发变更文件」同一清单）——前端据此渲染「变更行数」汇总段；旧报告无此字段时不显示。
-function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = [], groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), testCases = null, lineStats = null }) {
+function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = [], groups, apiList, depDetails, entryFields, testsList = [], configDetails = new Map(), testCases = null, lineStats = null, protectedPaths = new Set() }) {
   return {
     itemId,
     commits,
@@ -886,7 +985,12 @@ function f_payloadOf({ itemId, commits, excluded, unreadable = [], timeline = []
     unreadable,
     lineStats,
     timeline,
-    config: groups.config.map((r) => ({ path: r.path, status: r.status, ...(configDetails.get(r.path) || { added: [], removed: [], addedOmitted: 0, removedOmitted: 0 }) })),
+    // REQ-20261221-011 SPEC-03：聚合配置行带 protected 布尔（与逐笔同源：同一命中集合判定）；
+    // 无清单项目一律 false。
+    config: groups.config.map((r) => ({ path: r.path, status: r.status, protected: protectedPaths.has(r.path), ...(configDetails.get(r.path) || { added: [], removed: [], addedOmitted: 0, removedOmitted: 0 }) })),
+    // REQ-20261221-004 SPEC-07：SKILLS 文件变更检查项（命中「SKILLS 文件」条目的变更文件；
+    // 旧报告无此字段时前端按缺失处理不显示）。
+    skills: groups.skills.map((r) => ({ path: r.path, status: r.status })),
     deps: {
       files: groups.deps.map((r) => r.path),
       added: depDetails.filter((d) => d.action === '新增').map((d) => ({ name: d.name, version: d.version, section: d.section })),
@@ -939,7 +1043,7 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
   lines.push(`- 关联提交：${included.length + excluded + unreadable.length} 条（其中纯报告留痕 ${excluded} 条不计入本报告）`);
   for (const u of unreadable) lines.push(`- 无法读取的提交：${u.short} ${u.subject}（这一笔的变更内容缺失，其余提交正常检视）`);
   // REQ-20261215-005：产品文档计入开发变更文件总数（迁移自「其它代码变更」仅计数口径，总数不变）
-  lines.push(`- 开发变更文件：${groups.config.length + groups.deps.length + groups.tests.length + groups.api.length + groups.docs.length + groups.productDocs.length + groups.other.length} 个`);
+  lines.push(`- 开发变更文件：${groups.config.length + groups.deps.length + groups.tests.length + groups.skills.length + groups.api.length + groups.docs.length + groups.productDocs.length + groups.other.length} 个`);
   // REQ-20261216-019（SPEC-03）：概览在「开发变更文件」行后新增变更行数行——数字取
   // payload.lineStats（与摘要汇总段同源一致）；无可统计变更显示「无变更」，不冒充三个 0
   const ls = payload.lineStats;
@@ -955,6 +1059,8 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
   let configShown = false;
   for (const entry of timeline) {
     const parts = [];
+    // REQ-20261221-011 SPEC-03：逐笔清单已在载荷构造处按「受保护排前」排序，这里直接按序
+    // 写出；受保护文件行行尾带「（受保护）」标记，行数统计照旧。
     for (const c of entry.config) {
       if (c.deps) {
         for (const d of c.deps.added) parts.push(`  - package.json 新增依赖：${d.name}@${d.version}（${d.section}）`);
@@ -962,7 +1068,7 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
         for (const d of c.deps.removed) parts.push(`  - package.json 移除依赖：${d.name}@${d.version}（${d.section}）`);
         continue;
       }
-      parts.push(`  - \`${c.path}\`（${f_plusMinus(c.lines)}）`);
+      parts.push(`  - \`${c.path}\`（${f_plusMinus(c.lines)}）${c.protected === true ? '（受保护）' : ''}`);
       parts.push(...f_mdDiffLines(c.lines, '    '));
     }
     if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); configShown = true; }
@@ -1025,6 +1131,20 @@ function f_reportText({ included, unreadable, excluded, groups, payload, mergedF
     if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); docsShown = true; }
   }
   if (!docsShown) lines.push('- 本轮无');
+  // REQ-20261221-004 SPEC-07：SKILLS 文件变更小节（新增检查项）——命中「SKILLS 文件」条目的
+  // 变更文件逐笔列出（排在产品文档变更之前），与需求说明文档变更小节同构；无记录时「本轮无」
+  lines.push('## SKILLS 文件变更');
+  lines.push('');
+  let skillsShown = false;
+  for (const entry of timeline) {
+    const parts = [];
+    for (const d of entry.skills || []) {
+      parts.push(`  - \`${d.path}\`（${f_STATUS_LABELS[d.status] || '变更文件'}）：行 ${f_plusMinus(d.lines)}`);
+      parts.push(...f_mdDiffLines(d.lines, '    '));
+    }
+    if (parts.length) { lines.push(`- ${entry.short} ${entry.subject}`, ...parts); skillsShown = true; }
+  }
+  if (!skillsShown) lines.push('- 本轮无');
   // REQ-20261215-005：产品文档变更小节——紧跟需求说明文档变更小节之后，逐笔列出提交短号、
   // 主题、文件路径（状态）与实际差异行，与需求说明文档变更小节同构；无记录时「本轮无」
   lines.push('## 产品文档变更');

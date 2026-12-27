@@ -44,6 +44,8 @@ function f_createApplicationActions(ports) {
     renderBetaBadge, // REQ-20261206-002：beta 徽标随健康结论增删（View 渲染，action 透传 health）
     renderProjectTitle, // BUG-20261217-016：标签页标题随当前项目重绘（View 渲染，健康结论不再影响标题）
     renderFeedbackEntry, // REQ-20261126-002：反馈入口随健康载荷显隐（View 渲染，action 透传 health）
+    renderModuleNav, // REQ-20261219-004：发布模块页签随特性开关增删（View 渲染，action 透传 health）
+    moduleFlagEnabled, // REQ-20261219-004：发布模块特性开关当前生效值（setView 守卫消费）
     showScheduledReleaseReminder, // REQ-20261210-013：定时发布提醒提示框（View 自绘弹层）
   } = ports;
   let newFormActionsInstance, itemInteractionActionsInstance, confirmInteractionActionsInstance, boardInteractionActionsInstance;
@@ -84,6 +86,7 @@ function f_createApplicationActions(ports) {
       projNotice,
       closeProjPanel: (...args) => appActions().closeProjectPanel(...args),
       switchProject: (...args) => i_switchProject(...args),
+      moduleFlagEnabled: (...args) => moduleFlagEnabled(...args), // REQ-20261219-004：发布模块开关生效值（setView 守卫消费）
       shortProject,
       refreshHealth: (...args) => refreshHealth(...args),
       poll: (...args) => boardInteractionActions().poll(...args),
@@ -333,6 +336,7 @@ function f_createApplicationActions(ports) {
       renderBetaBadge,
       renderProjectTitle, // BUG-20261217-016：注册表重拉 / 项目切换 / boot 落定 / 移出进空态后按当前项目重绘页签标题
       renderFeedbackEntry, // REQ-20261126-002：注册表重拉 / 项目切换同步反馈入口显隐与目标条
+      renderModuleNav, // REQ-20261219-004：注册表重拉 / 项目切换同步发布模块页签显隐（随特性开关与健康 mode）
       renderProjectSel,
       renderBoard,
       setView: (...args) => appActions().setView(...args),
@@ -469,8 +473,8 @@ function f_createApplicationActions(ports) {
   async function i_refreshWorkspaceApps(force = false) {
     return i_projectActions.refreshWorkspaceApps(taskComponents(), { force });
   }
-  async function refreshCommitStatus() {
-    return i_gitActions.refreshCommitStatusData(commitComponents());
+  async function refreshCommitStatus(opts = {}) {
+    return i_gitActions.refreshCommitStatusData(commitComponents(), opts);
   }
   function saveFileSnapshot() { i_boardActions.saveViewSnapshot({ state }); }
   // 先补齐共享面板默认值，避免其他域捕获尚未初始化的请求代号。

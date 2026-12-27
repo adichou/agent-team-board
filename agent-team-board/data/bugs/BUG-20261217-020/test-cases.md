@@ -122,3 +122,7 @@
 
 - 对应预期：EXPECT-04（README 预期行为清单）。
 - 由既有用例回归承担，不新增用例：`scripts/tests/bin/tasks/dep-debug-cli-req-20261216-004.test.mjs` 的 SC-07（打开）、SC-08（关闭，机制命令仍恰为一次无参数 install）、SC-11（SwiftPM 开关），以及 `scripts/tests/ui/setting/dep-debug-settings-req-20261216-004.test.mjs` 的 SC-12（页面开关打开与关闭）。2026-12-17 实测两文件 12/12 绿。
+
+### 修订与反查记录（2026-12-18，BUG-20261217-027 显示口径变化的反查）
+
+BUG-20261217-027 把 Node 栈调试开关的显示依据从「保存为打开，或目录是链接」改为只认磁盘。按被改入口（`i_depDebugView` / `i_applyDepDebug`）反查本单 4 例，结论：均不受影响，无需修订，本轮实测 bin 3 例 + 页面 1 例 4/4 绿。核查依据：SC-03（链接在、记录 false → debug true）与页面 SC-04 预期 1（链接在 → 开关显示打开）断言的正是磁盘事实，与磁盘为准的新口径同向；SC-01 / SC-02 的世界是「链接在 + 记录 true」，`i_applyDepDebug` 的关闭清单改为只看磁盘后仍命中（链接在），先 install 后 update 的命令契约与落盘断言不变。完整反查表见 BUG-20261217-027 条目 test-cases.md。

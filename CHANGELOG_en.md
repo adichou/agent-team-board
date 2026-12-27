@@ -2,6 +2,41 @@
 
 [中文](./CHANGELOG.md) | [English](./CHANGELOG_en.md)
 
+## 2.0.3 Release Hardening and Settings Consolidation
+
+This release addresses real-world issues found after 2.0.2: the npm upload is handed back to the terminal, the manifest diff and code review share one set of path categories, and changes to files that could be quietly loosened now require human confirmation before they merge back. A total of 26 requirements and 71 bug fixes were merged.
+
+### Release
+
+- **Step 13 no longer uploads to npm automatically**. When the release target is NPM, the step stops at "Waiting for manual upload" and the page shows a copy-ready upload command. After you upload from a terminal (login and two-factor authentication are handled right there), click "Query version": the board checks the npm registry and closes out the run; if the registry does not have the version yet, it says so and keeps waiting. The two-factor panel, verification code, web verification, and "Re-upload npm package" entry are all retired.
+- **The release module has a feature flag**. Off by default in standard mode (installed via npm), on by default in beta mode (run from source); switch it explicitly under "Settings → Feature flags" and the choice is saved, and when it is off the "Release" tab is hidden from the top navigation.
+- **Auto-completion at release can be redone**. Entries skipped because their documents were uncommitted are listed on the release page with the reason; once the documents are committed, click "Redo auto-complete" to finish them without waiting for the next version.
+- **Stricter pre-release checks**. Uncommitted non-entry documents in the repository are called out and block the pre-release check; when merging dev into main conflicts, the page lists the conflicting files instead of only "git merge failed".
+- **The manifest diff groups changes four ways**: SKILLS files, config files, product docs, and public interface files. The classification rules and manual entries are maintained under "Settings → Project directories", and code review reads from the same place. The default rules follow Shell wrappers such as `bin/atb` to the real entry point (`scripts/atb.mjs`), and the "Public interface files" row reads the package.json bin entries by default; protected files are marked in the list. The "Add file" entry moves to settings — clicking it only shows a pointer — and "Copy analysis prompt" includes manually declared categories.
+
+### Merge-Back and Workspaces
+
+- **Protected paths**. A project can list files that AI must not change quietly (hook configs, lint rules, guard fixtures, etc.) in `arch/protected-paths.json`. When a change hits the list, or the list file itself is changed, the board does not merge back automatically: a human confirms the diff first. Changes to `package.json` and ESLint config are likewise confirmed by a human before pre-merge verification, instead of being swapped for another file during verification.
+- **Merged entries show "Full test running"**. After AI development merges back to dev, the board starts a full test run; while it runs the affected entries carry a "Full test running" badge, which disappears once the result is recorded. Entries developed concurrently are merged back serially by the merge-back agent.
+- **Dependency local-debug is more reliable**. Switches show the actual link state on disk; turning one library on no longer removes another's link, and switches turn off cleanly. After installing dependencies inside an entry workspace, run `atb deps sync <itemID>` to align the libraries under debug. New `atb deps list` and `atb deps debug <lib> --on|--off` commands share the channel with the settings page.
+- **Public interface manifest**. The stack's public interfaces (stack directory contract methods and language-router exports) are recorded in `arch/stack-public-api.json`, and lint keeps the manifest, router exports, and stack objects consistent; `arch/` is a protected path. Adding, changing, or removing a public interface must be proposed in the requirement's analysis phase — development may not do it on its own.
+
+### Settings and Board
+
+- **New "Project directories" settings section** manages the project's path categories in one place: test code, build code, UI code, and SKILLS files (these four follow `eslint.config.mjs` and are read-only here), config files, product docs, and public interface files (recognized by default rules, with manual additions), plus protected paths (read-only). The manifest-diff extra files, test directory, and protected-paths sections formerly under "Task workflow" move in. Settings sections are now: Task workflow, Project directories, Scheduled release, Dependency debug, Release target, Git workflow, Data layout, Feature flags.
+- **Only one board service instance at a time**. Starting the service while another instance is running on a different port fails outright, naming that instance's port, PID, and launch mode — no more two half-connected boards. `atb serve` output gains a "Version:" line; when an existing instance is reused it shows the version that instance actually runs.
+- **Code review**: the config-file scope now matches the manifest diff; the summary adds a "SKILLS files" change category; attachment JSON under the board data directory is no longer counted as a config change.
+
+### Swift and atb-lintest
+
+- ATB runs and verifies scoped Swift tests through `atb-lintest`, with batch calls filtered per its actual contract (named `indexes` / `lints` / `tests` config and `--filter`); an Xcode project that declares litenvi-swift only in `project.pbxproj` is no longer classified as V1.
+- Zero-match confirmation at merge-back and close-out is more accurate: cases with `@Test` titles and parameterized cases ("with N test cases passed") are recognized; assertion failures, compile failures, and "no case executed" are reported separately, and compile error output is kept.
+
+### Engineering and Stability
+
+- Upgraded atb-eslint-plugin to a release with the four-element check, and migrated existing test comments to method-level "scenario / input / expected / ticket" comments.
+- Fixed 71 bugs, focusing on: red full-suite runs on dev from the guard, hook, and mock-agent clusters (dangling fixture dependencies under the workspace layout), entries that could not merge back because pre-merge verification swapped `package.json` / ESLint config, several boundaries in release checks and auto-completion, scrolling and refresh issues in the manifest diff tab, scheduled-test manual termination killing the child process group through the process facade (no longer risking a real process whose PID collides via a raw `process.kill`), and malformed case-reference blocks in entry documents being called out one by one during concurrent merge-back instead of crashing it on JSON parsing (merge-back failures keep the full stack trace and name unmerged entries).
+
 ## 2.0.2 Merged Status and Release Pipeline Rework
 
 This release promotes "Merged" to a standalone status and straightens out the stretch after code is merged back: an entry is set to "Merged" automatically the moment its code lands on dev and becomes a release candidate; release management is reorganized around "version number + stability" — a release-check requirement is created automatically once a version turns stable, and the release actions are consolidated into a one-click 13-step checklist. A total of 47 requirements and 105 bug fixes were merged.

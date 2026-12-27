@@ -13,7 +13,8 @@ import { i_openCommands } from '../../lib/commands-util.mjs';
  * 预期：命令目录（接口与页面）都不再有 pack；搜索 pack 无结果并给出清除入口；相邻命令 rebuild
  * 仍在目录中。
  * 单号 BUG-20261201-003（EXPECT-02）。
- * 当前红灯原因：cli-registry.mjs 仍登记 pack，接口下发的目录与页面列表都包含它。 */
+ * 当前红灯原因：cli-registry.mjs 仍登记 pack，接口下发的目录与页面列表都包含它。
+ * 单号：BUG-20261201-003。 */
 test('SC-PK-01 命令目录不再列出已删除的pack', async function testCommandCatalogHasNoPack(t) {
   // 输入：空看板，进入命令模块「全部命令」页签
   const f = await i_openCommands(t);

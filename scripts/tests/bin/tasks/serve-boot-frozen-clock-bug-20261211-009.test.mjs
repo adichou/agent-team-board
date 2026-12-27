@@ -12,8 +12,7 @@
 // 可能因冻结挂死；若共享等待回归成挂死，由运行器按文件预算判负（护栏仍失败，呈现变慢）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteHttp from 'litenvi-node/lite-http.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
@@ -22,7 +21,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 import { i_waitForServeClose } from '../../lib/serve-clock.mjs';
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 atb bin 的虚拟执行，os 供进程门面
 t_installNodeCommands();
@@ -30,8 +29,6 @@ t_installOsCommands();
 
 const f_EPOCH = Date.parse('2026-11-25T10:00:30.000Z'); // 与 cron-shutdown-paths 装配同纪元，忠实复现第二处装配面
 const f_ROOT = '/mock/project';
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // 仓库真实盘：serve/server 源码走真实读取
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs'))); // lite 框架真实盘
 
 // 私有：取一个真实空闲端口（真实 http Server 绑定后关闭，先于门面 mock），供内存看板声明监听
 async function f_freePort() {
@@ -71,7 +68,7 @@ async function f_serveWorld(t) {
     liteTimer.t_unmock();
     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();
   });
-  liteFs.t_mock({ exclude: [f_REPO, f_LIB] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
   liteProcess.t_mock({ cwd: f_ROOT });
   liteTimer.t_mock({ now: f_EPOCH });

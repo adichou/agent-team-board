@@ -104,8 +104,8 @@ test('SC-07 停留在 AI 分析页签时按 2 秒节拍刷新当前轮、候选�
  * 单号：BUG-20261212-006（SC-08）。
  */
 test('SC-08 非需求模块下开着的全局面板按 2 秒节拍刷新', async function testGlobalPanelRefreshesEveryBeatOutsideRequirements(t) {
-  // 输入：进入发布模块并打开全局面板，等在途请求落定后取基线
-  const f = await i_openBoard(t, { pageClock: true });
+  // 输入：进入发布模块并打开全局面板，等在途请求落定后取基线（REQ-20261219-004 修订：显式开启发布模块）
+  const f = await i_openBoard(t, { pageClock: true, storageSeed: { 'atb.moduleFlags.build': 'on' } });
   await f.page.locator(f_BUILD_TAB).click();
   await f.page.locator('#btnGlobal').click();
   await f.page.locator('#globalPanel').waitFor({ state: 'visible', timeout: 5_000 });

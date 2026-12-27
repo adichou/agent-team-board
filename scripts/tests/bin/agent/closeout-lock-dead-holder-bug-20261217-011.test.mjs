@@ -11,18 +11,17 @@
 // 口径直接构造工作区记录（沿用 BUG-20261204-004 SC-22 的夹具口径），被验证的锁接管行为不变。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createHumanTerminal } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-closeout-lock-')));
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'BUG-20261008-002';
 const f_LOCK_FILE = `${f_BOARD}/runtime/workspaces/${f_ID}.closeout.lock`;
@@ -33,7 +32,7 @@ after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true })
 // 私有：装配独立项目——内存卷里的看板目录、一条已接受条目与 runtime/workspaces 目录；
 // 不建工作区记录（重试收口路径在锁闸后即报「没有待重试的合回清理」，足够作为接管证据）。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t.after(() => { child.t_unmock(); fs.t_unmock(); });

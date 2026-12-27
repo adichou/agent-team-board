@@ -11,7 +11,12 @@ import { i_row, i_lane, i_openItem, i_SEL, i_drawerTab, i_drawerGoto } from '../
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
-/** 场景：待测试条目列表与详情展示报告元信息（认领者、上报时间），无关联提交时明确「未提交」。单号 REQ-20261021-001。 单号 BUG-20261129-006（最近报告不再展示自报覆盖率）。 */
+/** 场景：待测试条目列表与详情展示报告元信息（认领者、上报时间），无关联提交时明确「未提交」。
+ * 输入：【数据】待测试档条目带认领者、上报时间与存量自报覆盖率；【界面】切待测试档看列表行，
+ * 打开详情看最近报告并展开提交状态。
+ * 预期：列表行展示认领者；详情展示上报时间与「请人工测试」、不展示自报覆盖率；无关联提交
+ * 明确「未提交」。
+ * 单号：REQ-20261021-001；BUG-20261129-006（最近报告不再展示自报覆盖率）。 */
 test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async function test_SC_REQ_ASSOC_01_待测试报告元信息与无提交标记(t) {
   // 输入：条目 REQ-20261001-001 状态 in-progress（待测试档）、认领者 codex-worker、
   // agentCompletedAt 已设、lastReport 上报时间 2026-10-07T10:00:00Z（显示为浏览器本地时间的「月-日 时:分」；存量数据带自报覆盖率 85——BUG-20261129-006 起不再展示）
@@ -32,7 +37,12 @@ test('SC-REQ-ASSOC-01 待测试报告元信息与无提交标记', async functio
   await expect(f.page.locator(i_SEL.drawer), "无关联提交时明确「未提交」：f.page.locator(t_SEL.drawer)").toContainText('未提交');
 });
 
-/** 场景：已完成条目详情抽屉「提交状态」行展示关联 Git 提交短号（dev 到待测试自动提交与快照归因提交同链路呈现），双击短号复制完整 hash 且不离开当前条目详情；列表卡片不再展示提交号（BUG-20261129-010：只去掉卡片上的提交号，详情抽屉保留）。单号 REQ-20261021-001。 单号 BUG-20260912-003（来源 bug-commit-hash-display-20260912-003.test.mjs）。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 单号 REQ-20260911-009（来源 dev-flow-20260911-009.test.mjs）。 单号 BUG-20261129-010。 */
+/** 场景：已完成条目详情抽屉「提交状态」行展示关联 Git 提交短号（dev 到待测试自动提交与快照归因提交同链路呈现），双击短号复制完整 hash 且不离开当前条目详情；列表卡片不再展示提交号（BUG-20261129-010：只去掉卡片上的提交号，详情抽屉保留）。单号 REQ-20261021-001。 单号 BUG-20260912-003（来源 bug-commit-hash-display-20260912-003.test.mjs）。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 单号 REQ-20260911-009（来源 dev-flow-20260911-009.test.mjs）。 单号 BUG-20261129-010。
+ * 输入：【数据】已完成条目 + 一条主题带单号的关联提交；【界面】切已完成档看列表卡片，打开
+ * 详情展开提交状态，双击提交短号。
+ * 预期：列表卡片不出现提交号（关联提交主题含条目单号）；详情列提交短号（前 5 位、
+ * data-copy-hash 为完整 hash）；双击复制完整 hash 且不离开当前详情。
+ * 单号：REQ-20261021-001；BUG-20260912-003；BUG-20260910-014；REQ-20260911-009；BUG-20261129-010。 */
 test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async function test_SC_REQ_ASSOC_02_关联_Git_提交号展示及复制(t) {
   // 输入：条目 REQ-20261001-001 状态 done；内存仓库 init main 后提交一次（主题 feat: 需求提交
   // REQ-…，仅该条目 README）
@@ -68,7 +78,11 @@ test('SC-REQ-ASSOC-02 关联 Git 提交号展示及复制', async function test_
   await expect(f.page.locator(i_SEL.drawerItemId).first(), "双击复制不离开当前条目详情：f.page.locator(t_SEL.drawerItemId)").toHaveText(a.id);
 });
 
-/** 场景：提交状态查询失败就地显示重试徽标，重试后恢复真实「未提交」状态。单号 REQ-20261021-001。 单号 BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 */
+/** 场景：提交状态查询失败就地显示重试徽标，重试后恢复真实「未提交」状态。
+ * 输入：【数据】已完成条目无 Git 仓库；【接口】提交状态查询首回 503 故障；【界面】切已完成档，
+ * 点行内重试徽标。
+ * 预期：失败时显示重试徽标；重试后恢复真实「未提交」状态、重试入口消失。
+ * 单号：REQ-20261021-001；BUG-20260910-014（来源 commit-ui-20260910-014.test.mjs）。 */
 test('SC-REQ-ASSOC-03 提交查询失败可就地重试', async function test_SC_REQ_ASSOC_03_提交查询失败可就地重试(t) {
   // 输入：条目 REQ-20261001-001 状态 done，无 Git 仓库（真实结果为无提交）；① 提交状态查询
   // 首次注入 503「提交查询故障」
@@ -84,7 +98,11 @@ test('SC-REQ-ASSOC-03 提交查询失败可就地重试', async function test_SC
   await expect(i_row(f, a.id).locator(i_SEL.commitRetryBadge), "重试后恢复真实「未提交」状态，重试入口消失：t_row(f, a.id).locator(t_SEL.commitRetryBadge)").toHaveCount(0);
 });
 
-/** 场景：存量下属 Bug 计入需求列表行计数与详情子列表，点击 Bug 行可导航到该 Bug。单号 REQ-20261021-001。 */
+/** 场景：存量下属 Bug 计入需求列表行计数与详情子列表，点击 Bug 行可导航到该 Bug。
+ * 输入：【数据】需求目录下直构存量下属 Bug（bugs/ 子目录 README + 状态文件）；【界面】看需求
+ * 列表行计数，打开详情子列表并点击 Bug 行。
+ * 预期：列表行显示 Bug 计数 1；详情子列表含 Bug 标题；点击后抽屉切换为该 Bug 内容。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-ASSOC-04 存量下属 Bug 关联与导航', async function test_SC_REQ_ASSOC_04_存量下属_Bug_关联与导航(t) {
   // 输入：需求 REQ-20261001-001；历史嵌套 Bug BUG-20261001-002「历史下属缺陷」parent 指向该需求
   const a = i_item(1), b = i_item(2, { id: 'BUG-20261001-002', type: 'bug', parent: a.id, title: '历史下属缺陷' });
@@ -108,7 +126,11 @@ test('SC-REQ-ASSOC-04 存量下属 Bug 关联与导航', async function test_SC_
   await expect(f.page.locator(i_SEL.drawerTitle), "点击后抽屉切换为该 Bug 内容：f.page.locator(t_SEL.drawerTitle)").toHaveText(b.title);
 });
 
-/** 场景：Markdown 文档渲染清理脚本与事件属性，安全正文正常展示。单号 REQ-20261021-001。 */
+/** 场景：Markdown 文档渲染清理脚本与事件属性，安全正文正常展示。
+ * 输入：【数据】条目 README 含 <script> 标签与 <p onclick=…> 段落；【界面】打开详情切说明页签。
+ * 预期：安全正文正常展示；脚本与事件属性被清理（DOM 无 script/[onclick]）；脚本未产生执行
+ * 副作用。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async function test_SC_REQ_ASSOC_05_Markdown_文档移除脚本和事件属性(t) {
   // 输入：条目 REQ-20261001-001，其 README.md 含 <script> 标签与 <p onclick=…> 段落
   const a = i_item(1, { docs: { 'README.md': '# 安全文档\n\n<script>document.body.dataset.unsafe="1"</script>\n\n<p onclick="document.body.dataset.unsafe=1">安全正文</p>' } });
@@ -124,7 +146,11 @@ test('SC-REQ-ASSOC-05 Markdown 文档移除脚本和事件属性', async functio
   assert.equal(await f.page.locator('body').getAttribute('data-unsafe'), null, '脚本未执行副作用（body 未被打上 data-unsafe 标记）');
 });
 
-/** 场景：文档缺失截图显示「无法加载」占位，合法截图点击进入灯箱并可 Escape 关闭。单号 REQ-20261021-001。 单号 REQ-20260909-009（来源 item-shot-ui.test.mjs）。 */
+/** 场景：文档缺失截图显示「无法加载」占位，合法截图点击进入灯箱并可 Escape 关闭。
+ * 输入：【数据】条目 README 引用合法与缺失两张截图（合法 SVG 已播种）；【界面】打开详情切
+ * 说明页签，点合法截图后按 Escape。
+ * 预期：缺失截图显示「无法加载」占位；合法截图点击进入灯箱放大；Escape 关闭灯箱。
+ * 单号：REQ-20261021-001；REQ-20260909-009（来源 item-shot-ui.test.mjs）。 */
 test('SC-REQ-ASSOC-06 文档截图灯箱与失效占位', async function test_SC_REQ_ASSOC_06_文档截图灯箱与失效占位(t) {
   // 输入：条目 REQ-20261001-001，README.md 引用两张截图：attachments/good.svg 与
   // attachments/missing.svg（文件不存在）

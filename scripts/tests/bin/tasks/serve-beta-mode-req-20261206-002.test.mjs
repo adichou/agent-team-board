@@ -7,6 +7,9 @@
 // 运行——安装形态源码根建在真实临时目录的 node_modules 路径之下，包装器解析出的入口物理路径
 // 含 node_modules 段，忠实复现 npm 安装产物的启动环境。模式结论经看板公开健康接口 /api/health
 // 独立观测，项目限制经 /api/register、/api/init 与 /api/board 公开接口观测，徽标经浏览器页面观测。
+// REQ-20261222-006 装配适配（分析轮）：单实例闸门按实例登记文件裁决，本文件每次 serve 启动各携带
+// 独立的 ATB_SERVER_REGISTRY 登记路径（内存卷）——文件级世界里多次真启动互不误判「已有实例」，
+// 断言与验证意图不变。
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import path from 'node:path';
@@ -25,6 +28,7 @@ import { i_createMockAgent, i_hookPluginRoot } from '../../lib/mock-agent.mjs';
 // REQ-20261211-001 的虚拟时钟驱动等待已由 REQ-20261217-008 修订：冻结时钟下的 serve 装配用共享
 // 「解冻 → 真实时钟等待 → 重冻结」窗口（i_runServeOnRealClock），拨动驱动与守护竞赛退役。
 import { i_mockServeClock, i_runServeOnRealClock } from '../../lib/serve-clock.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/守护子进程，os 供 bin/atb
 // Shell 包装器的 sh 解释执行。
@@ -32,7 +36,6 @@ t_installNodeCommands();
 t_installOsCommands();
 
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 // 宿主钩子夹具根（mock-agent 导入时已在真实盘备好守卫副本与 node_modules 符号链），一并走真实盘。
 const f_HOOK_TMP_ROOT = path.dirname(i_hookPluginRoot());
 
@@ -50,11 +53,11 @@ const f_CMD_PREFIX = '/mock/cmdstart-prefix'; // 安装形态源码根的全局�
   liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'server.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'server.mjs'));
   liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'lib'), path.join(f_CMDSTART_PKG, 'scripts', 'lib'));
   liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'web'), path.join(f_CMDSTART_PKG, 'scripts', 'web'));
-  liteFs.symlinkSync(path.join(f_REPO, 'node_modules'), path.join(f_CMDSTART_PKG, 'node_modules'));
+  liteFs.symlinkSync(i_dependencyRoot(), path.join(f_CMDSTART_PKG, 'node_modules'));
 }
 
 // 文件级 mock 世界：真实仓库、litenvi 库、安装形态源码根与钩子夹具根走真实盘，业务数据全落内存卷。
-liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_CMDSTART, f_HOOK_TMP_ROOT] });
+liteFs.t_mock({ exclude: i_sourceExcludeRoots([f_CMDSTART, f_HOOK_TMP_ROOT]) });
 liteHttp.t_mock();
 liteServer.t_mock();
 liteChildProcess.t_mock();
@@ -100,6 +103,16 @@ function f_seedRegistry(file, projects) {
   liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));
 }
 
+// REQ-20261222-006 单实例闸门装配：每次 serve 启动生成独立的实例登记路径（ATB_SERVER_REGISTRY，
+// 规格「检测方式」的测试覆盖项）。本文件是文件级 mock 世界、多次真启动看板实例，登记若共用缺省
+// 路径会彼此误判成「已有实例」被闸门拒绝；各启动互不串写登记后，闸门各自看到「没有实例」，既有
+// 场景与断言保持原意图。
+let f_serverRegistrySeq = 0;
+function f_nextServerRegistry() {
+  f_serverRegistrySeq += 1;
+  return `/mock/req-20261206-002/server-instance/server-${f_serverRegistrySeq}.json`;
+}
+
 // 私有：源码启动——宿主终端直接以 node 运行真实源码入口（不经安装包装器），返回 serve 进程结果。
 // 守卫钩子经钩子夹具根的真实副本放行非写入命令，无需复位钩子世界（复位会重建内存卷，抹掉 /tmp
 // 与本文件的排除清单）。
@@ -119,7 +132,7 @@ async function f_betaServe(projectRoot, registryFile, port) {
     }
   }
   try {
-    const env = { ATB_REGISTRY: registryFile };
+    const env = { ATB_REGISTRY: registryFile, ATB_SERVER_REGISTRY: f_nextServerRegistry() };
     if (port !== null) env.ATB_PORT = String(port);
     const agent = i_createMockAgent({ projectRoot, env });
     const outcome = await agent.bash(`node '${f_REPO}scripts/atb.mjs' serve`);
@@ -140,7 +153,7 @@ async function f_defaultServe(projectRoot, registryFile, port) {
     const installed = liteChildProcess.spawnSync('npm', ['install', '-g', f_CMDSTART_PKG, '--prefix', f_CMD_PREFIX], { cwd: f_CMDSTART_PKG, encoding: 'utf8' });
     if (installed.status !== 0) throw new Error(`安装形态源码根安装失败：${installed.stderr || installed.stdout}`);
   }
-  const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, PATH: bin + path.delimiter + process.env.PATH };
+  const baseEnv = { ...process.env, ATB_REGISTRY: registryFile, ATB_SERVER_REGISTRY: f_nextServerRegistry(), PATH: bin + path.delimiter + process.env.PATH };
   const env = port === null
     ? Object.fromEntries(Object.entries(baseEnv).filter(([name]) => name !== 'ATB_PORT' && name !== 'ATB_MODE'))
     : { ...baseEnv, ATB_PORT: String(port) };

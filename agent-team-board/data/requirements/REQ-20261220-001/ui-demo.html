@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261220-001 交互演示：已合入条目显示「全量测试中」</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --line: #e3e6ea; --text: #1f2328; --muted: #6a737d;
+    --accent: #0969da; --accent-soft: #ddf4ff; --ok: #1a7f37; --ok-soft: #dafbe1;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin: 0 0 14px; flex-wrap: wrap; }
+  button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .lane { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 18px; }
+  .lane h2 { font-size: 14px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  .count { background: var(--accent-soft); color: var(--accent); border-radius: 10px; padding: 0 8px; font-size: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+  .req-row { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--card); }
+  .card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+  .cid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); }
+  .flag { display: inline-flex; align-items: center; border-radius: 10px; padding: 1px 9px; font-size: 12px; }
+  .flag.fulltest { background: var(--accent-soft); color: var(--accent); }
+  .flag.hold { background: #fff8c5; color: #9a6700; }
+  .card-title { font-weight: 600; margin-bottom: 6px; }
+  .card-meta { color: var(--muted); font-size: 12px; display: flex; gap: 12px; }
+  /* 详情抽屉模拟 */
+  .drawer { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: none; align-items: center; justify-content: center; }
+  .drawer.open { display: flex; }
+  .drawer-panel { background: var(--card); border-radius: 12px; width: min(520px, 92vw); max-height: 80vh; overflow: auto; padding: 18px 20px; }
+  .drawer-panel h3 { margin: 0 0 12px; font-size: 15px; }
+  .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .meta-grid label { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+  .state { display: inline-flex; align-items: center; gap: 6px; }
+  .state .badge-merged { background: var(--ok-soft); color: var(--ok); border-radius: 10px; padding: 1px 9px; font-size: 12px; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 14px; line-height: 1.6; }
+  .hint { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 8px 12px; border-radius: 0 8px 8px 0; margin-bottom: 16px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<h1>已合入条目显示「全量测试中」— 交互演示</h1>
+<p class="sub">REQ-20261220-001 · 单文件演示，模拟真实看板的已合入档与详情抽屉</p>
+
+<div class="hint">演示两种状态：<b>运行中</b>——已合入卡片与详情显示「全量测试中」标注；<b>测试已结束</b>——标注消失，恢复现状。点下方按钮切换，点卡片打开详情模拟。</div>
+
+<div class="toolbar">
+  <button class="primary" id="btnToggle" data-zh="模拟测试结束（passed）" data-en="Simulate test finished (passed)">模拟测试结束（passed）</button>
+  <button id="btnLang" data-zh="English" data-en="中文">English</button>
+  <span id="stateLabel" class="sub" style="margin:0"></span>
+</div>
+
+<div class="lane">
+  <h2><span data-zh="已合入" data-en="Merged">已合入</span> <span class="count">2</span></h2>
+  <div class="cards">
+    <article class="req-row" data-open-drawer>
+      <div class="card-top">
+        <span class="cid">REQ-20261224-001</span>
+        <span class="flag fulltest" data-fulltest-flag title="合回后的全量测试正在运行：结果留痕后本标注消失" data-zh="全量测试中" data-en="Full test running">全量测试中</span>
+      </div>
+      <div class="card-title" data-zh="合回后自动发起全量测试并留痕" data-en="Auto full test after merge-back">合回后自动发起全量测试并留痕</div>
+      <div class="card-meta"><span>12-24 10:02</span></div>
+    </article>
+    <article class="req-row" data-open-drawer>
+      <div class="card-top">
+        <span class="cid">BUG-20261223-002</span>
+        <span class="flag fulltest" data-fulltest-flag title="合回后的全量测试正在运行：结果留痕后本标注消失" data-zh="全量测试中" data-en="Full test running">全量测试中</span>
+        <span class="flag hold" title="另一类既有标注，仅作对比">⚠ 等人工决策</span>
+      </div>
+      <div class="card-title" data-zh="修复轮询签名漏掉工作区字段" data-en="Fix polling signature">修复轮询签名漏掉工作区字段</div>
+      <div class="card-meta"><span>12-23 18:40</span></div>
+    </article>
+  </div>
+</div>
+
+<p class="note" id="nonRunningNote" style="display:none" data-zh="当前状态：全量测试已结束（passed 留痕）。已合入条目不再显示「全量测试中」标注——这就是 SPEC-03 的非运行态口径。" data-en="Current state: full test finished (passed). Merged items no longer show the badge — see SPEC-03.">当前状态：全量测试已结束（passed 留痕）。已合入条目不再显示「全量测试中」标注——这就是 SPEC-03 的非运行态口径。</p>
+
+<div class="drawer" id="drawer">
+  <div class="drawer-panel">
+    <h3 data-zh="详情（模拟）" data-en="Details (mock)">详情（模拟）</h3>
+    <div class="meta-grid">
+      <div><label data-zh="状态" data-en="Status">状态</label>
+        <span class="state"><span class="badge-merged" data-zh="已合入" data-en="Merged">已合入</span>
+        <span class="flag fulltest" data-fulltest-flag title="合回后的全量测试正在运行：结果留痕后本标注消失" data-zh="全量测试中" data-en="Full test running">全量测试中</span></span>
+      </div>
+      <div><label data-zh="类型" data-en="Type">类型</label><span data-zh="需求" data-en="Requirement">需求</span></div>
+      <div><label data-zh="认领者" data-en="Owner">认领者</label><span>worker-a</span></div>
+      <div><label data-zh="更新" data-en="Updated">更新</label><span>12-24 10:02</span></div>
+    </div>
+    <p class="note" data-zh="状态行「已合入」旁为 SPEC-02 的详情标注；语言切换后显示 Full test running。" data-en="The badge next to Merged is the SPEC-02 drawer badge; it reads Full test running in English.">状态行「已合入」旁为 SPEC-02 的详情标注；语言切换后显示 Full test running。</p>
+    <div style="margin-top:14px"><button data-close-drawer data-zh="关闭" data-en="Close">关闭</button></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// 演示状态：running = 全量测试运行中（标注显示）；passed = 测试已结束（标注隐藏）
+var running = true;
+var lang = 'zh';
+
+function f_apply() {
+  for (var el of document.querySelectorAll('[data-fulltest-flag]')) {
+    el.style.display = running ? '' : 'none';
+    el.textContent = lang === 'zh' ? el.getAttribute('data-zh') : el.getAttribute('data-en');
+    if (lang === 'en') el.title = 'A full test run started automatically after merge-back is still running; the badge disappears once the result is recorded.';
+  }
+  for (var el of document.querySelectorAll('[data-zh]')) {
+    if (el.hasAttribute('data-fulltest-flag')) continue;
+    el.textContent = lang === 'zh' ? el.getAttribute('data-zh') : el.getAttribute('data-en');
+  }
+  document.getElementById('stateLabel').textContent = running
+    ? (lang === 'zh' ? '当前：running 留痕（运行中）' : 'Current: running') 
+    : (lang === 'zh' ? '当前：passed 留痕（已结束）' : 'Current: passed');
+  document.getElementById('nonRunningNote').style.display = running ? 'none' : '';
+  document.getElementById('btnToggle').textContent = running
+    ? (lang === 'zh' ? '模拟测试结束（passed）' : 'Simulate test finished (passed)')
+    : (lang === 'zh' ? '重新发起全量测试（running）' : 'Start full test again (running)');
+}
+
+document.getElementById('btnToggle').addEventListener('click', function () { running = !running; f_apply(); });
+document.getElementById('btnLang').addEventListener('click', function () { lang = lang === 'zh' ? 'en' : 'zh'; f_apply(); });
+document.getElementById('drawer').addEventListener('click', function (e) { if (e.target === this) this.classList.remove('open'); });
+document.querySelector('[data-close-drawer]').addEventListener('click', function () { document.getElementById('drawer').classList.remove('open'); });
+for (var card of document.querySelectorAll('[data-open-drawer]')) {
+  card.addEventListener('click', function () { document.getElementById('drawer').classList.add('open'); });
+}
+f_apply();
+</script>
+</body>
+</html>

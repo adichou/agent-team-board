@@ -9,7 +9,7 @@
 //（t_defineUserCommand 遮蔽 node 同步面，见 baseline-presync-bug-20261201-006）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -18,6 +18,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = '/mock/report-dev-modified';
 const f_BOARD = `${f_ROOT}/agent-team-board`;
@@ -33,8 +34,6 @@ const f_RETURNS_TEXT = f_IMPORTS + "test('核对退货', function testReturns() 
 // dev 上别的条目合入后的退货版本；本单在开发轮次里自己改的库存版本
 const f_RETURNS_DEV = f_IMPORTS + "test('核对退货', function testReturns() { assert.equal(2 + 2, 4); });\n";
 const f_STOCK_OWN = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 5); });\nconst stock = 5;\n";
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 私有：登记样本用例，确保其他登记检查不会干扰本次断言。
 function f_ref(file, method) {
@@ -108,7 +107,7 @@ function f_pinDevConcurrency() {
 }
 
 function f_world(t, refs) {
-  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

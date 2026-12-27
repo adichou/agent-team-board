@@ -15,9 +15,9 @@ import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 真盘临时世界（文件门面 mock 之前创建，父目录先取真实路径，避免 macOS 临时目录的 /var 软链）；
 // 项目根既是看板目录也是插件根。
 const f_WORLD = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'atb-root-doc-guard-'));
@@ -80,7 +80,7 @@ function f_clearLocks() {
 function f_world(t) {
   child.t_mock();
   fs.t_unmock();
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_WORLD] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots([f_WORLD]) });
   t_installNode();
   t_installGit();
   t_installOs();
@@ -92,9 +92,10 @@ function f_world(t) {
   }
   fs.copyFileSync(path.join(f_REPOSITORY, 'scripts/state-guard.mjs'), path.join(f_PROJECT, 'scripts/state-guard.mjs'));
   f_copyRelativeImports('scripts/state-guard.mjs');
-  // 守卫副本的裸说明符（litenvi-node）向上解析到世界根下的 node_modules 链接（仓库的那一份）。
+  // 守卫副本的裸说明符（litenvi-node）向上解析到世界根下的 node_modules 链接（依赖实际所在的那份，
+  // i_dependencyRoot——写死仓库根在工作区布局悬空，BUG-20261222-007）。
   // 链接放在项目之外，避免内存 Git 扫描工作树时遍历整棵依赖树。
-  fs.symlinkSync(path.join(f_REPOSITORY, 'node_modules'), path.join(f_WORLD, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_WORLD, 'node_modules'), 'dir');
   fs.writeFileSync(path.join(f_PROJECT, f_SOURCE), f_ORIGINAL);
   for (const [name, text] of Object.entries(f_ROOT_DOCS)) {
     fs.writeFileSync(path.join(f_PROJECT, name), text);

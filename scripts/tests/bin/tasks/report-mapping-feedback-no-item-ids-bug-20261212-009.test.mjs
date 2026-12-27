@@ -17,11 +17,12 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-mapping-feedback-')));
 const f_ROOT = path.join(f_TEMP, 'project');
 // Node 的真实依赖解析同时服务内存项目和与其同级的条目工作区。
-fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
 after(() => { fs.t_unmock(); fs.rmSync(f_TEMP, { recursive: true, force: true }); });
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'REQ-20260101-100';
@@ -96,7 +97,7 @@ async function f_claim(agent) {
 
 // 私有：装配独立项目并返回 Agent 句柄。lint 配置原样取自仓库；readme / cases 为条目文档原文。
 function f_world(t, { readme = f_README_NUMBERED, cases = f_casesDoc(f_SPECS) } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

@@ -87,11 +87,13 @@ async function f_openCronPanel(f) {
  * 场景：首次定时全量测试通过，覆盖率报告 all files 行三列各不相同（行 90.126 / 分支 85.344 / 函数 80.00），
  * 项目此前没有任何运行。
  * 输入：【命令】npm 替身退出码 0、三列不同的覆盖率报告；【时钟】推进到触发分钟。
+ * 预期：LC-01 首次运行采集行覆盖率并追加摘要句（下列各项逐条成立）。
  * 预期（SPEC-01 / SPEC-02 / SPEC-04 说明态）：账本 coverage.line 取行覆盖列 90.126 保留两位的 90.13，
  * coverage.branch 仍取分支列 85.34（口径不变）；摘要追加「行覆盖率 90.13%（暂无比较基准）」且分支句
  * 保持不变；界面摘要卡在分支覆盖率说明行之后显示行覆盖率说明行（.cron-coverage-line-note）。
  * 单号 REQ-20261213-006（SPEC-01 / SPEC-02 / SPEC-04）。
- * 当前红灯原因：代码不解析行覆盖列，账本没有 coverage.line，摘要与界面都没有行覆盖率内容。 */
+ * 当前红灯原因：代码不解析行覆盖列，账本没有 coverage.line，摘要与界面都没有行覆盖率内容。
+ * 单号：REQ-20261213-006。 */
 test('LC-01 首次运行采集行覆盖率并追加摘要句', async function testCronLineCoverageCollected(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, { setup({ fs }) {
@@ -119,10 +121,12 @@ test('LC-01 首次运行采集行覆盖率并追加摘要句', async function te
 /**
  * 场景：定时任务页签已加载、尚无任务时，空状态提示与面板底部说明讲清行覆盖率统计（不触发任何运行）。
  * 输入：【界面】顶栏「任务」→「定时任务」页签（中文，无任务数据）。
+ * 预期：LC-04 任务页说明文字补行覆盖率（下列各项逐条成立）。
  * 预期（SPEC-05）：空状态提示与面板底部说明都写明「行覆盖率」统计口径（含「行覆盖率」字样）；
  * 定稿逐字比对与英文由 cron-footer 两个既有用例文件随迁断言。
  * 单号 REQ-20261213-006（SPEC-05）。
- * 当前红灯原因：两段说明文字仍只写分支覆盖率，没有行覆盖率。 */
+ * 当前红灯原因：两段说明文字仍只写分支覆盖率，没有行覆盖率。
+ * 单号：REQ-20261213-006。 */
 test('LC-04 任务页说明文字补行覆盖率', async function testCronPanelHelpMentionsLineCoverage(t) {
   const f = await i_openBoard(t, {});
   await f_openCronPanel(f);

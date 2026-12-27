@@ -17,7 +17,12 @@ const f_localDateStamp = (d = new Date()) => {
 };
 
 
-/** 场景：空看板创建需求的完整持久化与创建留痕——确定性编号/创建时间/未认领 submitted/一条创建历史/三份标准文档/独立 Git 事实源，重复读取不再创建。单号 REQ-20261025-001（来源 create-requirement.mjs#boardStartsEmpty、createRequirementEndToEnd）。 */
+/** 场景：空看板创建需求的完整持久化与创建留痕——确定性编号/创建时间/未认领 submitted/一条创建历史/三份标准文档/独立 Git 事实源，重复读取不再创建。
+ * 输入：【界面】标准空看板创建需求（标题 + 描述），创建后连续两次整页刷新。
+ * 预期：编号确定性（当日起 001）、创建时间来自创建时刻服务端时钟、未认领 submitted、历史恰一
+ * 条创建事件、三份标准文档都带单号且 README 保存描述；创建留痕恰一次（主题绑定单号、pathspec
+ * 限本单三份文档），响应与独立 Git 账本相符；刷新重读保持同一状态、不追加创建与留痕。
+ * 单号：REQ-20261025-001（来源 create-requirement.mjs#boardStartsEmpty、createRequirementEndToEnd）。 */
 test('SC-REQ-LIFE-01 创建需求完整持久化与留痕', async function test_SC_REQ_LIFE_01_创建需求完整持久化与留痕(t) {
   const startedAt = Date.now(); // lite 口径为真实时钟（无冻结时钟面）：创建时刻以窗口断言
   // 输入：标准空看板
@@ -69,7 +74,11 @@ test('SC-REQ-LIFE-01 创建需求完整持久化与留痕', async function test_
   assert.deepEqual(f.environment.git.i_log(), commits, '读取不产生额外留痕');
 });
 
-/** 场景：创建并接受产生两条历史并进入未完善候选，移入计划后刷新保持 planned 与三份文档。单号 REQ-20261025-001（来源 create-accept.mjs#createAndAccept、plan-refresh.mjs#plannedRetainedAfterFreshRead）。 */
+/** 场景：创建并接受产生两条历史并进入未完善候选，移入计划后刷新保持 planned 与三份文档。
+ * 输入：【界面】空看板「创建并接受」，打开详情移入计划后连续两次刷新重开。
+ * 预期：创建历史恰两条（第二条备注「创建并接受」）且进入未完善候选；规划后历史追加第三条；
+ * 刷新重读保留 planned、详情暴露完整三份文档且目录不变；状态流转与重读不产生额外 Git 留痕。
+ * 单号：REQ-20261025-001（来源 create-accept.mjs#createAndAccept、plan-refresh.mjs#plannedRetainedAfterFreshRead）。 */
 test('SC-REQ-LIFE-02 创建并接受及计划刷新', async function test_SC_REQ_LIFE_02_创建并接受及计划刷新(t) {
   // 输入：空看板；创建并接受「一步接受需求」
   const f = await i_openReqBoard(t);
@@ -103,7 +112,11 @@ test('SC-REQ-LIFE-02 创建并接受及计划刷新', async function test_SC_REQ
   assert.equal(f.environment.git.i_log().length, 1, '状态流转与重读不产生额外提交');
 });
 
-/** 场景：接受/驳回/再接受/移入/移出/重规划六步闭环——历史顺序与备注准确、owner 始终为空、不追加 Git 留痕。单号 REQ-20261025-001（来源 reject-requirement.mjs#rejectAcceptedBackToSubmitted、unplan-requirement.mjs#unplanThenReplan）。 */
+/** 场景：接受/驳回/再接受/移入/移出/重规划六步闭环——历史顺序与备注准确、owner 始终为空、不追加 Git 留痕。
+ * 输入：【界面】创建需求后从详情动作按钮依次执行六步状态流转，再连续两次刷新重读。
+ * 预期：每次状态真实落盘且 owner 始终为空（不自动认领）；完整历史顺序逐步保留，驳回 / 移出
+ * 计划 / 重新规划备注准确；刷新重读不改历史；六次流转不新增留痕提交。
+ * 单号：REQ-20261025-001（来源 reject-requirement.mjs#rejectAcceptedBackToSubmitted、unplan-requirement.mjs#unplanThenReplan）。 */
 test('SC-REQ-LIFE-03 驳回再接受与计划重入完整历史', async function test_SC_REQ_LIFE_03_驳回再接受与计划重入完整历史(t) {
   // 输入：空看板；创建「循环流转需求」
   const f = await i_openReqBoard(t);
@@ -140,7 +153,12 @@ test('SC-REQ-LIFE-03 驳回再接受与计划重入完整历史', async function
   assert.equal(f.environment.git.i_log().length, 1, '六次状态流转不能新增留痕提交');
 });
 
-/** 场景：独立 Bug 只生成两份文档，删除清理目录与状态且计数器不回退，下一编号连续递增。单号 REQ-20261025-001（来源 create-bug.mjs#createBugIndependent（废弃parent输入保留旧契约））。 单号 REQ-20260908-003（来源 item-delete.test.mjs）。 */
+/** 场景：独立 Bug 只生成两份文档，删除清理目录与状态且计数器不回退，下一编号连续递增。
+ * 输入：【界面】两轮创建独立 Bug（第一轮创建后从详情删除并确认，第二轮在删除之后创建）。
+ * 预期：编号连续递增（删除后不回退）、parent 为空独立创建、仅两份文档；删除清理条目目录、
+ * 状态文件与 bugs 目录归空，计数器保持不回退。
+ * 单号：REQ-20261025-001（来源 create-bug.mjs#createBugIndependent（废弃parent输入保留旧契约））；
+ * REQ-20260908-003（来源 item-delete.test.mjs）。 */
 test('SC-REQ-LIFE-04 独立Bug删除与编号递增', async function test_SC_REQ_LIFE_04_独立Bug删除与编号递增(t) {
   // 输入：空看板；两轮创建 Bug（第二轮在第一轮删除之后）
   const f = await i_openReqBoard(t);

@@ -6,7 +6,7 @@
 // 以 runtime/commits/runs/<runId>/run.json（phase=committed）与条目状态文件为独立观测面。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -16,10 +16,10 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-merged-closeout-')));
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'REQ-20261215-001';
 const f_FIX_JS = 'export const merged = 1;\n';
@@ -62,7 +62,7 @@ function f_failNextMerge() {
 
 // 私有：装配一个独立项目：内存卷里的看板目录、一个已计划条目、dev 上的一笔基线提交。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPOSITORY, path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

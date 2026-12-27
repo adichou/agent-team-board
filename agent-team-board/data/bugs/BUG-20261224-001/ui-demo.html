@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESLint 配置合回前确认</title>
+<style>
+  :root { font: 15px/1.55 system-ui, sans-serif; color: #222c3d; background: #f0f3f8; }
+  body { margin: 0; padding: 28px 16px; }
+  main { max-width: 790px; margin: auto; background: white; border: 1px solid #d9dfec; border-radius: 12px; padding: clamp(16px, 4vw, 32px); }
+  h1 { margin-top: 0; font-size: 24px; }
+  h2 { font-size: 16px; margin-top: 22px; }
+  select, button, textarea { font: inherit; padding: 6px 10px; border: 1px solid #a8b4c8; border-radius: 6px; background: white; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #2452ae; color: white; border-color: #2452ae; }
+  button.warn { color: #932e20; }
+  table { border-collapse: collapse; width: 100%; text-align: left; }
+  th, td { padding: 7px 4px; border-bottom: 1px solid #e4e8f0; }
+  pre { overflow: auto; background: #f2f5f9; padding: 12px; }
+  .notice { border-left: 4px solid #a46c19; background: #fff4d9; padding: 10px; }
+  .failure { border-left-color: #b14736; background: #ffefec; }
+  .success { border-left-color: #27805e; background: #eaf7ef; }
+  .foot { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 20px; }
+  textarea { box-sizing: border-box; display: block; width: 100%; }
+  dialog { max-width: 450px; border: 1px solid #a8b4c8; border-radius: 10px; }
+  dialog::backdrop { background: #17223677; }
+</style>
+</head>
+<body>
+<main>
+  <h1>待人工确认</h1>
+  <label for="scenario">演示状态</label>
+  <select id="scenario">
+    <option value="waiting">待确认</option>
+    <option value="legacy">修复前失败</option>
+    <option value="empty">空列表</option>
+    <option value="loading">读取中</option>
+    <option value="verificationFailure">确认后核验失败</option>
+  </select>
+  <p class="notice" id="status" role="status" aria-live="polite"></p>
+  <section id="detail" aria-label="确认详情">
+    <h2>受保护改动</h2>
+    <table>
+      <thead><tr><th>文件</th><th>变更</th><th>摘要</th><th>差异</th></tr></thead>
+      <tbody><tr><td><code>eslint.config.mjs</code></td><td>修改</td><td>+3 −0</td><td><button type="button" id="toggleDiff" aria-expanded="false">查看差异</button></td></tr></tbody>
+    </table>
+    <pre id="diff" hidden>+ eslintDisableEntries: [{
++   ruleId: 'atb/no-unregistered-env-values', reason: '登记测试环境用量'
++ }],</pre>
+    <h2>普通改动 · 同批确认</h2>
+    <ul><li><code>src/example.mjs</code></li></ul>
+    <form id="returnForm" hidden>
+      <label for="returnReason">退回原因（必填）</label>
+      <textarea id="returnReason" required rows="2"></textarea>
+      <p id="returnError" role="alert"></p>
+      <button type="submit">确认退回</button>
+    </form>
+    <div class="foot">
+      <button type="button" id="beginReturn" class="warn">退回修改</button>
+      <button type="button" id="approve" class="primary">确认合回</button>
+    </div>
+  </section>
+</main>
+<dialog id="decision">
+  <p>退回后该条目保持开发中，工作区保留现场。</p>
+  <p id="decisionReason"></p>
+  <form method="dialog" class="foot">
+    <button value="cancel">取消</button>
+    <button value="return" class="warn">退回修改</button>
+  </form>
+</dialog>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const scenario = byId('scenario');
+  const status = byId('status');
+  const detail = byId('detail');
+  const approve = byId('approve');
+  const beginReturn = byId('beginReturn');
+  const returnForm = byId('returnForm');
+  const returnReason = byId('returnReason');
+  const dialog = byId('decision');
+  const toggleDiff = byId('toggleDiff');
+  const diff = byId('diff');
+  let verificationTimer;
+
+  function showStatus(message, type = '') {
+    status.textContent = message;
+    status.className = type ? 'notice ' + type : 'notice';
+  }
+
+  function showScenario() {
+    clearTimeout(verificationTimer);
+    returnForm.hidden = true;
+    returnReason.value = '';
+    diff.hidden = true;
+    toggleDiff.setAttribute('aria-expanded', 'false');
+    toggleDiff.textContent = '查看差异';
+    approve.disabled = false;
+    beginReturn.disabled = false;
+    approve.textContent = '确认合回';
+    detail.hidden = true;
+    switch (scenario.value) {
+      case 'legacy':
+        showStatus('合回失败。lint 使用 dev 版配置，报告行内禁用未登记。', 'failure');
+        break;
+      case 'empty':
+        showStatus('当前没有待人工确认的条目。');
+        break;
+      case 'loading':
+        showStatus('正在读取待人工确认列表…');
+        break;
+      default:
+        detail.hidden = false;
+        showStatus('改动触及 ESLint 配置，须人工确认。确认前 dev 保持原提交。');
+    }
+  }
+
+  scenario.addEventListener('change', showScenario);
+  toggleDiff.addEventListener('click', () => {
+    diff.hidden = !diff.hidden;
+    toggleDiff.setAttribute('aria-expanded', String(!diff.hidden));
+    toggleDiff.textContent = diff.hidden ? '查看差异' : '收起差异';
+  });
+  beginReturn.addEventListener('click', () => {
+    returnForm.hidden = !returnForm.hidden;
+    if (!returnForm.hidden) returnReason.focus();
+  });
+  returnForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const reason = returnReason.value.trim();
+    if (!reason) {
+      byId('returnError').textContent = '请填写退回原因。';
+      returnReason.focus();
+      return;
+    }
+    byId('returnError').textContent = '';
+    byId('decisionReason').textContent = reason;
+    dialog.showModal();
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.returnValue !== 'return') return;
+    detail.hidden = true;
+    showStatus('已退回修改。原因已记入条目历史，工作区已保留。', 'success');
+  });
+  approve.addEventListener('click', () => {
+    approve.disabled = true;
+    beginReturn.disabled = true;
+    returnForm.hidden = true;
+    showStatus('正在按工作区 ESLint 配置核验…');
+    verificationTimer = setTimeout(() => {
+      if (scenario.value === 'verificationFailure') {
+        showStatus('合回前核验失败。lint 发现一处未登记的禁用。工作区已保留。', 'failure');
+        approve.disabled = false;
+        beginReturn.disabled = false;
+        approve.textContent = '重试确认合回';
+        return;
+      }
+      detail.hidden = true;
+      showStatus('核验通过，条目已合入 dev。', 'success');
+    }, 650);
+  });
+  showScenario();
+</script>
+</body>
+</html>

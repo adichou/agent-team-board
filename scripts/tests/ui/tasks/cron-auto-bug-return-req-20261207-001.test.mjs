@@ -176,7 +176,8 @@ async function f_openGlobalRegion(f) {
  * 「→ 已接受」记录且备注含「追加失败记录」与本次运行编号；完善索引置未完善；追加记录保留在正文；
  * 运行结论仍为 failed 且不写受阻原因。
  * 单号 REQ-20261207-001（SPEC-01 / SPEC-04）。
- * 当前红灯原因：追加后不做状态退回（f_ensureAutoBug 只写正文），Bug 保持已计划。 */
+ * 当前红灯原因：追加后不做状态退回（f_ensureAutoBug 只写正文），Bug 保持已计划。
+ * 单号：REQ-20261207-001。 */
 test('SC-RET-01 已计划的自动Bug追加失败记录后自动退回已接受', async function testPlannedAutoBugReturnsToAcceptedAfterAppend(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, i_boardData({
@@ -223,7 +224,8 @@ test('SC-RET-01 已计划的自动Bug追加失败记录后自动退回已接受'
  * 预期：同 SPEC-01 清理口径——状态回 accepted、认领者与上报标记清空、认领锁删除、历史留痕；
  * 运行结论不变。
  * 单号 REQ-20261207-001（SPEC-02 / SPEC-04）。
- * 当前红灯原因：追加后不做状态退回（f_ensureAutoBug 只写正文），Bug 保持开发中。 */
+ * 当前红灯原因：追加后不做状态退回（f_ensureAutoBug 只写正文），Bug 保持开发中。
+ * 单号：REQ-20261207-001。 */
 test('SC-RET-02 开发中已上报的自动Bug追加后退回已接受并完成清理', async function testReportedAutoBugReturnsToAcceptedAfterAppend(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, i_boardData({
@@ -261,7 +263,8 @@ test('SC-RET-02 开发中已上报的自动Bug追加后退回已接受并完成�
  * 既有行为、不登记红灯，随套件守护实现不得越界）。
  * 输入：播种已接受自动 Bug；定时任务失败命中追加。
  * 预期：状态保持 accepted；历史无新增「→ 已接受」记录；追加记录照常写入正文。
- * 单号 REQ-20261207-001（SPEC-01）。 */
+ * 单号 REQ-20261207-001（SPEC-01）。
+ * 单号：REQ-20261207-001。 */
 test('SC-RET-03 已接受的自动Bug追加后状态不动', async function testAcceptedAutoBugStaysAfterAppend(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, i_boardData({
@@ -284,7 +287,8 @@ test('SC-RET-03 已接受的自动Bug追加后状态不动', async function test
  *（README SPEC-01 的待接受分支护栏 + SPEC-05 反向分支，既有行为、不登记红灯）。
  * 输入：播种待接受自动 Bug；定时任务失败命中追加；进入任务页展开明细、打开全局面板复制。
  * 预期：状态保持 submitted（不替人接受）；追加记录照常；明细与复制文本都不出现「自动退回未完成」。
- * 单号 REQ-20261207-001（SPEC-01 / SPEC-05）。 */
+ * 单号 REQ-20261207-001（SPEC-01 / SPEC-05）。
+ * 单号：REQ-20261207-001。 */
 test('SC-RET-04 待接受的自动Bug追加后保持待接受且明细不显示受阻行', async function testSubmittedAutoBugStaysAndNoBlockedLine(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, i_boardData({
@@ -315,7 +319,8 @@ test('SC-RET-04 待接受的自动Bug追加后保持待接受且明细不显示�
  * 预期：状态、认领者、认领锁原样不动；追加记录保留；运行记录 bugReturnError 含 Bug 单号与
  * 「仍在开发中未上报」原因；运行仍按测试结果记 failed、摘要结构不变。
  * 单号 REQ-20261207-001（SPEC-03 / SPEC-04）。
- * 当前红灯原因：账本还没有 bugReturnError 字段，退回尝试与落账均未实现。 */
+ * 当前红灯原因：账本还没有 bugReturnError 字段，退回尝试与落账均未实现。
+ * 单号：REQ-20261207-001。 */
 test('SC-RET-05 开发中未上报不退回且原因写进运行记录', async function testUnreportedAutoBugNotReturnedWithReasonInRun(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, i_boardData({
@@ -347,7 +352,8 @@ test('SC-RET-05 开发中未上报不退回且原因写进运行记录', async f
  * 预期：任务页明细出现「自动退回未完成：<原因>」一行（含 Bug 单号）；全局面板「复制结果与输出」
  * 文本包含同一行。
  * 单号 REQ-20261207-001（SPEC-05）。
- * 当前红灯原因：运行明细不渲染受阻行（f_cronRunDetailHtml 无对应输出），复制文本同样没有。 */
+ * 当前红灯原因：运行明细不渲染受阻行（f_cronRunDetailHtml 无对应输出），复制文本同样没有。
+ * 单号：REQ-20261207-001。 */
 test('SC-RET-06 受阻原因在查看输出与复制文本可见', async function testBlockedReasonVisibleInDetailAndCopy(t) {
   await f_mockClock(t);
   const f = await i_openBoard(t, i_boardData({

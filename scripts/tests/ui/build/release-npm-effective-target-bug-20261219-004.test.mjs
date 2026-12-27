@@ -1,10 +1,13 @@
 // BUG-20261219-004 设置页已识别 NPM 但发布仍要求手动保存上架目标：黑盒用例（分析阶段红灯登记，
 // 实现前应失败）。核心行为：设置页查询接口按 package.json 的 npm 发布配置返回有效上架目标
 //（EXPECT-01）；发布执行复用同一有效目标判定——npm 配置有效的项目即使从未保存 releaseTargets
-//（SC-02）或存量保存目标与之不同（SC-03），第⑬步也应进入 npm 上传而不是按「未配置上架目标 /
+//（SC-02）或存量保存目标与之不同（SC-03），第⑬步也应进入 npm 形态而不是按「未配置上架目标 /
 // App Store」跳过（EXPECT-02 / EXPECT-04）；未配置 npm 的项目沿用既有行为（EXPECT-03，由既有
 // 用例承接：release-run-steps-req-20261215-004 与 settings-release-target-npm-req-20261210-009，
 // 本文件不重复登记护栏）。
+// BUG-20261221-003 随动修订：第⑬步不再由看板自动上传 npm，「进入 npm 形态」的落点改为「等待
+// 人工上传」（运行 manual-upload、第⑬步 manual、上传命令携带产物路径与仓库地址、零上传调用），
+// SC-02 / SC-03 的运行收尾断言随新规格修订；SC-01 与「不得跳过」的被测判定不变。
 // 入口：ui 分区——经 i_openBoard 装配 lite 链驱动生产前后端（spawn `atb serve` + 浏览器导航首页）；
 // 查询直接请求 GET /api/build-publish/config，发布经 POST /api/build-publish/from-build + start
 // 创建并启动十三步动作清单，结果读运行记录（run.json）与命令账本独立观测，不开发布页面（写法
@@ -92,12 +95,12 @@ function f_readRun(runId) {
   }
 }
 
-// 等待运行收尾（succeeded / failed / canceled 任一终态）。
+// 等待运行收尾（succeeded / failed / canceled / manual-upload 任一停态）。
 async function f_waitRunFinished(f, runId) {
   await expect.poll(() => {
     const run = f_readRun(runId);
     return run ? run.status : 'missing';
-  }, { timeout: 30_000, message: '发布运行应收尾（进入 succeeded / failed / canceled）' }).toMatch(/^(succeeded|failed|canceled)$/);
+  }, { timeout: 30_000, message: '发布运行应收尾（进入 succeeded / failed / canceled / manual-upload）' }).toMatch(/^(succeeded|failed|canceled|manual-upload)$/);
   return f_readRun(runId);
 }
 
@@ -139,34 +142,40 @@ test('SC-01 已配置npm未保存目标时查询返回有效NPM目标', async fu
   assert.equal(f.requests('POST', '/api/build-publish/config').length, 0, '查询流程不得调用保存接口');
 });
 
-/** 场景：SC-02 已配置 npm 发布且从未保存上架目标的项目，一键发布进入 npm 上传而不是跳过（运行记录 + 命令账本独立观测）。
- * 输入：【文件】全局发布配置无当前项目键 + package.json 已配置 npm 发布并提交进 main/dev；npm publish 打桩成功。【接口】创建发布运行并直接启动，等运行收尾。
- * 预期：运行成功；第⑬步已完成且说明为 包名@版本；npm publish 恰一次并携带打包产物与清单声明仓库；全程零保存请求、配置文件仍无当前项目键。单号：BUG-20261219-004。 */
-test('SC-02 已配置npm未保存目标时发布进入npm上传', async function testPublishUploadsNpmWithoutSavedTarget(t) {
+/** 场景：SC-02 已配置 npm 发布且从未保存上架目标的项目，一键发布进入 npm 等待人工上传而不是跳过（运行记录 + 命令账本独立观测；BUG-20261221-003 起第⑬步不再自动上传）。
+ * 输入：【文件】全局发布配置无当前项目键 + package.json 已配置 npm 发布并提交进 main/dev。【接口】创建发布运行并直接启动，等运行停下。
+ * 预期：运行停在 manual-upload；第⑬步为 manual（等待人工上传）而不是按「未配置上架目标」跳过，上传命令为「npm publish <打包产物> --registry <清单声明仓库>」（安装包在前，BUG-20261221-003 EXPECT-02 钉死形态）；npm publish 零调用；全程零保存请求、配置文件仍无当前项目键。单号：BUG-20261219-004（随 BUG-20261221-003 修订）。 */
+test('SC-02 已配置npm未保存目标时发布进入npm等待人工上传', async function testPublishUploadsNpmWithoutSavedTarget(t) {
   // 输入：无当前项目上架目标键 + 已配置 npm 发布的发布夹具
   const f = await f_openNpmPublish(t, { releaseTargetsSeed: { other: 'none' } });
-  // 输入：创建发布运行并直接启动，等收尾
+  // 输入：创建发布运行并直接启动，等运行停下
   const runId = await f_startPublish(f);
   const run = await f_waitRunFinished(f, runId);
-  // 预期 1（本单新行为；未实现时此断言红灯）：发布成功——第⑬步不再按「未配置上架目标」跳过
-  assert.equal(run.status, 'succeeded', `npm 配置有效的项目发布应成功，实得：${run.status} ${JSON.stringify(run.error)}`);
+  // 预期 1（有效目标判定仍生效）：运行停在等待人工上传——第⑬步不再按「未配置上架目标」跳过
+  assert.equal(run.status, 'manual-upload', `npm 配置有效的项目发布应停在等待人工上传，实得：${run.status} ${JSON.stringify(run.error)}`);
   const publish = (run.steps || []).find((s) => s.key === 'publish');
-  assert.equal(publish.status, 'done', `第⑬步应执行 npm 上传而不是跳过，实得：${JSON.stringify(publish)}`);
-  assert.equal(publish.detail, 'release-demo@2.0.2', `上传完成说明应为 包名@版本，实得：${publish.detail}`);
-  // 预期 2（命令账本独立观测）：npm publish 恰一次，携带 main 打包产物与清单声明的仓库地址
-  const publishes = f_npmPublishCalls();
-  assert.equal(publishes.length, 1, `npm publish 应恰好执行一次，实得：${JSON.stringify(publishes.map((c) => c.args))}`);
-  assert.ok(publishes[0].args.some((arg) => String(arg).endsWith('release-demo-2.0.2.tgz')), `npm publish 应携带 main 打包产物，实得：${JSON.stringify(publishes[0].args)}`);
-  assert.ok(publishes[0].args.includes('--registry') && publishes[0].args.includes(f_NPM_REGISTRY), `npm publish 应指向 package.json 声明的仓库，实得：${JSON.stringify(publishes[0].args)}`);
+  assert.equal(publish.status, 'manual', `第⑬步应进入 npm 等待人工上传而不是跳过，实得：${JSON.stringify(publish)}`);
+  // 预期 1b（上传命令逐参精确解析，BUG-20261221-003 第 2 轮分析裁定：形态以 EXPECT-02 为准——
+  // npm publish <安装包完整路径> --registry <仓库地址>，安装包在前、与原自动上传一致；旧例对参数
+  // 数组的 some(endsWith) 本就不关心参数位置，整串 endsWith 的「安装包在后」是修订失误）：
+  // 前缀 npm publish、中间整段为本次运行第⑨步打包产物、结尾 --registry 指向 package.json 声明仓库，
+  // 有效目标判定逐字落到命令实参上（比整串 includes / endsWith 更严）。
+  const uploadCmd = String(publish.uploadCommand || '');
+  const registryFlag = ` --registry ${f_NPM_REGISTRY}`;
+  assert.ok(uploadCmd.startsWith('npm publish ') && uploadCmd.endsWith(registryFlag), `上传命令应为「npm publish <安装包完整路径> --registry <仓库地址>」形态且安装包在 --registry 之前，实得：${uploadCmd}`);
+  const tarballArg = uploadCmd.slice('npm publish '.length, uploadCmd.length - registryFlag.length);
+  assert.ok(tarballArg.startsWith(`${f_RUNS_ROOT}/`) && tarballArg.endsWith('/release-demo-2.0.2.tgz'), `上传命令应携带本次运行第⑨步 main 打包产物，实得：${uploadCmd}`);
+  // 预期 2（命令账本独立观测）：看板零上传调用
+  assert.equal(f_npmPublishCalls().length, 0, `看板不得执行 npm publish，实得：${JSON.stringify(f_npmPublishCalls().map((c) => c.args))}`);
   // 预期 3：全程不调用保存接口，releaseTargets 仍未保存当前项目键
   assert.equal(f.requests('POST', '/api/build-publish/config').length, 0, '发布流程不得调用保存接口');
   const saved = JSON.parse(f.environment.fs.readTextFile(i_CONFIG_FILE));
   assert.equal(Object.hasOwn(saved.releaseTargets, 'project'), false, `发布不得为当前项目创建持久化映射，实得：${JSON.stringify(saved.releaseTargets)}`);
 });
 
-/** 场景：SC-03 已配置 npm 发布但存量保存目标与之不同（历史保存过 App Store）的项目，查询与发布都以有效目标 npm 为准（API + 运行记录 + 命令账本独立观测）。
- * 输入：【文件】全局发布配置当前项目存量 app-store + package.json 已配置 npm 发布并提交进 main/dev；npm publish 打桩成功。【接口】查询配置后创建发布运行并直接启动，等运行收尾。
- * 预期：查询返回 npm（存量 app-store 不回显为有效目标）；发布成功且第⑬步执行 npm 上传恰一次；存量映射原样保留、全程零保存请求。单号：BUG-20261219-004。 */
+/** 场景：SC-03 已配置 npm 发布但存量保存目标与之不同（历史保存过 App Store）的项目，查询与发布都以有效目标 npm 为准（API + 运行记录 + 命令账本独立观测；BUG-20261221-003 起第⑬步不再自动上传）。
+ * 输入：【文件】全局发布配置当前项目存量 app-store + package.json 已配置 npm 发布并提交进 main/dev。【接口】查询配置后创建发布运行并直接启动，等运行停下。
+ * 预期：查询返回 npm（存量 app-store 不回显为有效目标）；发布停在等待人工上传且第⑬步进入 npm 形态而不是按存量目标跳过；npm publish 零调用；存量映射原样保留、全程零保存请求。单号：BUG-20261219-004（随 BUG-20261221-003 修订）。 */
 test('SC-03 存量目标与npm配置不同时查询与发布都以npm为准', async function testStoredDivergentTargetYieldsToNpm(t) {
   // 输入：存量保存目标 app-store + 已配置 npm 发布的发布夹具
   const f = await f_openNpmPublish(t, { releaseTargetsSeed: { project: 'app-store' } });
@@ -175,16 +184,15 @@ test('SC-03 存量目标与npm配置不同时查询与发布都以npm为准', as
   assert.equal(res.status, 200, `设置页查询接口应可用，实得：${res.status} ${JSON.stringify(res.json)}`);
   // 预期 1（本单新行为；未实现时此断言红灯）：查询返回有效目标 npm，存量 app-store 不回显
   assert.equal(res.json.projectReleaseTarget, 'npm', `已配置 npm 的项目查询应以 npm 为准，实得：${JSON.stringify(res.json)}`);
-  // 输入：创建发布运行并直接启动，等收尾
+  // 输入：创建发布运行并直接启动，等运行停下
   const runId = await f_startPublish(f);
   const run = await f_waitRunFinished(f, runId);
-  // 预期 2（未实现时按存量目标跳过，此断言红灯）：发布成功且第⑬步执行 npm 上传
-  assert.equal(run.status, 'succeeded', `查询返回 npm 且发布条件就绪时应发布成功，实得：${run.status} ${JSON.stringify(run.error)}`);
+  // 预期 2（未实现时按存量目标跳过，此断言红灯）：发布停在等待人工上传，第⑬步进入 npm 形态
+  assert.equal(run.status, 'manual-upload', `查询返回 npm 且发布条件就绪时应停在等待人工上传，实得：${run.status} ${JSON.stringify(run.error)}`);
   const publish = (run.steps || []).find((s) => s.key === 'publish');
-  assert.equal(publish.status, 'done', `第⑬步应与查询一致进入 npm 上传而不是按存量目标跳过，实得：${JSON.stringify(publish)}`);
-  assert.equal(publish.detail, 'release-demo@2.0.2', `上传完成说明应为 包名@版本，实得：${publish.detail}`);
-  // 预期 3（命令账本独立观测）：npm publish 恰一次
-  assert.equal(f_npmPublishCalls().length, 1, `npm publish 应恰好执行一次，实得：${JSON.stringify(f_npmPublishCalls().map((c) => c.args))}`);
+  assert.equal(publish.status, 'manual', `第⑬步应与查询一致进入 npm 等待人工上传而不是按存量目标跳过，实得：${JSON.stringify(publish)}`);
+  // 预期 3（命令账本独立观测）：看板零上传调用
+  assert.equal(f_npmPublishCalls().length, 0, `看板不得执行 npm publish，实得：${JSON.stringify(f_npmPublishCalls().map((c) => c.args))}`);
   // 预期 4：存量映射原样保留、全程不调用保存接口
   const saved = JSON.parse(f.environment.fs.readTextFile(i_CONFIG_FILE));
   assert.equal(saved.releaseTargets.project, 'app-store', `存量映射应原样保留不被改写，实得：${JSON.stringify(saved.releaseTargets)}`);

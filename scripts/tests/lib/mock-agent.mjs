@@ -7,7 +7,7 @@
 // 宿主在首次使用工具时创建，钩子配置按宿主在初始化时传入（缺省读仓库 hooks/ 下的宿主配置）。
 // 宿主协议本夹具不校验：未登记的协议由 litenvi-node 的 initAdapter 报错（REQ-20261130-004）。
 // 人工在终端的操作不属于 Agent 行为，不经宿主工具与钩子：用 i_createHumanTerminal。
-import { i_installedAtbEnv } from './installed-atb.mjs';
+import { i_dependencyExcludeRoots, i_dependencyRoot, i_installedAtbEnv } from './installed-atb.mjs';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
 import os from 'litenvi-node/lite-os.mjs';
@@ -51,9 +51,12 @@ function f_ensureHookFixture() {
   const tmpRoot = liteFs.mkdtempSync(path.join(liteFs.realpathSync(os.tmpdir()), 'atb-mock-agent-hooks-'));
   const pluginRoot = path.join(tmpRoot, 'plugin');
   // 守卫 import 闭包：state-guard → lib/commit-store（lite 门面 + task-settings/core-base）
-  // + lib/publish-flow（node:crypto），裸 specifier 经临时根挂仓库 node_modules 符号链解析。
+  // + lib/publish-flow（node:crypto），裸 specifier 经临时根挂依赖所在的那份 node_modules 符号链
+  // 解析（i_dependencyRoot：自源码根逐级向上命中装有声明依赖的那份——主仓布局源码根内、工作区
+  // 布局存放根链接那份，BUG-20261221-012 / BUG-20261224-005）。
   // 副本清单须跟守卫的传递 import 链同步维护：副本缺失时钩子进程启动即失败，宿主按「钩子
-  // 运行失败」放行，拦截类用例会整体失真（BUG-20261204-001 修复记录）。
+  // 运行失败」放行，拦截类用例会整体失真（BUG-20261204-001 修复记录；BUG-20261222-011 复发
+  // 记录：swift/lintest-info 相对导入 ../../code-scan.mjs 进入闭包，清单漏拷致 26 例失真）。
   const MODULE_COPIES = [
     'scripts/state-guard.mjs',
     'scripts/lib/commit-store.mjs',
@@ -65,6 +68,14 @@ function f_ensureHookFixture() {
     'scripts/lib/stack-support/js/lintest-info.mjs',
     'scripts/lib/stack-support/swift/lintest-info.mjs',
     'scripts/lib/stack-support/js/package-info.mjs',
+    // swift/lintest-info 再相对导入 ../../code-scan.mjs（BUG-20261221-011 引入）；该模块
+    // 自身无任何导入是叶子，补一项即闭合闭包（BUG-20261222-001 / BUG-20261222-006 / BUG-20261222-011）。
+    'scripts/lib/code-scan.mjs',
+    // commit-store 再相对导入 ./project-dirs-store.mjs（REQ-20261221-004 提交 4a31c4a9b 引入）；
+    // 该模块内部再相对导入 ./config-scope.mjs 叶子与清单内已有的 core-base、js/lintest-info，
+    // 补两项即闭合闭包（BUG-20261225-005 复发记录：清单漏拷致 bin/agent 29 例拦截类用例失真）。
+    'scripts/lib/project-dirs-store.mjs',
+    'scripts/lib/config-scope.mjs',
   ];
   for (const rel of MODULE_COPIES) {
     const dest = path.join(pluginRoot, rel);
@@ -72,7 +83,7 @@ function f_ensureHookFixture() {
     liteFs.copyFileSync(path.join(f_REPO_ROOT, rel), dest);
   }
   try {
-    liteFs.symlinkSync(path.join(f_REPO_ROOT, 'node_modules'), path.join(tmpRoot, 'node_modules'), 'dir');
+    liteFs.symlinkSync(i_dependencyRoot(), path.join(tmpRoot, 'node_modules'), 'dir');
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
   }
@@ -117,12 +128,14 @@ function f_seedWorldSkeleton(projectRoot) {
 // 工具调用边界逐例复位：卷重建 + 守卫调用账本清零（子进程 mock 保持在位）。
 // 排除清单含钩子夹具临时插件根：守卫走 lite-fs 门面后，其自身模块副本、PLUGIN_ROOT
 // realpath 与夹具卷外播种样本（scripts/web 样本、根发布文档、.git/HEAD）须经真实盘解析，
-// 与夹具同一落点（临时根 mkdtemp 私有，suite 结束清理）。
+// 与夹具同一落点（临时根 mkdtemp 私有，suite 结束清理）。工作区布局另排除存放根依赖链接
+//（i_dependencyExcludeRoots，BUG-20261221-012）：npm 依赖检查沿源码根逐级向上，链接被
+// 内存卷遮住会把已装依赖误判成缺失。
 export function i_resetHookWorld(projectRoot = i_MOCK_PROJECT_ROOT) {
   // 临时源码夹具可复用，但调用方上一例可能已 unmock；每次复位都重新确保进程门面可用。
   liteChildProcess.t_mock();
   liteFs.t_unmock();
-  liteFs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT, f_ensureHookFixture().tmpRoot] });
+  liteFs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT, f_ensureHookFixture().tmpRoot, ...i_dependencyExcludeRoots()] });
   liteChildProcess.t_reset();
   f_seedWorldSkeleton(projectRoot);
 }
@@ -229,12 +242,17 @@ export function i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode', 
     let raw;
     try {
       if (protocol === 'codex') {
-        // Codex 终端在命令未结束时返回会话号，需轮询到会话结束；输出按宿主契约合并在 output。
+        // Codex 终端在命令未结束时返回会话号，需轮询到会话结束；宿主按 outputRead 游标增量返回
+        // 输出，轮询必须逐轮累积——覆盖式取末轮会在负载下丢掉先前增量（命令输出落在首轮窗口、
+        // 进程退出拖过首轮时末轮增量恰为空，BUG-20261222-011 EXPECT-08）。
         raw = await adapter.exec_command({ cmd: command, workdir: projectRoot });
+        let output = raw.output ?? '';
         for (let polls = 0; raw.session_id !== undefined && polls < 1000; polls++) {
           raw = await adapter.write_stdin({ session_id: raw.session_id, chars: '', yield_time_ms: 1000 });
+          output += raw.output ?? '';
         }
         if (raw.session_id !== undefined) throw new Error('Codex 执行会话在轮询上限内未结束');
+        raw = { ...raw, output };
       } else {
         raw = await adapter.Bash({ command });
       }
@@ -275,12 +293,15 @@ export function i_createMockAgent({ projectRoot, cliSource, protocol = 'zcode', 
   const execCommand = (command) => f_toolResult(async () => {
     if (protocol !== 'codex') throw new TypeError('ZCode 宿主没有 exec_command 工具，可用：Bash');
     const adapter = f_adapter(f_installedPath(cliSource));
+    // 与 run 的 codex 分支同口径：宿主按游标增量返回输出，轮询逐轮累积（BUG-20261222-011 EXPECT-08）。
     let raw = await adapter.exec_command({ cmd: command, workdir: projectRoot });
+    let output = raw.output ?? '';
     for (let polls = 0; raw.session_id !== undefined && polls < 1000; polls++) {
       raw = await adapter.write_stdin({ session_id: raw.session_id, chars: '', yield_time_ms: 1000 });
+      output += raw.output ?? '';
     }
     if (raw.session_id !== undefined) throw new Error('Codex 执行会话在轮询上限内未结束');
-    return raw;
+    return { ...raw, output };
   });
   const read = async (filePath) => {
     const outcome = await f_toolResult(() => f_adapter().Read({ file_path: filePath }));

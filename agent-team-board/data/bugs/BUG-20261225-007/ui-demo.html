@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUG-20261225-007 清单对比四组分组 — 缺陷对照与交互演示</title>
+<style>
+  :root {
+    --ink: #1f2430; --sub: #5b6472; --line: #d9dee6; --bg: #f5f7fa; --card: #ffffff;
+    --brand: #2563eb; --brand-soft: #e8effd; --ok: #16794c; --ok-soft: #e2f5ec;
+    --bad: #b42318; --bad-soft: #fdebe9; --warn-soft: #fff4d6; --muted: #8a93a2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); line-height: 1.6; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .lede { color: var(--sub); margin: 0 0 16px; font-size: 13.5px; }
+  .lede b { color: var(--ink); }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
+  .tabs button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 7px 14px; font-size: 13.5px; cursor: pointer; color: var(--sub); }
+  .tabs button[aria-selected="true"] { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+  .view { display: none; }
+  .view.active { display: block; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 10px; }
+  .card h2 .tag { font-size: 12px; font-weight: 500; color: var(--sub); margin-left: 8px; }
+  .cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 860px) { .cols2 { grid-template-columns: 1fr; } }
+  .panel-title { font-size: 12.5px; font-weight: 700; margin: 0 0 8px; }
+  .panel-title.stale { color: var(--bad); }
+  .panel-title.fresh { color: var(--ok); }
+  .pill { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; margin-left: 6px; vertical-align: 1px; }
+  .pill.stale { background: var(--bad-soft); color: var(--bad); }
+  .pill.fresh { background: var(--ok-soft); color: var(--ok); }
+  ul.groups { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  ul.groups li { padding: 7px 12px; font-size: 13px; border-top: 1px solid var(--line); }
+  ul.groups li:first-child { border-top: none; }
+  ul.groups li .cnt { color: var(--muted); }
+  ul.groups li.dim { color: var(--muted); }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { background: #eef1f5; border-radius: 4px; padding: 1px 5px; font-size: 12.5px; }
+  pre.log { background: #10141b; color: #d6e2f5; border-radius: 8px; padding: 12px 14px; font-size: 12px; overflow: auto; margin: 8px 0 0; }
+  pre.log .bad-line { color: #ff9d93; }
+  .note { font-size: 12.5px; color: var(--sub); margin: 8px 0 0; }
+  .callout { border-radius: 8px; padding: 10px 12px; font-size: 13px; margin-top: 10px; }
+  .callout.ok { background: var(--ok-soft); color: var(--ok); }
+  .callout.warn { background: var(--warn-soft); color: #7a5b00; }
+  table.rec { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.rec th, table.rec td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  table.rec th { background: #eef1f5; font-weight: 600; }
+  .pass { color: var(--ok); font-weight: 600; }
+  .fail { color: var(--bad); font-weight: 600; }
+
+  /* ---- 清单对比复刻（视图②③） ---- */
+  .split { display: grid; grid-template-columns: 280px 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+  .diff-list { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  .grp { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+  .grp-h { width: 100%; display: flex; align-items: center; gap: 6px; background: none; border: none; padding: 8px 10px; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; }
+  .grp-h:hover { background: var(--brand-soft); }
+  .grp-h .chev { transition: transform .15s; color: var(--muted); }
+  .grp[aria-expanded="false"] .grp-h .chev { transform: rotate(-90deg); }
+  .grp-h .cnt { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .grp-body { padding: 2px 8px 8px; }
+  .grp[aria-expanded="false"] .grp-body { display: none; }
+  .grp-empty { color: var(--muted); font-size: 12.5px; margin: 2px 0 6px 4px; }
+  .filerow { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+  .file-btn { flex: 1; display: flex; align-items: center; gap: 7px; border: 1px solid transparent; background: none; border-radius: 7px; padding: 5px 8px; font-size: 13px; cursor: pointer; color: var(--ink); text-align: left; font-family: inherit; }
+  .file-btn:hover { background: var(--brand-soft); }
+  .file-btn[aria-selected="true"] { background: var(--brand-soft); border-color: var(--brand); }
+  .badge { display: inline-block; min-width: 18px; text-align: center; border-radius: 5px; font-size: 11.5px; font-weight: 700; padding: 1px 4px; }
+  .badge.A { background: var(--ok-soft); color: var(--ok); }
+  .badge.M { background: #e8effd; color: #1d4ed8; }
+  .badge.D { background: var(--bad-soft); color: var(--bad); }
+  .dir { color: var(--muted); }
+  .manual { font-size: 11px; color: #7a5b00; background: var(--warn-soft); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+  .remove-btn { border: 1px solid var(--line); background: var(--card); border-radius: 6px; font-size: 11.5px; color: var(--sub); padding: 2px 8px; cursor: pointer; }
+  .remove-btn:hover { color: var(--bad); border-color: var(--bad); }
+  .detail { background: var(--card); border: 1px solid var(--line); border-radius: 10px; min-height: 320px; padding: 14px; }
+  .dd-empty { text-align: center; color: var(--sub); padding: 70px 10px; }
+  .dd-empty strong { display: block; font-size: 14.5px; margin: 10px 0 4px; color: var(--ink); }
+  .dd-empty span { font-size: 12.5px; }
+  .dd-empty svg { color: var(--muted); }
+  .dd-head { display: flex; align-items: center; gap: 8px; font-size: 13px; border-bottom: 1px solid var(--line); padding-bottom: 9px; margin-bottom: 10px; }
+  .dd-path { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 600; }
+  .dd-stat { margin-left: auto; color: var(--sub); font-size: 12.5px; }
+  .dv-row { display: grid; grid-template-columns: 34px 34px 20px 1fr; gap: 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; padding: 1px 4px; border-radius: 4px; }
+  .dv-no { color: var(--muted); text-align: right; }
+  .dv-add { background: var(--ok-soft); }
+  .dv-del { background: var(--bad-soft); }
+  .dv-ctx { color: var(--sub); }
+  .dv-ch { background: #fde68a; border-radius: 3px; padding: 0 2px; }
+  .demo-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .lang-switch { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; color: var(--sub); }
+  .switch { position: relative; width: 40px; height: 22px; border-radius: 999px; background: #cdd5e0; border: none; cursor: pointer; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch[aria-checked="true"] { background: var(--brand); }
+  .switch[aria-checked="true"]::after { left: 20px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>BUG-20261225-007 清单对比分组改四组 — 缺陷对照与交互演示</h1>
+  <p class="lede">本单<b>不改动任何生产代码与界面</b>：四组分组（SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件）是 REQ-20261221-004 的确认交付，坏的是存量用例 <code>release-diff-layout-req-20261216-016.test.mjs</code> 的 SC-01 仍断言旧三组标题，且其「恰好 4 个文件」依赖的「公开接口默认规则归类」已被取消。演示复刻现页面形态与断言事实，供人工验收对照。</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-view="v1">① 缺陷对照</button>
+    <button role="tab" aria-selected="false" data-view="v2">② 正常布局（可交互）</button>
+    <button role="tab" aria-selected="false" data-view="v3">③ 英文界面</button>
+    <button role="tab" aria-selected="false" data-view="v4">④ 验证记录</button>
+  </div>
+
+  <!-- ① 缺陷对照 -->
+  <section class="view active" id="v1">
+    <div class="cols2">
+      <div class="card">
+        <p class="panel-title stale">过时断言的期待<span class="pill stale">旧三组口径</span></p>
+        <ul class="groups">
+          <li>配置变更</li>
+          <li>公开接口变更</li>
+          <li>产品文档变更</li>
+        </ul>
+        <p class="note">SC-01 修订前的 <code>deepStrictEqual</code> 期待值：<code>['配置变更', '公开接口变更', '产品文档变更']</code>。这是 REQ-20261221-004 之前的分组，页面早已不再这样渲染。</p>
+      </div>
+      <div class="card">
+        <p class="panel-title fresh">页面实际（REQ-20261221-004 交付）<span class="pill fresh">四组口径</span></p>
+        <ul class="groups">
+          <li class="dim">SKILLS 文件 <span class="cnt">（0）</span> — 本种子无命中条目，显示「无变更」占位</li>
+          <li>配置文件 <span class="cnt">（1）</span> — package.json（默认规则命中根清单）</li>
+          <li>产品使用文档 <span class="cnt">（2）</span> — CHANGELOG.md、README.md（默认规则命中根层 .md）</li>
+          <li>对外接口文件 <span class="cnt">（0 → 1）</span> — 见下方说明</li>
+        </ul>
+        <div class="callout warn">为什么对外接口组计数是「0 → 1」：页面没变，变的是用例夹具。新口径下<b>对外接口文件没有默认规则行</b>，不再按 SwiftPM 内置规则自动归类——修订前的用例夹具里 <code>subpkg/Sources/app/main.swift</code> 未命中任何「项目目录」条目，留在候选 extra、不进左栏（红灯日志四组计数即 0 / 1 / 2 / 0，左栏只剩 3 个文件）；修订后的夹具补了 catalog 手动目录条目 <code>api: subpkg</code>，main.swift 回到左栏（计数 1），原有目录淡色与「新增」徽标覆盖不丢失。</div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>红灯原文（修订前）<span class="tag">ERR_ASSERTION · deepStrictEqual · 退出码 1</span></h2>
+      <pre class="log">not ok 1 - SC-01 左列表右详情布局、徽标去行内文字与目录淡色
+  expected: <span class="bad-line">['配置变更', '公开接口变更', '产品文档变更']</span>
+  actual:   ['SKILLS 文件', '（0）', '配置文件', '（1）', '产品使用文档', '（2）', '对外接口文件', '（0）']
+  message:  分组标题应为三类，实得：["SKILLS 文件","（0）","配置文件","（1）","产品使用文档","（2）","对外接口文件","（0）"]</pre>
+      <div class="callout ok">修复口径：只修订存量用例——分组断言四组化（保持过滤计数后精确 deepEqual，不放宽为不等式），夹具补「项目目录」catalog 手动条目让 main.swift 继续进左栏；生产代码零改动。</div>
+    </div>
+  </section>
+
+  <!-- ② 正常布局 -->
+  <section class="view" id="v2">
+    <div class="card">
+      <h2>清单对比页签复刻（修订后用例夹具下的页面实际）<span class="tag">分组可折叠 · 点文件右栏看差异 · 行内只有徽标字母</span></h2>
+      <div class="split">
+        <nav class="diff-list" aria-label="发布文件清单（演示）" id="demoList"></nav>
+        <div class="detail" id="demoDetail"></div>
+      </div>
+      <p class="demo-note">示意说明：右栏差异内容为简化示意，完整的语义渲染规格（行号、增删着色、字符级高亮、长段折叠）由 REQ-20261216-016 自己的 SC-02 用例真实断言，本演示不代替。main.swift 行的「补充」标记即手动条目命中形态（悬停看说明）。</p>
+    </div>
+  </section>
+
+  <!-- ③ 英文界面 -->
+  <section class="view" id="v3">
+    <div class="card">
+      <h2>英文界面形态<span class="tag">i18n 静态词条：标题与空态提示两语言同步</span></h2>
+      <div class="lang-switch">切换英文界面 <button class="switch" id="langSwitch" role="switch" aria-checked="true" aria-label="切换英文界面"></button> <span id="langState">EN</span></div>
+      <div class="split">
+        <nav class="diff-list" aria-label="Release file list (demo)" id="enList"></nav>
+        <div class="detail" id="enDetail"></div>
+      </div>
+      <p class="demo-note">英文词条取自生产词典 <code>scripts/web/i18n.js</code>：SKILLS files / Config files / Product docs / Public interface files，空态提示 Select a file on the left to view its diff。既有用例（SC-01 预期 4）只断空态提示英文，本单沿用该口径（见 test-cases.md 未覆盖范围 UC-1）。</p>
+    </div>
+  </section>
+
+  <!-- ④ 验证记录 -->
+  <section class="view" id="v4">
+    <div class="card">
+      <h2>本单工作区实测记录（2026-12-25）</h2>
+      <table class="rec">
+        <tr><th style="width:32%">检查项</th><th>命令 / 结果</th></tr>
+        <tr><td>修订前红灯复现</td><td><code>node --test scripts/tests/ui/build/release-diff-layout-req-20261216-016.test.mjs</code> → 4 例 <span class="fail">1 红</span>（SC-01 分组标题 deepStrictEqual）3 绿；主仓 2 遍 + 工作区 1 遍结论一致</td></tr>
+        <tr><td>修订后本文件</td><td>同命令 → <span class="pass">4/4 全绿</span></td></tr>
+        <tr><td>静态检查</td><td><code>npm run lint</code> → <span class="pass">0 错误 0 警告</span>（退出码 0）</td></tr>
+        <tr><td>四组口径邻接回归</td><td><code>node --test scripts/tests/ui/build/project-dirs-release-diff-req-20261221-004.test.mjs</code> → <span class="pass">3/3 绿</span></td></tr>
+        <tr><td>调用链反查</td><td>全仓检索旧三组标题字面量：其余命中均为需求报告摘要「关键代码变更」行（另一功能，仍在用）；release-diff 面无其他过时使用点</td></tr>
+      </table>
+      <div class="callout ok">本单为「功能改版未同步存量用例」类缺陷（同类先例 BUG-20261225-002）：无新增产品行为，修订既有用例并以 --no-red-tests 声明收尾，待人工核对后移入计划。</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  // ---- 页签切换 ----
+  var tabs = document.querySelectorAll('.tabs [role="tab"]');
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      tabs.forEach(function (t) { t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+      document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === tab.dataset.view); });
+    });
+  });
+
+  // ---- 清单对比数据（与修订后用例夹具一致） ----
+  // status: A 新增 / M 修改 / D 删除；manual: catalog 手动目录条目命中（api: subpkg）
+  var GROUPS = [
+    { key: 'skills', zh: 'SKILLS 文件', en: 'SKILLS files', rows: [] },
+    { key: 'config', zh: '配置文件', en: 'Config files', rows: [
+      { path: 'package.json', status: 'M' },
+    ] },
+    { key: 'docs', zh: '产品使用文档', en: 'Product docs', rows: [
+      { path: 'CHANGELOG.md', status: 'D' },
+      { path: 'README.md', status: 'M' },
+    ] },
+    { key: 'api', zh: '对外接口文件', en: 'Public interface files', rows: [
+      { path: 'subpkg/Sources/app/main.swift', status: 'A', manual: true },
+    ] },
+  ];
+  var STATUS_LABEL = { A: { zh: '新增', en: 'Added' }, M: { zh: '修改', en: 'Modified' }, D: { zh: '删除', en: 'Deleted' } };
+  // 差异示意数据（简化，真实渲染由 SC-02 用例断言）
+  var DEMO_DIFF = {
+    'package.json': { add: 1, del: 1, rows: [
+      { t: 'del', no: '2', text: '  "version": "1.0.0",' },
+      { t: 'add', no: '2', text: '  "version": "<i class=\"dv-ch\">2.0.2</i>",' },
+    ] },
+    'README.md': { add: 1, del: 1, rows: [
+      { t: 'del', no: '3', text: '基线说明' },
+      { t: 'add', no: '3', text: '新版说明' },
+    ] },
+    'CHANGELOG.md': { add: 0, del: 4, rows: [
+      { t: 'del', no: '1', text: '# 更新日志' },
+      { t: 'del', no: '3', text: '## 1.0.0' },
+      { t: 'del', no: '5', text: '- 基线' },
+    ] },
+    'subpkg/Sources/app/main.swift': { add: 1, del: 0, rows: [
+      { t: 'add', no: '1', text: 'print("v2")' },
+    ] },
+  };
+  var EMPTY_ICON = '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+  var CHEV = '<svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function splitPath(p) {
+    var i = p.lastIndexOf('/');
+    return i < 0 ? { dir: '', name: p } : { dir: p.slice(0, i + 1), name: p.slice(i + 1) };
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  function renderList(navEl, lang, interactive) {
+    navEl.innerHTML = '';
+    GROUPS.forEach(function (g) {
+      var grp = document.createElement('div');
+      grp.className = 'grp';
+      grp.setAttribute('aria-expanded', 'true');
+      var head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'grp-h';
+      head.setAttribute('aria-expanded', 'true');
+      head.innerHTML = CHEV + '<span>' + esc(lang === 'en' ? g.en : g.zh) + '</span><span class="cnt">（' + g.rows.length + '）</span>';
+      var body = document.createElement('div');
+      body.className = 'grp-body';
+      if (!g.rows.length) {
+        var empty = document.createElement('p');
+        empty.className = 'grp-empty';
+        empty.textContent = lang === 'en' ? 'No changes' : '无变更';
+        body.appendChild(empty);
+      } else {
+        g.rows.forEach(function (row) {
+          var line = document.createElement('div');
+          line.className = 'filerow';
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'file-btn';
+          btn.setAttribute('aria-selected', 'false');
+          btn.dataset.diffFile = row.path;
+          var parts = splitPath(row.path);
+          var label = STATUS_LABEL[row.status][lang];
+          btn.title = lang === 'en'
+            ? 'Click to view its diff on the right (' + label + ')'
+            : '点选在右侧查看该文件的差异（' + label + '）';
+          btn.innerHTML = '<span class="badge ' + row.status + '" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + row.status + '</span>'
+            + '<span>' + (parts.dir ? '<span class="dir">' + esc(parts.dir) + '</span>' : '') + esc(parts.name) + '</span>';
+          line.appendChild(btn);
+          if (row.manual) {
+            var m = document.createElement('span');
+            m.className = 'manual';
+            m.title = lang === 'en' ? 'Manual entry · Public interface files' : '手动添加 · 对外接口文件';
+            m.textContent = lang === 'en' ? 'Manual' : '补充';
+            line.appendChild(m);
+            var rm = document.createElement('button');
+            rm.type = 'button';
+            rm.className = 'remove-btn';
+            rm.textContent = lang === 'en' ? 'Remove' : '移出';
+            rm.title = lang === 'en' ? 'Remove this manual entry (back to default rules)' : '移出该手动条目（项目目录存储同步删除，回到默认规则归类）';
+            rm.addEventListener('click', function () {
+              window.alert(lang === 'en'
+                ? 'Demo note: in the real page this deletes the catalog manual entry and the row leaves the group. This demo does not mutate data.'
+                : '演示说明：真实页面此处会删除 catalog 手动条目并让该行离开分组；演示不改动数据。');
+            });
+            line.appendChild(rm);
+          }
+          if (interactive) {
+            btn.addEventListener('click', function () {
+              navEl.querySelectorAll('.file-btn').forEach(function (b) { b.setAttribute('aria-selected', b === btn ? 'true' : 'false'); });
+              renderDetail(detailOf(navEl), row.path, lang);
+            });
+          }
+          body.appendChild(line);
+        });
+      }
+      head.addEventListener('click', function () {
+        var open = grp.getAttribute('aria-expanded') === 'true';
+        grp.setAttribute('aria-expanded', open ? 'false' : 'true');
+        head.setAttribute('aria-expanded', open ? 'false' : 'true');
+      });
+      grp.appendChild(head);
+      grp.appendChild(body);
+      navEl.appendChild(grp);
+    });
+  }
+
+  function detailOf(navEl) {
+    return document.getElementById(navEl.id === 'demoList' ? 'demoDetail' : 'enDetail');
+  }
+  function renderDetail(el, path, lang) {
+    if (!path) {
+      el.innerHTML = '<div class="dd-empty">' + EMPTY_ICON + '<strong>' + (lang === 'en' ? 'Select a file on the left to view its diff' : '选择左侧文件查看差异') + '</strong><span>' + (lang === 'en' ? 'Click a file to see its changes relative to main here' : '点一个文件，这里显示它相对 main 的具体改动') + '</span></div>';
+      return;
+    }
+    var d = DEMO_DIFF[path];
+    var status = null;
+    GROUPS.forEach(function (g) { g.rows.forEach(function (r) { if (r.path === path) status = r.status; }); });
+    var label = STATUS_LABEL[status][lang];
+    var rows = (d.rows || []).map(function (r) {
+      return '<div class="dv-row dv-' + r.t + '"><span class="dv-no">' + (r.t === 'add' ? '' : r.no) + '</span><span class="dv-no">' + (r.t === 'add' ? r.no : '') + '</span><span>' + (r.t === 'add' ? '+' : '-') + '</span><span>' + r.text + '</span></div>';
+    }).join('');
+    el.innerHTML = '<div class="dd-head"><span class="badge ' + status + '" aria-label="' + esc(label) + '">' + status + '</span><span class="dd-path">' + esc(path) + '</span><span class="dd-stat">+' + d.add + ' −' + d.del + '</span></div>' + rows
+      + '<p class="demo-note">' + (lang === 'en' ? 'Simplified demo diff; the real semantic rendering (line numbers, char-level highlight, folding) is asserted by REQ-20261216-016 SC-02.' : '差异为简化示意；完整语义渲染（行号、字符级高亮、长段折叠）由 REQ-20261216-016 SC-02 用例断言。') + '</p>';
+  }
+
+  // 视图②：中文交互复刻（初始右栏为空态）
+  renderList(document.getElementById('demoList'), 'zh', true);
+  renderDetail(document.getElementById('demoDetail'), null, 'zh');
+  // 视图③：英文形态
+  renderList(document.getElementById('enList'), 'en', true);
+  renderDetail(document.getElementById('enDetail'), null, 'en');
+
+  // 英文视图语言开关（切回中文对照）
+  var sw = document.getElementById('langSwitch');
+  sw.addEventListener('click', function () {
+    var toEn = sw.getAttribute('aria-checked') !== 'true';
+    sw.setAttribute('aria-checked', toEn ? 'true' : 'false');
+    document.getElementById('langState').textContent = toEn ? 'EN' : '中文';
+    var lang = toEn ? 'en' : 'zh';
+    renderList(document.getElementById('enList'), lang, true);
+    renderDetail(document.getElementById('enDetail'), null, lang);
+  });
+})();
+</script>
+</body>
+</html>

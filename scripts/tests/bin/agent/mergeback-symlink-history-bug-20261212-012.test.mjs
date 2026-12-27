@@ -5,7 +5,7 @@
 // Git 走 litenvi-node 本地链接提供的双提交差异查询，项目数据只落内存卷。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -15,11 +15,10 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-mergeback-symlink-')));
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'BUG-20261212-012';
 const f_WS_FILE = `${f_BOARD}/runtime/workspaces/${f_ID}.json`;
@@ -46,7 +45,7 @@ function f_gitAt(cwd, argv) {
 // 按最终差异会把它列进计划，不受此装配影响）。开发并发度固定为 1：上报当场合回
 //（REQ-20261212-001 缺省并发模式不再当场合回，本单验证的是合回盘点本身）。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

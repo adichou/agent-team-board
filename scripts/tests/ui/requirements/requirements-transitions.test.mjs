@@ -21,7 +21,13 @@ import { i_row, i_lane, i_openItem, i_SEL, i_drawerAct } from '../../lib/req-sel
 
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
-/** 场景：卡片接受与撤销，「接受」按钮内联在单号行（信息区同排）。单号 REQ-20261021-001。 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 单号 REQ-20260906-014（来源 drawer-undo.test.mjs）。 单号 REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）。 单号 REQ-20260906-020（来源 pending-accept-inline.test.mjs）。 */
+/** 场景：卡片接受与撤销，「接受」按钮内联在单号行（信息区同排）。
+ * 输入：【数据】一个待接受条目；【界面】点卡片「接受」，toast 出现后点「撤销」。
+ * 预期：接受按钮与单号同排（card-top 信息区）；接受后 toast 提供撤销、状态落盘 accepted 且不
+ * 误开详情；撤销后回 submitted 且列表行恢复。
+ * 单号：REQ-20261021-001；REQ-20260906-017（来源 accept-ui.test.mjs）；REQ-20260906-014（来源
+ * drawer-undo.test.mjs）；REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）；
+ * REQ-20260906-020（来源 pending-accept-inline.test.mjs）。 */
 test('SC-REQ-FLOW-01 卡片接受与撤销', async function test_SC_REQ_FLOW_01_卡片接受与撤销(t) {
   // 输入：一个待接受条目 REQ-20261001-001，点卡片「接受」按钮
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] }));
@@ -42,8 +48,10 @@ test('SC-REQ-FLOW-01 卡片接受与撤销', async function test_SC_REQ_FLOW_01_
 });
 
 // 后续 FLOW-03~09 同构：起点状态 → 详情操作 → 断言落盘与历史 → 撤销回起点。
-/** 场景：详情接受。单号 REQ-20261021-001。
- * 单号 REQ-20260906-017（来源 accept-ui.test.mjs）。 */
+/** 场景：详情接受。
+ * 输入：【数据】一个待接受条目（带认领者）；【界面】待接受档打开详情点「接受」，toast 撤销。
+ * 预期：状态落盘 accepted 且 history 记录迁移；撤销后回 submitted。
+ * 单号：REQ-20261021-001；REQ-20260906-017（来源 accept-ui.test.mjs）。 */
 test('SC-REQ-FLOW-02 详情接受', async function test_SC_REQ_FLOW_02_详情接受(t) {
   // 输入：一个待接受条目 REQ-20261001-001（带认领者 codex），切待接受档打开详情
   const a = i_item(1, { status: 'submitted', owner: 'codex' });
@@ -62,7 +70,11 @@ test('SC-REQ-FLOW-02 详情接受', async function test_SC_REQ_FLOW_02_详情接
   await expect.poll(() => i_readState(f, a.id).status, { message: "撤销后回 submitted：() => t_readState(f, a.id).status" }).toBe('submitted');
 });
 
-/** 场景：移入计划及撤销。单号 REQ-20261021-001。 单号 REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）。 单号 REQ-20260908-010（来源 planned-state.test.mjs）。 */
+/** 场景：移入计划及撤销。
+ * 输入：【数据】一个已接受条目；【界面】已接受档开详情点「移入计划」，toast 撤销。
+ * 预期：落盘 planned 且 history 记录；撤销后回 accepted。
+ * 单号：REQ-20261021-001；REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）；
+ * REQ-20260908-010（来源 planned-state.test.mjs）。 */
 test('SC-REQ-FLOW-03 移入计划及撤销', async function test_SC_REQ_FLOW_03_移入计划及撤销(t) {
   // 输入：一个已接受条目 REQ-20261001-001，已接受档开详情
   const a = i_item(1, { status: 'accepted', owner: 'codex' });
@@ -81,7 +93,10 @@ test('SC-REQ-FLOW-03 移入计划及撤销', async function test_SC_REQ_FLOW_03_
   await expect.poll(() => i_readState(f, a.id).status, { message: "撤销后回 accepted：() => t_readState(f, a.id).status" }).toBe('accepted');
 });
 
-/** 场景：驳回接受及撤销。单号 REQ-20261021-001。 单号 REQ-20260907-011（来源 rename-reject.test.mjs）。 */
+/** 场景：驳回接受及撤销。
+ * 输入：【数据】一个已接受条目；【界面】已接受档开详情点「驳回待接受」，toast 撤销。
+ * 预期：落盘 submitted 且 history 记录；撤销后回 accepted。
+ * 单号：REQ-20261021-001；REQ-20260907-011（来源 rename-reject.test.mjs）。 */
 test('SC-REQ-FLOW-04 驳回接受及撤销', async function test_SC_REQ_FLOW_04_驳回接受及撤销(t) {
   // 输入：一个已接受条目 REQ-20261001-001，已接受档开详情
   const a = i_item(1, { status: 'accepted', owner: 'codex' });
@@ -100,7 +115,12 @@ test('SC-REQ-FLOW-04 驳回接受及撤销', async function test_SC_REQ_FLOW_04_
   await expect.poll(() => i_readState(f, a.id).status, { message: "撤销后回 accepted：() => t_readState(f, a.id).status" }).toBe('accepted');
 });
 
-/** 场景：移出计划及撤销。单号 REQ-20261021-001。 单号 REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）。 单号 REQ-20260908-010（来源 planned-state.test.mjs）。 */
+/** 场景：移出计划及撤销。
+ * 输入：【数据】一个已计划（无认领者）条目；【界面】已计划档开详情点「接受」（移出计划），
+ * toast 撤销。
+ * 预期：落盘 accepted 且 history 记录；撤销后回 planned。
+ * 单号：REQ-20261021-001；REQ-20260910-011（来源 no-confirm-undo-20260910-011.test.mjs）；
+ * REQ-20260908-010（来源 planned-state.test.mjs）。 */
 test('SC-REQ-FLOW-05 移出计划及撤销', async function test_SC_REQ_FLOW_05_移出计划及撤销(t) {
   // 输入：一个已计划条目 REQ-20261001-001（无认领者），已计划档开详情
   const a = i_item(1, { status: 'planned', owner: null });
@@ -119,7 +139,11 @@ test('SC-REQ-FLOW-05 移出计划及撤销', async function test_SC_REQ_FLOW_05_
   await expect.poll(() => i_readState(f, a.id).status, { message: "撤销后回 planned：() => t_readState(f, a.id).status" }).toBe('planned');
 });
 
-/** 场景：开发中退回已计划。单号 REQ-20261021-001。 单号 REQ-20260927-003（来源 req-20260927-003.test.mjs）。 */
+/** 场景：开发中退回已计划。
+ * 输入：【数据】一个开发中条目（认领者 codex）；【界面】开发中档开详情点「退回已计划」。
+ * 预期：落盘 planned 且 history 记录；退回清空认领（owner=null）与上报标记（agentCompletedAt
+ * =null）；无撤销入口（退回不可撤销）。
+ * 单号：REQ-20261021-001；REQ-20260927-003（来源 req-20260927-003.test.mjs）。 */
 test('SC-REQ-FLOW-06 开发中退回已计划', async function test_SC_REQ_FLOW_06_开发中退回已计划(t) {
   // 输入：一个开发中条目 REQ-20261001-001（认领者 codex），开发中档开详情
   const a = i_item(1, { status: 'in-progress', owner: 'codex' });
@@ -139,7 +163,11 @@ test('SC-REQ-FLOW-06 开发中退回已计划', async function test_SC_REQ_FLOW_
   await expect(f.page.locator(i_SEL.toastAction), "无撤销入口（退回不可撤销）：f.page.locator(t_SEL.toastAction)").toHaveCount(0);
 });
 
-/** 场景：待测试退回已计划。单号 REQ-20261021-001。 单号 REQ-20260906-013（来源 confirm-lane.test.mjs）。 单号 REQ-20260927-003（来源 req-20260927-003.test.mjs）。 */
+/** 场景：待测试退回已计划。
+ * 输入：【数据】一个待测试条目（已上报形态）；【界面】待测试档开详情点「退回已计划」。
+ * 预期：落盘 planned 且 history 记录；认领与上报标记一并清空；无撤销入口。
+ * 单号：REQ-20261021-001；REQ-20260906-013（来源 confirm-lane.test.mjs）；REQ-20260927-003
+ * （来源 req-20260927-003.test.mjs）。 */
 test('SC-REQ-FLOW-07 待测试退回已计划', async function test_SC_REQ_FLOW_07_待测试退回已计划(t) {
   // 输入：一个待测试条目 REQ-20261001-001（in-progress + agentCompletedAt + lastReport 覆盖率
   // 85，即「已上报」形态），待测试档开详情
@@ -162,7 +190,10 @@ test('SC-REQ-FLOW-07 待测试退回已计划', async function test_SC_REQ_FLOW_
 
 /** 场景：待测试条目确认完成入口移除且接口拒绝完成（原「待测试确认完成及撤销」随 REQ-20261210-002
  * 决定⑤⑥修订：待测试条目不再人工确认完成——按钮移除、状态接口拒绝，撤销入口随完成入口一并取消）。
- * 单号 REQ-20261021-001。 单号 REQ-20261210-002。 */
+ * 输入：【数据】一个待测试条目（已上报形态）；【界面】待测试档开详情看操作区；绕过按钮直接经
+ * 状态接口提交 done。
+ * 预期：操作区无确认完成按钮；接口拒绝（非 200），状态与 history 均不变。
+ * 单号：REQ-20261021-001；REQ-20261210-002。 */
 test('SC-REQ-FLOW-08 待测试确认完成入口移除且接口拒绝完成', async function test_SC_REQ_FLOW_08_待测试确认完成入口移除且接口拒绝完成(t) {
   // 输入：一个待测试条目 REQ-20261001-001（已上报形态，同 FLOW-07），待测试档开详情
   const a = i_item(1, { status: 'in-progress', owner: 'codex', agentCompletedAt: '2026-10-07T10:00:00.000Z', lastReport: { at: '2026-10-07T10:00:00.000Z', coverage: 85 } });
@@ -183,7 +214,11 @@ test('SC-REQ-FLOW-08 待测试确认完成入口移除且接口拒绝完成', as
 // 替代验证见 ui/requirements/cancel-publish-req-20261210-012.test.mjs（SC-1-01 无驳回按钮、
 // SC-6-01 接口拒绝）与 bin/tasks/status-done-reject-req-20261210-012.test.mjs（SC-7-01 CLI 拒绝）。
 
-/** 场景：状态变更失败后重试。单号 REQ-20261021-001。 */
+/** 场景：状态变更失败后重试。
+ * 输入：【接口】状态 POST 首次注入 503 故障；【界面】已接受档开详情点「移入计划」（失败）再
+ * 点一次重试。
+ * 预期：失败时 toast 可见、状态与 history 均不变；重试后落盘 planned。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-FLOW-10 状态变更失败后重试', async function test_SC_REQ_FLOW_10_状态变更失败后重试(t) {
   // 输入：一个已接受条目 REQ-20261001-001，已接受档开详情；注入一次性故障（状态 POST 返回
   // 503「状态操作暂不可用」）
@@ -203,7 +238,11 @@ test('SC-REQ-FLOW-10 状态变更失败后重试', async function test_SC_REQ_FL
   await expect.poll(() => i_readState(f, a.id).status, { message: "重试后落盘 planned：() => t_readState(f, a.id).status" }).toBe('planned');
 });
 
-/** 场景：完善中的条目禁止驳回。单号 REQ-20261021-001。 */
+/** 场景：完善中的条目禁止驳回。
+ * 输入：【数据】已接受条目，states.json 标记其完善状态 refining；【界面】已接受档看行徽标，
+ * 打开详情点「驳回待接受」。
+ * 预期：行显示「完善中」徽标；驳回按钮禁用（完善中不可驳回）但详情仍可查看。
+ * 单号：REQ-20261021-001。 */
 test('SC-REQ-FLOW-11 完善中的条目禁止驳回', async function test_SC_REQ_FLOW_11_完善中的条目禁止驳回(t) {
   // 输入：一个已接受条目 REQ-20261001-001；种子 runtime/refine/states.json 标记其完善状态为
   // refining（AI 完善进行中）
@@ -281,7 +320,9 @@ test('SC-REQ-FLOW-13 计划入口前置条件与重复保护', async function te
 
 /** 场景：确认完成即释放认领锁——开发中（未上报）条目带认领锁时页面确认完成，落盘 done 且锁文件移除。
  * （REQ-20261210-002 决定⑤⑥起待测试条目不能人工确认完成，本例改用未上报的开发中条目验证同一锁释放行为。）
- * 单号 BUG-20260903-002（来源 lock-lifecycle.test.mjs#L2）。 单号 REQ-20261210-002。 */
+ * 输入：【数据】开发中未上报条目 + 种子认领锁文件；【界面】开发中档开详情点「确认完成」。
+ * 预期：落盘 done；认领锁文件随确认完成释放；确认完成不产生管理提交（Git 零新提交）。
+ * 单号：BUG-20260903-002（来源 lock-lifecycle.test.mjs#L2）；REQ-20261210-002。 */
 test('SC-REQ-FLOW-14 确认完成释放认领锁', async function test_SC_REQ_FLOW_14_确认完成释放认领锁(t) {
   // 输入：一个开发中未上报条目（REQ-20261210-002 后待测试条目无确认完成入口），种子认领锁 runtime/.locks/<id>.lock
   const a = i_item(1, { status: 'in-progress', owner: 'codex', agentCompletedAt: null, lastReport: null });
@@ -304,7 +345,12 @@ test('SC-REQ-FLOW-14 确认完成释放认领锁', async function test_SC_REQ_FL
 
 /** 场景：移入计划档位按钮与指引文案契约——accepted 行档位悬停提示与详情按钮统一「移入计划」
  * 措辞（data-act=planned、data-label=移入计划），planned 档详情为「移出计划」，页面无旧文案
- * 「改为已计划」。 单号 BUG-20260908-006（来源 plan-wording.test.mjs#W1、W3）。 */
+ * 「改为已计划」。
+ * 输入：【数据】一个已接受 + 一个已计划条目；【界面】已接受档看行悬停提示与详情按钮，已计划
+ * 档看详情按钮。
+ * 预期：accepted 行悬停提示指引「移入计划」（LANE_HINT 透出在行 title）；详情按钮 data-act
+ * =planned、data-label=移入计划且无旧文案「改为已计划」；planned 档「移出计划」文案不受影响。
+ * 单号：BUG-20260908-006（来源 plan-wording.test.mjs#W1、W3）。 */
 test('SC-REQ-FLOW-16 移入计划档位按钮与指引文案', async function test_SC_REQ_FLOW_16_移入计划档位按钮与指引文案(t) {
   // 输入：一个已接受 + 一个已计划条目
   const a = i_item(1, { status: 'accepted' }), b = i_item(2, { status: 'planned' });
@@ -327,7 +373,11 @@ test('SC-REQ-FLOW-16 移入计划档位按钮与指引文案', async function te
 });
 
 /** 场景：存量 pending-alignment 条目移出主流程——六档列表均不渲染、无「对齐」按钮，新条目
- * 正常呈现作对照。 单号 REQ-20260903-001（来源 pending-alignment.test.mjs#R1、R5）。 */
+ * 正常呈现作对照。
+ * 输入：【数据】一个 pending-alignment 存量条目 + 一个待接受条目作对照；【界面】逐档切换看
+ * 列表。
+ * 预期：六档均不渲染存量待对齐条目（主流程无进入边）；对照条目正常可见；页面无「对齐」按钮。
+ * 单号：REQ-20260903-001（来源 pending-alignment.test.mjs#R1、R5）。 */
 test('SC-REQ-FLOW-17 存量待对齐条目移出主流程', async function test_SC_REQ_FLOW_17_存量待对齐条目移出主流程(t) {
   // 输入：一个 pending-alignment 存量条目（历史数据直写形态）+ 一个待接受条目作对照
   const legacy = i_item(1, { status: 'pending-alignment', owner: 'legacy-session' });

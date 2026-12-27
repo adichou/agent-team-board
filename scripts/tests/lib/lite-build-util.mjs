@@ -6,8 +6,11 @@ export const i_VERSION = { id: 'BLD-20261008-001', name: 'v1.0', description: '�
 export const i_versionFile = (id) => `${i_BOARD_ROOT}/runtime/builds/versions/${id}/version.json`;
 
 export async function i_openBuild(t, options = {}) {
-  const { versions = [i_VERSION], seed = () => {}, ...rest } = options;
-  const fixture = await i_openBoard(t, { ...rest, seed(fs) {
+  // storageSeed 缺省显式开启发布模块（REQ-20261219-004）：标准模式（测试世界经安装包装器启动，
+  // /api/health mode=default）下开关默认为关、「发布」页签不渲染——本工具的所有调用方测的是发布
+  // 模块功能本身，统一以显式开启进入；调用方显式传入 storageSeed 时不覆盖。
+  const { versions = [i_VERSION], seed = () => {}, storageSeed = { 'atb.moduleFlags.build': 'on' }, ...rest } = options;
+  const fixture = await i_openBoard(t, { ...rest, storageSeed, seed(fs) {
     for (const version of versions) {
       fs.mkdirSync(`${i_BOARD_ROOT}/runtime/builds/versions/${version.id}`, { recursive: true });
       fs.writeFileSync(i_versionFile(version.id), JSON.stringify(version));

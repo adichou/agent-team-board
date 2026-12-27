@@ -7,7 +7,7 @@
 // 留存失败（不是文件不存在）仍要拦，同步清理不能顺手移掉仍需对照的条目。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -16,6 +16,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = '/mock/baseline-stale-entries';
 const f_BOARD = `${f_ROOT}/agent-team-board`;
@@ -33,8 +34,6 @@ const f_THIRD_TEXT = f_IMPORTS + "test('核对第三仓', function testThird() {
 // dev 上别的条目合入后的库存版本；本单在开发轮次里自己改的库存版本
 const f_STOCK_DEV = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 4); });\nconst stock = 4;\n";
 const f_STOCK_OWN = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 5); });\nconst stock = 5;\n";
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 开发阶段护栏用例（SC-04 起）追加的样本：只存在于本单工作分支的用例文件及其被本单改动后的版本
 const f_OWN = 'scripts/tests/bin/agent/own.test.mjs';
 const f_OWN_TEXT = f_IMPORTS + "test('核对自检', function testOwn() { assert.equal(1 + 2, 3); });\n";
@@ -108,7 +107,7 @@ function f_installSyncNodeStub() {
 // 私有：创建 Git 看板与三份认领时已有的样本测试；refs 决定条目用例文档登记哪些用例
 //（SC-01 只登记库存：退货文件将随夹具删除，登记着它会让完善回执的引用解析失败）。
 function f_world(t, refs) {
-  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

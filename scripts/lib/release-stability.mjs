@@ -15,14 +15,18 @@
 // 本模块同时提供一键发布「dev 是干净的」检查（SPEC-19 第 4 步）：未稳定条件 + 在途 AI
 // 分析 / AI 开发任务（在途口径与 scheduled-release.f_activeAgentRun 同源：refine 未终态、
 // dispatch 未终态非 manual、manual 预留佐新鲜认领锁）；发布检查需求不计入该检查
-//（REQ-20261218-013）。
+//（REQ-20261218-013）。REQ-20261220-010 起该检查同时看项目根 git 工作区：未提交的非条目
+// 文档（条目目录内的未提交改动豁免）同样算 dev 不干净；git 状态取不到时按「无法判定」
+// 跳过本项，不因此判失败。
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
+import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { i_AtbError, i_createItem, i_listItems } from './core.mjs';
-import { i_projectRootOfBoard } from './core-base.mjs';
+import { i_BOARD_REL_DIR, i_projectRootOfBoard } from './core-base.mjs';
 import { i_registerPostMergeHook } from './merged-status.mjs';
 import { i_isReleased, i_listVersions, i_mutateVersion, i_readVersion } from './build-store.mjs';
 import { i_autoAssociationIndex, i_commitItemCreation, i_itemMergedIntoDev } from './git-flow.mjs';
+import { i_releaseDiffOfVersion } from './release-inspect.mjs';
 
 /* ---------- 版本范围（SPEC-03 / SPEC-24：未发布版本自动为当前已合入条目） ---------- */
 
@@ -43,11 +47,17 @@ export function i_mergedContext(dataDir, root) {
 // 关联提交（旧→新）。返回 [{ itemId, title, commits }]——创建版本计划、发布运行冻结与
 // 「需求和 Bug」页签共用。ctx（BUG-20261219-009）为可选的 i_mergedContext 结果，传入则复用
 // 同一请求内已算好的关联索引与合入判定，不再重复执行 Git 查询。
+// BUG-20261226-001：已随已发布版本发出的条目不计入——发布成功时自动完成可能被跳过（条目目录有
+// 未提交文档等），条目仍是「已合入」，若再装进新版本会被跨版本占用校验拒绝、新版本建不出来。
+// 排除依据：已发布版本的固化清单 items.json，缺失 / 损坏时回退版本记录自带清单（与读取已发布
+// 版本清单的回退口径一致）；未发布计划不产生排除，占用规则不变。
 export function i_mergedScope(dataDir, root, ctx) {
   const merged = (ctx && ctx.merged) || i_itemMergedIntoDev(dataDir, root);
   const assoc = (ctx && ctx.assoc) || i_autoAssociationIndex(dataDir, root);
+  const releasedItemIds = f_releasedFixedItemIds(dataDir);
   return i_listItems(dataDir)
     .filter((it) => it && merged.get(it.id) === true
+      && !releasedItemIds.has(it.id)
       && (it.status === 'merged' || (it.status === 'in-progress' && it.agentCompletedAt)))
     .map((it) => {
       const a = assoc.get(it.id);
@@ -57,6 +67,33 @@ export function i_mergedScope(dataDir, root, ctx) {
         commits: ((a && Array.isArray(a.auto) ? a.auto.map((x) => x.hash) : [])).filter(Boolean),
       };
     });
+}
+
+// 私有（BUG-20261226-001）：已随已发布版本发出的条目编号集合。逐个版本计划按 i_isReleased 判定
+// 是否已发布（与页面「已发布」徽标同一判定）；已发布的取固化清单 items.json（发布成功时落盘），
+// 缺失或损坏时回退版本记录自带清单。未发布的计划不产生排除。
+function f_releasedFixedItemIds(dataDir) {
+  const ids = new Set();
+  for (const v of i_listVersions(dataDir)) {
+    if (!i_isReleased(v, dataDir)) continue;
+    const fixed = f_readVersionItemsJson(dataDir, v && v.id);
+    const rows = Array.isArray(fixed) ? fixed : (v && Array.isArray(v.items) ? v.items : []);
+    for (const row of rows) {
+      const id = row && typeof row === 'object' ? row.itemId : null;
+      if (id) ids.add(String(id));
+    }
+  }
+  return ids;
+}
+
+// 私有（BUG-20261226-001）：已发布版本条目清单固化文件 items.json 读取——缺失 / 损坏返回 null，
+// 调用方回退版本记录自带清单（不虚构固化结果）。
+function f_readVersionItemsJson(dataDir, id) {
+  try {
+    const raw = fs.readFileSync(path.join(dataDir, 'runtime', 'builds', 'versions', String(id || ''), 'items.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed?.items) ? parsed.items : null;
+  } catch { return null; }
 }
 
 /* ---------- 稳定性判定（SPEC-08 / SPEC-10） ---------- */
@@ -100,9 +137,52 @@ function f_lastCheckSeq(dataDir, version) {
   return max;
 }
 
+// 私有：发布检查需求说明里的「本次发布变更清单（清单对比）」节（BUG-20261220-015）。
+// diff 为 i_releaseDiffOfVersion 返回；状态 A / M / D 用「新增 / 修改 / 删除」文案，与清单
+// 对比页一致。四组均空时写「四组均无变更，按既有清单复查」并保持零条目（不虚构变更行）；
+// 带提示（锚点无法还原等）时照搬提示口径，不声称无变更。REQ-20261221-004：分组名与清单
+// 对比页签四组一致（SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件），检查维度照旧：
+// 对外接口与配置核路径可达性，产品文档核描述准确性。
+function f_diffSectionText(diff, targetBranch) {
+  const base = targetBranch || 'main';
+  const head = [
+    '### 二、本次发布变更清单（清单对比）',
+    '',
+    `- 以下变更清单与清单对比页同源（未发布版本以 ${base} 为基准比较 dev），按 SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件四组逐项列出，每个变更项都要检查到。`,
+    '- 对外接口与配置文件逐项核对路径可达性：文件在仓库里真实存在，package.json（bin、exports 等声明入口）等清单声明能找到它。',
+    '- 产品使用文档逐项核对描述准确性：文档内容与这一版实际行为一致。',
+  ];
+  const groups = diff && diff.groups ? diff.groups : { skills: [], config: [], docs: [], api: [] };
+  const notices = (diff && diff.stack && Array.isArray(diff.stack.notices)) ? diff.stack.notices : [];
+  const total = groups.skills.length + groups.config.length + groups.docs.length + groups.api.length;
+  if (total === 0) {
+    if (notices.length) {
+      head.push(`- ${notices.join(' ')}按既有发布文档清单复查，不虚构变更项。`);
+    } else {
+      head.push('- 四组均无变更，按既有发布文档清单复查，不虚构变更项。');
+    }
+    return head.join('\n');
+  }
+  const f_statusText = (s) => (s === 'A' ? '新增' : s === 'D' ? '删除' : '修改');
+  const rows = [];
+  const f_group = (title, list) => {
+    if (!list.length) return;
+    rows.push(`#### ${title}`, '');
+    for (const row of list) rows.push(`- ${f_statusText(row.status)} ${row.path}`);
+    rows.push('');
+  };
+  f_group('SKILLS 文件', groups.skills);
+  f_group('配置文件', groups.config);
+  f_group('产品使用文档', groups.docs);
+  f_group('对外接口文件', groups.api);
+  return [...head, ...rows.slice(0, -1)].join('\n');
+}
+
 // 私有：发布检查需求说明（SPEC-13 / SPEC-14 / SPEC-15 / SPEC-16 留痕要素全在正文）。
 // first 为真依据当前已合入条目；否则依据上一条发布检查需求之后新建的 Bug。
-function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIso }) {
+// diff（BUG-20261220-015）为清单对比同源结果（i_releaseDiffOfVersion 返回）：三组变更逐项
+// 进正文并写明检查维度与留痕要求；取不到时按提示口径如实表述，不放空清单误导。
+function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIso, diff, targetBranch }) {
   const basis = first
     ? `依据当前已合入条目（${basisRows.length} 个）：${basisRows.length ? basisRows.map((r) => `${r.itemId}${r.title ? `（${r.title}）` : ''}`).join('、') : '（当前没有已合入条目）'}`
     : `依据上一条发布检查（${sinceIso || '时间未知'}）之后新建的 Bug（${basisRows.length} 个）：${basisRows.length ? basisRows.map((r) => `${r.itemId}${r.title ? `（${r.title}）` : ''}`).join('、') : '本次之后没有新建 Bug，按无新增缺陷复查'}`;
@@ -119,7 +199,9 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
     '',
     `- 把版本号 ${version} 写入项目里所有带版本字段的位置（package.json、package-lock.json、存在的插件清单等），并提交到 dev 分支。其中 package.json 的顶层 version 字段按栈目录 package-info 的定点写回口径（setVersion：只替换 version 字符串值、保留文件原格式与其余内容）写入；写回失败（清单读不到、没有可写回的 version 字段等）即停在这里如实说明，不得跳过或伪造，后续发布动作不再执行。`,
     '',
-    '### 二、逐份核对发布文档是否需要优化',
+    f_diffSectionText(diff, targetBranch),
+    '',
+    '### 三、逐份核对发布文档是否需要优化',
     '',
     '- 逐份核对以下发布文档是否需要随本版内容优化（不存在的自动创建）：README.md、GUIDE.md、CHANGELOG.md、FEATURES.md、AGENTS.md、DESIGN.md 及其语言变体。',
     `- CHANGELOG.md 需要有版本 ${version} 对应的变更记录段落。`,
@@ -128,9 +210,9 @@ function f_checkRequirementText({ version, bldId, seq, first, basisRows, sinceIs
     '- 完全没有许可证文件时才准备一份：沿用项目清单已声明的许可协议；项目未声明时默认按 MIT 协议准备。',
     '- 需要优化的文档随本需求的 AI 开发完成修改，并完成各语言翻译；翻译沿用「文档与翻译」页签的翻译流程。',
     '',
-    '### 三、处理结论留痕',
+    '### 四、处理结论留痕',
     '',
-    '- 开发完成后在本需求 test-report.md 写明：本次是第几次、依据了哪些条目或 Bug、每份文档的处理结论。',
+    '- 开发完成后在本需求 test-report.md 写明：本次是第几次、依据了哪些条目或 Bug、每份文档的处理结论，以及本次发布变更清单里每个变更项的检查结论（路径可达性 / 描述准确性，按变更项逐项留痕；四组均无变更时写明已按既有清单复查）。',
   ].join('\n');
 }
 
@@ -151,8 +233,16 @@ function f_createCheckRequirement(dataDir, root, v, seq, ctx) {
   const prev = Array.isArray(v.checkReqs) ? v.checkReqs[v.checkReqs.length - 1] : null;
   const first = seq === 1;
   const basisRows = f_checkBasisRows(dataDir, root, { first, sinceIso: prev?.at || null }, ctx);
+  // 清单对比同源变更（BUG-20261220-015）：仅在本节点执行一次（内部含 git diff / ls-tree），
+  // 失败不阻断需求创建，按提示口径如实进正文。
+  let diff = null;
+  try {
+    diff = i_releaseDiffOfVersion(dataDir, root, v.id);
+  } catch (error) {
+    diff = { groups: { config: [], api: [], docs: [] }, stack: { notices: [`清单对比获取失败：${error && error.message ? error.message : error}。`] } };
+  }
   const description = f_checkRequirementText({
-    version: v.version, bldId: v.id, seq, first, basisRows, sinceIso: prev?.at || null,
+    version: v.version, bldId: v.id, seq, first, basisRows, sinceIso: prev?.at || null, diff, targetBranch: v.targetBranch,
   });
   const st = i_createItem(dataDir, {
     type: 'requirement',
@@ -313,19 +403,59 @@ function f_inFlightTasks(dataDir) {
   return inFlight;
 }
 
+// 私有：项目根 git 工作区的未提交非条目文档检查（REQ-20261220-010）。执行
+// `git status --porcelain -uall`，返回 { checked, paths }——checked 为假表示 git 状态取不到
+//（非 git 仓库、命令失败 / 超时 / 被信号打断，对齐 build-publish.f_gitUnknown 的判定形态），
+// 调用方按「无法判定」跳过；paths 为过滤掉条目目录
+//（agent-team-board/data/requirements/<编号>/、agent-team-board/data/bugs/<编号>/，含未跟踪
+// 文件）与看板运行应用数据目录（agent-team-board/runtime/——仅本地留存、按仓库口径不进 Git，
+// 正常环境已被 .gitignore 排除，这里显式豁免保证口径不随环境漂移）后的未提交路径，按
+// porcelain 输出顺序。
+function f_uncommittedDocCheck(root) {
+  let r = null;
+  try {
+    r = liteChildProcess.spawnSync('git', ['status', '--porcelain', '-uall'], { cwd: root, encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  } catch {
+    return { checked: false, paths: [] };
+  }
+  const unknown = !r || r.status !== 0 || r.status === null || !!r.signal
+    || ['ETIMEDOUT', 'ESOCKETTIMEDOUT'].includes(String(r.error?.code || ''));
+  if (unknown) return { checked: false, paths: [] };
+  const itemPrefixes = [`${i_BOARD_REL_DIR}/data/requirements/`, `${i_BOARD_REL_DIR}/data/bugs/`, `${i_BOARD_REL_DIR}/runtime/`];
+  const paths = [];
+  for (const line of String(r.stdout || '').split('\n')) {
+    if (!line.trim()) continue;
+    let p = line.slice(3).trim(); // 去掉 XY 状态码与空格
+    if (p.includes(' -> ')) p = p.split(' -> ').pop(); // 重命名条目取新路径
+    if (/^".*"$/.test(p)) p = p.slice(1, -1); // porcelain 对含特殊字符的路径加引号
+    p = p.split('\\').join('/'); // 统一 posix 形式便于前缀匹配
+    if (itemPrefixes.some((pre) => p.startsWith(pre))) continue; // 条目目录内的未提交改动豁免
+    paths.push(p);
+  }
+  return { checked: true, paths };
+}
+
 // 内部：「dev 是干净的」检查（一键发布第 4 步与合并前复核共用，SPEC-19 / SPEC-21）：
-// 没有已接受 / 已计划 / 开发中（含已上报未合入）条目，也没有在途 AI 分析 / AI 开发任务。
-// 发布检查需求不计入（REQ-20261218-013：按标题识别、与状态无关）。通过返回说明文案；
-// 不通过抛 AtbError 并点名条目或任务。
+// 没有已接受 / 已计划 / 开发中（含已上报未合入）条目，没有在途 AI 分析 / AI 开发任务，
+// 也没有未提交的非条目文档（REQ-20261220-010；条目目录内的未提交改动豁免）。发布检查需求
+// 不计入（REQ-20261218-013：按标题识别、与状态无关）。通过返回说明文案；不通过抛 AtbError
+// 并点名条目、任务或未提交路径（未提交路径最多点名 10 个，超出以「等 N 个」说明总数）。
 export function i_assertDevClean(dataDir, root) {
   const { reasons } = f_unstableReasons(dataDir, root);
   const tasks = f_inFlightTasks(dataDir);
+  const docCheck = f_uncommittedDocCheck(root);
+  const docNote = docCheck.checked
+    ? (docCheck.paths.length ? null : '无非条目的未提交文档')
+    : '未能检查未提交文档（非 git 仓库或 git 不可用）';
+  const docBlockers = docCheck.paths.slice(0, 10).map((p) => `未提交的非条目文档 ${p}`);
+  if (docCheck.paths.length > 10) docBlockers.push(`等 ${docCheck.paths.length} 个未提交的非条目文档`);
   const blockers = [
     ...reasons.map((r) => `条目 ${r}`),
     ...tasks.map((t) => `在途${t.kind === 'refine' ? 'AI 分析' : 'AI 开发'}任务 ${t.runId || '（编号未知）'}`),
+    ...docBlockers,
   ];
   if (blockers.length) {
     throw new i_AtbError(`dev 不干净，暂不能发布（${blockers.length} 项）：${blockers.join('；')}`);
   }
-  return '无进行中条目与在途 AI 任务';
+  return `无进行中条目与在途 AI 任务${docNote ? `；${docNote}` : ''}`;
 }

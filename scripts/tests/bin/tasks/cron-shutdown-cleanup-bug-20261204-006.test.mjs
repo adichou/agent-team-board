@@ -7,8 +7,7 @@
 // 信号入口 liteProcess.kill(pid, 0) 观测，不访问进程门面的内部登记表。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteHttp from 'litenvi-node/lite-http.mjs';
@@ -18,14 +17,12 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）
 t_installNodeCommands();
 t_installOsCommands();
 
 const f_ROOT = '/mock/project';
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 const f_RUNS_FILE = `${f_ROOT}/agent-team-board/runtime/cron/runs.json`;
 const f_Q = `?project=${encodeURIComponent(f_ROOT)}`;
 
@@ -86,7 +83,7 @@ async function f_openRunningCron(t) {
   t.after(() => {
     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();
   });
-  liteFs.t_mock({ exclude: [f_REPO, f_LIB] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
   liteProcess.t_mock({ cwd: f_ROOT });
   liteFs.mkdirSync('/tmp', { recursive: true });

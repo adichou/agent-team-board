@@ -21,9 +21,9 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 样例 Swift 清单：声明 litenvi-swift 依赖（识别按清单文本，不需要真实 Swift 工具链）。
 const f_SWIFT_MANIFEST = [
@@ -57,7 +57,7 @@ function f_manifest(stack) {
 function f_seedWorld(t, { stack = 'js', eslint = 'mjs', swiftLint = false } = {}) {
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-lint-hint-')));
   const f_ROOT = path.join(f_TEMP, 'project');
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   const f_ID = 'REQ-20261218-008';
   t.after(() => {
@@ -68,7 +68,7 @@ function f_seedWorld(t, { stack = 'js', eslint = 'mjs', swiftLint = false } = {}
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -105,7 +105,7 @@ function f_seedWorld(t, { stack = 'js', eslint = 'mjs', swiftLint = false } = {}
 /** 场景：SC-01 JS 项目 lint 配置为 eslint.config.js 时，提示词指向该文件而不是写死的 eslint.config.mjs。
  * 实现前红灯：指引只判 package.json 即输出写死 eslint.config.mjs 的句子，指向项目里不存在的文件。
  * 输入：仅 package.json（未声明 typescript）且有 eslint.config.js 的 v2 项目世界；【Agent】atb refine next。
- * 预期 1：领取成功，回执含「JS 项目规范（任务创建时快照）」指路行。
+ * 预期：领取成功，回执含「JS 项目规范（任务创建时快照）」指路行。
  * 预期 2：检测规则一句写明以项目 eslint.config.js 为准（括注按人工作答 q1 逐字保留）。
  * 预期 3：不再出现「检测规则以项目 eslint.config.mjs」。
  * 单号：REQ-20261218-008（SPEC-01 / SPEC-02）
@@ -127,7 +127,7 @@ test('SC-01 JS项目指向实际配置eslint.config.js', async function testJsHi
 /** 场景：SC-02 TypeScript 项目提示词写「TypeScript 项目规范」并指向该栈实际 lint 配置。
  * 实现前红灯：语言显示名写死 JS，TS 项目回执仍写「JS 项目规范」。
  * 输入：package.json 声明 typescript 且有 eslint.config.mjs 的 v2 项目世界；【Agent】atb refine next。
- * 预期 1：领取成功，回执含「TypeScript 项目规范（任务创建时快照）」指路行。
+ * 预期：领取成功，回执含「TypeScript 项目规范（任务创建时快照）」指路行。
  * 预期 2：检测规则一句写明以项目 eslint.config.mjs 为准（TS 栈沿用 eslint.config.mjs → .js → .cjs 查找）。
  * 预期 3：不出现「JS 项目规范」字样（语言显示名按栈取值，不再写死 JS）。
  * 单号：REQ-20261218-008（SPEC-01 / SPEC-02）
@@ -149,7 +149,7 @@ test('SC-02 TS项目提示语言显示名与配置按栈取值', async function 
 /** 场景：SC-03 JS 项目没有任何 eslint.config.* 时不加规范指路行。
  * 实现前红灯：只要 package.json 存在就输出指向不存在配置文件的两句话。
  * 输入：仅 package.json（未声明 typescript）且无任何 eslint.config.* 的 v2 项目世界；【Agent】atb refine next。
- * 预期 1：领取成功不报错（SPEC-04 不抛错）。
+ * 预期：领取成功不报错（SPEC-04 不抛错）。
  * 预期 2：回执不含「项目规范（任务创建时快照）」指路行。
  * 单号：REQ-20261218-008（SPEC-04）
  */
@@ -168,7 +168,7 @@ test('SC-03 无lint配置的JS项目不加指路行', async function testJsProje
  * 指向一个 ATB 不会运行的检查没有意义（人工作答 q2：Swift 即使有 .swiftlint.yml 也不显示）。
  * 输入：package.json 声明 typescript 且附 Package.swift、有 eslint.config.mjs 的混合栈世界；
  *       【Agent】atb refine next。
- * 预期 1：领取成功，技术栈标注含 Swift（主栈判定生效）。
+ * 预期：领取成功，技术栈标注含 Swift（主栈判定生效）。
  * 预期 2：回执不含「项目规范（任务创建时快照）」指路行——主栈 Swift 无 lint 配置时不回落其他栈。
  * 单号：REQ-20261218-008（SPEC-01 / SPEC-04）
  */
@@ -205,7 +205,7 @@ test('SC-05 JS项目mjs配置文字与实现前逐字一致', async function tes
  * 该口径当前实现已满足（Swift-only 项目无 package.json，现状即不输出），属守护性断言，
  * 不随本单登记红灯；人工作答 q2 明确 Swift 不显示这两句。
  * 输入：仅 Package.swift（声明 litenvi-swift）且附 .swiftlint.yml 的 v2 项目世界；【Agent】atb refine next。
- * 预期 1：领取成功，技术栈标注含 Swift。
+ * 预期：领取成功，技术栈标注含 Swift。
  * 预期 2：回执不含「项目规范（任务创建时快照）」指路行。
  * 单号：REQ-20261218-008（SPEC-04 护栏）
  */
@@ -224,7 +224,7 @@ test('SC-06 纯Swift项目即使有swiftlint配置也不加指路行', async fun
 /** 场景：SC-07 护栏——未识别技术栈（无任何清单文件）不加规范指路行。
  * 该口径当前实现已满足（无 package.json 即不输出），属守护性断言，不随本单登记红灯。
  * 输入：无 package.json、无 Package.swift 的项目世界（按 v1 模式处理）；【Agent】atb refine next。
- * 预期 1：领取成功不报错。
+ * 预期：领取成功不报错。
  * 预期 2：回执不含「项目规范（任务创建时快照）」指路行。
  * 单号：REQ-20261218-008（SPEC-05 护栏）
  */

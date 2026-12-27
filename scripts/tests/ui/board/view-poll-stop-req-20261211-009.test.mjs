@@ -29,8 +29,8 @@ const f_MAIN_CHAIN = [f_BOARD_PATH, f_HOLDS_PATH, f_COMMIT_PATH];
  * 单号：REQ-20261211-009（SPEC-03 第 1 条）。
  */
 test('testLeavingRequirementsStopsMainRefreshChain', async function testLeavingRequirementsStopsMainRefreshChain(t) {
-  // 输入：一条已完成条目，先在需求模块落定一轮（基线）
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'done' })], pageClock: true }));
+  // 输入：一条已完成条目，先在需求模块落定一轮（基线）（REQ-20261219-004 修订：显式开启发布模块）
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'done' })], pageClock: true, storageSeed: { 'atb.moduleFlags.build': 'on' } }));
   await i_runPollCycle(f);
   const baseline = f_MAIN_CHAIN.map((path) => f.requests('GET', path).length);
 
@@ -53,7 +53,8 @@ test('testLeavingRequirementsStopsMainRefreshChain', async function testLeavingR
  * 单号：REQ-20261211-009（SPEC-03 第 3 条）。
  */
 test('testReturningToRequirementsFetchesImmediately', async function testReturningToRequirementsFetchesImmediately(t) {
-  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'done' })], pageClock: true }));
+  // REQ-20261219-004 修订：显式开启发布模块（本例需先切入发布模块再切回）
+  const f = await i_openBoard(t, i_boardData({ items: [i_item(1, { status: 'done' })], pageClock: true, storageSeed: { 'atb.moduleFlags.build': 'on' } }));
   await i_runPollCycle(f);
   // 输入：先切到发布模块（落定在途请求），再切回需求模块，期间不推进时钟
   await f.page.locator('button.view-tab[data-view="build"]').click();

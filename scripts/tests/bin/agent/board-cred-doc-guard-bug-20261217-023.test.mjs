@@ -17,9 +17,9 @@ import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 真盘临时世界（文件门面 mock 之前创建，父目录先取真实路径，避免 macOS 临时目录的 /var 软链）；
 // 项目根既是看板目录也是插件根。业务项目清单 name 不是 agent-team-board（SPEC-01 的识别对象）。
 const f_WORLD = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'atb-board-cred-guard-'));
@@ -91,7 +91,7 @@ function f_clearLocks() {
 function f_world(t) {
   child.t_mock();
   fs.t_unmock();
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_WORLD] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots([f_WORLD]) });
   t_installNode();
   t_installGit();
   t_installOs();
@@ -104,9 +104,10 @@ function f_world(t) {
   fs.mkdirSync(path.join(f_PLUGIN, 'scripts'), { recursive: true });
   fs.copyFileSync(path.join(f_REPOSITORY, 'scripts/state-guard.mjs'), path.join(f_PLUGIN, 'scripts/state-guard.mjs'));
   f_copyRelativeImports('scripts/state-guard.mjs', f_PLUGIN);
-  // 守卫副本的裸说明符（litenvi-node）向上解析到世界根下的 node_modules 链接（仓库的那一份）。
+  // 守卫副本的裸说明符（litenvi-node）向上解析到世界根下的 node_modules 链接（依赖实际所在的那份，
+  // i_dependencyRoot——写死仓库根在工作区布局悬空，BUG-20261222-007）。
   // 链接放在项目之外，避免内存 Git 扫描工作树时遍历整棵依赖树。
-  fs.symlinkSync(path.join(f_REPOSITORY, 'node_modules'), path.join(f_WORLD, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_WORLD, 'node_modules'), 'dir');
   for (const [rel, text] of Object.entries(f_BASE_FILES)) {
     fs.mkdirSync(path.dirname(path.join(f_PROJECT, rel)), { recursive: true });
     fs.writeFileSync(path.join(f_PROJECT, rel), text);
@@ -134,7 +135,6 @@ async function f_claim(agent) {
   assert.equal(typeof worktree?.path, 'string', '认领后 atb show --json 应给出工作区路径（REQ-20261125-005 SPEC-01）');
   return worktree.path;
 }
-
 
 /**
  * 场景：SC-01 业务项目工作区内持锁合规提交根目录文档放行（对应 SPEC-01 / SPEC-05）。

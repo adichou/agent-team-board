@@ -70,7 +70,8 @@ function f_setupRunner(output, gate, exitCode) {
  * TAP 用例行后停在闸门；【界面】点「重新核验」。
  * 预期：运行中卡片出现「测试用例：通过 7 · 失败 1」与失败用例名「导出文件包含正确元信息」；
  * 断言时任务仍 running（进度不等测试结束）；用例名与输出流一致。
- * 单号 REQ-20261101-001（SPEC-01）。 */
+ * 单号 REQ-20261101-001（SPEC-01）。
+ * 单号：REQ-20261101-001。 */
 test('SC-PROG-01 测试运行中卡片实时显示具体用例与计数', async function test_SC_PROG_01_测试运行中卡片实时显示具体用例与计数(t) {
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve()); // 断言失败（红灯）也必须放行虚拟测试子进程，防任务轮询挂死
@@ -115,7 +116,8 @@ test('SC-PROG-01 测试运行中卡片实时显示具体用例与计数', async 
  * 预期：任务 done 且核验未通过（退出码语义不变）；侧拉面板出现用例汇总与失败用例名；
  * 落账 verify.test 保留用例结果（fail=1、失败用例名）与实际命令 node --test；记录保持挂起
  * （核验不隐式确认），也无需再次运行测试。
- * 单号 REQ-20261101-001（SPEC-02 / SPEC-03 结论语义）。 */
+ * 单号 REQ-20261101-001（SPEC-02 / SPEC-03 结论语义）。
+ * 单号：REQ-20261101-001。 */
 test('SC-PROG-02 测试失败后不重跑即可见失败用例与计数', async function test_SC_PROG_02_测试失败后不重跑即可见失败用例与计数(t) {
   const gate = Promise.withResolvers();
   gate.resolve(); // 输出后立即以退出码 1 退出（无需运行中观察窗）
@@ -164,7 +166,8 @@ test('SC-PROG-02 测试失败后不重跑即可见失败用例与计数', async 
  * 预期：运行中卡片不出现用例进度块（无假用例、无计数）；完成后核验未通过文案照常
  * （按实际命令 node --test 与退出码）；tail 保留原始输出。
  * 回归保护：该维度在实现前即为绿，防止后续把普通文本误判为用例。
- * 单号 REQ-20261101-001（SPEC-03 降级）。 */
+ * 单号 REQ-20261101-001（SPEC-03 降级）。
+ * 单号：REQ-20261101-001。 */
 test('SC-PROG-03 非用例输出不显示假用例且结论照常', async function test_SC_PROG_03_非用例输出不显示假用例且结论照常(t) {
   const opaque = [
     '/mock/project/src/feature.js\n',
@@ -213,7 +216,8 @@ test('SC-PROG-03 非用例输出不显示假用例且结论照常', async functi
  * 输入：【文件】开发确认种子（工作区与声明指纹一致）+ 含单号入库的涉及测试文件；【命令】
  * node --test 替身输出 8 个通过用例行后停在闸门、放行后退出码 0；【界面】点「确认并继续」。
  * 预期：运行中卡片显示用例进度（与重新核验同口径）；完成后记录 resolved（确认闭环语义不变）。
- * 单号 REQ-20261101-001（SPEC-01 入口同口径 / SPEC-03 语义不变）。 */
+ * 单号 REQ-20261101-001（SPEC-01 入口同口径 / SPEC-03 语义不变）。
+ * 单号：REQ-20261101-001。 */
 test('SC-PROG-04 确认并继续入口同口径显示进度且闭环语义不变', async function test_SC_PROG_04_确认并继续入口同口径显示进度且闭环语义不变(t) {
   const passLines = f_TAP_LINES.map((line) => line.replace('not ok 3', 'ok 3'));
   const gate = Promise.withResolvers();

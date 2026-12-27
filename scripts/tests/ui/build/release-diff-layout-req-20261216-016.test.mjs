@@ -8,19 +8,23 @@
 // 开发阶段新增用例（v2）：实现同步写出即绿，不要求红灯；实现前旧行为是「点一行在下方展开
 // git diff 原文、文件名灰色等宽、图标后跟「修改 / 新增 / 删除」文字」，与下述预期相反。
 // BUG-20261217-004：commands/ 随 REQ-20261216-018 SPEC-09 删除写死路径表不再默认归类（左栏
-// 不再列出），SC-01 改用子包可执行目标文件（SwiftPM 默认规则归公开接口）承担带目录路径断言，
-// commands/release.md 的断言改为「不列入左栏」。
+// 不再列出），SC-01 改用子包可执行目标文件承担带目录路径断言，commands/release.md 的断言改为
+// 「不列入左栏」。BUG-20261225-007：REQ-20261221-004 把清单对比分组改为四组（SKILLS 文件 /
+// 配置文件 / 产品使用文档 / 对外接口文件）且公开接口文件不再有默认规则行（不按技术栈内置规则
+// 自动归类），SC-01 分组断言同步为四组，子包可执行目标文件改经「项目目录」catalog 手动目录
+// 条目（api: subpkg）归对外接口文件组。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
 import { i_VERSION, i_openBuild } from '../../lib/lite-build-util.mjs';
-import { i_boardData, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_boardData, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 const f_DIFF_TAB = '[data-step="diff"]';
 
-// 双分支共有基线：配置、公开接口与产品文档各一枚（写入 seed，随基线提交进 main 与 dev）；
-// 另带子包清单（REQ-20261216-018 SPEC-02 多栈并存）：其可执行目标目录构成公开接口的默认规则，
-// 供带目录路径断言使用（commands/ 新口径不再默认归类，左栏不再有带目录的旧路径）。
+// 双分支共有基线：配置与产品文档各一枚（写入 seed，随基线提交进 main 与 dev）；另带子包清单
+//（REQ-20261216-018 SPEC-02 多栈并存）与「项目目录」catalog 手动目录条目 api: subpkg
+//（REQ-20261221-004 起对外接口文件没有默认规则行，子包可执行目标文件经手动条目归组，供带
+// 目录路径断言使用；commands/ 新口径不再默认归类，左栏不再有带目录的旧路径）。
 function f_seedBaseFiles(fs) {
   fs.writeFileSync(`${i_PROJECT_ROOT}/package.json`, `${JSON.stringify({ name: 'release-demo', version: '1.0.0' }, null, 2)}\n`);
   fs.writeFileSync(`${i_PROJECT_ROOT}/README.md`, '# demo\n\n基线说明\n');
@@ -29,11 +33,18 @@ function f_seedBaseFiles(fs) {
   fs.mkdirSync(`${i_PROJECT_ROOT}/subpkg`, { recursive: true });
   const f_SWIFT_MANIFEST = '// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: "subpkg",\n    targets: [\n        .executableTarget(name: "app")\n    ]\n)\n';
   fs.writeFileSync(`${i_PROJECT_ROOT}/subpkg/Package.swift`, f_SWIFT_MANIFEST);
+  // REQ-20261221-004「项目目录」catalog：手动目录条目把子包归对外接口文件组（对外接口没有
+  // 默认规则行）；migratedAt 置位避免首读触发迁移（同 project-dirs-release-diff 夹具口径）。
+  fs.mkdirSync(`${i_BOARD_ROOT}/runtime/project-dirs`, { recursive: true });
+  fs.writeFileSync(`${i_BOARD_ROOT}/runtime/project-dirs/catalog.json`, JSON.stringify({
+    version: 1, updatedAt: '2026-12-25T00:00:00.000Z', migratedAt: '2026-12-25T00:00:00.000Z',
+    manual: { allCode: [], tests: [], build: [], ui: [], skills: [], config: [], docs: [], api: [{ path: 'subpkg', type: 'dir' }] },
+  }));
 }
 
 // dev 相对 main 的变更：改 package.json（版本号一位数字改动，供字符级高亮配对）、改 README.md、
-// 删 CHANGELOG.md、新增子包可执行目标文件 subpkg/Sources/app/main.swift（SwiftPM 默认规则归
-// 公开接口变更，带目录路径）、新增 commands/release.md（新口径不再默认归类，不入左栏）。
+// 删 CHANGELOG.md、新增子包可执行目标文件 subpkg/Sources/app/main.swift（经 catalog 手动目录
+// 条目归对外接口文件组，带目录路径）、新增 commands/release.md（新口径不再默认归类，不入左栏）。
 async function f_seedDevChanges(env) {
   const w = (p, s) => env.fs.writeTextFile(`${i_PROJECT_ROOT}/${p}`, s);
   w('package.json', `${JSON.stringify({ name: 'release-demo', version: '2.0.2' }, null, 2)}\n`);
@@ -67,17 +78,19 @@ async function f_expectDetailHead(f, path) {
  * A / M / D 徽标（不跟「新增 / 修改 / 删除」行内文字），路径目录部分淡色、文件名正常色；
  * 左栏窄右栏宽（约 24%，限 200px～320px）（口径 2 / 3，未选提示）。
  * 输入：【数据】dev 相对 main：改 package.json、改 README.md、删 CHANGELOG.md、新增子包
- * 可执行目标文件 subpkg/Sources/app/main.swift（SwiftPM 默认规则归公开接口变更）、新增
+ * 可执行目标文件 subpkg/Sources/app/main.swift（经 catalog 手动目录条目归对外接口文件组）、新增
  * commands/release.md（REQ-20261216-018 SPEC-09 新口径不再默认归类）；【操作】打开清单对比
  * 页签，读分栏结构、文件行与右栏空态。
- * 预期 1：左右分栏两列，第一列宽在 200px～320px 之间且明显窄于第二列。
+ * 预期：左右分栏两列，第一列宽在 200px～320px 之间且明显窄于第二列。
  * 预期 2：右栏显示「选择左侧文件查看差异」提示（没有选中任何文件时不显示差异）。
- * 预期 3：三类分组齐全；左栏恰好列出默认归类的 4 个文件（配置 1、公开接口 1、产品文档 2），
- * commands/release.md 不再默认归类、不出现在左栏；文件按钮带状态徽标（aria-label 新增 /
- * 修改 / 删除）但按钮文本不含「新增 / 修改 / 删除」行内文字；含目录的路径有淡色目录段，
- * 根目录文件没有。
+ * 预期 3：四组分组齐全（SKILLS 文件 / 配置文件 / 产品使用文档 / 对外接口文件，REQ-20261221-004）；
+ * 左栏恰好列出 4 个文件（配置 1、产品文档 2、对外接口 1——subpkg/Sources/app/main.swift 经
+ * catalog 手动目录条目归类），commands/release.md 未命中任何条目、不出现在左栏；文件按钮带
+ * 状态徽标（aria-label 新增 / 修改 / 删除）但按钮文本不含「新增 / 修改 / 删除」行内文字；
+ * 含目录的路径有淡色目录段，根目录文件没有。
  * 预期 4：英文界面下空态提示与分组标题翻译为英文（中英文同步）。
- * 单号：REQ-20261216-016（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言口径）
+ * 单号：REQ-20261216-016（2026-12-17 经 BUG-20261217-004 按 REQ-20261216-018 SPEC-09 修订断言
+ * 口径；2026-12-25 经 BUG-20261225-007 按 REQ-20261221-004 四组分组口径同步分组与归类断言）
  */
 test('SC-01 左列表右详情布局、徽标去行内文字与目录淡色', async function testDiffSplitLayoutAndBadges(t) {
   const f = await f_openDiffPane(t);
@@ -90,17 +103,19 @@ test('SC-01 左列表右详情布局、徽标去行内文字与目录淡色', as
   // 预期 2：未选文件时右栏显示提示
   const emptyText = await f.page.locator('.bld-diff-dd-empty').innerText();
   assert.ok(emptyText.includes('选择左侧文件查看差异'), `右栏空态应显示提示，实得：${emptyText}`);
-  // 预期 3：三类分组与文件行徽标
+  // 预期 3：四组分组与文件行徽标（REQ-20261221-004 四组口径：SKILLS 文件 / 配置文件 /
+  // 产品使用文档 / 对外接口文件）
   const groupTitles = await f.page.locator('.bld-diff-grp-h span').allInnerTexts();
-  assert.deepEqual(groupTitles.filter((s) => !/^（\d+）$/.test(s)), ['配置变更', '公开接口变更', '产品文档变更'],
-    `分组标题应为三类，实得：${JSON.stringify(groupTitles)}`);
-  // 新口径（REQ-20261216-018 SPEC-09）：左栏恰好列出默认归类的 4 个文件，commands/ 不再默认归类
-  assert.equal(await f.page.locator('.bld-diff-file').count(), 4, '默认归类的四类变更应共列出 4 个文件');
+  assert.deepEqual(groupTitles.filter((s) => !/^（\d+）$/.test(s)), ['SKILLS 文件', '配置文件', '产品使用文档', '对外接口文件'],
+    `分组标题应为四组，实得：${JSON.stringify(groupTitles)}`);
+  // 新口径（REQ-20261216-018 SPEC-09 + REQ-20261221-004）：左栏恰好列出 4 个文件，commands/
+  // 未命中任何条目不再列入
+  assert.equal(await f.page.locator('.bld-diff-file').count(), 4, '配置、产品文档与对外接口（手动条目）变更应共列出 4 个文件');
   assert.equal(await f.page.locator('[data-diff-file="commands/release.md"]').count(), 0,
     'commands/ 随写死路径表删除不再默认归类，左栏不得列出 commands/release.md');
   const listed = await f.page.locator('.bld-diff-file').evaluateAll((list) => list.map((el) => el.dataset.diffFile).sort());
   assert.deepEqual(listed, ['CHANGELOG.md', 'README.md', 'package.json', 'subpkg/Sources/app/main.swift'],
-    `左栏应恰好列出默认归类的 4 个文件，实得：${JSON.stringify(listed)}`);
+    `左栏应恰好列出配置、产品文档与对外接口（手动条目）的 4 个文件，实得：${JSON.stringify(listed)}`);
   const labels = await f.page.locator('.bld-diff-file').evaluateAll((list) => list.map((el) => ({
     path: el.dataset.diffFile,
     label: el.querySelector('.bld-diff-badge')?.getAttribute('aria-label'),
@@ -134,7 +149,7 @@ test('SC-01 左列表右详情布局、徽标去行内文字与目录淡色', as
  * 正文带行号、增删行着色与字符级高亮，不再是 git diff 原文（口径 1）。
  * 输入：【数据】package.json 版本号 1.0.0 → 2.0.2（lite 虚拟 git 的单文件差异按整文件
  * 改写返回，统计与高亮按实际渲染行自洽断言）；【操作】点选左栏 package.json。
- * 预期 1：右栏头部显示文件路径与 +N −N 统计，N 与正文增 / 删行数一致。
+ * 预期：右栏头部显示文件路径与 +N −N 统计，N 与正文增 / 删行数一致。
  * 预期 2：正文有增 / 删行（dv-add / dv-del，符号 + / -）且带行号；配对改动行（版本号行）
  * 有字符级高亮（dv-ch），高亮内容含改动后的版本号。
  * 预期 3：差异不再是纯文本 pre（旧形态），正文由 dv-row 结构化行组成。
@@ -181,7 +196,7 @@ test('SC-02 点选文件右栏语义渲染差异', async function testDiffDetail
 /** 场景：分组头可折叠 / 展开；点选另一文件切换右栏详情；再点已选中文件保持选中不收起。
  * 输入：【数据】同前四文件变更；【操作】折叠 / 展开产品文档分组，切换点选 README.md，
  * 再重复点选 README.md。
- * 预期 1：折叠后分组 aria-expanded=false 且组内文件不再展示；展开后恢复。
+ * 预期：折叠后分组 aria-expanded=false 且组内文件不再展示；展开后恢复。
  * 预期 2：右栏详情切到 README.md，原选中文件取消选中。
  * 预期 3：重复点选已选中文件仍保持选中（右栏不回到空态提示）。
  * 单号：REQ-20261216-016
@@ -210,7 +225,7 @@ test('SC-03 分组折叠与切换选中文件', async function testDiffGroupColl
 /** 场景：右栏差异读取失败时显示错误与「重试」，恢复后重试成功渲染差异。
  * 输入：【数据】同前四文件变更；【操作】先正常进入清单对比，再对单文件差异接口注入 500
  * 故障后点选 package.json，观察错误态；移除故障后点「重试」。
- * 预期 1：故障期间右栏显示「差异读取失败」与重试按钮（不冒充无差异、不白屏）。
+ * 预期：故障期间右栏显示「差异读取失败」与重试按钮（不冒充无差异、不白屏）。
  * 预期 2：移除故障点「重试」后右栏正常渲染该文件差异。
  * 单号：REQ-20261216-016
  */

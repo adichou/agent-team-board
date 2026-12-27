@@ -64,6 +64,16 @@
   mock-agent.mjs f_installedPath）服务的全部用例同享依赖准备结果，无其他受影响用例；dev 相对本单
   工作区分支新增 7 个提交均为其他条目文档（agent-team-board/data/ 下），与本单源码无交集，无冲突面。
 
+### 用例修订记录（2026-12-18 分析轮，BUG-20261217-027 显示口径变化的连带修订）
+
+BUG-20261217-027 把 Node 栈调试开关的显示依据从「保存为打开，或目录是链接」改为只认磁盘（`node_modules/<库名>` 是否符号链接）。按被改入口（`scripts/lib/dep-debug.mjs` 的 `i_depDebugView` / `i_applyDepDebug`）反查本单全部 12 例：
+
+| 用例编号与名称 | 实际文件/方法 | 受影响点 | 修订动作及原因 | 本轮执行命令 |
+| --- | --- | --- | --- | --- |
+| SC-06 atb deps list 输出清单与调试状态 | scripts/tests/bin/tasks/dep-debug-cli-req-20261216-004.test.mjs / testDepsListReportsDevDirsAndDebugState | 该例原以「任务设置预置 demo-lib 开关 true、无磁盘链接」断言 debug=true；显示改为只认磁盘后，保存的 true 不再驱动显示，该断言样本失真 | `f_world` 补 `linked: true` 预置 node_modules/demo-lib 本地链接，使 debug=true 继续取自磁盘事实；断言与预期值不变，输入与注释补修订注记 | `node --test scripts/tests/bin/tasks/dep-debug-cli-req-20261216-004.test.mjs`（6/6 绿，2026-12-18 实测） |
+
+不受影响用例与核查依据：SC-07～SC-09 断言保存落盘值与机制命令契约（打开路径 `onNode` 认显式请求，口径不变）；SC-10 / SC-11 为 SwiftPM 栈——显示与应用都继续只认任务设置（BUG-20261217-027 明确 SwiftPM 不变），不受影响；SC-01～SC-05 不涉及开关显示值。BUG-20261217-020 与 BUG-20261217-022 的 7 例完整反查结论见 BUG-20261217-027 条目 test-cases.md（结论：均不受影响，15/15 绿）。
+
 影响说明（改动入口的反查留痕）：本单为全新能力（新设置分区 depDebug、新接口 GET /api/dep-debug/list 与 POST /api/dep-debug/toggle、新 CLI 命令组 deps、设置页新分区面板），不改既有入口的读取链；按被改入口反查全部调用方后的清单与核查依据：
 
 - **任务设置读写链（`i_loadTaskSettings` / `i_saveTaskSettings`）新增 `depDebug` 分区**：`ui/setting/settings.test.mjs`、`scheduled-release-req-20261210-013`、`litenvi-mode-settings-req-20261214-004`、`concurrency-settings-req-20261216-003`、`test-runner-selection-req-20261203-001` 等对任务设置的断言均为分区子对象断言（如 `saved.scheduledRelease` deepEqual）或请求计数，未整对象展开 settings.json；核查依据：抽查上述文件断言形态均为分区级。实现时须保持「未知分区忽略、合法分区随保存保値」口径不回归——新增分区不落盘到无关保存即可。
@@ -194,7 +204,7 @@
 ##### SC-06 atb deps list 输出清单与调试状态
 
 - 对应规格：SPEC-03（识别契约的 Agent 查询通道）、SPEC-08（deps list）。
-- 输入：package.json 声明 demo-lib、diff；父目录下 demo-lib 有同名开发目录（含 package.json）、diff 只有空目录；任务设置预置 demo-lib 开关 true。
+- 输入：package.json 声明 demo-lib、diff；父目录下 demo-lib 有同名开发目录（含 package.json）、diff 只有空目录；node_modules/demo-lib 为指向开发目录的本地链接（2026-12-18 随 BUG-20261217-027 显示口径修订补预置，debug=true 取自磁盘事实）；任务设置预置 demo-lib 开关 true（意图留痕）。
 - 操作：Agent 终端执行 `atb deps list --json`。
 - 预期 1：命令成功（退出码 0）且输出可解析 JSON（实现前红灯：未知命令 deps 退出 1）。
 - 预期 2：stacks 为 ['node']、xcodeOnly 为 false。
@@ -369,3 +379,16 @@
 - 依赖一致性预检对符号链接的豁免（BUG-20261215-004）：`bin/tasks/deps-consistency-bug-20261215-004.test.mjs` 用例族守护；调试态（node_modules 符号链接）不得被预检误报为版本漂移。
 - 设置页既有分区（任务流程 / 定时发布 / 依赖库调试 / 上架目标 / Git 工作流 / 数据布局，本单新增第六分区）布局与保存：`settings-layout-req-20261031-001`（计数断言已随本单修订 5→6）与 `settings-homepage-offline-req-20261210-006`（HP-OFFLINE-01 计数与中英文清单断言已随本单修订 5→6）等守护；新增左栏按钮不得破坏既有面板切换与重绘保持。
 - CLI 命令注册表同步：新增 deps 命令组必须登记进 `scripts/lib/cli-registry.mjs`（看板命令页唯一事实源，注册表与 atb.mjs 命令面同步性由测试兜底）。
+
+
+### 用例修订记录（2026-12-17，BUG-20261217-022 改变「依赖库调试」交互）
+
+BUG-20261217-022 把「依赖库调试」分区的交互从「点开关即执行」改为「勾选只改打算，点清单下方的保存按钮统一应用」，本单受影响的用例修订如下；规格不变，断言的落盘值与 npm 命令契约不变。
+
+| 用例编号与名称 | 实际文件/方法 | 受影响点 | 修订动作及原因 | 本轮执行命令 |
+| --- | --- | --- | --- | --- |
+| SC-12 页面开关打开与关闭调试模式 | scripts/tests/ui/setting/dep-debug-settings-req-20261216-004.test.mjs / testDepDebugPanelToggleOnAndOff | 操作路径 | 操作改为「勾选 → 点保存 → 等状态『已保存』」，并加断言「勾选后 npm 账本为空」。原因：原「点开关即执行」的路径已不存在；方法名保留（多处条目文档按名引用），用例标题改为「页面勾选后保存打开与关闭调试模式」 | `node --test scripts/tests/ui/setting/dep-debug-settings-req-20261216-004.test.mjs`（6/6 绿） |
+| 测试夹具 f_installNpm（同文件内） | 同上 | npm 替身不落文件效果 | 改为按真实 npm 行为落链接效果。原因：BUG-20261217-022 起服务端保存后回读校验 node_modules 链接态，不落效果的替身会被如实判为打开失败 | 同上 |
+| SC-01 面板默认形态、SC-02 父目录保存与回显 | 同上 | 保存按钮位置移到清单下方 | 无需修订：SC-01 只断言控件存在；SC-02 保存后清单里没有可识别的库，统一应用不执行 npm，`deps` 仍为 `{}`。实测保持绿 | 同上 |
+
+不受影响用例与核查依据：SC-06～SC-11（CLI 侧）实测 6/6 绿——打开、关闭单库仍各恰为一条命令，SwiftPM 栈逐库 `edit / end-edit` 不变。

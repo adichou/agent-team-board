@@ -4,7 +4,7 @@
 //（t_defineUserCommand 遮蔽 node 同步面，见 report-confirmed-cases-req-20261125-001）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import child from 'litenvi-node/lite-child_process.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
@@ -13,6 +13,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace, i_seedGitRepository } from '../../lib/atb-git-proxy.mjs';
 import { i_seedLedgerItem } from '../../lib/dispatch-world.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = '/mock/requeue-baseline';
 const f_BOARD = `${f_ROOT}/agent-team-board`;
@@ -30,8 +31,6 @@ const f_STOCK_DEV = f_IMPORTS + "test('核对库存', function testStock() { ass
 const f_RETURNS_DEV = f_IMPORTS + "test('核对退货', function testReturns() { assert.equal(2 + 2, 4); });\n";
 // 本单在开发轮次里自己改了已确认用例（与 dev 版本、第一次认领版本都不同）
 const f_STOCK_OWN = f_IMPORTS + "test('核对库存', function testStock() { assert.equal(stock, 5); });\nconst stock = 5;\n";
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 // 私有：登记样本用例，确保其他登记检查不会干扰本次断言。
 function f_ref(file, method) {
@@ -97,7 +96,7 @@ function f_installSyncNodeStub() {
 
 // 私有：创建 Git 看板和两份认领时已有的样本测试。样本用例只作为上报检查的输入。
 function f_world(t) {
-  fs.t_mock({ exclude: [f_REPO, f_LITENVI] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

@@ -17,7 +17,10 @@ const f_styleOf = (page, selector, properties) => page.locator(selector).first()
 /** 场景：窄窗口顶栏降级（真实渲染）——中窄窗口（>640）路径省略号规则生效、模块导航不压缩可
  * 横滑、右侧动作组不被压缩（按钮保持自然宽度、动作组与导航行不互相遮挡）；≤640 顶栏整体换行
  * 降级、路径隐藏、连接指示「●」保留、标题占位伸缩且按钮完整落在视口内真实可点。
- * 单号 BUG-20260830-001（来源 topbar-overflow.test.mjs）。 */
+ * 输入：【界面】默认视口打开后 setViewportSize 收窄到 720×800 再到 600×800。
+ * 预期：中窄窗口路径省略、模块导航可横滑不压缩、动作组不被压缩不遮挡；≤640 顶栏换行降级、
+ * 路径隐藏、「●」恢复、标题占位伸缩、按钮完整可点。
+ * 单号：BUG-20260830-001（来源 topbar-overflow.test.mjs）。 */
 test('SC-SITE-01 窄窗口顶栏降级', async function test_SC_SITE_01_窄窗口顶栏降级(t) {
   // 输入：空看板默认视口打开，setViewportSize 收窄到 720×800（>640 中窄窗口）
   const f = await i_openBoard(t, i_boardData());
@@ -73,7 +76,11 @@ test('SC-SITE-01 窄窗口顶栏降级', async function test_SC_SITE_01_窄窗�
 /** 场景：窄屏需求工作区（真实渲染，setViewportSize 驱动宽→窄→宽）——桌面列表+详情 1:2 双栏；
  * 收窄到 ≤1020 后 .req-split 退化为单列列表，详情打开以工作区为基准的覆盖式抽屉呈现（遮罩
  * 可见、抽屉停靠工作区右缘、宽度随视口收缩），点遮罩关闭回到列表；恢复桌面宽度后双栏与
- * 1:2 比例回归。 单号 REQ-20260903-002（来源 portrait-board.test.mjs）。 单号 REQ-20260907-004（来源 portrait-board.test.mjs）。 */
+ * 1:2 比例回归。
+ * 输入：【界面】桌面视口打开列表，收窄到 760×900 打开详情、点遮罩关闭，恢复桌面宽度。
+ * 预期：桌面双栏 1:2；窄屏单列列表、详情覆盖抽屉（遮罩可见、停靠右缘、宽度随视口收缩）；
+ * 遮罩关闭后详情清空列表可见；恢复宽度后双栏比例回归。
+ * 单号：REQ-20260903-002（来源 portrait-board.test.mjs）；REQ-20260907-004（来源 portrait-board.test.mjs）。 */
 test('SC-SITE-02 窄屏单列列表与详情覆盖抽屉', async function test_SC_SITE_02_窄屏单列列表与详情覆盖抽屉(t) {
   // 输入：一个待接受条目，桌面视口（1440）打开需求列表
   const a = i_item(1);
@@ -195,7 +202,12 @@ test('SC-SITE-03 应用重入保持单轮询与离开停止', async function tes
 /** 场景：基础布局契约（真实渲染）——viewport meta、body 无页面级滚动、需求工作区网格基线
  * （列表容器纵排 + 列表内部滚动 + 行渲染进 #reqList）、顶栏不换行 + 空路径行不占位、抽屉
  * 宽度随视口收缩（92vw 上限生效带）、弹窗宽度 480 上限、看板横滑遗迹不回归。
- * 单号 REQ-20260829-001（来源 layout.test.mjs）。 单号 REQ-20260903-002（来源 portrait-board.test.mjs）。 单号 REQ-20260907-004（来源 portrait-board.test.mjs）。 */
+ * 输入：【界面】默认桌面视口打开，收窄到 580×800 打开详情，恢复桌面打开快捷键弹窗。
+ * 预期：viewport meta 在位、body 无页面级滚动；需求工作区网格基线（列表纵排内部滚动、行渲染
+ * 进 #reqList）；顶栏不换行、空路径行不占位；抽屉宽度 92vw 上限生效；弹窗带上限；横滑遗迹
+ * 不回归。
+ * 单号：REQ-20260829-001（来源 layout.test.mjs）；REQ-20260903-002（来源 portrait-board.test.mjs）；
+ * REQ-20260907-004（来源 portrait-board.test.mjs）。 */
 test('SC-SITE-04 基础布局契约', async function test_SC_SITE_04_基础布局契约(t) {
   // 输入：一个待接受条目，默认桌面视口打开
   const a = i_item(1);
@@ -243,10 +255,14 @@ test('SC-SITE-04 基础布局契约', async function test_SC_SITE_04_基础布�
 /** 场景：顶栏模块页签布局——顶栏内 brand → module-nav → top-actions 同行排布；可见页签恰为
  * 需求/发布/任务/命令/设置，讨论/文件/营销/发布(release) 暂态隐藏页签不渲染；导航可横滑
  * 不裁切、页签文字不换行；点击页签真实切换模块。
- * 单号 REQ-20260910-012（来源 layout-topbar-rail-20260910-012.test.mjs）。 单号 REQ-20260909-013（来源 layout-topbar-rail-20260910-012.test.mjs）。 单号 REQ-20260911-002（来源 layout-topbar-rail-20260910-012.test.mjs）。 */
+ * 输入：【界面】空看板默认视口打开，点击「发布」页签再切回需求。
+ * 预期：顶栏内 brand → module-nav → top-actions 同行排布；可见页签恰五枚、隐藏模块不渲染；
+ * 导航可横滑、页签文字不换行；点击页签真实切换模块。
+ * 单号：REQ-20260910-012（来源 layout-topbar-rail-20260910-012.test.mjs）；REQ-20260909-013
+ * （来源同前）；REQ-20260911-002（来源同前）。 */
 test('SC-SITE-05 顶栏模块页签布局', async function test_SC_SITE_05_顶栏模块页签布局(t) {
-  // 输入：空看板默认视口打开
-  const f = await i_openBoard(t, i_boardData());
+  // 输入：空看板默认视口打开（REQ-20261219-004 修订：显式开启发布模块，保持本例五页签布局口径）
+  const f = await i_openBoard(t, i_boardData({ storageSeed: { 'atb.moduleFlags.build': 'on' } }));
   // 预期 1：顶栏内 brand → module-nav → top-actions 从左到右且同行
   const layout = await f.page.evaluate(() => {
     const header = document.querySelector('header.topbar');
@@ -281,7 +297,10 @@ test('SC-SITE-05 顶栏模块页签布局', async function test_SC_SITE_05_顶�
 
 /** 场景：需求六档筛选迁为 #reqView 左缘纵向竖排栏——栏为 #reqView 首子元素、纵向排列、
  * 档文字竖直排布；仅需求模块显示（切任务模块隐藏、切回恢复）。
- * 单号 REQ-20260910-012（来源 layout-topbar-rail-20260910-012.test.mjs）。 */
+ * 输入：【界面】打开需求模块后切任务模块再切回。
+ * 预期：#filterBar 为 #reqView 首子元素、纵向排列、档文字竖直（writing-mode）、六档齐全；
+ * 仅需求模块显示（任务模块隐藏、切回恢复）。
+ * 单号：REQ-20260910-012（来源 layout-topbar-rail-20260910-012.test.mjs）。 */
 test('SC-SITE-06 需求纵向筛选栏', async function test_SC_SITE_06_需求纵向筛选栏(t) {
   // 输入：一个待接受条目打开需求模块
   const f = await i_openBoard(t, i_boardData({ items: [i_item(1)] }));

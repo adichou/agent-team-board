@@ -25,6 +25,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_hookPluginRoot } from '../../lib/mock-agent.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 CLI/守护子进程，os 供 bin/atb
 // Shell 包装器的 sh 解释执行。
@@ -32,7 +33,6 @@ t_installNodeCommands();
 t_installOsCommands();
 
 const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // scripts/tests/bin/tasks → 仓库根
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 // 宿主钩子夹具根（mock-agent 导入时已在真实盘备好守卫副本与 node_modules 符号链），一并走真实盘。
 const f_HOOK_TMP_ROOT = path.dirname(i_hookPluginRoot());
 
@@ -50,11 +50,11 @@ const f_CMD_PREFIX = '/mock/cmdstart-prefix-scope-004'; // 安装形态源码根
   liteFs.copyFileSync(path.join(f_REPO, 'scripts', 'server.mjs'), path.join(f_CMDSTART_PKG, 'scripts', 'server.mjs'));
   liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'lib'), path.join(f_CMDSTART_PKG, 'scripts', 'lib'));
   liteFs.symlinkSync(path.join(f_REPO, 'scripts', 'web'), path.join(f_CMDSTART_PKG, 'scripts', 'web'));
-  liteFs.symlinkSync(path.join(f_REPO, 'node_modules'), path.join(f_CMDSTART_PKG, 'node_modules'));
+  liteFs.symlinkSync(i_dependencyRoot(), path.join(f_CMDSTART_PKG, 'node_modules'));
 }
 
 // 文件级 mock 世界：真实仓库、litenvi 库、安装形态源码根与钩子夹具根走真实盘，业务数据全落内存卷。
-liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_CMDSTART, f_HOOK_TMP_ROOT] });
+liteFs.t_mock({ exclude: i_sourceExcludeRoots([f_CMDSTART, f_HOOK_TMP_ROOT]) });
 liteHttp.t_mock();
 liteServer.t_mock();
 liteChildProcess.t_mock();
@@ -96,6 +96,15 @@ function f_seedRegistry(file, projects) {
   liteFs.writeFileSync(file, JSON.stringify({ version: 1, projects }));
 }
 
+// REQ-20261222-006 单实例闸门装配：每次 serve 启动生成独立的实例登记路径（ATB_SERVER_REGISTRY，
+// 规格「检测方式」的测试覆盖项）——文件级 mock 世界里多次真启动互不串写登记，闸门各自看到
+// 「没有实例」，既有场景与断言保持原意图。
+let f_serverRegistrySeq = 0;
+function f_nextServerRegistry() {
+  f_serverRegistrySeq += 1;
+  return `/mock/bug-20261212-004/server-instance/server-${f_serverRegistrySeq}.json`;
+}
+
 // 私有：命令启动（默认模式）——把安装形态源码根按 npm 全局流程装进内存前缀，再经声明的 atb 命令运行
 // serve（bin/atb 包装器注入 --via-wrapper 标记，入口物理路径含 node_modules 段 → 默认模式）。
 async function f_defaultServe(projectRoot, registryFile, port) {
@@ -106,7 +115,7 @@ async function f_defaultServe(projectRoot, registryFile, port) {
   }
   const child = liteChildProcess.spawn('atb', ['serve'], {
     cwd: projectRoot,
-    env: { ...process.env, ATB_REGISTRY: registryFile, ATB_PORT: String(port), PATH: bin + path.delimiter + process.env.PATH },
+    env: { ...process.env, ATB_REGISTRY: registryFile, ATB_PORT: String(port), ATB_SERVER_REGISTRY: f_nextServerRegistry(), PATH: bin + path.delimiter + process.env.PATH },
   });
   let stdout = '';
   let stderr = '';

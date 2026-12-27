@@ -18,6 +18,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -57,7 +58,7 @@ function f_world(t, { npm } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-dev-fulltest-pretest-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -119,7 +120,7 @@ async function f_check(agent) {
  * 场景：SC-01 npm test 退出码非 0 且无任何 TAP 输出（pretest lint 失败）时，全量测试按真实失败留痕。
  * 输入：【Git 世界】1 条已计划条目经完整上报成为待合回；npm test 装配为退出码 1、输出为 pretest /
  * eslint 标题行加 ESLint 错误清单（无 not ok、无 TAP 汇总行）；【命令】loop mergeback → loop check。
- * 预期 1：fulltest 留痕状态为 failed 且 reason 点名命令与退出码（npm test 退出码 1）；预期 2：日志
+ * 预期：fulltest 留痕状态为 failed 且 reason 点名命令与退出码（npm test 退出码 1）；预期 2：日志
  * 落在 runtime/dispatch/ 下且原文保留 ESLint 报错输出；预期 3：npm test 恰好发起一次且在项目根。
  * 单号：BUG-20261217-013（EXPECT-01）。
  */
@@ -151,7 +152,7 @@ test('SC-01 无TAP输出的非0退出按失败留痕', async function testNoTapN
  * 场景：SC-02 无 TAP 输出的失败留痕写「真实失败」，且 --result fail 申报与账本一致、可归档放行。
  * 输入：【Git 世界】1 条待合回运行；npm test 装配为退出码 1、无 TAP 输出（同 SC-01 形状）；【命令】
  * loop mergeback → loop fulltest --result fail --summary。
- * 预期 1：mergeback 返回的 notice 写「真实失败」而不是「真实通过」；预期 2：--result fail 申报成功
+ * 预期：mergeback 返回的 notice 写「真实失败」而不是「真实通过」；预期 2：--result fail 申报成功
  * （不再被「与真实结果不一致」拒绝）；预期 3：归档后合回清单收起、loop 回空闲（提示可开新一轮）。
  * 单号：BUG-20261217-013（EXPECT-02）。
  */

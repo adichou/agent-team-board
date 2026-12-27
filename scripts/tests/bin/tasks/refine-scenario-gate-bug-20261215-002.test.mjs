@@ -22,11 +22,12 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-refine-scenario-gate-bug-')));
 const f_SOURCE_ROOT = `${f_ROOT}/scripts`;
 fs.mkdirSync(`${f_SOURCE_ROOT}/tests/bin/tasks`, { recursive: true });
-fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), `${f_ROOT}/node_modules`, 'dir');
+fs.symlinkSync(i_dependencyRoot(), `${f_ROOT}/node_modules`, 'dir');
 after(() => { fs.t_unmock(); fs.rmSync(f_ROOT, { recursive: true, force: true }); });
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID = 'BUG-20261215-002';
@@ -39,7 +40,7 @@ import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import fs from 'litenvi-node/lite-fs.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
-/** 场景：BUG-20261215-002 给核验器提供真实断言失败输入，真实帮助命令成功但样本期望退出码 1。 */
+/** 场景：给核验器提供真实断言失败输入，真实帮助命令成功但样本期望退出码 1。 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。 预期：退出码 1，样本期望与实际不符（红灯输入）。 单号：BUG-20261215-002 */
 test('新行为', async function testNewBehavior(t) {
   fs.t_mock({ exclude: [${JSON.stringify(f_REPOSITORY)}, ${JSON.stringify(f_SOURCE_ROOT)}] });
   child.t_mock();
@@ -121,7 +122,7 @@ function f_caseDoc(scenarios) {
 // 私有：装配一次完善运行；readme 为领取后写入的条目 README 全文，scenarios 为场景登记行数组
 //（null 表示节缺失）。
 async function f_setup(t, { readme = f_README_BASE, scenarios = null } = {}) {
-  fs.t_mock({ exclude: [fileURLToPath(new URL('../../../../', import.meta.url)), fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();

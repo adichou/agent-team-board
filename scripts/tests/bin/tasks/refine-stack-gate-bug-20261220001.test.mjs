@@ -25,6 +25,7 @@ import path from 'node:path';
 import { Linter } from 'eslint';
 import { createConfig } from '../../../../eslint.config.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_dependencyRoot, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_ID = 'BUG-20261220-001';
@@ -38,7 +39,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install } from 'litenvi-node/lite-cmd-node.mjs';
-/** 场景：BUG-20261217-017 给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 */
+/** 场景：给核验器提供 JS 侧红灯输入，真实帮助命令成功但样本期望退出码 1。 输入：样本 CLI 的 --help 命令，经 mock agent 命令通道真实执行。 预期：退出码 1，样本期望与实际不符（红灯输入）。 单号：BUG-20261217-017 */
 test('${f_SAMPLE_CASE.title}', async function ${f_SAMPLE_CASE.name}(t) {
   child.t_mock();
   t_install();
@@ -46,6 +47,17 @@ test('${f_SAMPLE_CASE.title}', async function ${f_SAMPLE_CASE.name}(t) {
   const task = child.spawn('node', [fileURLToPath(new URL('../../../atb.mjs', import.meta.url)), '--help']);
   const closed = await child.waitForClose(task);
   assert.equal(closed.code, 1, '红灯输入：帮助命令成功时，期望退出码 1 应产生断言失败');
+});
+`;
+
+// 真实 .ts 测试文件（BUG-20261221-009 夹具修订）：门槛判定改看项目自身测试文件形态后，「未声明
+// + 实际存在 .ts 测试文件」的假项目才继续命中技术栈门槛、拒绝提示（含本单断言的声明出路提示）
+// 才继续出现——夹具补这个文件让前提成立，断言不动。
+const f_TS_TEST_FILE = 'scripts/tests/bin/tasks/sample-ts.test.ts';
+const f_TS_TEST_SOURCE = `import { test } from 'node:test';
+/** 场景：占位——证明项目自身实际存在 .ts 测试文件（技术栈门槛的判定依据）。 */
+test('占位', function placeholderCaseForTsStack(t) {
+  // 该文件在本场景只作为测试文件形态存在，不被执行。
 });
 `;
 
@@ -100,7 +112,7 @@ async function f_refineWorld(t, refs) {
   // lite-fs 的真实直通创建——t_mock 后符号链接是内存卷条目，真实模块解析看不见。
   const f_TEMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-stack-gate-')));
   const f_ROOT = path.join(f_TEMP, 'project');
-  fs.symlinkSync(fileURLToPath(new URL('../../../../node_modules', import.meta.url)), path.join(f_TEMP, 'node_modules'), 'dir');
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_TEMP, 'node_modules'), 'dir');
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   const f_DOC = `${f_BOARD}/data/bugs/${f_ID}`;
   t.after(() => {
@@ -111,7 +123,7 @@ async function f_refineWorld(t, refs) {
     fs.t_unmock();
     fs.rmSync(f_TEMP, { recursive: true, force: true });
   });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -124,7 +136,8 @@ async function f_refineWorld(t, refs) {
   fs.mkdirSync(`${f_ROOT}/scripts/tests/bin/tasks`, { recursive: true });
   for (const name of ['hooks.json', 'codex.json']) fs.copyFileSync(`${f_REPOSITORY}hooks/${name}`, `${f_ROOT}/hooks/${name}`);
   // 假项目清单自建，不照抄本仓清单（本仓自 REQ-20261218-014 起已声明 atb.language=js，照抄前提失效）：
-  // 声明 litenvi-node 与 typescript 依赖、用例是 .test.mjs、不写 atb 字段。
+  // 声明 litenvi-node 与 typescript 依赖、用例是 .test.mjs、不写 atb 字段；BUG-20261221-009 起
+  // 另补真实 .ts 测试文件，门槛判定改看项目自身测试文件形态后本单断言的拒绝场景仍成立。
   fs.writeFileSync(`${f_ROOT}/package.json`, JSON.stringify({
     name: 'mixed-stack-demo', private: true,
     scripts: { test: 'node --test "scripts/tests/**/*.test.mjs"' },
@@ -136,6 +149,7 @@ async function f_refineWorld(t, refs) {
   fs.writeFileSync(`${f_ROOT}/scripts/atb.mjs`, `import ${JSON.stringify(new URL('scripts/atb.mjs', new URL('../../../../', import.meta.url)).href)};\n`);
   fs.writeFileSync(`${f_ROOT}/scripts/state-guard.mjs`, fs.readFileSync(`${f_REPOSITORY}scripts/state-guard.mjs`, 'utf8'));
   fs.writeFileSync(`${f_ROOT}/${f_SAMPLE_FILE}`, f_SAMPLE_SOURCE);
+  fs.writeFileSync(`${f_ROOT}/${f_TS_TEST_FILE}`, f_TS_TEST_SOURCE);
   fs.writeFileSync(`${f_BOARD}/runtime/tasks/settings.json`, JSON.stringify({ version: 1, refine: { autoPlanAfterDone: true } }));
   fs.writeFileSync(`${f_BOARD}/runtime/status/${f_ID}.json`, JSON.stringify({ id: f_ID, type: 'bug', status: 'accepted', title: '用例技术栈不一致检测', createdAt: '2026-12-17T00:00:00Z', history: [] }));
   const git = i_gitFace(f_ROOT);
@@ -160,6 +174,7 @@ async function f_refineWorld(t, refs) {
  * 通配的 Node 项目、具名红灯样例用例 scripts/tests/bin/tasks/sample.test.mjs、条目 test-cases.md 用
  * code-ref-js 引用该 .mjs 文件；【命令】node --test 装配为断言失败 TAP（红灯输入）、ESLint 用仓库
  * 真实配置放行样例；refine next 写文档后 refine done。
+ * 预期：SC-01 未声明的混合栈项目登记 mjs 用例被拒且提示写明 atb.language 出路（下列各项逐条成立）。
  * 预期 1（基线）：未声明时按自动识别为 TS，refine done 退出码非 0（014 SPEC-03 规定的既有行为）。
  * 预期 2（基线）：拒绝提示点名样例文件并提示改用 .test.ts（BUG-20261217-017 的既有提示）。
  * 预期 3（红灯断言）：拒绝提示写明可在 package.json 声明 atb.language 为 js（当前实现只提示 .test.ts）。

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261226-001 演示：新建版本计划不再被上一版遗留条目卡住</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --line:#dfe3e8; --text:#1f2933; --muted:#6b7785; --blue:#2563eb; --red:#d93025; --green:#188038; --amber:#b06000; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.6 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--text); background:var(--bg); }
+  header { padding:20px 28px; background:#fff; border-bottom:1px solid var(--line); }
+  header h1 { margin:0 0 6px; font-size:20px; }
+  header p { margin:0; color:var(--muted); }
+  nav { display:flex; gap:8px; padding:14px 28px 0; flex-wrap:wrap; }
+  nav button { border:1px solid var(--line); background:#fff; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:14px; }
+  nav button[aria-selected="true"] { background:var(--blue); border-color:var(--blue); color:#fff; }
+  main { padding:18px 28px 40px; }
+  section[hidden] { display:none; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  .card h2 { margin:0 0 10px; font-size:17px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } }
+  .tag { display:inline-block; font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); margin-left:6px; color:var(--muted); }
+  .tag.done { color:var(--green); border-color:var(--green); }
+  .tag.merged { color:var(--amber); border-color:var(--amber); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th,td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  tr.excluded td { color:var(--muted); background:#fafbfc; }
+  tr.excluded td:first-child::before { content:"不进新版本范围 · "; color:var(--blue); }
+  .toast { border-radius:8px; padding:10px 14px; margin:12px 0 0; border:1px solid; min-height:0; }
+  .toast:empty { display:none; }
+  .toast.error { color:var(--red); border-color:var(--red); background:#fff5f4; }
+  .toast.ok { color:var(--green); border-color:var(--green); background:#f2fbf4; }
+  .toast.info { color:var(--amber); border-color:var(--amber); background:#fff9ee; }
+  .panel label { display:block; font-weight:600; margin-bottom:6px; }
+  .panel input { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; width:200px; }
+  .panel input:disabled { background:#f0f2f4; color:var(--muted); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .btn { font:inherit; padding:8px 16px; border-radius:8px; border:1px solid var(--blue); background:var(--blue); color:#fff; cursor:pointer; }
+  .btn.secondary { background:#fff; color:var(--blue); }
+  .btn:disabled { opacity:.55; cursor:not-allowed; }
+  .switch { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .switch button { font:inherit; padding:6px 12px; border:0; background:#fff; cursor:pointer; }
+  .switch button[aria-pressed="true"] { background:var(--text); color:#fff; }
+  .muted { color:var(--muted); }
+  .statebox { border:1px dashed var(--line); border-radius:8px; padding:12px 14px; margin-top:12px; background:#fafbfc; }
+  ul { margin:6px 0 0; padding-left:20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>BUG-20261226-001 · 新建版本计划不再被上一版遗留条目卡住</h1>
+  <p>上一个版本发布成功时，有些条目因「条目目录有未提交文档」被自动完成跳过，停在「已合入」。它们其实已随上一版发出，但新建版本时又被自动范围捞入，报「已纳入版本 …，不可重复纳入」。修复后：已发布版本清单里的条目不再进入新版本范围。</p>
+</header>
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-view="compare">① 缺陷对照</button>
+  <button role="tab" aria-selected="false" data-view="panel">② 新建版本面板（可交互）</button>
+  <button role="tab" aria-selected="false" data-view="states">③ 状态切换</button>
+  <button role="tab" aria-selected="false" data-view="edge">④ 边界说明</button>
+</header>
+<main>
+
+<section data-view="compare">
+  <div class="card">
+    <h2>同一份数据，修复前与修复后</h2>
+    <p class="muted">上一版 2.0.2 已发布，固化清单含 REQ-A、REQ-B。发布时 REQ-B 因未提交文档被跳过，仍是「已合入」；REQ-C 是之后新合入的。</p>
+    <div class="grid2">
+      <div>
+        <h3>修复前</h3>
+        <table>
+          <tr><th>条目</th><th>状态</th><th>进入 2.3.0 范围</th></tr>
+          <tr><td>REQ-A</td><td>已完成</td><td>否（状态不是已合入）</td></tr>
+          <tr><td>REQ-B</td><td>已合入</td><td><strong>是</strong> → 冲突</td></tr>
+          <tr><td>REQ-C</td><td>已合入</td><td>是</td></tr>
+        </table>
+        <div class="toast error" id="beforeToast">条目 REQ-B 已纳入版本 BLD-20261220-001，不可重复纳入</div>
+        <p class="muted">计划建不出来，弹窗里没有任何可操作的地方。</p>
+      </div>
+      <div>
+        <h3>修复后</h3>
+        <table>
+          <tr><th>条目</th><th>状态</th><th>进入 2.3.0 范围</th></tr>
+          <tr class="excluded"><td>REQ-A</td><td>已完成</td><td>否</td></tr>
+          <tr class="excluded"><td>REQ-B</td><td>已合入</td><td>否（在已发布版本清单里）</td></tr>
+          <tr><td>REQ-C</td><td>已合入</td><td>是</td></tr>
+        </table>
+        <div class="toast ok">已创建版本计划 2.3.0（计划中）· 范围 1 条</div>
+        <p class="muted">REQ-B 之后在发布页点「补做完成」置为已完成，结果不变。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-view="panel" hidden>
+  <div class="card panel">
+    <h2>新建版本 <span class="muted">（演示：点「创建版本计划」看结果）</span></h2>
+    <div class="row" style="margin:0 0 12px">
+      <span class="switch" role="group" aria-label="实现版本">
+        <button type="button" data-mode="before" aria-pressed="false">修复前</button>
+        <button type="button" data-mode="after" aria-pressed="true">修复后</button>
+      </span>
+      <label style="margin:0;font-weight:400"><input type="checkbox" id="draftOccupied" style="width:auto"> 场景：另有未发布计划已纳入 REQ-C</label>
+      <label style="margin:0;font-weight:400"><input type="checkbox" id="emptyScope" style="width:auto"> 场景：没有新合入条目</label>
+    </div>
+    <label for="verInput">版本号</label>
+    <input id="verInput" value="2.3.0" autocomplete="off">
+    <div class="row">
+      <button class="btn" id="createBtn" type="button">创建版本计划</button>
+      <button class="btn secondary" id="resetBtn" type="button">重置演示</button>
+      <span class="muted" id="busyText"></span>
+    </div>
+    <div class="toast" id="panelToast" role="status" aria-live="polite"></div>
+    <div class="statebox">
+      <strong>版本列表</strong>
+      <table id="verTable"></table>
+    </div>
+  </div>
+</section>
+
+<section data-view="states" hidden>
+  <div class="card">
+    <h2>本单涉及的界面状态</h2>
+    <p class="muted">修复点在服务端的范围装配，界面没有新增控件；变化只在「创建版本计划」之后的提示与列表。下表列出各状态的表现，均可在视图 ② 里实际操作出来。</p>
+    <table>
+      <tr><th>状态</th><th>怎样触发</th><th>界面表现</th></tr>
+      <tr><td>正常</td><td>修复后，默认场景，点「创建版本计划」</td><td>绿色提示「已创建版本计划 2.3.0 · 范围 1 条」，版本列表新增一行「计划中」</td></tr>
+      <tr><td>加载中</td><td>点击后约 0.8 秒内</td><td>按钮忙态「创建中…」并禁用，版本号输入锁定，提示区清空；防重复提交</td></tr>
+      <tr><td>失败（仍应失败）</td><td>勾选「另有未发布计划已纳入 REQ-C」再创建</td><td>红色提示「条目 REQ-C 已纳入版本 BLD-…，不可重复纳入」，不新增版本；这是真正的跨版本重复，修复后保留</td></tr>
+      <tr><td>失败（缺陷现象）</td><td>切到「修复前」再创建</td><td>红色提示点名 REQ-B——已随上一版发出的条目被再次捞入</td></tr>
+      <tr><td>空范围</td><td>勾选「没有新合入条目」再创建（修复后）</td><td>创建成功，提示「范围 0 条」；列表新增计划</td></tr>
+      <tr><td>输入不合法</td><td>版本号清空或填「abc」</td><td>提示「版本号格式应为 x.y.z」，不发请求</td></tr>
+    </table>
+  </div>
+</section>
+
+<section data-view="edge" hidden>
+  <div class="card">
+    <h2>边界与口径</h2>
+    <ul>
+      <li><strong>只认已发布版本</strong>：计划中、发布失败的计划不产生排除，它们占用的条目照旧被跨版本占用校验拒绝，文案不变。</li>
+      <li><strong>固化清单缺失</strong>：已发布版本没有固化清单文件时，按版本计划记录自带的清单排除，与页面读取该版本条目清单的回退口径一致。</li>
+      <li><strong>不改条目状态</strong>：被跳过的条目仍是「已合入」，收尾照旧在发布页点「补做完成」；本单只是让新建版本不再依赖它先做完。</li>
+      <li><strong>「取消发布」</strong>：只对已完成条目开放，原条目保持已完成并另建回退单与复制单，与本单口径不冲突。</li>
+      <li><strong>三处同步</strong>：创建版本计划、版本页签上未发布计划的范围、发布检查需求的依据清单共用同一份范围，修复一处三处一致。</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
+
+  // 视图切换
+  $$('nav button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      $$('nav button').forEach(function (b) { b.setAttribute('aria-selected', String(b === btn)); });
+      $$('section[data-view]').forEach(function (sec) { sec.hidden = sec.getAttribute('data-view') !== btn.getAttribute('data-view'); });
+    });
+  });
+
+  // 演示数据：已发布 2.0.2 的固化清单含 A、B；B 仍是已合入（被跳过）；C 是新合入
+  var RELEASED = { id: 'BLD-20261220-001', version: '2.0.2' };
+  var baseItems, draftOccupied, emptyScope, mode, versions, busy, timer;
+
+  function reset() {
+    baseItems = [
+      { id: 'REQ-A', status: 'done', released: true },
+      { id: 'REQ-B', status: 'merged', released: true },
+      { id: 'REQ-C', status: 'merged', released: false }
+    ];
+    versions = [{ id: RELEASED.id, version: RELEASED.version, status: 'published', count: 2 }];
+    busy = false;
+    clearTimeout(timer);
+    $('#verInput').value = '2.3.0';
+    $('#verInput').disabled = false;
+    $('#createBtn').disabled = false;
+    $('#createBtn').textContent = '创建版本计划';
+    $('#busyText').textContent = '';
+    $('#panelToast').className = 'toast';
+    $('#panelToast').textContent = '';
+    render();
+  }
+
+  // 与生产代码同口径的范围装配（供演示，不是被测代码）
+  function assembleScope() {
+    var scope = baseItems.filter(function (it) { return it.status === 'merged'; });
+    if (mode === 'after') scope = scope.filter(function (it) { return !it.released; });
+    if (emptyScope) scope = scope.filter(function (it) { return it.released; });
+    return scope;
+  }
+
+  function occupiedBy(scope) {
+    // 勾选「另有未发布计划已纳入 REQ-C」时，世界里有且只有一个这样的计划（不在列表里重复显示）
+    var world = draftOccupied ? versions.concat([{ id: 'BLD-20261225-009', version: '2.2.0', status: 'draft', items: ['REQ-C'] }]) : versions;
+    for (var i = 0; i < scope.length; i++) {
+      for (var j = 0; j < world.length; j++) {
+        var v = world[j];
+        var members = v.id === RELEASED.id ? baseItems.filter(function (it) { return it.released; }).map(function (it) { return it.id; })
+          : (v.items || []);
+        if (members.indexOf(scope[i].id) !== -1) {
+          // 修复后：已发布版本不产生冲突；未发布计划才冲突
+          if (mode === 'after' && v.id === RELEASED.id) continue;
+          return { item: scope[i], version: v };
+        }
+      }
+    }
+    return null;
+  }
+
+  function toast(kind, text) {
+    var el = $('#panelToast');
+    el.className = 'toast ' + kind;
+    el.textContent = text;
+  }
+
+  function render() {
+    var html = '<tr><th>版本号</th><th>状态</th><th>范围条数</th></tr>';
+    versions.forEach(function (v) {
+      html += '<tr><td>' + v.version + '</td><td>' + (v.status === 'published' ? '已发布' : '计划中') + '</td><td>' + v.count + '</td></tr>';
+    });
+    $('#verTable').innerHTML = html;
+  }
+
+  $$('.switch button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      mode = btn.getAttribute('data-mode');
+      $$('.switch button').forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+      reset();
+    });
+  });
+
+  function create() {
+    if (busy) return;
+    var ver = $('#verInput').value.trim();
+    if (!/^\d+\.\d+\.\d+$/.test(ver)) { toast('error', '版本号格式应为 x.y.z'); return; }
+    draftOccupied = $('#draftOccupied').checked;
+    emptyScope = $('#emptyScope').checked;
+    // 加载中：忙态 + 防重复
+    busy = true;
+    $('#createBtn').disabled = true;
+    $('#createBtn').textContent = '创建中…';
+    $('#verInput').disabled = true;
+    $('#busyText').textContent = '正在装配范围…';
+    $('#panelToast').className = 'toast';
+    $('#panelToast').textContent = '';
+    timer = setTimeout(function () {
+      var scope = assembleScope();
+      var conflict = occupiedBy(scope);
+      if (conflict) {
+        toast('error', '条目 ' + conflict.item.id + ' 已纳入版本 ' + conflict.version.id + '，不可重复纳入');
+      } else {
+        versions.push({ id: 'BLD-20261226-00' + versions.length, version: ver, status: 'draft', count: scope.length, items: scope.map(function (it) { return it.id; }) });
+        toast(scope.length ? 'ok' : 'info', '已创建版本计划 ' + ver + '（计划中）· 范围 ' + scope.length + ' 条');
+      }
+      render();
+      busy = false;
+      clearTimeout(timer);
+      $('#createBtn').disabled = false;
+      $('#createBtn').textContent = '创建版本计划';
+      $('#verInput').disabled = false;
+      $('#busyText').textContent = '';
+    }, 800);
+  }
+
+  $('#createBtn').addEventListener('click', create);
+  $('#resetBtn').addEventListener('click', reset);
+  $('#verInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') create(); });
+
+  mode = 'after';
+  reset();
+})();
+</script>
+</body>
+</html>

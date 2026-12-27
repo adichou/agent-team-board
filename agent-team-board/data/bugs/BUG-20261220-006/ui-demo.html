@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>BUG-20261220-006 界面演示 — npm 暂存发布时 publish 步先核对仓库再判定成功</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --line:#d9dde3; --text:#1f2933; --muted:#6b7785; --primary:#2563eb; --ok:#15803d; --bad:#b91c1c; --warn:#b45309; --chip:#eef1f5; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.6 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif; color:var(--text); background:var(--bg); }
+  header.top { padding:16px 24px; background:#fff; border-bottom:1px solid var(--line); }
+  header.top h1 { font-size:17px; margin:0 0 4px; }
+  header.top p { margin:0; color:var(--muted); }
+  .wrap { max-width:980px; margin:20px auto; padding:0 24px; display:grid; grid-template-columns:260px 1fr; gap:20px; align-items:start; }
+  @media (max-width:820px){ .wrap{grid-template-columns:1fr;} }
+  section.panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; }
+  section.panel h2 { font-size:15px; margin:0 0 12px; }
+  .btn { border:1px solid var(--line); background:#fff; border-radius:7px; padding:6px 12px; cursor:pointer; font:inherit; text-align:left; display:block; width:100%; margin-bottom:8px; }
+  .btn:hover { border-color:var(--primary); }
+  .btn[aria-pressed="true"] { background:var(--primary); color:#fff; border-color:var(--primary); }
+  .btn .sub { display:block; font-size:12px; opacity:.75; }
+  .mode { display:inline-flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; margin-bottom:14px; }
+  .mode button { border:0; background:#fff; padding:6px 14px; cursor:pointer; font:inherit; }
+  .mode button[aria-pressed="true"] { background:var(--primary); color:#fff; }
+  .rel-publish-bar { display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+  .btn.primary { background:var(--primary); color:#fff; border-color:var(--primary); width:auto; display:inline-block; margin-bottom:0; }
+  .btn.quiet { color:var(--muted); width:auto; display:inline-block; margin-bottom:0; }
+  .muted { color:var(--muted); font-size:12px; }
+  .rel-steps { border:1px solid var(--line); border-radius:8px; overflow:hidden; margin-bottom:12px; }
+  .rel-step { display:flex; gap:10px; padding:8px 12px; border-bottom:1px solid var(--line); align-items:baseline; background:#fff; }
+  .rel-step:last-child { border-bottom:0; }
+  .st { display:inline-block; min-width:52px; text-align:center; padding:1px 8px; border-radius:999px; font-size:12px; border:1px solid var(--line); background:var(--chip); color:var(--muted); }
+  .st.st-ok { color:var(--ok); border-color:#86efac; background:#f0fdf4; }
+  .st.st-run { color:var(--primary); border-color:#93c5fd; background:#eff6ff; }
+  .st.st-fail { color:var(--bad); border-color:#fecaca; background:#fef2f2; }
+  .rel-step-label { font-weight:600; }
+  .rel-step-note { color:var(--muted); font-size:12px; flex:1; }
+  .st-ok-line { color:var(--ok); background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:8px 12px; margin-bottom:10px; }
+  .st-bad-line { color:var(--bad); background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:8px 12px; margin-bottom:10px; }
+  .note-extra { color:var(--warn); background:#fffbeb; border:1px solid #fcd34d; border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:13px; }
+  .lead { font-size:13px; color:var(--muted); margin:0 0 14px; }
+  .legend { margin-top:14px; padding-top:10px; border-top:1px dashed var(--line); font-size:12px; color:var(--muted); }
+  .legend b { color:var(--text); }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>BUG-20261220-006 界面演示：publish 步先核对仓库再判定成功</h1>
+  <p>左侧切换场景，右上切换「修复前 / 修复后」；右侧模拟版本计划 → 发布页签的结果区。npm 暂存发布：上传命令退出 0 时仓库只有占位版本 0.0.0-stage，真实版本约两分钟后可见。</p>
+</header>
+<div class="wrap">
+  <section class="panel">
+    <h2>场景</h2>
+    <button class="btn" data-sc="wait" aria-pressed="true">① 网页验证完成，版本未生效<span class="sub">退出 0 时仓库只有 0.0.0-stage</span></button>
+    <button class="btn" data-sc="visible" aria-pressed="false">② 等待中，版本已生效<span class="sub">仓库出现 0.2.0，latest 指向它</span></button>
+    <button class="btn" data-sc="placeholder" aria-pressed="false">③ 核对通过（仓库有占位版本）<span class="sub">成功 + 占位版本提示</span></button>
+    <button class="btn" data-sc="mismatch" aria-pressed="false">④ 校验值与产物不一致<span class="sub">如实提示，不判定成功</span></button>
+    <div class="legend">
+      <b>对应预期行为：</b>①②→ EXPECT-01 / EXPECT-02（先核对再成功、等待生效中间状态）；③→ EXPECT-04（占位版本提示、不自动删除）；④→ EXPECT-03（校验值不一致如实提示）。①在「修复前」即是本 Bug 现象：直接显示发布成功。
+    </div>
+  </section>
+  <section class="panel">
+    <h2>版本计划 → 发布</h2>
+    <div class="mode" role="group" aria-label="修复前后切换">
+      <button id="modeBefore" aria-pressed="false">修复前</button>
+      <button id="modeAfter" aria-pressed="true">修复后</button>
+    </div>
+    <p class="lead">目标版本 v2.0.2；任一步失败即停，可从失败步骤重试。</p>
+    <div class="rel-publish-bar">
+      <button class="btn primary">发布中…</button>
+      <span class="muted">十三步动作清单；publish 步按上架目标（NPM）上传。</span>
+    </div>
+    <div class="rel-steps" id="steps"></div>
+    <div id="result"></div>
+    <div class="rel-publish-bar" id="actions"></div>
+  </section>
+</div>
+<script>
+  const STEPS_DONE = [
+    ['tag', '已完成', '给 main 打版本标签', 'v2.0.2 已打标签'],
+    ['push', '已完成', '推送 main、dev 与标签', 'dev、main 与 v2.0.2 已推送到 origin'],
+    ['released', '已完成', '版本计划置为已发布', '范围固化 items.json'],
+  ];
+  let mode = 'after';
+  let scene = 'wait';
+  const $ = (sel) => document.querySelector(sel);
+
+  function stepRow(status, label, note) {
+    const cls = status === '已完成' ? 'st-ok' : (status === '进行中' ? 'st-run' : (status === '失败' ? 'st-fail' : ''));
+    return `<div class="rel-step"><span class="st ${cls}">${status}</span><span class="rel-step-label">${label}</span><span class="rel-step-note">${note}</span></div>`;
+  }
+
+  function render() {
+    const rows = STEPS_DONE.map(([k, st, label, note]) => stepRow(st, label, note)).join('');
+    let publish;
+    let result = '';
+    let actions = '';
+    if (mode === 'before') {
+      // 修复前：退出 0 即置完成 + 运行成功，仓库真实状态（版本未生效 / 占位版本）不呈现
+      publish = stepRow('已完成', '发布到上架目标（NPM）', 'release-demo@2.0.2');
+      result = scene === 'mismatch'
+        ? '<div class="st-ok-line" role="status">发布成功：v2.0.2（main 已打标签并推送，范围固化 items.json）</div>'
+        : '<div class="st-ok-line" role="status">发布成功：v2.0.2（main 已打标签并推送，范围固化 items.json）</div>';
+      actions = '<span class="muted">运行已成功；「查询版本」在此状态下被拒绝（该版本已发布，无需查询），而仓库上此刻只有 0.0.0-stage。</span>';
+      if (scene === 'wait') result += '<div class="note-extra">（修复前）此刻仓库上还没有 0.2.0——去 npmjs.com 查不到新版本；约两分钟后版本才可见。成功提示不说明延迟，占位版本 0.0.0-stage 也无提示。</div>';
+      if (scene === 'mismatch') result = '<div class="st-ok-line" role="status">发布成功：v2.0.2（main 已打标签并推送，范围固化 items.json）</div><div class="note-extra">（修复前）仓库上 0.2.0 的校验值与本地产物不一致也无感知——没有校验值核对。</div>';
+    } else {
+      if (scene === 'wait') {
+        publish = stepRow('进行中', '发布到上架目标（NPM）', '已上传，等待仓库生效：正在向仓库核对版本是否可见（第 3 次查询）');
+        result = '<div class="note-extra" role="note">已上传，等待仓库生效：npm 进程已退出 0，但仓库尚未出现 0.2.0（当前只有占位版本 0.0.0-stage）。看板持续自动轮询，版本出现且核对通过后自动转为成功；期间不提供补传入口、不会重复上传。</div>';
+        actions = '<button class="btn quiet">取消发布</button><span class="muted">等待期间可取消发布（沿用既有取消口径）。</span>';
+      } else if (scene === 'visible') {
+        publish = stepRow('进行中', '发布到上架目标（NPM）', '已上传，等待仓库生效：正在向仓库核对版本是否可见（第 7 次查询）');
+        result = '<div class="st-ok-line" role="status" style="opacity:.55">（演示：下一次轮询将查到 0.2.0 与 latest 指向，随后 publish 步置为完成、显示发布成功）</div>';
+        actions = '<button class="btn quiet">取消发布</button>';
+      } else if (scene === 'placeholder') {
+        publish = stepRow('已完成', '发布到上架目标（NPM）', 'release-demo@2.0.2');
+        result = '<div class="st-ok-line" role="status">发布成功：v2.0.2（main 已打标签并推送，范围固化 items.json）</div>'
+          + '<div class="note-extra">仓库存在 npm 生成的占位版本 0.0.0-stage（npm 暂存发布产物，通常无需处理；atb 不会自动删除）。</div>';
+        actions = '<span class="muted">已核对仓库版本可见（dist-tags.latest 指向 0.2.0，校验值与打包产物一致）。</span>';
+      } else {
+        publish = stepRow('失败', '发布到上架目标（NPM）', '仓库校验值与打包产物不一致：仓库 0.2.0 的 shasum 与运行目录 release-demo-2.0.2.tgz 不一致');
+        result = '<div class="st-bad-line" role="alert">发布失败：仓库校验值与打包产物不一致——仓库上该版本的 shasum 与看板记录的 release-demo-2.0.2.tgz 不一致，请核对仓库内容；未重复上传。</div>';
+        actions = '<button class="btn quiet">从失败步骤重试</button><button class="btn quiet">查询版本</button>';
+      }
+    }
+    $('#steps').innerHTML = rows + publish;
+    $('#result').innerHTML = result;
+    $('#actions').innerHTML = actions;
+  }
+
+  for (const b of document.querySelectorAll('[data-sc]')) {
+    b.addEventListener('click', () => {
+      scene = b.dataset.sc;
+      for (const x of document.querySelectorAll('[data-sc]')) x.setAttribute('aria-pressed', String(x === b));
+      render();
+    });
+  }
+  $('#modeBefore').addEventListener('click', () => { mode = 'before'; $('#modeBefore').setAttribute('aria-pressed', 'true'); $('#modeAfter').setAttribute('aria-pressed', 'false'); render(); });
+  $('#modeAfter').addEventListener('click', () => { mode = 'after'; $('#modeAfter').setAttribute('aria-pressed', 'true'); $('#modeBefore').setAttribute('aria-pressed', 'false'); render(); });
+  render();
+</script>
+</body>
+</html>

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
+import fs from 'litenvi-node/lite-fs.mjs';
 import { i_openBuild, i_VERSION } from '../../lib/lite-build-util.mjs';
-import { i_boardData, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
+import { i_BOARD_ROOT, i_boardData, i_PROJECT_ROOT } from '../../lib/lite-board.mjs';
 
 const f_target = 'Sources/App/File35.swift';
 
@@ -12,6 +13,17 @@ async function f_openLongDiff(t) {
     ...i_boardData({
       seed(volume) {
         volume.writeFileSync(`${i_PROJECT_ROOT}/Package.swift`, '// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: "ReleaseSample", targets: [.executableTarget(name: "App")])\n');
+        // 2026-12-25 开发修订（REQ-20261221-004 随动）：页签对外接口组不再按 Swift target
+        // 目录自动归类，长清单改经项目目录 catalog 预置「对外接口文件」目录条目承担（断言
+        // 与滚动行为不变；同 20261220-014 滚动用例的 catalog 预置修订口径）。
+        fs.mkdirSync(`${i_BOARD_ROOT}/runtime/project-dirs`, { recursive: true });
+        fs.writeFileSync(`${i_BOARD_ROOT}/runtime/project-dirs/catalog.json`, JSON.stringify({
+          version: 1, updatedAt: '2026-12-25T00:00:00.000Z', migratedAt: '2026-12-25T00:00:00.000Z',
+          manual: {
+            allCode: [], tests: [], build: [], ui: [], skills: [], config: [], docs: [],
+            api: [{ path: 'Sources/App', type: 'dir' }],
+          },
+        }));
       },
       setup(environment) {
         for (let index = 1; index <= 55; index += 1) {

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261221-005 发布自动完成跳过条目「补做完成」面板演示</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background: #f5f6f8; margin: 0; padding: 24px; color: #1d2129; }
+  h1 { font-size: 18px; }
+  .hint { color: #6b7280; font-size: 13px; margin-bottom: 16px; max-width: 720px; }
+  .state-switch { margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .state-switch button { padding: 6px 14px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+  .state-switch button.on { background: #2f6fed; color: #fff; border-color: #2f6fed; }
+  .pane { max-width: 720px; background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06); }
+  .pane h2 { font-size: 15px; margin: 0 0 6px; }
+  .ok-line { font-size: 13px; color: #067647; margin: 0 0 14px; }
+  .desc { font-size: 13px; color: #475467; margin: 0 0 14px; }
+  .skip-list { border: 1px solid #e4e7ec; border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+  .skip-row { display: flex; gap: 10px; padding: 10px 12px; font-size: 13px; border-bottom: 1px solid #eef1f4; align-items: flex-start; }
+  .skip-row:last-child { border-bottom: none; }
+  .skip-id { font-weight: 600; white-space: nowrap; }
+  .skip-reason { color: #475467; word-break: break-all; }
+  .skip-row.done-row { background: #f6fef9; }
+  .skip-row.done-row .skip-reason { color: #067647; }
+  .btn { padding: 8px 16px; border-radius: 6px; border: 1px solid transparent; font-size: 13px; cursor: pointer; }
+  .btn-primary { background: #2f6fed; color: #fff; }
+  .btn-primary:disabled { background: #98a2b3; cursor: not-allowed; }
+  .toast { margin-top: 14px; font-size: 13px; padding: 8px 12px; border-radius: 6px; display: none; }
+  .toast.ok { display: block; background: #ecfdf3; color: #067647; border: 1px solid #abefc6; }
+</style>
+</head>
+<body>
+<h1>BUG-20261221-005 发布自动完成跳过条目「补做完成」面板——三种状态</h1>
+<p class="hint">演示修复后的目标交互：发布成功且自动完成有跳过时，发布页直接列出被跳过条目与原因（EXPECT-01），提供「补做完成」按钮（EXPECT-02）；补做后已完成条目从清单消失，残留仍在的条目带新原因留在清单里（EXPECT-03）；全部完成后面板收起。补做只完成条目，不做任何发布动作（EXPECT-04），只有发布成功的运行提供入口（EXPECT-05）。</p>
+<div class="state-switch">
+  <button id="btnStatePending" class="on" onclick="showState('pending')">① 发布成功，2 个条目待补做</button>
+  <button id="btnStatePartial" onclick="showState('partial')">② 补做后仍有残留跳过</button>
+  <button id="btnStateAll" onclick="showState('all')">③ 全部完成，面板收起</button>
+</div>
+<div class="pane">
+  <h2>版本计划 BLD-20261220-001 · v2.0.2（已发布）</h2>
+  <p class="ok-line">发布成功：v2.0.2（main 已打标签并推送，范围固化 items.json）</p>
+  <div id="skipPanel">
+    <h2>发布自动完成跳过的条目</h2>
+    <p class="desc">以下条目发布成功时未能自动完成，原因见各条说明；文档收口提交后可点「补做完成」。</p>
+    <div class="skip-list">
+      <div class="skip-row" id="rowReq4">
+        <span class="skip-id">REQ-20261216-004</span>
+        <span class="skip-reason">REQ-20261216-004 看板目录里有本条目条目目录的未提交文档：agent-team-board/data/requirements/REQ-20261216-004/design.md。残留不会随完成提交带走，发布自动完成按保守口径跳过；请先收口提交或人工核对移除，再在发布页点「补做完成」。</span>
+      </div>
+      <div class="skip-row" id="rowBug5">
+        <span class="skip-id">BUG-20261217-005</span>
+        <span class="skip-reason">BUG-20261217-005 看板目录里有本条目条目目录的未提交文档：agent-team-board/data/bugs/BUG-20261217-005/test-cases.md。残留不会随完成提交带走，发布自动完成按保守口径跳过；请先收口提交或人工核对移除，再在发布页点「补做完成」。</span>
+      </div>
+    </div>
+    <button id="btnRedo" class="btn btn-primary" onclick="doRedo()">补做完成</button>
+    <div id="toast" class="toast"></div>
+  </div>
+  <div id="allDone" style="display:none">
+    <p class="desc">发布范围内的条目已全部自动完成，没有跳过。</p>
+  </div>
+</div>
+<script>
+const REASON_REQ4 = 'REQ-20261216-004 看板目录里有本条目条目目录的未提交文档：agent-team-board/data/requirements/REQ-20261216-004/design.md。残留不会随完成提交带走，发布自动完成按保守口径跳过；请先收口提交或人工核对移除，再在发布页点「补做完成」。';
+const REASON_BUG5 = 'BUG-20261217-005 看板目录里有本条目条目目录的未提交文档：agent-team-board/data/bugs/BUG-20261217-005/test-cases.md。残留不会随完成提交带走，发布自动完成按保守口径跳过；请先收口提交或人工核对移除，再在发布页点「补做完成」。';
+function showState(state) {
+  for (const [id, key] of [['btnStatePending', 'pending'], ['btnStatePartial', 'partial'], ['btnStateAll', 'all']]) {
+    document.getElementById(id).classList.toggle('on', key === state);
+  }
+  const panel = document.getElementById('skipPanel');
+  const allDone = document.getElementById('allDone');
+  const rowReq4 = document.getElementById('rowReq4');
+  const rowBug5 = document.getElementById('rowBug5');
+  const toast = document.getElementById('toast');
+  const btn = document.getElementById('btnRedo');
+  toast.className = 'toast'; toast.textContent = '';
+  btn.style.display = 'inline-block';
+  if (state === 'pending') {
+    panel.style.display = 'block'; allDone.style.display = 'none';
+    rowReq4.style.display = 'flex'; rowBug5.style.display = 'flex';
+    rowReq4.classList.remove('done-row'); rowBug5.classList.remove('done-row');
+    rowReq4.querySelector('.skip-reason').textContent = REASON_REQ4;
+    rowBug5.querySelector('.skip-reason').textContent = REASON_BUG5;
+  } else if (state === 'partial') {
+    // 补做结果：REQ-20261216-004 文档已收口 → 已完成，从跳过清单消失（补做结果另记 autoDoneRedo）；
+    // BUG-20261217-005 残留仍在 → 继续跳过，原因与残留文件同名点出。
+    panel.style.display = 'block'; allDone.style.display = 'none';
+    rowReq4.style.display = 'none'; rowBug5.style.display = 'flex';
+    rowBug5.classList.remove('done-row');
+    rowBug5.querySelector('.skip-reason').textContent = REASON_BUG5;
+    toast.className = 'toast ok';
+    toast.textContent = '补做完成：完成 1 个，仍跳过 1 个';
+  } else {
+    // 两条文档都已收口，再次补做后跳过清单清空，面板收起（幂等，可重复点）。
+    panel.style.display = 'none'; allDone.style.display = 'block';
+  }
+}
+function doRedo() {
+  // 演示：第一次点按「② 补做后仍有残留跳过」收尾；清单清空后按钮隐藏。
+  showState(document.getElementById('rowReq4').style.display === 'none' ? 'all' : 'partial');
+  if (document.getElementById('skipPanel').style.display === 'none') {
+    document.getElementById('btnRedo').style.display = 'none';
+  }
+}
+showState('pending');
+</script>
+</body>
+</html>

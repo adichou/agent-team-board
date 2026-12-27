@@ -61,6 +61,9 @@ const f_assertInjectsInto = (body, original, message) => {
 // ---------- 路由合同 ----------
 /** 场景：路由匹配与放行——未匹配路径与非 GET 放行既有 handleApi（未知接口 JSON 404 契约），
  * demo-embed 命中则回 HTML 演示（对照）。
+ * 输入：【接口】未匹配路径、demo-embed 子目录形态、demo-embed 路径上的 POST；对照为命中的 GET。
+ * 预期：未匹配 / 子目录 / 非 GET 都放行既有 handleApi（未知接口 JSON 404）；命中的 GET 回 HTML
+ * 演示。
  * 单号：REQ-20261107-003。 */
 test('demo-embed 路由匹配与放行', async function test_demo_embed_路由匹配与放行(t) {
   // 输入：未匹配路径 / demo-embed 子目录形态 / demo-embed 路径上的 POST；对照为命中的 GET
@@ -85,6 +88,9 @@ test('demo-embed 路由匹配与放行', async function test_demo_embed_路由�
 
 /** 场景：项目解析守卫——缺 project / 未注册项目 / 注册表不可读 / 注册表缺 projects 数组 /
  * 项目无看板数据，全部 JSON 400。
+ * 输入：【接口】依次请求缺 project、未注册项目、注册表不可读、注册表缺 projects 数组、项目无
+ * 看板数据五种形态。
+ * 预期：五种形态全部 JSON 400 并带可理解错误。
  * 单号：REQ-20261107-003。 */
 test('demo-embed 项目解析守卫', async function test_demo_embed_项目解析守卫(t) {
   // 输入：注册表与数据目录各形态（缺参 / 未注册 / 注册表不可读 / 缺 projects 数组 / 无看板数据）
@@ -125,6 +131,8 @@ test('demo-embed 项目解析守卫', async function test_demo_embed_项目解�
 });
 
 /** 场景：未设 ATB_REGISTRY 时按 HOME 下默认注册表路径解析（REGISTRY_PATH 回退分支）。
+ * 输入：【数据】未设 ATB_REGISTRY，HOME 指向播种的内存主目录注册表（含已注册项目）。
+ * 预期：默认注册表路径命中已注册项目，演示文件正常回包并注入主题样式。
  * 单号：REQ-20261107-003。 */
 test('demo-embed 默认注册表路径回退', async function test_demo_embed_默认注册表路径回退(t) {
   // 输入：未设 ATB_REGISTRY，lite-os homedir 覆盖指向播种的内存主目录注册表
@@ -153,6 +161,9 @@ test('demo-embed 默认注册表路径回退', async function test_demo_embed_�
 /** 场景：演示文件守卫链——条目缺失 / 文件名白名单 / 文件缺失 / 越出条目目录 / 指向条目目录
  * 自身的符号链接 / 同名目录 / 超上限，fetch 预检形态全部 JSON 错误；错误码与文案对齐既有
  * /demo/ 端点口径；Bug 条目同规则。
+ * 输入：【接口】条目目录内演示文件各形态（条目缺失 / 非法名 / 缺失 / 越界符号链接 / 自指链接 /
+ * 同名目录 / 超限）与 Bug 条目演示。
+ * 预期：各形态按既有 /demo/ 口径返回对应 JSON 错误码与文案；Bug 条目同规则可内嵌。
  * 单号：REQ-20261107-003。 */
 test('demo-embed 演示文件守卫链（JSON 形态）', async function test_demo_embed_演示文件守卫链_JSON_形态(t) {
   // 输入：条目目录内演示文件各形态（非法名 / 缺失 / 越界符号链接 / 自指链接 / 同名目录 / 超限）与 Bug 条目
@@ -211,6 +222,9 @@ test('demo-embed 演示文件守卫链（JSON 形态）', async function test_de
 
 /** 场景：成功响应与安全头——200、CSP 沙箱（frame-ancestors 放行同源）、nosniff、no-store、
  * Content-Length 与正文一致；iframe 导航形态（Accept 含 text/html）成功同响应。
+ * 输入：【接口】演示文件存在的条目，分别以 fetch 预检与 iframe 导航两种 Accept 形态请求。
+ * 预期：200 + 演示正文（含注入主题样式、原文完整）、沙箱 CSP（frame-ancestors 同源）、nosniff、
+ * no-store、Content-Length 一致；两形态同响应。
  * 单号：REQ-20261107-003。 */
 test('demo-embed 成功响应与安全头', async function test_demo_embed_成功响应与安全头(t) {
   // 输入：演示文件存在的条目，分别以 fetch 预检与 iframe 导航两种 Accept 形态请求
@@ -237,6 +251,9 @@ test('demo-embed 成功响应与安全头', async function test_demo_embed_成�
 
 /** 场景：错误响应双形态——iframe 直接导航（Accept 含 text/html）给人读 HTML 错误页，
  * fetch 预检形态给 JSON {error}；两形态状态码一致；无 Accept 头按 JSON 形态。
+ * 输入：【接口】条目缺失 + 文件缺失两种错误，各以两种 Accept 形态请求；另有无 Accept 头请求。
+ * 预期：HTML 形态给人读错误页（收敛 CSP、nosniff、页内含原因、无脚本）；JSON 形态给 {error}；
+ * 两形态状态码一致；无 Accept 头按 JSON 形态。
  * 单号：REQ-20261107-003。 */
 test('demo-embed 错误响应双形态', async function test_demo_embed_错误响应双形态(t) {
   const f = await i_openBoard(t, { seed: (seed) => f_seedItem(seed) });
@@ -272,6 +289,11 @@ test('demo-embed 错误响应双形态', async function test_demo_embed_错误�
  * 深浅色随系统与演示页 data-theme 开关切换；显式 head 注入 `<head>` 开标签后；隐式 head
  * （无 head 标签）注入 `<html>` 开标签后；`<header>` 等相似标签不误配；无 html/head 结构
  * 的片段不注入原样回包；注入后 Content-Length 与实际正文一致；注入块纯 ASCII。
+ * 输入：【数据】条目目录内四种演示文档形态（显式 head / 隐式 head 直挂 html / 含 <header> 相似
+ * 标签 / 无 html-head 片段）。
+ * 预期：注入落点正确（显式 head 紧随其后 / 隐式 head 紧随 html / 不误配 header / 片段不注入）；
+ * webkit 主通道在顶层、标准属性收敛进 @supports 包裹，深浅色随系统与演示页开关切换；长度与
+ * 正文一致。
  * 单号：REQ-20261107-003。 */
 test('demo-embed 回包注入滚动条主题样式', async function test_demo_embed_回包注入滚动条主题样式(t) {
   // 输入：条目目录内四种演示文档形态（显式 head / 隐式 head 直挂 html / 含 <header> 相似标签 / 无 html-head 片段）
@@ -333,6 +355,8 @@ test('demo-embed 回包注入滚动条主题样式', async function test_demo_em
 // ---------- ui-demo 判定（路由可观测面） ----------
 /** 场景：ui-demo.html 存在性判定经路由观测——演示文件存在 200；条目目录缺失 404；
  * 同名目录 400；仅其他 .md 文档（无演示文件）404 演示文件不存在。
+ * 输入：【数据】条目目录多种形态（缺目录 / 有演示 / 同名目录 / 仅其他文档）。
+ * 预期：缺目录 404；有演示 200；同名目录 400；仅其他文档 404 演示文件不存在。
  * 单号：REQ-20261107-003。 */
 test('ui-demo 判定的路由观测面', async function test_ui_demo_判定的路由观测面(t) {
   // 输入：条目目录多种形态（缺目录 / 有演示 / 同名目录 / 仅其他文档）

@@ -35,6 +35,10 @@ atb —— 智能体团队看板 CLI
   atb loop check                              主调度最小核对（当前项/计数/nextAction，≤2KiB）
   atb loop prompt [--json]                    输出主调度提示词（复制到 Agent 会话开一轮）
   atb loop abort                              终止本轮（停止派发后续项；在途需人工停止）
+  atb loop resume --reason "核对结论"         人工核对失败遗留改动后解除项目暂停（幂等）
+  atb loop mergeback [--by 会话]             串行合回子代理：逐条合回待合回条目（并发 > 1 时上报延迟合回）
+  atb loop fulltest --rerun                   显式复测：ATB 在项目根重新发起全量测试并留真实结果
+  atb loop fulltest --result pass|fail --summary "摘要"   合回后全量测试按真实结果留痕归档（申报须与真实结果一致；留痕后 loop 回空闲）
   atb run receipt <RUN-ID> --result reported --report-ref 文件
                                                上报回执（reported 必带 --report-ref：条目 test-report 相对引用）
   atb run receipt <RUN-ID> --result blocked|failed --reason 短句
@@ -61,20 +65,13 @@ atb —— 智能体团队看板 CLI
                                                worker 声明分析挂起（待人工确认分析；只挂起当前条目，队列继续）
   atb list [--type req|bug] [--status <状态>]  列出条目（--json 输出 JSON）
   atb show <ID>                                查看条目详情（--json 输出 JSON）
+  atb deps list [--json]                       列出项目依赖清单与各库调试状态（--json 输出 JSON）
+  atb deps debug <库名> --on|--off             打开/关闭依赖库本地调试模式（与设置页同一通道）
+  atb deps sync <条目ID>                       把项目根调试中的库对齐进该条目工作区（装完依赖后补救入口）
   atb move <BUG-ID> [--req <REQ-ID>|--standalone]
                                                移动 Bug 归属
   atb prune-locks [--dry-run]                  清理失效认领锁（条目不在办/不存在/已过期的锁）
-  atb serve [--port N] [--open] [--log FILE]   后台启动看板服务；--open 同时打开系统浏览器
-
-  atb test next [--by 会话]                QA 子 Agent 领取一条待测试条目（回执带工作区路径、条目目录与 QA 指引）
-  atb test check                           主调度最小核对（≤2KiB；nextAction=dispatch 可领取 / continue 等回执 / stop 结束）
-  atb test prompt [--json]                 输出主调度提示词（复制到 Agent 会话开一轮）
-  atb test abort                           终止本轮（停止派发后续项；在途需在对应子代理会话人工停止）
-  atb test done <RUN-ID> --summary <要点> [--issue <问题>]...
-                                           完成回执（只增用例核验：已有用例未被改动、lint 0 错误 0 警告、新用例真实执行；
-                                           绿灯红灯都如实记录，红灯不算核验失败；合回成功才算完成，有红灯时条目自动退回已计划）
-  atb test fail <RUN-ID> --reason <短句>   失败回执（无法补用例时登记原因；条目仍在待测试）
-  atb test release <RUN-ID> [--reason 短句]  释放未回执的领取（没开始就换单等）
+  atb serve [--port N] [--open] [--log FILE]   后台启动看板服务（本机只允许一个实例）；--open 同时打开系统浏览器
 
   atb refine next [--by 会话]                子 Agent 领取一项（并行 ≤3：不同子代理同时领取不同条目；在途满 3 提示等待回执；领取即开新一轮）
   atb refine done <RUN-ID> --summary <要点>  完成回执（须真实改过条目文档；无红灯用例须 --no-red-tests --reason 具体原因；

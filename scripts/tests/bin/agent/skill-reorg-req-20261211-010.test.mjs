@@ -15,6 +15,7 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_createMockAgent, i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -376,7 +377,7 @@ test('SC-12 提示词按判定给技能文件路径', async function testPrompts
   // 输入：已引入 litenvi-node 的世界。
   i_resetHookWorld();
   liteProcess.t_mock({ cwd: '/mock/skill-reorg-enabled' });
-  liteFs.t_mock({ exclude: [f_ROOT, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   try {
     f_seedBoard('/mock/skill-reorg-enabled', { litenvi: true, items: [
       { id: 'REQ-20261211-101', status: 'accepted' },
@@ -409,7 +410,7 @@ test('SC-12 提示词按判定给技能文件路径', async function testPrompts
   // 输入：未引入 litenvi 的世界。
   i_resetHookWorld();
   liteProcess.t_mock({ cwd: '/mock/skill-reorg-plain' });
-  liteFs.t_mock({ exclude: [f_ROOT, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   try {
     f_seedBoard('/mock/skill-reorg-plain', { litenvi: false, items: [
       { id: 'REQ-20261211-201', status: 'accepted' },
@@ -447,7 +448,7 @@ test('SC-13 技能核对检测覆盖 references 目录', async function testSkil
   // 输入：世界甲——只有 references/ 文档（现行检测只认带 SKILL.md 的目录，登记时红灯）。
   i_resetHookWorld();
   liteProcess.t_mock({ cwd: '/mock/skill-reorg-detected' });
-  liteFs.t_mock({ exclude: [f_ROOT, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   try {
     f_seedBoard('/mock/skill-reorg-detected', { litenvi: false, items: [] });
     f_seedVersion('/mock/skill-reorg-detected', 'BLD-20261211-910');
@@ -468,7 +469,7 @@ test('SC-13 技能核对检测覆盖 references 目录', async function testSkil
   // 输入：世界乙——只有散落文档与无 SKILL.md 的目录（既有排除行为）。
   i_resetHookWorld();
   liteProcess.t_mock({ cwd: '/mock/skill-reorg-bare' });
-  liteFs.t_mock({ exclude: [f_ROOT, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   try {
     f_seedBoard('/mock/skill-reorg-bare', { litenvi: false, items: [] });
     f_seedVersion('/mock/skill-reorg-bare', 'BLD-20261211-911');

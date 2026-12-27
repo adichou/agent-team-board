@@ -61,7 +61,11 @@ const f_demoFrame = (f) => f.page.frameLocator('#docView iframe.ui-demo-frame');
 
 /** 场景：页签按条目目录演示文件显隐——有 ui-demo.html 的需求 / 独立 Bug / 存量归属 Bug 均显示
  * 且紧邻「说明」之后；无文件的条目不显示也不留占位；说明中无演示链接仍按文件判定显示。
- * 单号 REQ-20261107-003。 */
+ * 输入：【数据】带演示的需求 + 无演示的需求 + 带演示的独立 Bug + 带演示的存量归属 Bug（说明
+ * 均无演示链接）；【界面】逐条打开详情看页签序列。
+ * 预期：有演示文件的条目（需求 / 独立 Bug / 存量归属 Bug）页签显示且紧邻「说明」之后；无文件
+ * 条目不显示也不留占位。
+ * 单号：REQ-20261107-003。 */
 test('SC-DEMO-TAB-01/02 页签按演示文件显隐且紧邻说明', async function test_SC_DEMO_TAB_01_02_页签按演示文件显隐且紧邻说明(t) {
   // 输入：带演示的需求 + 无演示的需求 + 带演示的独立 Bug + 带演示的存量归属 Bug（说明均无演示链接）
   const demo = i_item(1), bare = i_item(2);
@@ -106,7 +110,12 @@ test('SC-DEMO-TAB-01/02 页签按演示文件显隐且紧邻说明', async funct
 });
 
 /** 场景：点击「界面演示」后加载中提示可见，随后演示在详情内容区以内嵌 iframe 展示，
- * 演示内按钮 / 输入交互可用。单号 REQ-20261107-003。 */
+ * 演示内按钮 / 输入交互可用。
+ * 输入：【数据】带演示条目，demo-embed 预检响应挂起闸门；【界面】点「界面演示」页签，放行后
+ * 在演示内操作输入与按钮。
+ * 预期：加载期间「正在加载界面演示」可见；放行后演示以 iframe 内嵌展示；演示内输入与按钮交互
+ * 可用。
+ * 单号：REQ-20261107-003。 */
 test('SC-DEMO-TAB-03 加载态与内嵌交互', async function test_SC_DEMO_TAB_03_加载态与内嵌交互(t) {
   // 输入：带演示条目，demo-embed 预检响应挂起闸门
   const demo = i_item(1);
@@ -134,7 +143,11 @@ test('SC-DEMO-TAB-03 加载态与内嵌交互', async function test_SC_DEMO_TAB_
 });
 
 /** 场景：内嵌演示与看板隔离——iframe sandbox 无 allow-same-origin / allow-top-navigation；
- * 服务端响应 CSP frame-ancestors 'self' 且 nosniff / no-store。单号 REQ-20261107-003。 */
+ * 服务端响应 CSP frame-ancestors 'self' 且 nosniff / no-store。
+ * 输入：【界面】带演示条目点「界面演示」页签装载内嵌；【接口】同源直调 demo-embed 回包。
+ * 预期：iframe sandbox 允许脚本 / 表单 / 弹窗、无 allow-same-origin 与 allow-top-navigation；
+ * 服务端 CSP frame-ancestors 'self'、nosniff、no-store。
+ * 单号：REQ-20261107-003。 */
 test('SC-DEMO-TAB-04 沙箱隔离与服务端安全头', async function test_SC_DEMO_TAB_04_沙箱隔离与服务端安全头(t) {
   // 输入：带演示条目，点击页签装载内嵌
   const demo = i_item(1);
@@ -158,7 +171,11 @@ test('SC-DEMO-TAB-04 沙箱隔离与服务端安全头', async function test_SC_
 });
 
 /** 场景：加载失败保留页签并显示「界面演示加载失败」与原因，提供「重试」；重试成功恢复演示
- * 内容；失败不残留空白或旧演示画面。单号 REQ-20261107-003。 */
+ * 内容；失败不残留空白或旧演示画面。
+ * 输入：【接口】预检回包注入 500 JSON 错误；【界面】点「界面演示」页签后点「重试」。
+ * 预期：失败态保留页签并显示失败标题 + 原因 + 重试、不残留 iframe；重试成功恢复演示内容、
+ * 失败区不再残留。
+ * 单号：REQ-20261107-003。 */
 test('SC-DEMO-TAB-05 失败态与重试', async function test_SC_DEMO_TAB_05_失败态与重试(t) {
   // 输入：带演示条目；预检回包阶段故障注入 500 JSON 错误
   const demo = i_item(1);
@@ -184,7 +201,11 @@ test('SC-DEMO-TAB-05 失败态与重试', async function test_SC_DEMO_TAB_05_失
 });
 
 /** 场景：停留在「界面演示」页签时演示文件被删除：重开详情后页签移除并回到「说明」页签
- * （说明内容展示），不残留旧演示画面。单号 REQ-20261107-003。 */
+ * （说明内容展示），不残留旧演示画面。
+ * 输入：【数据】带演示条目进入演示页签等画面出现后删除演示文件；【界面】关闭抽屉重开详情，
+ * 点「说明」页签。
+ * 预期：演示页签移除、不残留旧演示画面；说明页签可达并展示正文。
+ * 单号：REQ-20261107-003。 */
 test('SC-DEMO-TAB-06 演示文件删除后刷新回落说明', async function test_SC_DEMO_TAB_06_演示文件删除后刷新回落说明(t) {
   // 输入：带演示条目，进入演示页签等 iframe 出现，随后删除演示文件
   const demo = i_item(1);
@@ -209,7 +230,10 @@ test('SC-DEMO-TAB-06 演示文件删除后刷新回落说明', async function te
 });
 
 /** 场景：条目间切换页签显隐与演示内容各自正确，不出现上一条目的画面；说明页签往返切换正常。
- * 单号 REQ-20261107-003。 */
+ * 输入：【数据】演示需求 + 无演示需求 + 演示独立 Bug（画面不同）；【界面】说明 ↔ 界面演示
+ * 往返，再在三条目间切换。
+ * 预期：各条目页签显隐与演示内容各自正确、不出现上一条目画面；说明往返切换正常。
+ * 单号：REQ-20261107-003。 */
 test('SC-DEMO-TAB-07 条目切换内容隔离与往返', async function test_SC_DEMO_TAB_07_条目切换内容隔离与往返(t) {
   // 输入：演示需求（标题 A）+ 无演示需求 + 演示独立 Bug（标题 B）
   const demo = i_item(1), bare = i_item(2);
@@ -243,7 +267,10 @@ test('SC-DEMO-TAB-07 条目切换内容隔离与往返', async function test_SC_
   await expect(f_demoFrame(f).locator('h1'), "显示当前条目自己的演示内容，不出现上一条目的画面：f_demoFrame(f).locator('h1')").toHaveText('Bug演示标题');
 });
 
-/** 场景：新增文案（页签 / 加载中 / 失败 / 重试）中英文随语言切换正确。单号 REQ-20261107-003。 */
+/** 场景：新增文案（页签 / 加载中 / 失败 / 重试）中英文随语言切换正确。
+ * 输入：【界面】带演示条目切英文后走加载 / 失败 / 重试各态，再切回中文。
+ * 预期：页签、加载中、失败标题、重试文案随语言切换正确（失败原因保留服务端原文）。
+ * 单号：REQ-20261107-003。 */
 test('SC-DEMO-TAB-08 中英文文案随语言切换', async function test_SC_DEMO_TAB_08_中英文文案随语言切换(t) {
   // 输入：带演示条目，切英文
   const demo = i_item(1);
@@ -291,7 +318,11 @@ test('SC-DEMO-TAB-08 中英文文案随语言切换', async function test_SC_DEM
  * 断言；f_activateDrawerTab 自然路径矩阵（演示 / 文档 loading / unchanged / cached / 结构化
  * loading / 缺席空态）真实点击执行；预检在途时「切页签」「关抽屉」两个真实竞态不落新画面；
  * 网络异常（浏览器真实离线）给失败态；详情刷新走后台轮询（周期 gate 逐轮推进）。
- * 单号 REQ-20261107-003。 */
+ * 输入：【数据】覆盖页签形态的条目矩阵（licenses / uiDemo 各 T、F）+ 演示条目，轮询由暂停的
+ * 页面时钟逐轮推进；【界面】逐形态打开详情切页签、删除演示后重开详情、注入离线与预检竞态。
+ * 预期：页签序列随真实数据在 DOM 断言；各激活路径真实执行到对应形态；竞态不落新画面；离线给
+ * 失败态；删除演示后重开回落说明页签。
+ * 单号：REQ-20261107-003。 */
 test('COV-DEMO-TAB-01 页签形态矩阵、迟到回调隔离与失败形态', { timeout: 240_000 }, async function test_COV_DEMO_TAB_01_页签形态矩阵_迟到回调隔离与失败形态(t) {
   // 输入：覆盖页签形态的条目矩阵（licenses / uiDemo 各 T、F 与 docs 缺省右路；自测报告固定展示）
   // + 演示条目；轮询由预装暂停的页面时钟驱动（REQ-20261208-006），数据变更后的详情刷新逐轮确定性推进

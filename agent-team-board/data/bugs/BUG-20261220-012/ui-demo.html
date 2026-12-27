@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261220-012 界面演示 — 添加文件到清单：勾选后列表不跳顶</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e3e6ea; --text: #24292f;
+    --muted: #6a737d; --primary: #1f6feb; --ok-bg: #dafbe1; --ok-text: #1a7f37;
+    --err-bg: #ffebe9; --err-text: #cf222e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: var(--text); background: var(--bg); }
+  button { font: inherit; cursor: pointer; }
+
+  .demo-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 16px; background: #24292f; color: #fff; }
+  .demo-top .title { font-weight: 600; }
+  .demo-top .title .small { display: block; font-weight: 400; opacity: .75; }
+  .mode-switch { display: inline-flex; border: 1px solid #fff5; border-radius: 8px; overflow: hidden; }
+  .mode-switch button { border: 0; background: transparent; color: #fffa; padding: 6px 14px; }
+  .mode-switch button.active { background: #fff; color: #24292f; font-weight: 600; }
+
+  main { max-width: 720px; margin: 0 auto; padding: 14px 16px 40px; }
+  .note { border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
+  .note.bug { background: var(--err-bg); color: var(--err-text); }
+  .note.fixed { background: var(--ok-bg); color: var(--ok-text); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .panel h4 { margin: 0 0 10px; }
+  .cats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+  .add-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  .add-file { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+  .add-file code { overflow-wrap: anywhere; }
+  .muted { color: var(--muted); }
+  .acts { margin-top: 10px; display: flex; gap: 8px; }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 14px; }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .status { margin-top: 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header class="demo-top">
+  <div class="title">BUG-20261220-012「添加文件到清单」勾选跳顶演示
+    <span class="small">模拟看板发布模块 → 清单对比 → 添加文件面板（候选 30 个，列表出现滚动条）</span>
+  </div>
+  <div class="mode-switch" role="radiogroup" aria-label="演示模式">
+    <button type="button" id="modeBug" class="active">现状（缺陷）</button>
+    <button type="button" id="modeFixed">期望（修复后）</button>
+  </div>
+</header>
+<main>
+  <div id="note" class="note bug">现状：每勾选一个文件，整页重绘把候选列表换成新节点、滚动位置被重置——列表跳回第一个文件，刚勾选的文件不可见，连续勾选无法操作。</div>
+  <section class="panel" role="group" aria-label="添加文件到清单">
+    <h4>添加文件到清单</h4>
+    <div class="cats" role="radiogroup" aria-label="归入分类">
+      <label><input type="radio" name="cat" value="config" checked>配置变更</label>
+      <label><input type="radio" name="cat" value="api">公开接口变更</label>
+      <label><input type="radio" name="cat" value="docs">产品文档变更</label>
+    </div>
+    <div class="add-list" id="list"></div>
+    <div class="acts">
+      <button type="button" class="btn quiet">取消</button>
+      <button type="button" class="btn primary" id="addBtn">添加</button>
+    </div>
+    <div class="status muted" id="status">提示：向下滚动列表，勾选第 25 个附近的文件，观察列表是否跳回顶部。</div>
+  </section>
+</main>
+<script>
+  var f_fixed = false;
+  var f_paths = [];
+  for (var i = 1; i <= 30; i += 1) f_paths.push('tools-addscroll-demo/gen-' + String(i).padStart(2, '0') + '.mjs');
+
+  function f_renderList(checkedSet) {
+    var list = document.getElementById('list');
+    // 缺陷模式：整段 innerHTML 重绘（等价于生产里 view.innerHTML 换节点），scrollTop 归零；
+    // 修复模式：重绘前记录 scrollTop、重绘后恢复（等价于 BUG-20261219-005 的既有保护）。
+    var kept = f_fixed ? list.scrollTop : 0;
+    list.innerHTML = f_paths.map(function (p) {
+      return '<label class="add-file"><input type="checkbox" data-p="' + p + '"' + (checkedSet[p] ? ' checked' : '') + '><code>' + p + '</code><span class="muted">新增</span></label>';
+    }).join('');
+    if (f_fixed) list.scrollTop = kept;
+    Array.prototype.forEach.call(list.querySelectorAll('input[type="checkbox"]'), function (box) {
+      box.addEventListener('change', function () {
+        if (box.checked) checkedSet[box.dataset.p] = true; else delete checkedSet[box.dataset.p];
+        f_renderList(checkedSet);
+        var n = Object.keys(checkedSet).length;
+        document.getElementById('status').textContent = f_fixed
+          ? '已勾选 ' + n + ' 个，列表保持在原位置（修复后行为）。'
+          : '已勾选 ' + n + ' 个——注意列表已跳回第一个文件（缺陷）。';
+      });
+    });
+  }
+
+  function f_switch(fixed) {
+    f_fixed = fixed;
+    document.getElementById('modeBug').classList.toggle('active', !fixed);
+    document.getElementById('modeFixed').classList.toggle('active', fixed);
+    var note = document.getElementById('note');
+    note.className = fixed ? 'note fixed' : 'note bug';
+    note.textContent = fixed
+      ? '期望：勾选（或取消勾选）任意文件后，候选列表保持勾选前的滚动位置，刚操作的文件仍在可视区内；候选集合真实变化（点「添加」收起面板）时才从头展示。'
+      : '现状：每勾选一个文件，整页重绘把候选列表换成新节点、滚动位置被重置——列表跳回第一个文件，刚勾选的文件不可见，连续勾选无法操作。';
+    f_renderList({});
+  }
+
+  document.getElementById('modeBug').addEventListener('click', function () { f_switch(false); });
+  document.getElementById('modeFixed').addEventListener('click', function () { f_switch(true); });
+  document.getElementById('addBtn').addEventListener('click', function () {
+    document.getElementById('status').textContent = f_fixed ? '演示：添加成功后面板收起（略）。' : '演示：先勾选一个靠后的文件体验跳顶，再切到「期望」对照。';
+  });
+  f_switch(false);
+</script>
+</body>
+</html>

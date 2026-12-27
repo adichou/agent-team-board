@@ -19,6 +19,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -59,7 +60,7 @@ function f_world(t, { npm } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-dev-fulltest-norun-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -123,6 +124,7 @@ async function f_check(agent) {
  * 输入：【Git 世界】1 条已计划条目经完整上报成为待合回；npm test 装配为退出码 1、输出为 pretest /
  * eslint 标题行加 ESLint 错误清单（无 not ok、无 TAP 汇总行，形状不含「测试未执行」字样）；
  * 【命令】loop mergeback → loop check。
+ * 预期：SC-01 pretest失败留痕写明测试未执行（下列各项逐条成立）。
  * 预期 1（基线，BUG-20261217-013 口径）：fulltest 留痕状态为 failed 且 reason 点名退出码 1；
  * 预期 2（本单新行为）：reason 写明「测试未执行」；预期 3：全量测试日志原文保留 ESLint 报错，
  * 且日志里有 ATB 写入的「测试未执行」说明；预期 4：npm test 恰好发起一次且在项目根。
@@ -162,6 +164,7 @@ test('SC-01 pretest失败留痕写明测试未执行', async function testNoTest
  * 输入：【Git 世界】1 条待合回运行；npm test 装配为退出码 1、无 TAP 输出（同 SC-01 形状）；
  * 【命令】loop mergeback → loop fulltest --result pass（被拒）→ loop fulltest --result fail
  * --summary → loop check。
+ * 预期：SC-02 失败轮次notice写明测试未执行且申报校验保持（下列各项逐条成立）。
  * 预期 1（基线）：mergeback 返回的 notice 写「真实失败」而不是「真实通过」；预期 2（本单新行为）：
  * notice 同时写明「测试未执行」；预期 3（基线，BUG-20261218-012 EXPECT-03/04）：--result pass
  * 与真实结果不一致被拒；--result fail 归档成功，归档后 loop 回空闲。

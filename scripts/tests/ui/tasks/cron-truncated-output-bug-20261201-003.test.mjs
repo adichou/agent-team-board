@@ -140,7 +140,8 @@ const f_rerunFailTap = ['TAP version 13', ...f_failureBlock(1, 'SC-B-01 截断�
  * 且不显示 lint 失败提示。
  * 单号 BUG-20261201-003（EXPECT-01）；计数断言依据 BUG-20261211-001（EXPECT-01/EXPECT-04）修订。
  * 当前红灯原因：代码从截断后的 outputText 匹配汇总行（BUG-20261201-008 修复被 REQ-20261203-003
- * 提交 f4de343d 回退），计数落空成 null、界面不显示计数，与修订后的计数断言冲突。 */
+ * 提交 f4de343d 回退），计数落空成 null、界面不显示计数，与修订后的计数断言冲突。
+ * 单号：BUG-20261211-001；BUG-20261201-003；BUG-20261201-008；REQ-20261203-003。 */
 test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async function testTruncatedOutputWithFailures(t) {
   await f_mockClock(t);
   const reruns = [];
@@ -215,7 +216,8 @@ test('SC-TR-01 输出截断且有失败用例时如实报告测试失败', async
  * 截断」（BUG-20261211-001 EXPECT-03：截断只影响保存与展示）；不提 Bug；界面卡片显示真实计数
  * 「40 通过 / 0 失败」与截断说明，不显示 lint 失败提示。
  * 单号 BUG-20261201-003（EXPECT-01）；计数与保存截断断言依据 BUG-20261211-001（EXPECT-01/03）修订。
- * 当前红灯原因：计数从截断后的 outputText 匹配落空成 null、界面不显示计数，与修订后的断言冲突。 */
+ * 当前红灯原因：计数从截断后的 outputText 匹配落空成 null、界面不显示计数，与修订后的断言冲突。
+ * 单号：BUG-20261211-001；BUG-20261201-003。 */
 test('SC-TR-02 输出截断但全部通过时仍说明已截断', async function testTruncatedOutputAllPass(t) {
   await f_mockClock(t);
   const calls = [];
@@ -252,7 +254,8 @@ test('SC-TR-02 输出截断但全部通过时仍说明已截断', async function
  * 预期：运行记失败；摘要说明「lint 失败，测试未运行」并点明「输出过长已截断」；自动提 1 条 Bug，正文
  * 说明截断并随运行摘要如实带出「测试未运行」的确定性归因（lint 报错摘要取自保存范围内的前段输出）；
  * 不启动重跑；界面按既有 lint 失败方式显示提示（REQ-20261209-001 界面设计：反馈与既有 lint 失败一致）。
- * 单号 BUG-20261201-003（EXPECT-01 异常流程）；修订依据 REQ-20261209-001（SPEC-02）。 */
+ * 单号 BUG-20261201-003（EXPECT-01 异常流程）；修订依据 REQ-20261209-001（SPEC-02）。
+ * 单号：REQ-20261209-001；BUG-20261201-003。 */
 test('SC-TR-03 输出截断且看不到用例结果时说明无法判断', async function testTruncatedOutputNoCaseResults(t) {
   await f_mockClock(t);
   const reruns = [];

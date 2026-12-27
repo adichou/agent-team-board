@@ -12,6 +12,7 @@ import path from 'node:path';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
+import { i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
@@ -66,7 +67,9 @@ function f_world(t) {
   }
   fs.copyFileSync(path.join(f_REPOSITORY, 'scripts/state-guard.mjs'), path.join(f_PROJECT, 'scripts/state-guard.mjs'));
   f_copyRelativeImports('scripts/state-guard.mjs');
-  fs.symlinkSync(path.join(f_REPOSITORY, 'node_modules'), path.join(f_WORLD, 'node_modules'), 'dir');
+  // 世界根依赖链接指向依赖实际所在的那份 node_modules（i_dependencyRoot；写死仓库根在工作区布局
+  // 悬空、守卫副本裸说明符解析失败 fail-open，BUG-20261222-007）。
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_WORLD, 'node_modules'), 'dir');
 }
 
 // 私有：找出一篇文本里所有条目编号命中的行，返回「行号：命中编号」清单；无命中返回空数组。

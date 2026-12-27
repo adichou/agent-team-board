@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 import { test } from 'node:test';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import liteHttp from 'litenvi-node/lite-http.mjs';
@@ -24,7 +24,7 @@ import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import liteTimer from 'litenvi-node/lite-timer.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 import { i_waitForServeClose } from '../../lib/serve-clock.mjs';
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）：node 供 atb bin 的虚拟执行，os 供进程门面
 t_installNodeCommands();
@@ -63,8 +63,6 @@ function f_disarmSlowLoad() {
 
 const f_EPOCH = Date.parse('2026-11-25T10:00:30.000Z'); // 与 serve-boot-frozen-clock 装配同纪元
 const f_ROOT = '/mock/project';
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url)); // 仓库真实盘：serve/server 源码走真实读取
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs'))); // lite 框架真实盘
 // 轮转数取值依据（确定性红线推导）：驱动预算 60 拍 × 每拍约 25 次事件循环轮转 ≈ 1500 次；
 // 注入 4000 次轮转确定性超过预算——CLI 在驱动预算内不可能完成加载（红灯不依赖机器负载边际）。
 const f_SLOW_TURNS = 4000;
@@ -105,7 +103,7 @@ async function f_serveWorld(t) {
     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();
     f_disarmSlowLoad(); // 慢加载逐例撤销（lite-fs 已还原，删除真实状态文件），不污染后续用例
   });
-  liteFs.t_mock({ exclude: [f_REPO, f_LIB] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
   liteProcess.t_mock({ cwd: f_ROOT });
   liteTimer.t_mock({ now: f_EPOCH });

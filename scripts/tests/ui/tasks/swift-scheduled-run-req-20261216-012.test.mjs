@@ -61,7 +61,7 @@ const f_lastCronRun = (f) => {
  * 输入：【文件】只声明 litenvi-swift 的清单、项目无 package.json（无 npm 脚本）；【接口】POST
  * /api/cron-tasks 创建任务、POST /api/cron-tasks/<id>/run 触发一轮；【命令】swift build 与
  * swift test --enable-code-coverage 装配为通过。
- * 预期 1：任务创建成功（修复前要求 npm 脚本返回 409 → 断言红灯）；预期 2：一轮运行发起 swift build
+ * 预期：任务创建成功（修复前要求 npm 脚本返回 409 → 断言红灯）；预期 2：一轮运行发起 swift build
  * （静态检查段）与 swift test --enable-code-coverage（覆盖率测试段），均在项目根执行；预期 3：运行
  * 结论按真实退出码落账为通过（既有定时任务口径：通过轮账本 status 'ok'）。
  * 单号：REQ-20261216-012（SPEC-07）。

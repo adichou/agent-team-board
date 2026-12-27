@@ -99,6 +99,7 @@ function f_readReport(itemId) {
  * 输入：【文件】项目根 package.json 声明 tsx 依赖、tests/demo.test.ts 含具名用例；【引用】条目
  * test-cases.md 只登记一个 code-ref-ts 引用；【接口】POST /api/testing/case-coverage；【命令】
  * node:test 形态的覆盖率调用装配为通过输出（TAP + 覆盖率表）。
+ * 预期：TS 引用按栈定向运行并生成报告（下列各项逐条成立）。
  * 预期 1：覆盖率生成成功（coverage.ok 为 true——当前实现忽略 TS 引用并报「没有 code-ref-js /
  * code-ref-swift 引用」→ 断言红灯）；预期 2：node 账本出现一条覆盖率调用，实参显式包含被引 TS
  * 文件且带 --import tsx（定向运行、栈命令形态）；预期 3：coverage-report.md 落盘且「覆盖率」节
@@ -139,6 +140,7 @@ test('SC-01 只有 TS 引用的条目按 TS 栈定向运行', async function tes
  * 输入：【引用】条目同时登记 code-ref-js（scripts/tests/demo.test.mjs）与 code-ref-ts
  * （tests/other.test.ts）；【文件】两个被引文件真实存在；【命令】带与不带 --import tsx 的覆盖率
  * 调用分别装配为各自的通过输出。
+ * 预期：JS 与 TS 逐栈运行且结果合并进同一份报告（下列各项逐条成立）。
  * 预期 1：出现两条覆盖率调用——JS 调用实参含 demo.test.mjs、不含 --import tsx；TS 调用实参含
  * other.test.ts 且带 --import tsx（当前实现只解析 code-ref-js、单次运行 → TS 调用断言红灯）；
  * 预期 2：coverage-report.md 同时包含两个引用文件（多栈结果合并为一份报告，按栈分节）。
@@ -184,6 +186,7 @@ test('SC-02 混合语言引用逐栈运行并合并报告', async function testM
  * 覆盖率」且不生成报告。
  * 输入：【文件】项目根无任何栈清单；【引用】条目登记 code-ref-js 引用（被引文件真实存在）；
  * 【接口】POST /api/testing/case-coverage。
+ * 预期：无法识别栈时明示不支持且不生成报告（下列各项逐条成立）。
  * 预期 1：coverage.unsupported 为 true 且说明含「本栈不支持覆盖率」（当前实现把无清单项目当
  * Node 项目照跑 node --test → 断言红灯）；预期 2：不发起覆盖率命令；预期 3：不写
  * coverage-report.md、不留痕提交。
@@ -217,6 +220,7 @@ test('SC-03 无法识别栈时条目覆盖率明示不支持', async function te
  * 输入：【文件】项目根 package.json 只有名称（无 lint / test:coverage 脚本）与可通过的测试样例；
  * 【接口】POST /api/cron-tasks 创建任务 → POST /api/cron-tasks/{id}/run 手动触发 → 轮询运行账本
  * 落终态；【命令】node:test 形态的覆盖率调用装配为通过输出（TAP + 覆盖率表）。
+ * 预期：定时覆盖率任务可创建、走栈命令且不自动提 Bug（下列各项逐条成立）。
  * 预期 1：任务直接创建成功（当前缺脚本 409 → 断言红灯）；预期 2：运行结论为通过、测试段记已
  * 运行、bugIds 为空（不自动提 Bug）；预期 3：node 账本出现栈命令形态的覆盖率调用（--test 开头
  * 且带 --experimental-test-coverage，而非 npm run test:coverage）。

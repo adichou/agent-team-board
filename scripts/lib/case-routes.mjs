@@ -169,7 +169,7 @@ export async function i_handleCaseApiRoutes(req, res, u, pathname) {
       const dataDir = i_dataDirFrom(root);
       if (!dataDir) throw new Error('项目尚未初始化看板数据目录');
       const { dir: itemDir } = i_resolveItemDir(dataDir, body.item);
-      const changes = await i_runDevChanges({ root, itemDir, itemId: body.item });
+      const changes = await i_runDevChanges({ root, itemDir, itemId: body.item, dataDir });
       let coverage = null;
       try {
         coverage = await i_runCoverage({ root, itemDir, itemId: body.item });

@@ -23,6 +23,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_PASS_TAP = '# tests 8\n# pass 8\n# fail 0\n';
@@ -46,7 +47,7 @@ function f_world(t, { items = 1, npm = null } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-merge-rerun-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -163,7 +164,7 @@ async function f_check(agent) {
  * 场景：SC-01 存在合回失败条目时重跑 loop mergeback，输出须点名未合回条目并给处理入口，不谎称「已逐条处理完」。
  * 输入：【Git 世界】1 条条目完整上报后首轮合回失败（注入 commit 失败留痕）、首轮全量测试启动失败
  * （start-failed）；恢复 npm 后重跑【命令】loop mergeback（重入「待全量测试」相位路径）。
- * 预期 1：重跑输出（文本或 JSON）点名该条目（条目号或运行号可对上）——重试了就在结果里如实呈现，
+ * 预期：重跑输出（文本或 JSON）点名该条目（条目号或运行号可对上）——重试了就在结果里如实呈现，
  * 没重试就明确列出；预期 2：未重试合回成功时输出不含「已逐条处理完」；预期 3：给出处理入口
  * （atb run autocommit 或任务页确认）。现状缺陷：输出「成功 0 条 · 失败 0 条」加「已逐条处理完」，
  * 对挂着的失败条目只字不提。
@@ -191,7 +192,7 @@ test('SC-01 重跑合回须点名未合回条目与处理入口', async function
  * 场景：SC-02 未合回条目在场时，重跑后的相位与 loop check notice 不给出「处理完」的印象。
  * 输入：同 SC-01 的世界（1 条合回失败条目、首轮全量启动失败、恢复 npm）；【命令】重跑 loop
  * mergeback 后 loop check。
- * 预期 1：未重试合回成功时，check 的相位不是 fulltest，或 notice 明确写出未合回（「N 条未合回」）；
+ * 预期：未重试合回成功时，check 的相位不是 fulltest，或 notice 明确写出未合回（「N 条未合回」）；
  * 预期 2：同条件下 check notice 不含「已逐条处理完」（mergeback 返回与 check 共用同一文案函数，
  * 两处都要如实）。重试全部合回成功时照常进入全量相位（此时「已处理完」为真），不受本条约束。
  * 现状缺陷：照常进入 fulltest 相位且 notice 写「待合回条目已逐条处理完…真实通过」。
@@ -221,7 +222,7 @@ test('SC-02 未合回在场时相位与 notice 不给处理完印象', async fun
  * 场景：SC-03 重跑输出报告的未合回条数与 loop check 的 mergeFailed 计数一致。
  * 输入：同 SC-01 的世界；【命令】重跑 loop mergeback 后 loop check 读 counts。
  * 预期 0（基线）：重跑前 check 的 mergeFailed 计数为 1（计数本身正确，作为一致性基准）；
- * 预期 1：未重试合回成功时，重跑输出中出现的「N 条」与 check 的 counts.mergeFailed 一致。
+ * 预期：未重试合回成功时，重跑输出中出现的「N 条」与 check 的 counts.mergeFailed 一致。
  * 现状缺陷：输出只说「成功 0 条 · 失败 0 条」与「已逐条处理完」，与计数 1 对不上。
  * 单号：BUG-20261217-014（EXPECT-03）。
  */
@@ -252,7 +253,7 @@ test('SC-03 重跑输出的未合回条数与 check 计数一致', async functio
  * 场景：SC-04 上一轮全量测试已留痕通过时重跑 loop mergeback（stop 重入分支），同样须点名未合回条目。
  * 输入：【Git 世界】1 条条目完整上报后首轮合回失败（注入 commit 失败留痕），首轮全量测试真实发起并
  * 按通过留痕（npm 装配通过）；【命令】重跑 loop mergeback。
- * 预期 1：重入返回点名该条目（条目号或运行号可对上）；预期 2：未重试合回成功时返回不含
+ * 预期：重入返回点名该条目（条目号或运行号可对上）；预期 2：未重试合回成功时返回不含
  * 「合回已完成」「已逐条处理完」并给出处理入口。现状缺陷：直接返回「合回已完成，本轮全量测试已由
  * ATB 发起并留有真实结果」，对挂着的失败条目只字不提。
  * 单号：BUG-20261217-014（EXPECT-01）。

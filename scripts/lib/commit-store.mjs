@@ -15,6 +15,9 @@ import { i_loadTaskSettings } from './task-settings.mjs';
 import { i_dataDirFrom } from './core-base.mjs';
 import { i_lintConfigTestDirs } from './stack-support/js/lintest-info.mjs';
 import { i_manifestTestTargets } from './stack-support/swift/lintest-info.mjs';
+// REQ-20261221-004 SPEC-05：测试目录第 ③ 来源改读「项目目录」存储的测试代码条目（共享叶子
+// 模块；首读触发旧任务设置迁移，迁移后任务设置旧键不再作为来源）。
+import { i_readProjectDirs } from './project-dirs-store.mjs';
 
    // 失败原因 / 摘要上限（与批次回执口径一致）
  // 回执/check 协议载荷上限
@@ -41,10 +44,12 @@ export function i_isTestPath(relPath, testDirs = []) {
 }
 
 // 内部：包内协作——测试目录统一解析（BUG-20261217-019 单一事实源）：按顺序收集并合并
-// ① 项目配置文件声明（根 ESLint 配置里 atb-eslint-plugin createConfig 工厂的 testDir，经
-//    stack-support/js 静态解析，不执行配置模块；SwiftPM 项目 Package.swift 里各 testTarget
-//    的 path，未写 path 按 Tests/<target名> 缺省，经 stack-support/swift 读取）；
-// ② 任务设置 testing.testDirs（声明目录逐个并入）。
+// ① 项目配置文件声明（根 ESLint 配置里布局工厂的 testDir，经 stack-support/js 静态解析，
+//    不执行配置模块；SwiftPM 项目 Package.swift 里各 testTarget 的 path，未写 path 按
+//    Tests/<target名> 缺省，经 stack-support/swift 读取）；
+// ② 项目目录存储的「测试代码」目录条目（REQ-20261221-004 SPEC-05：设置「项目目录」维护，
+//    首读触发旧任务设置 testing.testDirs 迁移——迁移完成后旧键不再作为来源，此后改动该键
+//    不再生效）。
 // 都解析不到可用目录时回落缺省目录 scripts/tests。报告分类、提交分组、确认复验、worktree
 // 归组、基线留存与条目清理都消费本函数的解析结果，不再各自读声明或写死目录。
 export function i_resolveTestDirs(projectRoot) {
@@ -55,14 +60,18 @@ export function i_resolveTestDirs(projectRoot) {
   };
   for (const dir of i_lintConfigTestDirs(projectRoot)) f_add(dir);
   for (const target of i_manifestTestTargets(projectRoot)) f_add(target.path);
-  let settingsDirs = [];
+  let catalogDirs = [];
   try {
     const dataDir = i_dataDirFrom(projectRoot);
-    if (dataDir) settingsDirs = i_loadTaskSettings(dataDir).testing.testDirs;
+    if (dataDir) {
+      catalogDirs = i_readProjectDirs(dataDir).manual.tests
+        .filter((e) => e && e.type === 'dir' && typeof e.path === 'string')
+        .map((e) => e.path);
+    }
   } catch {
-    settingsDirs = []; // 设置不可读（显式预期失败）：跳过任务设置分区，按已收集到的项目配置声明继续
+    catalogDirs = []; // 项目目录存储不可读（显式预期失败）：跳过该来源，按已收集到的项目配置声明继续
   }
-  for (const dir of settingsDirs) f_add(dir);
+  for (const dir of catalogDirs) f_add(dir);
   return dirs.length ? dirs : [f_DEFAULT_TEST_DIR];
 }
 

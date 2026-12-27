@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261222-009 界面演示 — 加载答案的超长栏即时提示</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --text: #1b2434; --muted: #66748c;
+    --border: #e2e7ef; --primary: #2563eb; --warn: #dc2626;
+    --ok-bg: #ecfdf5; --ok-text: #047857; --info-bg: #eff6ff; --info-text: #1d4ed8;
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .banner { background: var(--info-bg); color: var(--info-text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px; margin-bottom: 20px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tab { border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+    border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
+  .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 18px; margin-bottom: 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; }
+  .card .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .file-edit { width: 100%; min-height: 150px; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+  .samples { margin: 10px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--border); background: var(--panel); color: var(--text);
+    border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: 14px; }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { color: #fff; opacity: 0.92; }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+  .panel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .panel-grid { grid-template-columns: 1fr; } }
+  .hold-q { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; }
+  .hold-q legend { font-weight: 600; padding: 0 4px; }
+  .hold-q textarea, .hold-q input { width: 100%; border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 9px; font: inherit; color: var(--text); margin-top: 6px; }
+  .hold-q textarea { min-height: 64px; resize: vertical; }
+  .field-cap { color: var(--muted); font-size: 12px; }
+  .panel-msg { min-height: 20px; margin: 10px 0 0; font-size: 13px; white-space: pre-line; }
+  .panel-msg.err { color: var(--warn); font-weight: 600; }
+  .panel-msg.ok { color: var(--ok-text); }
+  .toast { position: fixed; right: 18px; bottom: 18px; background: #111827; color: #fff;
+    border-radius: 8px; padding: 9px 14px; font-size: 13px; box-shadow: var(--shadow);
+    opacity: 0; pointer-events: none; transition: opacity 0.25s; max-width: 70vw; }
+  .toast.show { opacity: 1; }
+  pre.prompt { background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px; font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace;
+    white-space: pre-wrap; word-break: break-all; margin: 0; }
+  .limits { color: var(--muted); font-size: 13px; margin-top: 10px; }
+  code { background: var(--bg); border-radius: 4px; padding: 1px 5px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>「加载答案」超长栏即时提示 — 交互演示</h1>
+  <p class="sub">BUG-20261222-009 · 修复后界面形态演示（静态页面，不连接看板）</p>
+
+  <div class="banner">
+    本页演示修复后的两个面板：复制提示词的书写格式写明各栏字数上限与长内容归属；点「加载答案」当下在反馈区指出哪一题哪一栏超长（含实际字数与上限），超长内容仍回填供修改；「保存决策」维持既有校验兜底。左侧编辑问题文件、右侧看面板反应。
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tabHold" type="button">待人工决策面板（hold-answers.md）</button>
+    <button class="tab" id="tabConfirm" type="button">分析确认面板（confirm-answers.md）</button>
+  </div>
+
+  <!-- ================= 待人工决策面板 ================= -->
+  <section id="demoHold">
+    <div class="card">
+      <h2>第一步：编辑问题文件（模拟 Agent 按提示词写出的 hold-answers.md）</h2>
+      <p class="hint">两份样例对应 EXPECT-03（合规文件）与 EXPECT-02（超长栏）两种形态，可自行改写。</p>
+      <div class="samples">
+        <button class="btn small" id="holdSampleOk" type="button">填入合规样例（各栏都在上限内）</button>
+        <button class="btn small" id="holdSampleOver" type="button">填入超长样例（细节写进补充说明 / 答复超 2000 字）</button>
+      </div>
+      <textarea class="file-edit" id="holdFile" spellcheck="false"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>第二步：打开「待人工决策」面板操作</h2>
+      <p class="hint">答复上限 2000 字、补充说明上限 200 字（与保存校验同口径）。</p>
+      <div class="panel-grid">
+        <div>
+          <fieldset class="hold-q">
+            <legend>q1 · 接口采用哪种鉴权？</legend>
+            <div class="field-cap">人工答复（必填才计入已答，≤2000 字）</div>
+            <textarea id="holdAnsQ1"></textarea>
+            <div class="field-cap">补充说明（可选，≤200 字）</div>
+            <input id="holdNoteQ1" placeholder="补充说明（可选）">
+          </fieldset>
+          <fieldset class="hold-q">
+            <legend>q2 · 是否兼容历史数据？</legend>
+            <div class="field-cap">人工答复（必填才计入已答，≤2000 字）</div>
+            <textarea id="holdAnsQ2"></textarea>
+            <div class="field-cap">补充说明（可选，≤200 字）</div>
+            <input id="holdNoteQ2" placeholder="补充说明（可选）">
+          </fieldset>
+          <button class="btn small" id="holdLoad" type="button">加载答案</button>
+          <button class="btn small primary" id="holdSave" type="button">保存决策</button>
+          <div class="panel-msg" id="holdMsg"></div>
+        </div>
+        <div>
+          <h2 style="font-size:14px">复制提示词预览（书写格式行已写明上限与归属）</h2>
+          <p class="hint">点「复制问题」实际写入剪贴板；这里直接展示生成结果，末行即书写格式行。</p>
+          <button class="btn small" id="holdCopy" type="button">生成提示词预览</button>
+          <pre class="prompt" id="holdPrompt">（点上方按钮生成）</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 分析确认面板 ================= -->
+  <section id="demoConfirm" hidden>
+    <div class="card">
+      <h2>第一步：编辑问题文件（模拟 Agent 按提示词写出的 confirm-answers.md）</h2>
+      <p class="hint">Q1 只写补充说明（走「答复优先、补充说明兜底」的兜底路径）、Q2 正常答复，对应 EXPECT-02。</p>
+      <div class="samples">
+        <button class="btn small" id="confirmSampleOk" type="button">填入合规样例</button>
+        <button class="btn small" id="confirmSampleOver" type="button">填入超长样例（兜底内容超 400 字）</button>
+      </div>
+      <textarea class="file-edit" id="confirmFile" spellcheck="false"></textarea>
+    </div>
+
+    <div class="card">
+      <h2>第二步：打开「分析确认」面板操作</h2>
+      <p class="hint">确认面板答复与补充说明上限各 400 字；加载时按回填后的最终值（答复优先、补充说明兜底）判定。</p>
+      <div class="panel-grid">
+        <div>
+          <fieldset class="hold-q">
+            <legend>Q1 · 存储方案选哪种？</legend>
+            <div class="field-cap">人工答复（必答，≤400 字）</div>
+            <textarea id="confirmAnsQ1"></textarea>
+          </fieldset>
+          <fieldset class="hold-q">
+            <legend>Q2 · 是否继续支持旧版导入？</legend>
+            <div class="field-cap">人工答复（必答，≤400 字）</div>
+            <textarea id="confirmAnsQ2"></textarea>
+          </fieldset>
+          <button class="btn small" id="confirmLoad" type="button">加载答案</button>
+          <button class="btn small primary" id="confirmSave" type="button">确认并继续</button>
+          <div class="panel-msg" id="confirmMsg"></div>
+        </div>
+        <div>
+          <h2 style="font-size:14px">复制提示词预览（书写格式行已写明两栏 400 字上限）</h2>
+          <p class="hint">点「复制问题与背景」实际写入剪贴板；这里直接展示生成结果。</p>
+          <button class="btn small" id="confirmCopy" type="button">生成提示词预览</button>
+          <pre class="prompt" id="confirmPrompt">（点上方按钮生成）</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="card">
+    <h2>演示说明（验收对照）</h2>
+    <ul class="limits">
+      <li>EXPECT-01：两份提示词预览的末行（书写格式行）分别写明 2000 / 200 与 400 / 400 字上限，决策面板附「较长内容写在答复行」的归属引导；该行仍以全文末行收尾。</li>
+      <li>EXPECT-02：点「加载答案」后，超长处在反馈区当下列出（题号 + 栏名 + 实际字数 + 上限）；内容仍回填输入框供修改；正常题不被点名。</li>
+      <li>EXPECT-03：合规样例加载后直接「保存决策 / 确认并继续」即成功；超长样例加载后仍会被保存校验拦下（兜底护栏，提示与输入保留行为不变）。</li>
+      <li>字数口径与保存校验一致：去首尾空白后的字符数。</li>
+    </ul>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // 与保存校验同口径：去首尾空白后的字符数
+  function chars(s) { return [...String(s || '').trim()].length; }
+
+  var toastTimer = null;
+  function toast(text) {
+    var el = document.getElementById('toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2600);
+  }
+
+  function setMsg(id, text, kind) {
+    var el = document.getElementById(id);
+    el.textContent = text;
+    el.classList.remove('err', 'ok');
+    if (kind) el.classList.add(kind);
+  }
+
+  // 与生产解析同规则：每题一节「## 问题ID」，其下「答复：」一行，必要时「补充说明：」一行
+  function parseAnswerFile(text) {
+    var parsed = {};
+    var current = null;
+    String(text).split(/\r?\n/).forEach(function (line) {
+      var heading = line.match(/^##\s+(.+?)\s*$/);
+      if (heading) { current = heading[1]; if (!parsed[current]) parsed[current] = {}; return; }
+      if (!current) return;
+      var answer = line.match(/^答复：\s*(.*)$/);
+      if (answer) { parsed[current].answer = answer[1].trim(); return; }
+      var note = line.match(/^补充说明：\s*(.*)$/);
+      if (note) parsed[current].note = note[1].trim();
+    });
+    return parsed;
+  }
+
+  // ---------- 页签 ----------
+  var tabHold = document.getElementById('tabHold');
+  var tabConfirm = document.getElementById('tabConfirm');
+  tabHold.addEventListener('click', function () { switchTab(true); });
+  tabConfirm.addEventListener('click', function () { switchTab(false); });
+  function switchTab(hold) {
+    tabHold.classList.toggle('active', hold);
+    tabConfirm.classList.toggle('active', !hold);
+    document.getElementById('demoHold').hidden = !hold;
+    document.getElementById('demoConfirm').hidden = hold;
+  }
+
+  // ---------- 样例数据（真实形状：整句连写的决策细节，长度超过对应上限） ----------
+  var NOTE_SENT = '该决策影响下游三个仓库的兼容策略，需要先确认发布窗口与回滚口径，再评估旧格式数据的迁移成本。'; // 46 字
+  var ANS_SENT = '建议采用令牌鉴权并保留旧格式的只读兼容层，上线前用真实数据回归导入与导出链路，再灰度切换。'; // 45 字
+
+  var HOLD_OK = [
+    'REQ-样例 待人工决策答复', '', '## q1', '答复：按方案 A 执行',
+    '补充说明：仅迁移主表，附表保持只读。', '', '## q2', '答复：暂不兼容', '补充说明：兼容旧格式',
+  ].join('\n');
+  var HOLD_OVER = [
+    'REQ-样例 待人工决策答复', '', '## q1', '答复：按方案 A 执行',
+    '补充说明：' + NOTE_SENT.repeat(7), '', // 46×7=322 字，超过补充说明 200 字上限
+    '## q2', '答复：' + ANS_SENT.repeat(50), '', // 45×50=2250 字，超过答复 2000 字上限
+  ].join('\n');
+  var CONFIRM_OK = [
+    'REQ-样例 待人工确认答复', '', '## Q1', '答复：方案 A', '', '## Q2', '答复：继续支持导入',
+  ].join('\n');
+  var CONFIRM_OVER = [
+    'REQ-样例 待人工确认答复', '', '## Q1',
+    '补充说明：' + NOTE_SENT.repeat(10), '', // 46×10=460 字，超过确认面板 400 字上限（Q1 无答复，走兜底）
+    '## Q2', '答复：继续支持导入',
+  ].join('\n');
+
+  // ---------- 决策面板 ----------
+  var holdLimits = { answer: 2000, note: 200 };
+  document.getElementById('holdSampleOk').addEventListener('click', function () {
+    document.getElementById('holdFile').value = HOLD_OK;
+  });
+  document.getElementById('holdSampleOver').addEventListener('click', function () {
+    document.getElementById('holdFile').value = HOLD_OVER;
+  });
+  document.getElementById('holdFile').value = HOLD_OVER;
+
+  document.getElementById('holdLoad').addEventListener('click', function () {
+    var answers = parseAnswerFile(document.getElementById('holdFile').value);
+    var overs = [];
+    var filled = 0;
+    ['q1', 'q2'].forEach(function (qid) {
+      var a = answers[qid];
+      if (!a) return;
+      var touched = false;
+      var ansEl = document.getElementById('holdAns' + qid.toUpperCase());
+      var noteEl = document.getElementById('holdNote' + qid.toUpperCase());
+      if (a.answer) { ansEl.value = a.answer; touched = true; if (chars(a.answer) > holdLimits.answer) overs.push(qid + ' 答复 ' + chars(a.answer) + ' 字，超过上限 ' + holdLimits.answer + ' 字'); }
+      if (a.note) { noteEl.value = a.note; touched = true; if (chars(a.note) > holdLimits.note) overs.push(qid + ' 补充说明 ' + chars(a.note) + ' 字，超过上限 ' + holdLimits.note + ' 字'); }
+      if (touched) filled += 1;
+    });
+    if (filled) toast('已从问题文件加载 ' + filled + ' 项答复，保存决策后生效');
+    if (overs.length) setMsg('holdMsg', '以下各栏超过保存上限，已在输入框回填供修改：\n' + overs.join('；'), 'err');
+    else if (filled) setMsg('holdMsg', '');
+    else setMsg('holdMsg', '问题文件里没有与当前问题对应的答复', 'err');
+  });
+
+  document.getElementById('holdSave').addEventListener('click', function () {
+    var overs = [];
+    ['q1', 'q2'].forEach(function (qid) {
+      var ans = chars(document.getElementById('holdAns' + qid.toUpperCase()).value);
+      var note = chars(document.getElementById('holdNote' + qid.toUpperCase()).value);
+      if (ans > holdLimits.answer) overs.push(qid + ' 答复过长（≤' + holdLimits.answer + ' 字）');
+      if (note > holdLimits.note) overs.push(qid + ' 补充说明过长（≤' + holdLimits.note + ' 字）');
+    });
+    if (overs.length) setMsg('holdMsg', '保存失败：' + overs.join('；') + '（输入已保留，可重试——本单修复后，超长处在加载时即已提示）', 'err');
+    else setMsg('holdMsg', '决策已齐备，可复工（回到已计划队列）', 'ok');
+  });
+
+  document.getElementById('holdCopy').addEventListener('click', function () {
+    var text = [
+      '人工决策 · REQ-样例', '背景：等待产品决策', '',
+      '## q1 接口采用哪种鉴权？', '答复：', '', '## q2 是否兼容历史数据？', '答复：', '',
+      '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板；整份覆盖，只写当前这批问题）：',
+      '问题文件（绝对路径）：<条目目录>/hold-answers.md',
+      '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行（≤2000 字），必要时加「补充说明：」一行（≤200 字）；较长的决策内容写在「答复」行，不要写进补充说明。',
+    ].join('\n');
+    document.getElementById('holdPrompt').textContent = text;
+    toast('提示词预览已生成（实际功能写入剪贴板）');
+  });
+
+  // ---------- 分析确认面板 ----------
+  var confirmLimit = 400;
+  document.getElementById('confirmSampleOk').addEventListener('click', function () {
+    document.getElementById('confirmFile').value = CONFIRM_OK;
+  });
+  document.getElementById('confirmSampleOver').addEventListener('click', function () {
+    document.getElementById('confirmFile').value = CONFIRM_OVER;
+  });
+  document.getElementById('confirmFile').value = CONFIRM_OVER;
+
+  document.getElementById('confirmLoad').addEventListener('click', function () {
+    var answers = parseAnswerFile(document.getElementById('confirmFile').value);
+    var overs = [];
+    var filled = 0;
+    ['Q1', 'Q2'].forEach(function (qid) {
+      var a = answers[qid];
+      if (!a) return;
+      var el = document.getElementById('confirmAns' + qid);
+      var value = a.answer ? a.answer : (a.note || ''); // 答复优先、补充说明兜底（生产同口径）
+      if (!value) return;
+      el.value = value;
+      filled += 1;
+      if (chars(value) > confirmLimit) overs.push(qid + ' ' + chars(value) + ' 字，超过上限 ' + confirmLimit + ' 字（按回填后的最终值判定）');
+    });
+    if (filled) toast('已从问题文件加载 ' + filled + ' 项答复，保存草稿或确认并继续后生效');
+    if (overs.length) setMsg('confirmMsg', '以下各题超过保存上限，已在输入框回填供修改：\n' + overs.join('；'), 'err');
+    else if (filled) setMsg('confirmMsg', '');
+    else setMsg('confirmMsg', '问题文件里没有与当前问题对应的答复', 'err');
+  });
+
+  document.getElementById('confirmSave').addEventListener('click', function () {
+    var overs = [];
+    ['Q1', 'Q2'].forEach(function (qid) {
+      if (chars(document.getElementById('confirmAns' + qid).value) > confirmLimit) overs.push(qid + ' 答复过长（≤' + confirmLimit + ' 字）');
+    });
+    if (overs.length) setMsg('confirmMsg', '保存失败：' + overs.join('；') + '（输入已保留，可重试——本单修复后，超长处在加载时即已提示）', 'err');
+    else setMsg('confirmMsg', '草稿已保存：必答已齐，可「确认并继续」', 'ok');
+  });
+
+  document.getElementById('confirmCopy').addEventListener('click', function () {
+    var text = [
+      '待人工确认分析 · REQ-样例', '背景：等待方案确认', '',
+      '## Q1 存储方案选哪种？', '答复：', '', '## Q2 是否继续支持旧版导入？', '答复：', '',
+      '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板）：',
+      '问题文件（绝对路径）：<条目目录>/confirm-answers.md',
+      '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行（≤400 字），必要时加「补充说明：」一行（≤400 字）。',
+    ].join('\n');
+    document.getElementById('confirmPrompt').textContent = text;
+    toast('提示词预览已生成（实际功能写入剪贴板）');
+  });
+})();
+</script>
+</body>
+</html>

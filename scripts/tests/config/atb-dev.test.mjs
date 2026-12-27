@@ -63,3 +63,30 @@ test('SC-12 开发技能要求新增界面用例做稳定性复核', function te
     assert.match(v2, /复核结果[\s\S]{0,30}写进测试报告/, '分发技能应写明复核结果写进测试报告');
   } finally { fs.t_unmock(); }
 });
+
+/** 场景：开发技能写明工作区依赖库调试对齐指引，读取实际交付的技能入口与 Node 技术栈文件。
+ * 输入：【文件】真实开发技能内容（仓库 skills/atb-dev/SKILL.md 与 skills/atb-dev/tech/node.md）。
+ * 预期：入口路由到 Node 技术栈文件；技术栈文件写明——在条目工作区内安装或重装依赖
+ * （npm install / npm ci）后，执行 atb deps sync <条目ID>，把「依赖库调试」里开启的库的
+ * 本地链接对齐进工作区。
+ * 单号：BUG-20261222-016。 */
+test('开发技能要求工作区装完依赖后对齐依赖库调试', function testDevSkillRequiresWorktreeDepSyncAfterInstall() {
+  // 输入：读取仓库的真实交付技能原文。技能进入安装包由单包交付用例验证。
+  fs.t_mock({ exclude: [REAL_ROOT] });
+  try {
+    const skill = fs.readFileSync(new URL('../../../skills/atb-dev/SKILL.md', import.meta.url), 'utf8');
+    const node = fs.readFileSync(new URL('../../../skills/atb-dev/tech/node.md', import.meta.url), 'utf8');
+
+    // 预期 1：入口按模式路由到 Node 技术栈文件（与 SC-11 同一落位口径）。
+    assert.match(skill, /tech\/node\.md|tech\/swift\.md/, '入口应路由到技术栈文件');
+
+    // 预期 2（红灯断言）：技术栈文件写明 atb deps sync 工作区对齐命令。
+    assert.match(node, /atb deps sync/, 'Node 技术栈文件应写明 atb deps sync 工作区对齐命令');
+
+    // 预期 3（红灯断言）：写明触发时机——条目工作区内安装或重装依赖之后（与命令同处一行可查）。
+    assert.match(node, /工作区[^\n]*atb deps sync|atb deps sync[^\n]*工作区/, '应写明「在条目工作区内安装或重装依赖后执行 atb deps sync」的触发时机');
+
+    // 预期 4（红灯断言）：写明对齐对象是依赖库调试开启的库的本地链接。
+    assert.match(node, /依赖库调试|调试链接|本地链接/, '应写明对齐对象是依赖库调试的本地链接');
+  } finally { fs.t_unmock(); }
+});

@@ -15,6 +15,7 @@ import path from 'node:path';
 import child from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
+import { i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
@@ -77,7 +78,9 @@ function f_world(t) {
   // 守卫副本来源可追踪：从仓库的 hooksDir 声明入口原样复制，插件根即世界里的项目根。
   fs.copyFileSync(path.join(f_REPOSITORY, 'scripts/state-guard.mjs'), path.join(f_PROJECT, 'scripts/state-guard.mjs'));
   f_copyRelativeImports('scripts/state-guard.mjs');
-  fs.symlinkSync(path.join(f_REPOSITORY, 'node_modules'), path.join(f_WORLD, 'node_modules'), 'dir');
+  // 世界根依赖链接指向依赖实际所在的那份 node_modules（主仓布局即仓库根；工作区布局命中存放根
+  // 链接指向的主仓那份，i_dependencyRoot——写死仓库根在工作区布局悬空，BUG-20261222-007）。
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_WORLD, 'node_modules'), 'dir');
   fs.writeFileSync(path.join(f_PROJECT, f_SOURCE), f_ORIGINAL);
   fs.writeFileSync(path.join(f_PROJECT, f_SAMPLE_TEST), "import assert from 'node:assert/strict';\nassert.equal(1, 1);\n");
   fs.mkdirSync(f_WORKTREE, { recursive: true });

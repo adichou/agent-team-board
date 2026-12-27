@@ -10,7 +10,11 @@ import { i_openReqBoard } from '../../lib/lite-board.mjs';
 import { i_boardData, i_item } from '../../lib/lite-board.mjs';
 
 /** 场景：旧搜索迟到不覆盖新搜索——面板始终展示当前关键词的命中，列表不随搜索收窄。
- * 单号 REQ-20261025-001（来源 form-search-migration.mjs#newerSearchWinsAgainstLateResponse）。
+ * 输入：【数据】旧词与新词两条需求，旧词搜索响应被闸门延迟；【界面】先搜旧词、响应挂起中再搜
+ * 新词，最后放行迟到响应。
+ * 预期：改词后面板保持打开并回显新词、只展示新词命中；列表保持全量两行；旧响应到达后面板仍只
+ * 展示新词命中；竞态搜索始终只读（零保存请求）。
+ * 单号：REQ-20261025-001（来源 form-search-migration.mjs#newerSearchWinsAgainstLateResponse）；
  * REQ-20261207-002（命中移入结果面板，列表保持全量）。 */
 test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async function test_SC_REQ_SEARCH_01_新搜索胜过迟到旧响应(t) {
   // 输入：旧词甲与新词乙两条需求；旧词搜索的响应被闸门延迟
@@ -44,7 +48,10 @@ test('SC-REQ-SEARCH-01 新搜索胜过迟到旧响应', async function test_SC_R
 });
 
 /** 场景：清空搜索使在途响应失效——面板关闭且迟到旧响应不得让其重开或展示旧结果。
- * 单号 REQ-20261025-001（来源 form-search-migration.mjs#clearSearchInvalidatesPendingResult）。
+ * 输入：【数据】两条需求，搜索响应被闸门延迟；【界面】搜索后点「清空搜索」，再放行迟到响应。
+ * 预期：清空立即关面板、列表保持全量两行；迟到旧响应到达后面板保持关闭、不展示旧结果，输入框
+ * 与列表维持清空后状态。
+ * 单号：REQ-20261025-001（来源 form-search-migration.mjs#clearSearchInvalidatesPendingResult）；
  * REQ-20261207-002（清空即关面板；列表保持全量不再有恢复语义）。 */
 test('SC-REQ-SEARCH-02 清空搜索使在途响应失效', async function test_SC_REQ_SEARCH_02_清空搜索使在途响应失效(t) {
   // 输入：两条需求；搜索「需求 1」的响应被闸门延迟
@@ -75,7 +82,11 @@ test('SC-REQ-SEARCH-02 清空搜索使在途响应失效', async function test_S
   } finally { gate.resolve(); }
 });
 
-/** 场景：编辑读取迟到不能覆盖重开后的新草稿。单号 REQ-20261025-001（来源 items-read-completion.mjs#lateEditReadCannotFillReopenedPanel）。 */
+/** 场景：编辑读取迟到不能覆盖重开后的新草稿。
+ * 输入：【接口】首次编辑 README 读取响应被闸门延迟；【界面】打开编辑（挂起中）关闭后重开并
+ * 输入新草稿，再放行迟到读取。
+ * 预期：新草稿保持、不被旧读取回填；不产生保存请求（读取竞态不能隐式保存草稿）。
+ * 单号：REQ-20261025-001（来源 items-read-completion.mjs#lateEditReadCannotFillReopenedPanel）。 */
 test('SC-REQ-SEARCH-03 旧编辑读取不回填新草稿', async function test_SC_REQ_SEARCH_03_旧编辑读取不回填新草稿(t) {
   // 输入：一条待接受需求；首次编辑 README.md 读取的响应被闸门延迟
   const a = i_item(1), f = await i_openReqBoard(t, i_boardData({ items: [a] })), gate = Promise.withResolvers();
@@ -99,7 +110,11 @@ test('SC-REQ-SEARCH-03 旧编辑读取不回填新草稿', async function test_S
   } finally { gate.resolve(); }
 });
 
-/** 场景：旧详情迟到不能替换后打开的条目。单号 REQ-20261025-001（来源 items-read-completion.mjs#staleDrawerCannotReplaceAnotherItem）。 */
+/** 场景：旧详情迟到不能替换后打开的条目。
+ * 输入：【数据】两条需求，需求 1 详情响应被闸门延迟；【界面】打开需求 1 详情（挂起中）关闭后
+ * 打开需求 2，再放行迟到响应。
+ * 预期：详情标题保持需求 2；旧响应到达后详情标题和单号仍保持需求 2。
+ * 单号：REQ-20261025-001（来源 items-read-completion.mjs#staleDrawerCannotReplaceAnotherItem）。 */
 test('SC-REQ-SEARCH-04 旧详情不替换新条目', async function test_SC_REQ_SEARCH_04_旧详情不替换新条目(t) {
   // 输入：两条需求；需求 1 详情响应被闸门延迟
   const a = i_item(1), b = i_item(2), f = await i_openReqBoard(t, i_boardData({ items: [a, b] })), gate = Promise.withResolvers();

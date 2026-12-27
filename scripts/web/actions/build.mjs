@@ -2,8 +2,9 @@
 // REQ-20261215-004 发布模块整体流程改造：版本计划按版本号创建（不再填名称、不再手选条目），
 // 版本计划内为四个页签（基本信息 / 清单对比 / 发布 / 需求和 Bug）；点「发布」直接执行十三步
 // 动作清单（from-build 创建运行 + start 启动，不再有预检与二次确认）；稳定性 / 变更记录 /
-// 清单对比数据由服务端装配，前端只读展示。分支浏览与同步（分支列表 / 提交记录 / 拓扑图 /
-// 同步与推送）沿用既有口径不变。
+// 清单对比数据由服务端装配，前端只读展示。
+// REQ-20261220-008：分支浏览与同步（分支列表 / 提交记录 / 拓扑图 / 同步与推送）随页签退役，
+// 模块页签只剩「版本计划」；旧快照里的 branches 页签值按未知值口径回落版本计划。
 // REQ-20261216-017 清单对比新增「复制分析提示词」动作：请求服务端按版本计划生成提示词，
 // 经剪贴板域直写入口写入（与确认面板等既有复制同通道，无 execCommand 降级——降级会绕开
 // 可注入的失败语义），成功 / 失败反馈由视图层固定显示在按钮右侧。
@@ -12,7 +13,6 @@ import { i_clipboardActions } from './clipboard.mjs';
 const f_BUILD_RULES = {
   RELEASE_POLL_MS: 3000, // 发布执行轮询间隔（运行记录逐笔落盘，3 秒一轮够看进度）
   MAIN_TEST_TICK_MS: 1000, // 全量测试进行中的秒级进度刷新
-  OTP_POLL_MS: 2000, // npm 网页验证等待轮询间隔
   STEP_KEYS: ['info', 'diff', 'release', 'items'],
 };
 
@@ -30,15 +30,10 @@ function f_createBuildState() { return {
   step: 'info',
   // 新建版本面板：{ version, busy, error }——只填版本号（SPEC-01），候选清单机制已删除
   createPanel: null,
+  // BUG-20261220-014：清单增删成功后的滚动保持标记。true 表示待记录（刷新首次重绘时从旧
+  // 左栏取 scrollTop），数字表示已记录待回填，null 表示无待恢复；由 view 层 render 消费。
+  keepDiffScroll: null,
   deleteConfirm: null, deleteBusy: false,
-  // 分支浏览状态（沿用既有口径）
-  branches: null, branchesPhase: 'idle', branchesError: null,
-  logBranch: null, branchLog: null, logPhase: 'idle', logError: null,
-  logPage: 1, logPageSize: 50, logRetryTarget: null,
-  logQuery: '', logQueryInput: '', logSearchMode: 'filter',
-  logSelected: null,
-  syncBusy: false, pushBusy: false, pushConfirm: null,
-  remoteSynced: false, lastSync: null,
   // 发布页签数据（以 verId 归属隔离）：{ verId, seq, phase, error, runs, config }
   rel: null,
   // 变更记录 / 清单对比缓存（以 verId 归属）：{ verId, phase, error, section | groups,
@@ -61,13 +56,10 @@ function f_createBuildActions(components) {
   const {
     RELEASE_POLL_MS = f_BUILD_RULES.RELEASE_POLL_MS,
     MAIN_TEST_TICK_MS = f_BUILD_RULES.MAIN_TEST_TICK_MS,
-    OTP_POLL_MS = f_BUILD_RULES.OTP_POLL_MS,
     STEP_KEYS = f_BUILD_RULES.STEP_KEYS,
-    TABS = [['versions'], ['branches']],
+    TABS = [['versions']],
     LEGACY_STEP_KEY = { link: 'info', plan: 'info', merge: 'release', docs: 'release', docmerge: 'release', beta: 'release' },
-    readPushRemote,
     render: renderView,
-    short = (hash) => String(hash || '').slice(0, 8),
     state,
     toast,
     notifyState = () => {},
@@ -88,10 +80,12 @@ function f_createBuildActions(components) {
     toast('已发布，版本计划仅可查看；如需调整请新建版本', true);
     return true;
   };
-  // 已发布而 npm 上传失败 / 待核对的运行：查询与两步验证入口不受只读锁限制（续跑 publish 步）。
+  // 已发布而 npm 尚未收口的运行：查询与命令复制入口不受只读锁限制（等待人工上传的运行与
+  // 历史 npm 待核对 / 两步验证失败运行，BUG-20261221-003 起只剩查询一条出口）。
   const npmResumable = (v) => {
     const rel = relOf(v);
-    const run = (rel?.runs || []).find((r) => r.status === 'failed' && (r.npmPending || (r.steps || []).some((s) => s.key === 'publish' && (s.otpRequired || /npm/.test(String(s.error || ''))))));
+    const run = (rel?.runs || []).find((r) => ['manual-upload'].includes(r.status)
+      || (r.status === 'failed' && (r.npmPending || (r.steps || []).some((s) => s.key === 'publish' && (s.otpRequired || s.authRequired || /npm/.test(String(s.error || '')))))));
     return !!run;
   };
 
@@ -128,7 +122,6 @@ function f_createBuildActions(components) {
     state.step = 'info';
     stopReleasePoll();
     stopMainTestTick();
-    stopOtpPoll();
   }
 
   async function enter(project) {
@@ -139,17 +132,10 @@ function f_createBuildActions(components) {
         selVerId: null, versExpanded: false, step: 'info',
         createPanel: null, rel: null, changelog: null, diff: null,
         deleteConfirm: null, deleteBusy: false,
-        branches: null, branchesPhase: 'idle', branchesError: null,
-        logBranch: null, branchLog: null, logPhase: 'idle', logError: null,
-        logPage: 1, logPageSize: 50, logRetryTarget: null,
-        logQuery: '', logQueryInput: '', logSelected: null,
-        syncBusy: false, pushBusy: false, pushConfirm: null,
-        remoteSynced: false, lastSync: null,
         rendered: false, pendingRestore: state.pendingRestore,
       });
       stopReleasePoll();
       stopMainTestTick();
-      stopOtpPoll();
       render(); // 拉取前先呈现加载态
     }
     if (!state.data || changed) {
@@ -205,12 +191,11 @@ function f_createBuildActions(components) {
     render();
     stopReleasePoll(); // 离开发布步停止执行轮询（返回由 reconcileLifecycle 自愈重启）
     stopMainTestTick();
-    stopOtpPoll();
     if (state.step === 'release') ensureReleasePoll();
   }
 
   function snapshot() {
-    return { tab: state.tab, selVerId: state.selVerId, logBranch: state.logBranch, step: STEP_KEYS.includes(state.step) ? state.step : 'info' };
+    return { tab: state.tab, selVerId: state.selVerId, step: STEP_KEYS.includes(state.step) ? state.step : 'info' };
   }
   function restoreView(snap) {
     state.pendingRestore = snap && typeof snap === 'object' ? snap : null;
@@ -225,15 +210,11 @@ function f_createBuildActions(components) {
     state.changelog = null;
     state.diff = null;
     state.step = STEP_KEYS.includes(snap.step) ? snap.step : (snap.step && LEGACY_STEP_KEY[snap.step]) || 'info';
-    state.logBranch = typeof snap.logBranch === 'string' ? snap.logBranch : null;
     state.pendingRestore = null;
     notifyState?.();
-    if (state.tab === 'branches' && !state.branches) loadBranches();
-    if (state.logBranch) selectBranch(state.logBranch);
   }
   function setTab(t) {
     state.tab = TABS.some(([k]) => k === t) ? t : 'versions';
-    if (state.tab === 'branches' && !state.branches && state.data?.isRepo) loadBranches();
     render();
     notifyState?.();
   }
@@ -328,9 +309,7 @@ function f_createBuildActions(components) {
   }
   function closeConfirmation(kind) {
     if (kind === 'delete' && state.deleteBusy) return;
-    if (kind === 'push' && state.pushBusy) return;
     if (kind === 'delete') state.deleteConfirm = null;
-    if (kind === 'push') state.pushConfirm = null;
     render();
   }
 
@@ -390,7 +369,7 @@ function f_createBuildActions(components) {
     const v = selVersion();
     if (!v) return;
     if (!force && state.diff && state.diff.verId === v.id && state.diff.phase !== 'error') return;
-    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, extra: [], manual: [], stack: null, panel: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set(), promptBusy: false, promptFeedback: null };
+    const cache = { verId: v.id, phase: 'loading', error: null, groups: null, extra: [], manual: [], stack: null, panel: null, fileOpen: null, fileText: null, filePhase: 'idle', fileError: null, collapsed: {}, expanded: new Set(), promptBusy: false, promptFeedback: null, protectedOnly: false };
     state.diff = cache;
     render();
     try {
@@ -460,6 +439,14 @@ function f_createBuildActions(components) {
     d.collapsed[key] = !d.collapsed[key];
     render();
   }
+  // 「只看受保护」筛选开关（REQ-20261221-011 SPEC-04）：页签内临时界面状态，不持久化——
+  // 开启后各组列表只剩受保护行，再点恢复全部；随对比数据重载重置（protectedOnly 回 false）。
+  function toggleDiffProtectedOnly() {
+    const d = state.diff;
+    if (!d) return;
+    d.protectedOnly = !d.protectedOnly;
+    render();
+  }
   // 右栏语义差异的折叠段就地展开（diff-view 渲染出的 data-dv-unfold 按钮）；不重置其余折叠段。
   function expandDiffSegment(segId) {
     const d = state.diff;
@@ -505,159 +492,40 @@ function f_createBuildActions(components) {
     render();
   }
 
-  /* ---------- 清单对比手动补充（REQ-20261216-018 SPEC-05 ～ SPEC-07） ---------- */
+  /* ---------- 清单对比手动补充（REQ-20261216-018 SPEC-07 移出；REQ-20261220-009 SPEC-02
+     起页签添加入口撤除；REQ-20261221-004 起手动条目源改「项目目录」catalog 存储，移出走
+     /api/project-dirs/remove，与设置面板 × 同通道——删除后页签与设置读同一份存储（SPEC-08
+     三处一致），并广播 catalog 变更事件让设置面板下次进入时重读） ---------- */
 
-  // 「添加文件」面板状态挂在 diff 缓存上（切版本随缓存整体失效）：{ category, checked, manual,
-  //   error, busy, dir, dirBusy, dirPreview, dirStatus }。
-  // REQ-20261218-017：dir / dirBusy / dirPreview / dirStatus 为「按目录批量添加」的目录输入值、
-  // 预览请求进行中标记、待确认预览（{ directory, paths, total }）与最近一次反馈（空结果 /
-  // 路径无效 / 读取失败；改动目录输入即清除预览与反馈）。
-  const f_DIFF_CATEGORIES = ['config', 'api', 'docs'];
-  // 打开面板：页签右上「添加文件」不预选（落 config），分组旁「＋」预选该组（SPEC-05）。
-  function openDiffAddPanel(category = '') {
-    const d = state.diff;
-    if (!d) return;
-    d.panel = { category: f_DIFF_CATEGORIES.includes(category) ? category : 'config', checked: {}, manual: '', error: null, busy: false, dir: '', dirBusy: false, dirPreview: null, dirStatus: null };
-    render();
-  }
-  function closeDiffAddPanel() {
-    const d = state.diff;
-    if (!d) return;
-    d.panel = null;
-    render();
-  }
-  // 勾选 / 取消勾选未归类文件候选。
-  function toggleDiffAddFile(path, checked) {
-    const p = state.diff?.panel;
-    if (!p) return;
-    if (checked) p.checked[String(path)] = true;
-    else delete p.checked[String(path)];
-    render();
-  }
-  // 切换目标分类（单选钮）。不整帧重绘，避免打断点选节奏。
-  function updateDiffAddCategory(category) {
-    const p = state.diff?.panel;
-    if (!p || !f_DIFF_CATEGORIES.includes(category)) return;
-    p.category = category;
-  }
-  // 手填路径输入（逗号 / 换行分隔多个）。只存值不重绘，保持输入焦点。
-  function updateDiffAddManual(text) {
-    const p = state.diff?.panel;
-    if (!p) return;
-    p.manual = String(text ?? '');
-  }
-  // 目录路径输入（REQ-20261218-017 SPEC-02）。只存值不重绘（保持输入焦点）；改动目录输入
-  // 即清除待确认预览与反馈——旧预览不再对应新输入，确认必须重新预览。
-  function updateDiffAddDir(text) {
-    const p = state.diff?.panel;
-    if (!p) return;
-    p.dir = String(text ?? '');
-    p.dirPreview = null;
-    p.dirStatus = null;
-  }
-  // 「预览目录」（REQ-20261218-017 SPEC-02 / SPEC-03）：请求服务端按当前版本对比过滤该目录
-  // （含子目录）的变更文件。加载中禁用确认；空输入直接提示不发请求；无匹配 / 路径无效 /
-  // 读取失败都以状态行反馈并保留输入（改完再点预览即重试），预览本身不写入清单。
-  async function previewDiffAddDir() {
-    const d = state.diff;
-    const p = d?.panel;
-    if (!p || p.dirBusy) return;
-    const directory = String(p.dir || '').trim();
-    p.dirPreview = null;
-    if (!directory) {
-      p.dirStatus = { ok: false, text: '请先填写要预览的目录路径（仓库根相对目录，如 docs/guide）' };
-      render();
-      return;
-    }
-    p.dirBusy = true;
-    p.dirStatus = null;
-    render();
-    try {
-      const r = await post('/release-diff/preview-dir', { id: d.verId, directory });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `预览失败（${r.status}）`);
-      if (state.diff !== d || d.panel !== p) return; // 迟到响应丢弃（版本切换 / 面板重开后不再动当前状态）
-      const paths = Array.isArray(data.paths) ? data.paths : [];
-      p.dirPreview = paths.length ? { directory: String(data.directory || directory), paths, total: Number(data.total ?? paths.length) } : null;
-      p.dirStatus = paths.length ? null : { ok: true, text: '没有符合条件的变更文件，请选择其他目录。' };
-    } catch (e) {
-      if (state.diff !== d || d.panel !== p) return;
-      p.dirStatus = { ok: false, text: e.message };
-    }
-    p.dirBusy = false;
-    render();
-  }
-  // 「确认添加」（REQ-20261218-017 SPEC-02）：把预览清单按所选分类批量登记——与逐文件添加
-  // 共用 declare 接口、去重与跨版本保存规则；成功后关面板并强制刷新清单对比。
-  async function confirmDiffAddDir() {
-    const d = state.diff;
-    const p = d?.panel;
-    const paths = (p?.dirPreview?.paths || []).map((row) => row.path).filter(Boolean);
-    if (!p || p.busy || p.dirBusy || !paths.length) return;
-    p.busy = true;
-    p.error = null;
-    render();
-    try {
-      const r = await post('/release-diff/declare', { paths, category: p.category });
-      if (!r.ok) throw new Error(await errOf(r, '添加失败'));
-      d.panel = null;
-      toast('✓ 已添加到清单对比，添加的文件在之后的版本里也会带上');
-      await ensureReleaseDiff(true);
-    } catch (e) {
-      if (state.diff !== d) return;
-      p.busy = false;
-      p.error = e.message;
-    }
-    render();
-  }
-  // 提交添加：勾选 + 手填合并成路径清单；成功后关面板并强制刷新清单对比（补充按项目
-  // 落盘、跨版本沿用，当前与之后的版本立即生效——SPEC-06）。
-  async function submitDiffAdd() {
-    const d = state.diff;
-    const p = d?.panel;
-    if (!p || p.busy) return;
-    const manualPaths = p.manual.split(/[\n,，]/).map((s) => s.trim()).filter(Boolean);
-    const paths = [...Object.keys(p.checked), ...manualPaths];
-    if (!paths.length) {
-      p.error = '请先勾选文件或手填至少一个路径';
-      render();
-      return;
-    }
-    p.busy = true;
-    p.error = null;
-    render();
-    try {
-      const r = await post('/release-diff/declare', { paths, category: p.category });
-      if (!r.ok) throw new Error(await errOf(r, '添加失败'));
-      d.panel = null;
-      toast('✓ 已添加到清单对比，添加的文件在之后的版本里也会带上');
-      await ensureReleaseDiff(true);
-    } catch (e) {
-      if (state.diff !== d) return;
-      p.busy = false;
-      p.error = e.message;
-    }
-    render();
-  }
-  // 行上「移出」：从补充清单删除，回到默认规则归类（通常不再列出）；列表随后强制刷新。
+  // 行上「移出」：删除 catalog 手动条目（该文件回到默认规则归类，通常不再列出）；列表随后
+  // 强制刷新。
   async function removeDiffDeclare(path) {
     const d = state.diff;
     if (!d) return;
     try {
-      const r = await post('/release-diff/undeclare', { paths: [String(path || '')] });
+      const project = state.project ? `?project=${encodeURIComponent(state.project)}` : '';
+      const manual = (d.manual || []).find((x) => x.path === String(path || ''));
+      const r = await fetch(`/api/project-dirs/remove${project}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: String(path || ''), ...(manual ? { category: manual.category, type: manual.type } : {}) }),
+      });
       if (!r.ok) throw new Error(await errOf(r, '移出失败'));
-      toast('✓ 已移出补充清单，该文件回到默认规则归类');
+      toast('✓ 已移出，该文件回到默认规则归类');
+      window.dispatchEvent?.(new CustomEvent('atb:project-dirs-changed'));
     } catch (e) {
       toast(`✕ 移出失败：${e.message}`, true);
       return;
     }
+    // BUG-20261220-014：同 submitDiffAdd，移出成功后保持左栏滚动位置。
+    state.keepDiffScroll = true;
     await ensureReleaseDiff(true);
   }
 
   /* ---------- 发布页签（十三步动作清单） ---------- */
 
   function defaultRel(verId) {
-    return { verId, seq: 0, phase: 'idle', error: null, runs: null, config: null, publishError: null, mainTestPending: null, otpCode: null, otpHint: null };
+    return { verId, seq: 0, phase: 'idle', error: null, runs: null, config: null, publishError: null, mainTestPending: null };
   }
   // 当前版本对应的发布页签数据（版本不匹配视为未加载——切换版本 / 项目后整体替换）
   function relOf(v) {
@@ -837,40 +705,16 @@ function f_createBuildActions(components) {
       releasePoll();
     }, MAIN_TEST_TICK_MS);
   }
-  /* ---------- npm 结果查询与两步验证 ---------- */
-  function stopOtpPoll() {
-    if (state.otpPollTimer) {
-      clearInterval(state.otpPollTimer);
-      state.otpPollTimer = null;
-    }
-  }
-  function ensureOtpPoll() {
-    if (state.tab !== 'versions' || state.step !== 'release') { stopOtpPoll(); return; }
-    const rel = state.rel;
-    if (!(rel?.runs || []).some((r) => r.status === 'running' && r.otp)) return;
-    if (state.otpPollTimer) return;
-    state.otpPollTimer = setInterval(async () => {
-      const active = (state.rel?.runs || []).find((r) => r.status === 'running' && r.otp);
-      if (!active) { stopOtpPoll(); return; }
-      try {
-        const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active.id)}?project=${encodeURIComponent(state.project || '')}`);
-        const data = await r.json();
-        if (!r.ok) return;
-        const run = data.run;
-        if (state.rel) {
-          state.rel.runs = [run, ...(state.rel.runs || []).filter((x) => x.id !== run.id)];
-          if (!['running'].includes(run.status)) { stopOtpPoll(); await ensureReleaseData(true); }
-          render();
-        }
-      } catch (error) { console.debug('build：npm 网页验证轮询单轮失败，下轮再试', error); }
-    }, OTP_POLL_MS);
-  }
-  function otpTargetRun(rel) {
-    return (rel?.runs || []).find((r) => r.status === 'failed' && (r.npmPending || (r.steps || []).some((s) => s.key === 'publish' && s.otpRequired))) || null;
+  /* ---------- npm 查询收口与上传命令复制 ---------- */
+  // 查询目标兜底（按钮带 runId 时不走这里）：等待人工上传的运行与带 npmPending / otpRequired /
+  // authRequired 标记的历史失败运行（BUG-20261221-003 起查询是唯一 npm 出口）。
+  function queryTargetRun(rel) {
+    return (rel?.runs || []).find((r) => ['manual-upload'].includes(r.status)
+      || (r.status === 'failed' && (r.npmPending || (r.steps || []).some((s) => s.key === 'publish' && (s.otpRequired || s.authRequired))))) || null;
   }
   async function doNpmQuery(runIdArg) {
     const rel = state.rel;
-    const run = otpTargetRun(rel);
+    const run = queryTargetRun(rel);
     const runId = runIdArg || run?.id;
     if (!rel || !runId) return;
     try {
@@ -881,258 +725,53 @@ function f_createBuildActions(components) {
       const updated = data.run;
       rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
       if (['succeeded', 'failed'].includes(updated.status)) await ensureReleaseData(true);
-      toast(updated.status === 'succeeded' ? '✓ 已确认：仓库已有该版本，发布完成' : `查询完成：${updated.error?.message || '仍有待核对事项'}`);
+      // 反馈口径（BUG-20261221-003）：命中 → 已确认完成；未命中 / 查询失败 → 服务端落盘的如实
+      // 提示原句（「仓库里还没有这个版本」「查询失败：…」，词条均有英文同步，可再次查询）。
+      toast(updated.status === 'succeeded' ? '✓ 已确认：仓库已有该版本，发布完成' : (updated.error?.message || '仍有待核对事项'));
     } catch (e) {
       toast(`✕ ${e.message}`, true);
     }
     render();
   }
-  // 补传（BUG-20261218-019）：查询确认版本缺失后，用原运行产物按原包名 / 版本 / 仓库补一次上传，
-  // 成功后写回原发布运行；失败与结果待核对的反馈与查询同通道。
-  async function doNpmUpload(runId) {
-    const rel = state.rel;
-    if (!rel || !runId) return;
+  // 复制上传命令（BUG-20261221-003）：把第⑬步展示的上传命令原样写入剪贴板——门面直写，失败
+  // 抛错只给失败反馈、不显示成功提示（与「复制分析提示词」同通道、无降级）。
+  async function copyUploadCommand(button) {
+    const code = button?.closest?.('.rel-step')?.querySelector?.('[data-rel-upload-cmd]');
+    const text = String(code?.textContent || '').trim();
+    if (!text) return;
     try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/upload?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `补传失败（${r.status}）`);
-      if (state.rel !== rel) return;
-      const updated = data.run;
-      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
-      if (['succeeded', 'failed'].includes(updated.status)) await ensureReleaseData(true);
-      toast(updated.status === 'succeeded' ? '✓ 补传完成：npm 结果已写回原发布运行' : `补传未完成：${updated.error?.message || '仍有待核对事项'}`);
+      await i_clipboardActions.writeText(text);
+      toast('已复制');
     } catch (e) {
-      toast(`✕ ${e.message}`, true);
+      toast(`✕ 复制失败：${e.message}`, true);
     }
+  }
+  // 补做完成（BUG-20261221-005）：对发布成功但自动完成有跳过的运行重走条目完成这一步——
+  // 只写条目状态与运行记录（autoDoneRedo），不重新执行任何发布动作。在途期间置 busyRedo
+  // 让按钮禁用（防重复点击造成并发补做；补做本身幂等，禁用只为反馈清晰），结束后刷新发布
+  // 数据并按响应里的补做结果提示完成 / 仍跳过计数。
+  async function doCompleteSkipped(runId) {
+    const rel = state.rel;
+    if (!rel || !runId || rel.busyRedo) return;
+    rel.busyRedo = true;
     render();
-  }
-  async function doNpmOtpSubmit(codeArg) {
-    const rel = state.rel;
-    const run = otpTargetRun(rel);
-    if (!rel || !run) return;
-    const code = String(codeArg ?? rel.otpCode ?? '').trim();
-    if (!code) { rel.otpHint = '请输入验证码'; render(); return; }
-    rel.otpHint = null;
     try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(run.id)}/verify-otp?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ otp: code }) });
+      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(runId)}/complete-skipped?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `验证失败（${r.status}）`);
-      if (state.rel !== rel) return;
-      const updated = data.run;
-      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
-      if (['succeeded', 'failed'].includes(updated.status)) await ensureReleaseData(true);
-    } catch (e) {
-      toast(`✕ ${e.message}`, true);
-    }
-    render();
-  }
-  async function doNpmWebAuth() {
-    const rel = state.rel;
-    const run = otpTargetRun(rel);
-    if (!rel || !run) return;
-    try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(run.id)}/web-auth?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `发起网页验证失败（${r.status}）`);
-      if (state.rel !== rel) return;
-      const updated = data.run;
-      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
-      ensureOtpPoll();
-      render();
-    } catch (e) {
-      toast(`✕ ${e.message}`, true);
-    }
-  }
-  async function doNpmWebAuthCancel() {
-    const rel = state.rel;
-    const active = (rel?.runs || []).find((r) => r.status === 'running' && r.otp);
-    if (!rel || !active) return;
-    try {
-      const r = await fetch(`/api/build-publish/run/${encodeURIComponent(active.id)}/cancel?project=${encodeURIComponent(state.project || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `取消失败（${r.status}）`);
-      if (state.rel !== rel) return;
-      const updated = data.run;
-      rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
-      stopOtpPoll();
+      if (!r.ok) throw new Error(data.error || `补做失败（${r.status}）`);
+      if (state.rel === rel) {
+        const updated = data.run;
+        rel.runs = [updated, ...(rel.runs || []).filter((x) => x.id !== updated.id)];
+      }
+      const redo = data.run?.autoDoneRedo;
+      const doneCount = (Array.isArray(redo?.completed) ? redo.completed : []).length;
+      const skipCount = (Array.isArray(redo?.skipped) ? redo.skipped : []).length;
       await ensureReleaseData(true);
+      toast(`补做完成：完成 ${doneCount} 个，仍跳过 ${skipCount} 个`);
     } catch (e) {
       toast(`✕ ${e.message}`, true);
-    }
-    render();
-  }
-
-  /* ---------- 分支浏览（沿用既有口径） ---------- */
-
-  async function loadBranches() {
-    state.branchesPhase = 'loading';
-    state.branchesError = null;
-    render();
-    try {
-      const r = await api('/branches');
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      state.branches = data;
-      state.branchesPhase = 'idle';
-    } catch (e) {
-      state.branchesPhase = 'error';
-      state.branchesError = e.message;
-    }
-    render();
-  }
-
-  async function loadLog(page = 1) {
-    const branch = state.logBranch;
-    if (!branch) return;
-    const prev = { page: state.logPage, data: state.branchLog, branch: state.branchLog?.branch };
-    state.logPage = Math.max(1, Math.floor(page) || 1);
-    state.logPhase = 'loading';
-    state.logError = null;
-    render();
-    try {
-      const size = state.logPageSize;
-      const q = state.logQuery ? `&q=${encodeURIComponent(state.logQuery)}&mode=${state.logSearchMode}` : '';
-      const r = await api(`/branch-log?branch=${encodeURIComponent(branch)}&limit=${size}&offset=${(state.logPage - 1) * size}${q}`);
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `读取失败（${r.status}）`);
-      state.branchLog = data;
-      state.logPhase = 'idle';
-      state.logRetryTarget = null;
-    } catch (e) {
-      state.logError = e.message;
-      if (prev.data && prev.branch === branch) {
-        state.logPage = prev.page;
-        state.logPhase = 'idle';
-        state.logRetryTarget = Math.max(1, Math.floor(page) || 1);
-      } else {
-        state.branchLog = null;
-        state.logPhase = 'error';
-      }
-    }
-    render();
-  }
-
-  function selectBranch(branch, page = 1) {
-    if (branch !== state.logBranch) {
-      state.logQuery = '';
-      state.logQueryInput = '';
-      state.logSelected = null;
-    }
-    state.logBranch = branch;
-    return loadLog(page);
-  }
-
-  function setLogSearchMode(mode) {
-    const m = mode === 'filter' ? 'filter' : 'highlight';
-    if (m === state.logSearchMode) return;
-    state.logSearchMode = m;
-    if (state.logQuery) return loadLog(1);
-    render();
-  }
-
-  function submitLogSearch() {
-    if (state.logPhase === 'loading') return;
-    state.logQuery = String(state.logQueryInput || '').trim();
-    return loadLog(1);
-  }
-
-  function clearLogSearch() {
-    if (state.logPhase === 'loading') return;
-    state.logQuery = '';
-    state.logQueryInput = '';
-    return loadLog(1);
-  }
-
-  function gotoLogPage(page) {
-    if (!state.logBranch) return;
-    const total = Number(state.branchLog?.total ?? 0);
-    const pages = Math.max(1, Math.ceil(total / state.logPageSize));
-    const p = Math.max(1, Math.min(pages, Math.floor(page) || 1));
-    if (p === state.logPage && state.logPhase === 'idle' && !state.logError) return;
-    loadLog(p);
-  }
-
-  function retryLogPage() {
-    const target = state.logRetryTarget;
-    state.logRetryTarget = null;
-    loadLog(target ?? state.logPage);
-  }
-
-  function setLogPageSize(size) {
-    const n = [20, 50, 100].includes(Number(size)) ? Number(size) : 50;
-    if (n === state.logPageSize && !state.logError) return;
-    state.logPageSize = n;
-    if (state.logBranch) loadLog(1);
-  }
-
-  function selectLogRow(hash, { toggle = false } = {}) {
-    if (toggle && state.logSelected === hash) { state.logSelected = null; render(); return false; }
-    if (state.logSelected === hash) return false;
-    state.logSelected = hash;
-    render();
-    return true;
-  }
-
-  function branchHasUpstream(branch) {
-    const local = (state.branches?.local || []).find((b) => (b.name || b) === branch);
-    return !!local?.upstream;
-  }
-
-  function openPushConfirm(branch) {
-    if (state.pushBusy) return;
-    state.pushConfirm = { branch };
-    render();
-  }
-
-  async function doSync() {
-    if (state.syncBusy) return;
-    state.syncBusy = true;
-    render();
-    try {
-      const r = await post('/sync', {});
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `同步失败（${r.status}）`);
-      const pushed = data.pushed || [];
-      const failed = data.failed || [];
-      state.remoteSynced = true;
-      state.lastSync = { pushed, failed, skipped: data.skipped || [], remote: data.remote || 'origin' };
-      const mainNote = state.lastSync.skipped.includes('main') ? '；main 已跳过，请通过发布流程推送' : '';
-      if (failed.length) {
-        toast(`✕ 同步完成但部分推送失败：${failed.map((f) => f.branch).join('、')}（${failed[0].error || '未知原因'}）${mainNote}`, true);
-      } else if (pushed.length) {
-        toast(`✓ 已同步远端：fetch 完成，已推送 ${pushed.map((p) => p.branch).join('、')} → ${state.lastSync.remote}${mainNote}`);
-      } else if (mainNote) {
-        toast('✓ 已同步远端：fetch 完成，没有可推送的开发分支；main 必须通过发布流程推送');
-      } else {
-        toast('✓ 已同步远端：fetch 完成，无可推送的开发分支');
-      }
-      await loadBranches();
-      if (state.logBranch) await selectBranch(state.logBranch);
-    } catch (e) {
-      toast(`✕ 同步远端失败：${e.message}`);
     } finally {
-      state.syncBusy = false;
-      render();
-    }
-  }
-
-  async function doPush() {
-    const p = state.pushConfirm;
-    if (!p || state.pushBusy) return;
-    state.pushConfirm = null;
-    state.pushBusy = true;
-    render();
-    try {
-      const remote = readPushRemote() || 'origin';
-      const r = await post('/push', { remote, branch: p.branch });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || `推送失败（${r.status}）`);
-      toast(`✓ 已推送 ${p.branch} → ${data.remoteBranch || remote}${data.setUpstream ? '（已建立上游跟踪）' : ''}`);
-      await loadBranches();
-    } catch (e) {
-      toast(`✕ 推送失败：${e.message}`);
-    } finally {
-      state.pushBusy = false;
+      rel.busyRedo = false;
       render();
     }
   }
@@ -1171,21 +810,15 @@ function f_createBuildActions(components) {
     openDeleteConfirm, doDelete, closeConfirmation,
     // 变更记录 / 清单对比
     ensureChangelog, ensureReleaseDiff, selectDiffFile, retryDiffFile, toggleDiffGroup, expandDiffSegment,
+    toggleDiffProtectedOnly,
     onLangChange, // REQ-20261218-015：语言切换即时跟随（视图随 atb:lang-change 调用）
-    openDiffAddPanel, closeDiffAddPanel, toggleDiffAddFile, updateDiffAddCategory,
-    updateDiffAddManual, updateDiffAddDir, previewDiffAddDir, confirmDiffAddDir,
-    submitDiffAdd, removeDiffDeclare,
+    removeDiffDeclare,
     copyDiffPrompt, diffHasChanges,
     // 发布
     defaultRel, relOf, ensureReleaseData, refreshReleasePane,
     stopReleasePoll, ensureReleasePoll, releasePoll, doPublishStart, doPublishRetry, doPublishCancel,
     stopMainTestTick, ensureMainTestTick,
-    stopOtpPoll, ensureOtpPoll, otpTargetRun,
-    doNpmQuery, doNpmUpload, doNpmOtpSubmit, doNpmWebAuth, doNpmWebAuthCancel,
-    // 分支浏览
-    loadBranches, loadLog, selectBranch, setLogSearchMode, submitLogSearch, clearLogSearch,
-    gotoLogPage, retryLogPage, setLogPageSize, selectLogRow, branchHasUpstream,
-    openPushConfirm, doSync, doPush,
+    doNpmQuery, copyUploadCommand, doCompleteSkipped,
   };
 }
 

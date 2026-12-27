@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>待人工确认 · Swift 合回核验</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f4f6fa; color: #202839; font: 15px/1.6 system-ui, sans-serif }
+  main { max-width: 960px; margin: auto; padding: clamp(16px, 5vw, 56px) }
+  header { margin-bottom: 22px }
+  h1 { font-size: 24px; margin: 0 0 8px }
+  h2 { font-size: 17px; margin: 0 0 12px }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px }
+  button, select { font: inherit; padding: 5px 10px; border: 1px solid #b6c5d8; border-radius: 6px; background: white; color: #172f53; cursor: pointer }
+  section { background: white; border: 1px solid #d9e2ef; padding: 20px; border-radius: 10px; margin: 0 0 14px }
+  section p { margin: 0 0 10px }
+  .problem { background: #fffaed; border-inline-start: 4px solid #b77a10; padding: 12px 16px; margin-bottom: 12px }
+  ul { margin: 4px 0 8px; padding-left: 24px }
+  code, pre { overflow-wrap: anywhere; white-space: pre-wrap; font-size: 13px }
+  details { color: #335075 }
+  summary { cursor: pointer }
+  [hidden] { display: none }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>待人工确认</h1>
+    <div class="controls">
+      <label>展示版本 <select id="version"><option value="fixed">预期修复</option><option value="old">缺陷现象</option></select></label>
+      <label>核验状态 <select id="state"><option value="mixed">编译失败和零匹配</option><option value="zero">仅零匹配</option><option value="empty">空状态</option><option value="loading">加载中</option><option value="failed">读取失败</option></select></label>
+    </div>
+  </header>
+  <section aria-labelledby="previewTitle">
+    <h2 id="previewTitle">条目预览</h2>
+    <p id="preview" role="status"></p>
+    <button type="button" id="open" aria-expanded="false" aria-controls="detail">查看详情</button>
+    <button type="button" id="retry" hidden>重试读取</button>
+  </section>
+  <section id="detail" hidden aria-labelledby="detailTitle">
+    <h2 id="detailTitle">合回前验证</h2>
+    <div id="reason" class="problem"></div>
+    <details><summary>完整原始输出</summary><pre id="original"></pre></details>
+  </section>
+</main>
+<script>
+  const node = (id) => document.getElementById(id);
+  const names = [
+    'LiteFileManagerTests.LiteFileManagerTests/testInjectWaitCancelsPendingCopy',
+    'LiteFileManagerTests.LiteFileManagerTests/testNativeFileManagerSignaturesPreserveExistingMoveDestination',
+    'LiteFileManagerTests.LiteFileManagerTests/testReplaceItemAtPublishesStagedFile',
+    'LiteUITests.LiteFolderPickerTests/testLaunchFolderSelectionPathsRestoresOriginalPicker'
+  ];
+  let opened = false;
+  let retryTimer;
+
+  function render() {
+    const state = node('state').value;
+    const loaded = state === 'zero' || state === 'mixed';
+    const mixed = state === 'mixed';
+    const old = node('version').value === 'old';
+    const errors = mixed ? '编译失败（1 项） · ' : '';
+    const legacy = '编译失败 · ' + names[0].slice(0, 36) + '…';
+    const messages = { empty: '当前没有待人工确认的核验记录。', loading: '正在读取核验记录…', failed: '读取失败。请重试。' };
+    node('preview').textContent = loaded ? (old ? legacy : `${errors}筛选零匹配（${names.length} 条）`) : messages[state];
+    node('retry').hidden = state !== 'failed';
+    node('open').hidden = !loaded;
+    node('open').textContent = opened ? '收起详情' : '查看详情';
+    node('open').setAttribute('aria-expanded', String(opened && loaded));
+    node('detail').hidden = !loaded || !opened;
+    node('reason').replaceChildren();
+    if (!loaded) return;
+    const title = document.createElement('strong');
+    title.textContent = old ? legacy : '筛选零匹配（' + names.length + ' 条）';
+    node('reason').append(title);
+    if (!old) {
+      const list = document.createElement('ul');
+      for (const name of names) {
+        const row = document.createElement('li');
+        const code = document.createElement('code');
+        code.textContent = name;
+        row.append(code);
+        list.append(row);
+      }
+      node('reason').append(list);
+      if (mixed) {
+        const build = document.createElement('p');
+        build.textContent = '编译失败（1 项）：索引或构建阶段未通过。';
+        node('reason').append(build);
+      }
+    }
+    const trace = names.map((name) => `--filter ${name}\nBuilding for debugging...\n筛选结果：zero-match`);
+    if (mixed) trace.unshift('error: compilation terminated');
+    node('original').textContent = trace.join('\n\n');
+  }
+
+  node('version').addEventListener('change', render);
+  node('state').addEventListener('change', () => {
+    clearTimeout(retryTimer);
+    opened = false;
+    render();
+  });
+  node('open').addEventListener('click', () => { opened = !opened; render(); });
+  node('retry').addEventListener('click', () => {
+    node('state').value = 'loading';
+    render();
+    retryTimer = setTimeout(() => { node('state').value = 'mixed'; render(); }, 350);
+  });
+  render();
+</script>
+</body>
+</html>

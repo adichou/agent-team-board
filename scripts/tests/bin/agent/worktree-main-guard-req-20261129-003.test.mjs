@@ -14,9 +14,9 @@ import { t_install as t_installNode } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots, i_dependencyRoot } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 私有：真盘临时世界（文件门面 mock 之前创建，父目录先取真实路径，避免 macOS 临时目录的 /var 软链）；
 // 项目根既是看板目录也是插件根。
 const f_WORLD = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'atb-worktree-main-guard-'));
@@ -69,7 +69,7 @@ async function f_guard(toolName, toolInput, cwd = f_PROJECT) {
 function f_world(t) {
   child.t_mock();
   fs.t_unmock();
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT, f_WORLD] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots([f_WORLD]) });
   t_installNode();
   t_installGit();
   t_installOs();
@@ -82,7 +82,9 @@ function f_world(t) {
   // 守卫副本来源可追踪：从仓库的 hooksDir 声明入口原样复制，插件根即世界里的项目根。
   fs.copyFileSync(path.join(f_REPOSITORY, 'scripts/state-guard.mjs'), path.join(f_PROJECT, 'scripts/state-guard.mjs'));
   f_copyRelativeImports('scripts/state-guard.mjs');
-  fs.symlinkSync(path.join(f_REPOSITORY, 'node_modules'), path.join(f_WORLD, 'node_modules'), 'dir');
+  // 世界根依赖链接指向依赖实际所在的那份 node_modules（i_dependencyRoot；写死仓库根在工作区布局
+  // 悬空、守卫副本裸说明符解析失败 fail-open，BUG-20261222-007）。
+  fs.symlinkSync(i_dependencyRoot(), path.join(f_WORLD, 'node_modules'), 'dir');
   fs.writeFileSync(path.join(f_PROJECT, f_SOURCE), f_ORIGINAL);
   fs.writeFileSync(path.join(f_PROJECT, '.gitignore'), 'agent-team-board/runtime/\nnode_modules/\n');
   for (const id of [f_ID, f_ID_SECOND, f_ID_NO_WORKTREE]) {
@@ -131,8 +133,12 @@ async function f_claimWithWorktree(agent, id) {
  */
 test('SC-01 有带独立工作区的在途条目时，往主仓写源码被拦下并给出工作区路径', async function testMainRepoWriteDeniedWhenWorktreeItemInFlight(t) {
   const { agent } = f_world(t);
-  // 输入：真实 CLI 认领
-  const worktreePath = await f_claimWithWorktree(agent, f_ID);
+  // 输入：真实 CLI 认领。装配有效性断言（BUG-20261222-007）：自建夹具的依赖链接与排除清单失效
+  // 时，经模拟 Agent 的首个交互以断言失败呈现，不静默抛装配错误。
+  let worktreePath;
+  await assert.doesNotReject(async () => {
+    worktreePath = await f_claimWithWorktree(agent, f_ID);
+  }, '装配有效性：模拟安装与认领应能解析依赖（自建夹具的依赖链接与排除清单）');
   const target = path.join(f_PROJECT, f_SOURCE);
   const verdict = await f_guard('Write', { file_path: target, content: '// stray draft\n' });
   // 预期：拦截，提示带条目编号与工作区绝对路径，文件不变

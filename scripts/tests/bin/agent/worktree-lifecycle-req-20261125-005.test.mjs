@@ -5,7 +5,7 @@
 // litenvi 专属门槛混进来。工作区路径一律取自产品接口（atb show --json 的 worktree 字段），不写死目录约定。
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
-import { fileURLToPath } from 'node:url';
+
 import fs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
 import path from 'node:path';
@@ -15,11 +15,12 @@ import { t_install as t_installGit } from 'litenvi-node/lite-cmd-git.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
 import { i_createHumanTerminal, i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 // 私有：内存卷里的项目根（真盘临时目录只借一个路径，数据全部落卷，结束时清理）。
 const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-worktree-life-')));
-const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
+// 工作区存放根的 node_modules 链接（工作区布局的依赖解析路径）同样走真实盘：atb 安装检查沿源码
+// 目录逐级向上核对依赖，须能透过链接读到看板目录那份 node_modules（主仓布局无此路径，不受影响）。
 const f_BOARD = `${f_ROOT}/agent-team-board`;
 const f_ID_A = 'REQ-20261008-001';
 const f_ID_B = 'REQ-20261008-002';
@@ -110,7 +111,7 @@ async function f_worktreeOf(agent, id) {
 // files 为进入基线提交的文件（相对项目根）；git 为 false 时不建仓库（非 git 项目）；
 // autoPlan 打开「完善完成后自动转入计划」。
 function f_world(t, { items = [f_item(f_ID_A)], files = {}, git: withGit = true, autoPlan = false } = {}) {
-  fs.t_mock({ exclude: [f_REPOSITORY, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -429,12 +430,13 @@ test('SC-07 批量收口同口径，运行记录留痕', async function testBatc
 });
 
 /**
- * 场景：SC-08 根目录发布文档的差异带回看板目录，保持未提交。
+ * 场景：SC-08 根目录文档改动默认随收口进 dev（BUG-20261221-008 修订：不再带回看板目录保持未提交）。
  * 输入：【文件】基线里仓库根有 README.md；【命令】认领后在工作区改根 README.md 并写实现，再上报。
- * 预期：dev 上有提交包含实现；没有任何提交包含根 README.md；看板目录的 README.md 是工作区里的版本且是未提交改动。
- * 单号：REQ-20261125-005。
+ * 预期：dev 上有提交包含实现；dev 上有触及根 README.md 的文档提交且内容是工作区版本；看板目录无
+ * README.md 未提交差异；工作区删除。
+ * 单号：REQ-20261125-005 / BUG-20261221-008。
  */
-test('SC-08 根目录发布文档的差异带回看板目录，保持未提交', async function testRootReleaseDocsReturnUncommitted(t) {
+test('SC-08 根目录文档改动默认随收口进 dev', async function testRootReleaseDocsReturnUncommitted(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
   const changed = '# 根目录说明\n\n工作区里改过的版本。\n';
   // 输入：认领后在工作区改根文档并写实现
@@ -444,13 +446,15 @@ test('SC-08 根目录发布文档的差异带回看板目录，保持未提交',
   f_write(worktree.path, 'src/fix.js', f_FIX_JS);
   fs.writeFileSync(path.join(worktree.path, 'README.md'), changed);
   const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
-  // 预期：实现进提交，根文档不进任何提交，差异带回看板目录
+  // 预期：实现进提交，根文档随文档组进 dev，看板目录无未提交差异
   assert.equal(report.code, 0, `上报应成功：${report.err || report.out}`);
   const commits = f_commitsOf(git, f_ID_A);
   assert.ok(commits.some((commit) => commit.paths.includes('src/fix.js')), 'dev 上应有提交包含实现文件');
-  assert.equal(commits.some((commit) => commit.paths.includes('README.md')), false, '根目录发布文档不得进入任何提交');
-  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changed, '根文档的差异应带回看板目录');
-  assert.match(git.i_run(['status', '--porcelain']).stdout, /M README\.md/m, '看板目录的根文档应保持未提交');
+  const docCommit = commits.find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('README.md'));
+  assert.ok(docCommit, `dev 上应有触及根 README.md 的文档提交：${JSON.stringify(commits.map((c) => [c.subject.slice(0, 40), c.paths]))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changed, 'dev 合回后看板目录的 README.md 应是工作区版本');
+  assert.doesNotMatch(git.i_run(['status', '--porcelain']).stdout, /README\.md/m, '看板目录不应有 README.md 的未提交差异');
+  assert.equal(fs.existsSync(worktree.path), false, '收口成功后工作区应删除');
 });
 
 /**
@@ -1880,14 +1884,16 @@ test('BUG-20261203-006 整理后仍有未提交业务文件时停止合回', asy
 });
 
 /**
- * 场景：整理提交后工作区遗留的未提交改动仅为按归还规则带回看板目录的两类路径（BUG-20261203-006
- * 人工决策 q1 的排除口径）：仓库根第一层发布文档与别的条目目录里的文件，它们本就不在分组提交计划里。
- * 输入：经 CLI 上报；工作区里写实现、改根 README.md，并改另一个条目目录里的 design.md。
- * 预期：合回不停下——上报成功、dev 快进且实现进提交、两类路径不进任何提交、差异带回看板目录
- *       并保持未提交、工作区目录删除且记录清空。
- * 单号：BUG-20261203-006（REQ-20261125-005 SC-08 为回归约束，本条目合回后复验按本单登记用例执行）。
+ * 场景：整理提交后工作区遗留的未提交改动仅为按归还规则带回看板目录的路径（BUG-20261203-006
+ * 人工决策 q1 的排除口径；BUG-20261222-015 修订：根文档一律随本单 doc 组进 dev、不再有「暂不进
+ * dev」归还形态，归还只剩别的条目目录里的文件）：本单改动的根 README.md 随文档组提交进 dev，
+ * 别的条目目录里的文件原样带回看板目录。
+ * 输入：经 CLI 上报；工作区里写实现、改根 README.md（不写任何标记），并改另一个条目目录里的 design.md。
+ * 预期：合回不停下——上报成功、dev 快进且实现与根 README.md 都进提交、退回文件不进任何提交并
+ *       带回看板目录保持未提交、主仓无 README.md 未提交差异、工作区目录删除且记录清空。
+ * 单号：BUG-20261203-006 / BUG-20261222-015（REQ-20261125-005 SC-08 为回归约束，本条目合回后复验按本单登记用例执行）。
  */
-test('BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合回', async function testGateSparesReleaseDocsAndReturnedFiles(t) {
+test('BUG-20261203-006 整理后根文档随组提交与退回文件不拦截合回', async function testGateSparesReleaseDocsAndReturnedFiles(t) {
   const { agent, git } = f_world(t, {
     items: [f_item(f_ID_A), f_item(f_ID_B)],
     files: { 'README.md': '# 根目录说明\n\n基线版本。\n' },
@@ -1895,7 +1901,7 @@ test('BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合
   const changedDoc = '# 根目录说明\n\n工作区里改过的版本。\n';
   const returnedRel = `${f_itemRel(f_ID_B)}/design.md`;
   const changedReturned = '# 设计 — REQ-20261008-002\n\n在工作区里补了一笔别的条目的文档。\n';
-  // 输入：认领后在工作区写实现，同时改动根发布文档与退回文件两类路径
+  // 输入：认领后在工作区写实现，同时改动根 README.md（不写标记）与退回文件两类路径
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
   assert.equal(typeof worktree?.path, 'string', f_WORKTREE_HINT);
@@ -1904,19 +1910,20 @@ test('BUG-20261203-006 整理后遗留根发布文档与退回文件不拦截合
   fs.writeFileSync(path.join(worktree.path, 'README.md'), changedDoc);
   fs.writeFileSync(path.join(worktree.path, returnedRel), changedReturned);
   const report = await agent.run(['report', f_ID_A, '--summary', '完成', '--by', 'w1']);
-  // 预期：闸门不把按归还规则带回看板目录的两类路径当遗留，合回照常完成。
+  // 预期：闸门不把按归还规则带回看板目录的退回文件当遗留，合回照常完成（根 README.md 已随文档组提交）。
   // 注意口径：合回失败不改变上报退出码（上报成功、合回失败走挂起确认），所以「没有停下」
   // 以 dev 快进与工作区清理为判据，不以退出码为判据。
   assert.equal(report.code, 0, `上报本身应成功：${report.out}${report.err}`);
   assert.notEqual(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, 'dev 应快进（遗留仅为归还路径时不得停下合回）');
   const commits = f_commitsOf(git, f_ID_A);
   assert.ok(commits.some((commit) => commit.paths.includes('src/fix.js')), '实现应进 dev 的提交');
-  assert.equal(commits.some((commit) => commit.paths.includes('README.md')), false, '根目录发布文档不得进入任何提交');
+  const docCommit = commits.find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('README.md'));
+  assert.ok(docCommit, `根目录 README.md 应随文档组提交进 dev：${JSON.stringify(commits.map((c) => [c.subject.slice(0, 40), c.paths]))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根 README.md 应以本单改动内容进 dev 检出');
   assert.equal(commits.some((commit) => commit.paths.includes(returnedRel)), false, '别的条目的文档不得卷入本单提交');
-  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
   assert.equal(fs.readFileSync(path.join(f_ROOT, returnedRel), 'utf8'), changedReturned, '退回文件差异应带回看板目录');
-  const boardStatus = git.i_run(['status', '--porcelain']).stdout;
-  assert.match(boardStatus, /M README\.md/m, '看板目录的根文档应保持未提交');
+  const boardStatus = git.i_run(['status', '--porcelain', '-uall']).stdout;
+  assert.doesNotMatch(boardStatus, /README\.md/m, '主仓不应有根 README.md 的未提交差异');
   assert.match(boardStatus, new RegExp(`M ${returnedRel.replace(/\//g, '\\/')}`, 'm'), '看板目录的退回文件应保持未提交');
   assert.equal(fs.existsSync(worktree.path), false, '合回后工作区目录应删除');
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回完成后不应再有工作区记录');
@@ -1945,7 +1952,9 @@ async function f_prepareUnregisteredResidue(t, unique) {
 }
 
 /**
- * 已入库的残留应能随重试清理。
+ * 场景：工作区记录注销后残留只剩已入库内容时，同一条目重试清理应删目录并闭环。
+ * 输入：【数据】已注销工作区的残留（仅已入库文件）；【接口】对原条目再次发起清理重试。
+ * 预期：回执工作区状态 merged；残留目录删除、工作区记录清除；清理不新增提交。
  * 单号：BUG-20261203-004。
  */
 test('注销工作区后只剩已入库残留可重试', async function testRetriesUnregisteredWorktreeResidue(t) {
@@ -1959,7 +1968,9 @@ test('注销工作区后只剩已入库残留可重试', async function testRetr
 });
 
 /**
- * 未交付的文件应保留，并在反馈中指出路径。
+ * 场景：注销工作区的残留含未交付的独有文件时，清理保持待处理并指出文件路径。
+ * 输入：【数据】残留含独有文件 notes.txt；【接口】发起清理重试。
+ * 预期：回执状态 cleanup-pending；独有内容原样保留；提示定位 notes.txt。
  * 单号：BUG-20261203-004。
  */
 test('注销工作区后有独有文件应标出路径并保留', async function testPreservesUniqueUnregisteredWorktreeFile(t) {
@@ -1971,9 +1982,10 @@ test('注销工作区后有独有文件应标出路径并保留', async function
 });
 
 /**
- * Git 忽略项与失效的 .git 指针文件不属未入库内容：残留同时含已入库文件、Git 忽略项
- * （node_modules/ 在基线 .gitignore 里）和已注销工作区遗留的 .git 指针文件时，重试应
- * 把三类都当作可清内容，删除整个残留目录并结束清理。
+ * 场景：注销工作区的残留同时含已入库文件、Git 忽略项与失效 .git 指针时，三类都视为可清内容。
+ * 输入：【数据】残留含已入库文件、node_modules 忽略项与失效 .git 指针文件；【接口】发起
+ * 清理重试。
+ * 预期：忽略项不拦住清理；整个残留目录删除、工作区记录清除；清理不新增提交。
  * 单号：BUG-20261203-004（SPEC-01「或 Git 忽略项」分支；实际残留实例含 .DS_Store、失效
  * .git 指针与 node_modules 软链接，此用例覆盖其中的忽略项与指针文件两类）。
  */
@@ -1989,8 +2001,10 @@ test('注销工作区后 Git 忽略项可随重试清除', async function testPr
 });
 
 /**
- * 已失效的 .git 指针文件属 Git 自身机械文件（实际残留实例就有它），按 SPEC-01 应视为可清
- * 内容随重试删除，不应让残留被当成仍然有效的工作区而退回「工作区或工作分支已变化」的老路。
+ * 场景：注销工作区残留里的失效 .git 指针文件不应让残留被当作仍有效的工作区而退回老路。
+ * 输入：【数据】残留含失效 .git 指针文件；【接口】发起清理重试。
+ * 预期：失效指针不拦住清理（不走「工作区或工作分支已变化」老路）；整个残留目录删除、记录
+ * 清除；清理不新增提交。
  * 单号：BUG-20261203-004。
  */
 test('注销工作区后失效 git 指针文件不应挡住清理', async function testPrunesStaleGitPointerResidue(t) {
@@ -2005,9 +2019,11 @@ test('注销工作区后失效 git 指针文件不应挡住清理', async functi
 });
 
 /**
- * 已入库路径的内容被改动时不得静默删除：残留里已入库文件的内容既不合回快照指纹也不合
- * 合回提交树内容时，视为未入库的独有内容，保留现场并指出路径；把内容恢复成已入库版本后
- * 同一条目重试应能继续清理（操作可重试，原数据不被部分落盘）。
+ * 场景：注销工作区残留里已入库文件内容被改动（漂移）时不得静默删除，恢复后同一条目重试可继续。
+ * 输入：【数据】残留里已入库文件内容与合回快照 / 提交树都不一致；【接口】先发起清理重试，
+ * 人工把内容恢复成已入库版本后再重试。
+ * 预期：第一次保持待清理、提示指出被改动文件路径、改动内容原样保留、现场保留；恢复后重试
+ * 完成清理（目录删除、记录清除）。
  * 单号：BUG-20261203-004（SPEC-02 分支：内容漂移的已入库文件）。
  */
 test('注销工作区后已入库文件被改动应保留且恢复后可重试', async function testPreservesModifiedCommittedResidueUntilRestored(t) {
@@ -2027,9 +2043,10 @@ test('注销工作区后已入库文件被改动应保留且恢复后可重试',
 });
 
 /**
- * 嵌套子目录里的独有文件与软链接都算未入库内容：独有文件落在子目录时应带相对路径点名，
- * 非常规文件（软链接）无法按内容比对，一律视为独有内容并保留（实际残留实例含 node_modules
- * 软链接，此处软链接放在非忽略路径下以触达「软链接视为独有」分支）。
+ * 场景：注销工作区残留含嵌套子目录独有文件与软链接时，都按未入库内容点名并保留。
+ * 输入：【数据】残留含子目录独有文件与非忽略路径下的软链接；【接口】发起清理重试。
+ * 预期：保持待清理；提示带相对路径点名子目录独有文件、点名软链接；两者原样保留，其余已入库
+ * 残留不被部分删除。
  * 单号：BUG-20261203-004（SPEC-02 分支：嵌套独有文件与软链接）。
  */
 test('注销工作区后嵌套独有文件与软链接应带路径点名并保留', async function testPreservesNestedUniqueAndSymlinkResidue(t) {
@@ -2064,13 +2081,15 @@ function f_atRegroupCommit(t, worktreePath, act) {
 }
 
 /**
- * 场景：整理提交后，工作区里同时有「提交计划外的业务文件」和「按归还规则带回的根发布文档」。
- * 输入：认领后写实现并改根 README.md；经 CLI 上报，模拟 Git 在业务组提交时留下一个计划外的业务文件。
- * 预期：停下合回（dev 不快进、记合回失败）；点名的是业务遗留路径，根发布文档不算遗留、不被点名，
- *       其改动仍完整留在工作区等重试。
- * 单号：BUG-20261203-006。
+ * 场景：整理提交后，工作区里同时有「提交计划外的业务文件」和「已随文档组提交的根发布文档」
+ *（BUG-20261222-015 修订：根文档一律随本单 doc 组进 dev，不再有「暂不进 dev」归还形态）。
+ * 输入：认领后写实现并改根 README.md（不写任何标记）；经 CLI 上报，模拟 Git 在业务组
+ * 提交时留下一个计划外的业务文件。
+ * 预期：停下合回（dev 不快进、记合回失败）；点名的是业务遗留路径，已随文档组提交的根发布文档不算
+ *       遗留、不被点名，其改动已落在文档组提交里、内容原样保留等重试。
+ * 单号：BUG-20261203-006 / BUG-20261222-015。
  */
-test('BUG-20261203-006 遗留与归还路径并存时只点名遗留并停下合回', async function testGateNamesOnlyLeftoverBesideSparePaths(t) {
+test('BUG-20261203-006 遗留路径与已分组根文档并存时只点名遗留并停下合回', async function testGateNamesOnlyLeftoverBesideSparePaths(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
   await agent.call(['claim', f_ID_A, '--by', 'w1']);
   const worktree = await f_worktreeOf(agent, f_ID_A);
@@ -2089,18 +2108,20 @@ test('BUG-20261203-006 遗留与归还路径并存时只点名遗留并停下合
   assert.equal(/未提交改动[^\n]*README\.md/.test(text), false, `根发布文档不算遗留，不应出现在遗留清单里：${text}`);
   assert.equal((await f_worktreeOf(agent, f_ID_A)).state, 'merge-failed', '应记录合回失败');
   assert.equal(fs.readFileSync(path.join(worktree.path, leftover), 'utf8'), f_FIX_JS, '遗留实现应保留');
-  assert.equal(fs.readFileSync(path.join(worktree.path, 'README.md'), 'utf8'), changedDoc, '根发布文档的改动应原样留在工作区');
+  assert.equal(fs.readFileSync(path.join(worktree.path, 'README.md'), 'utf8'), changedDoc, '根发布文档的改动应已落提交、内容原样保留');
   assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), '# 根目录说明\n\n基线版本。\n', '停下合回时看板目录的根文档不得被改写');
 });
 
 /**
  * 场景：兜底闸停下合回后，人工核对遗留文件，再重试合回。
- * 输入：批量领取并认领，写实现并改根 README.md 后上报；交回执触发合回，模拟 Git 在业务组提交
- *       留下计划外的业务文件，闸门停下（回执记合回失败、dev 不动、遗留文件保留在工作区）；
- *       注入只触发一次，随后人工核对后经 atb run autocommit 用原运行重试。
+ * 输入：批量领取并认领，写实现并改根 README.md（不写任何标记——BUG-20261222-015 起根文档一律
+ *       随文档组进 dev）后上报；交回执触发合回，模拟 Git 在业务组提交留下计划外的业务文件，闸门
+ *       停下（回执记合回失败、dev 不动、遗留文件保留在工作区）；注入只触发一次，随后人工核对后经
+ *       atb run autocommit 用原运行重试。
  * 预期：重试完成合回——dev 快进、实现与遗留文件都进 dev、同一路径不重复出现在两笔提交里、
- *       根发布文档仍按归还规则带回看板目录、工作区删除、记录清空、条目退出待人工确认。
- * 单号：BUG-20261203-006。
+ *       根 README.md 随文档组提交进 dev（重试不重复）、主仓无未提交差异、工作区删除、记录清空、
+ *       条目退出待人工确认。
+ * 单号：BUG-20261203-006 / BUG-20261222-015。
  */
 test('BUG-20261203-006 停下后人工重试可完成合回且不重复提交', async function testRetryAfterGateStopsCompletesMerge(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
@@ -2131,8 +2152,9 @@ test('BUG-20261203-006 停下后人工重试可完成合回且不重复提交', 
   const commits = f_commitsOf(git, id);
   assert.equal(commits.filter((commit) => commit.paths.includes('src/fix.js')).length, 1, `实现应恰好进一笔提交：${JSON.stringify(commits.map((c) => c.paths))}`);
   assert.equal(commits.filter((commit) => commit.paths.includes(leftover)).length, 1, `遗留文件应恰好进一笔提交：${JSON.stringify(commits.map((c) => c.paths))}`);
-  assert.equal(commits.some((commit) => commit.paths.includes('README.md')), false, '根发布文档不得进入任何提交');
-  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
+  assert.equal(commits.filter((commit) => commit.paths.includes('README.md')).length, 1, `根 README.md 应恰好随一笔文档提交进 dev：${JSON.stringify(commits.map((c) => c.paths))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根 README.md 应以本单改动内容进 dev 检出');
+  assert.doesNotMatch(git.i_run(['status', '--porcelain', '-uall']).stdout, /README\.md/m, '主仓不应有根 README.md 的未提交差异');
   assert.equal(fs.existsSync(worktree.path), false, '重试成功后工作区目录应删除');
   assert.equal(await f_worktreeOf(agent, id), null, '重试成功后不应再有工作区记录');
 });
@@ -2258,11 +2280,13 @@ test('BUG-20261203-006 整理后读取工作区改动失败时按合回失败处
 
 /**
  * 场景：工作区只改了根发布文档，没有任何实现或测试（业务与测试分组为空）。
- * 输入：基线含根 README.md；认领后只改根 README.md 并上报。
- * 预期：合回照常完成——闸门不因「只剩根发布文档」停下；dev 上本单的提交只有收口自动写入的
- *       测试报告文档，不含任何业务或测试文件；根文档差异带回看板目录并保持未提交；
+ * 输入：基线含根 README.md；认领后只改根 README.md 并上报（BUG-20261222-015 修订：根文档一律
+ *       随本单 doc 组进 dev，「只剩根文档」的改动直接进文档组提交，不再有归还形态，与同文件
+ *       其余兜底闸用例同一语义迁移）。
+ * 预期：合回照常完成——闸门不因「只剩根发布文档」停下；dev 上本单的提交是含根 README.md 与
+ *       条目目录内文档的文档组提交，不含任何业务或测试文件；主仓无根文档未提交差异；
  *       工作区目录删除、记录清空，不留下合回失败。
- * 单号：BUG-20261203-006。
+ * 单号：BUG-20261203-006 / BUG-20261222-015。
  */
 test('BUG-20261203-006 只改根发布文档没有实现时合回照常完成', async function testGateSparesWhenOnlyRootDocChanged(t) {
   const { agent, git } = f_world(t, { files: { 'README.md': '# 根目录说明\n\n基线版本。\n' } });
@@ -2277,10 +2301,13 @@ test('BUG-20261203-006 只改根发布文档没有实现时合回照常完成', 
   assert.equal(fs.existsSync(worktree.path), false, `提交计划为空时合回也应完成并删除工作区：${text}`);
   assert.equal(await f_worktreeOf(agent, f_ID_A), null, '合回完成后不应再有工作区记录');
   const commits = f_commitsOf(git, f_ID_A);
-  assert.equal(commits.length > 0, true, '收口自动写入的测试报告应以文档组提交进 dev');
-  assert.equal(commits.every((commit) => commit.paths.every((p) => p.startsWith(`${f_itemRel(f_ID_A)}/`))), true, `没有实现与测试时本单提交只应含条目目录内的文档：${JSON.stringify(commits.map((c) => c.paths))}`);
-  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根文档差异应带回看板目录');
-  assert.match(git.i_run(['status', '--porcelain']).stdout, /M README\.md/m, '看板目录的根文档应保持未提交');
+  assert.equal(commits.length > 0, true, '根文档与收口自动写入的测试报告应以文档组提交进 dev');
+  const docCommit = commits.find((commit) => commit.subject.startsWith('doc:') && commit.paths.includes('README.md'));
+  assert.ok(docCommit, `根 README.md 应随文档组提交进 dev：${JSON.stringify(commits.map((c) => [c.subject.slice(0, 40), c.paths]))}`);
+  assert.equal(commits.every((commit) => commit.subject.startsWith('doc:')), true, `没有实现与测试时本单提交不应含业务或测试组：${JSON.stringify(commits.map((c) => c.subject.slice(0, 40)))}`);
+  assert.equal(fs.readFileSync(path.join(f_ROOT, 'README.md'), 'utf8'), changedDoc, '根 README.md 应以本单改动内容进 dev 检出');
+  assert.notEqual(git.i_run(['rev-parse', 'HEAD']).stdout.trim(), devBefore, '合回应快进 dev');
+  assert.doesNotMatch(git.i_run(['status', '--porcelain', '-uall']).stdout, /README\.md/m, '主仓不应有根 README.md 的未提交差异');
 });
 
 /**
@@ -2359,8 +2386,9 @@ async function f_assertResiduePruned(retried, agent, worktree) {
 }
 
 /**
- * 目录删光了但目录本身还在（空目录）是最干净的残留：按 SPEC-01 重试应直接删掉空目录、
- * 清除记录并结束清理，不因「没有文件可比对」而卡住。
+ * 场景：注销工作区的残留是空目录时，重试应直接删掉并闭环。
+ * 输入：【数据】残留为空目录；【接口】发起清理重试。
+ * 预期：空目录删除、工作区记录清除、清理结束；清理不新增提交。
  * 单号：BUG-20261203-004（SPEC-01 边界：空残留目录）。
  */
 test('注销工作区后空残留目录可直接清掉', async function testPrunesEmptyUnregisteredResidue(t) {
@@ -2373,9 +2401,10 @@ test('注销工作区后空残留目录可直接清掉', async function testPrun
 });
 
 /**
- * 实际残留实例里的 .git 指针是 Git 写的绝对路径，指向主仓 .git/worktrees/<名字>/；登记目录
- * 已随注销删除时，指针文件虽在也不是有效工作区，重试应按残留口径清理，而不是去核对
- * 分支后报「工作区或工作分支已变化」。
+ * 场景：注销工作区残留的 .git 指针是绝对路径且指向本仓已删除的登记目录时，按残留口径清理。
+ * 输入：【数据】残留含指向已不存在登记目录的绝对路径 .git 指针；【接口】发起清理重试。
+ * 预期：不因指针存在去核对分支报「工作区或工作分支已变化」，按残留清理完成（目录删除、记录
+ * 清除）；清理不新增提交。
  * 单号：BUG-20261203-004（失效 .git 指针的真实形态：绝对路径指向本仓已不存在的登记目录）。
  */
 test('注销工作区后指向本仓已删登记的绝对路径指针不应挡住清理', async function testPrunesAbsoluteStalePointerResidue(t) {
@@ -2390,9 +2419,9 @@ test('注销工作区后指向本仓已删登记的绝对路径指针不应挡�
 });
 
 /**
- * 残留里不止本单改动，还有大量合回前就在 dev 上的已入库文件（不在清理记录的回带清单里）。
- * 这些文件内容与合回提交一致时属「与提交一致的文件」，重试应按 SPEC-01 清掉并结束清理——
- * 这是「用合回提交树内容比对」这条基线的对照用例。
+ * 场景：注销工作区残留含与合回提交一致的已入库基线文件（不在回带清单）时，按可清内容处理。
+ * 输入：【数据】残留含本单改动文件与内容一致的条目 design.md；【接口】发起清理重试。
+ * 预期：与提交一致的文件不拦清理——整体清理完成（目录删除、记录清除）；清理不新增提交。
  * 单号：BUG-20261203-004（SPEC-01：与提交一致但不在回带清单里的文件）。
  */
 test('注销工作区后未改动的已入库基线文件可随重试清除', async function testPrunesUnchangedBaselineResidue(t) {
@@ -2405,9 +2434,9 @@ test('注销工作区后未改动的已入库基线文件可随重试清除', as
 });
 
 /**
- * 仓库里的已入库文件不都是文本（图片、字体等二进制文件）。残留里的二进制文件与合回提交逐字节
- * 一致时，同属 SPEC-01「与提交一致的文件」，重试应清掉；若被误报成「未入库的独有文件」，
- * 含二进制资源的条目会退回「只能人工删目录」的老问题。
+ * 场景：注销工作区残留含与合回提交逐字节一致的二进制已入库文件时，不应误判为独有文件。
+ * 输入：【数据】项目入库二进制资源，残留含同内容二进制文件；【接口】发起清理重试。
+ * 预期：二进制一致性比对生效——整体清理完成（目录删除、记录清除）；清理不新增提交。
  * 单号：BUG-20261203-004（SPEC-01：二进制已入库文件）。
  */
 test('注销工作区后与提交一致的二进制文件不应被误判为独有文件', async function testPrunesCommittedBinaryResidue(t) {
@@ -2426,9 +2455,11 @@ test('注销工作区后与提交一致的二进制文件不应被误判为独�
 });
 
 /**
- * 删除残留目录本身失败（如目录权限、磁盘写满）：按「失败可重试、数据不部分丢失」的口径，
- * 重试应停在清理待处理并说明原因，残留目录、独有文件和工作区记录都原样保留；故障排除后
- * 同一条目再次重试应完成清理。
+ * 场景：删除残留目录本身失败（如权限、磁盘写满）时保留现场，故障排除后同一条目重试完成清理。
+ * 输入：【数据】残留含本单文件，文件系统注入删除失败故障；【接口】先发起清理重试（失败），
+ * 撤掉故障后再重试。
+ * 预期：第一次停在清理待处理并说明原因、不谎报已删除、残留内容与工作区记录保留、不新增提交；
+ * 故障排除后重试完成清理。
  * 单号：BUG-20261203-004（SPEC-02 异常分支：残留删除失败与重试）。
  */
 test('注销工作区后删除残留失败时保留现场且故障排除后可重试', async function testRetriesAfterResidueDeleteFailure(t) {

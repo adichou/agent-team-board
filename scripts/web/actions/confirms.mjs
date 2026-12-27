@@ -25,6 +25,13 @@ const f_triggerConfirmVerify = (components, id, payload) => f_post(components, `
 const f_confirmContinue = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/continue`, payload ?? {});
 // BUG-20261128-006 解除挂起：作废一条待人工确认提交（服务端人工专属接口；不核验、不补交、不跑测试）。
 const f_cancelConfirm = (components, id, payload) => f_post(components, `/api/confirms/${encodeURIComponent(id)}/cancel`, payload ?? {});
+// REQ-20261220-004 退回修改（同步）：返回 { ok, itemId, state:'cancelled', idempotent, batchId }；
+// 服务端拒绝（非受保护挂起 / 已闭环 / 无记录 → 400，核验或确认任务运行中 → 409）按非 2xx 抛错，
+// 错误文案取服务端 error；请求超时口径与其他面板动作一致（60 秒，f_reqFetch）。
+async function f_protectedReturn(components, id, payload = {}) {
+  const { state } = components;
+  return f_reqFetch(`/api/confirms/${encodeURIComponent(id)}/protected-return`, { method: 'POST', body: { reason: payload.reason || '' } }, state.project);
+}
 // REQ-20261203-004 加载答案：读取条目问题文件 confirm-answers.md（只读文件，服务端解析按问题 ID）。
 // 非 2xx 抛错（文案 = 服务端 error），与 answerPending 等面板动作同一通道与超时口径。
 const f_fetchConfirmAnswersFile = (components, id) => f_reqFetch(`/api/confirms/${encodeURIComponent(id)}/answers-file`, { method: 'POST', body: {} }, components.state.project);
@@ -145,6 +152,24 @@ function f_classifySuspendReason(text, lockProbe, staleLockCleared) {
       kind: 'case-failed',
       cause: '关联用例未通过',
       hint: '查看失败用例和完整输出，修复后重新核验。',
+    };
+  }
+  // BUG-20261224-007：Swift 收口失败聚合分类（编译失败 / 断言失败 / 筛选零匹配等五类计数头，
+  // 同一阶段全部失败记录聚合列出）——结论条按类别给出数量，只有零匹配时不因构建进度误报
+  // 编译失败；完整标识清单由详情原因区按完整原因逐行展示。causeParts 逐类拆开，供界面按
+  // 整词节点命中翻译词条。
+  const headLine = raw.split('\n', 1)[0] || '';
+  if (/^(?:自动提交失败：)?(?:合回前验证失败：|已合回，复验失败：)?(?:编译失败|断言失败|筛选零匹配|部分未执行|插件能力缺失)\s+\d+\s+条/u.test(headLine)) {
+    const parts = [...headLine.matchAll(/(编译失败|断言失败|筛选零匹配|部分未执行|插件能力缺失)\s+(\d+)\s+条/gu)]
+      .map(([, label, count]) => `${label} ${count} 条`);
+    const zeroOnly = parts.length === 1 && parts[0].startsWith('筛选零匹配');
+    return {
+      kind: 'swift-closeout',
+      cause: parts.join(' · '),
+      causeParts: parts,
+      hint: zeroOnly
+        ? '登记的 Swift 用例筛选没有匹配到执行记录：核对测试目标与方法名登记后重新上报，或交回分析修订用例。'
+        : '按各失败类别处理后重新上报；完整标识清单在详情原因区逐行列出。',
     };
   }
   // BUG-20261212-011 误提交的依赖软链接挡住合回：合回前验证对「不是常规文件」的路径
@@ -365,6 +390,8 @@ function f_createConfirmInteractionActions(components) {
       setConfirmButtonsDisabled(true);
     }
     const prev = beginConfirmContinue(isDev);
+    // BUG-20261224-006：确认未通过且最新记录带受保护块时保留详情重渲染的按钮文案（见失败分支）
+    let keepRendered = false;
     try {
       const body = isDev
         ? {
@@ -427,6 +454,10 @@ function f_createConfirmInteractionActions(components) {
         confirmPanelMsg(`确认未通过，保持挂起：\n· ${(r.reasons || ['未知原因']).join('\n· ')}`, true);
         await refreshConfirms(true);
         await loadConfirmDetail(true);
+        // BUG-20261224-006：确认未通过且最新记录带受保护块（重试被受保护拦截回写）时，详情重渲染
+        // 的主按钮已是「确认合回」——收尾保留重渲染文案，不回填忙前「确认并继续」，否则人工的
+        // 确认合回入口被盖掉、记录带块也点不到；其余失败（无块）维持回填忙前文案的既有口径。
+        keepRendered = Boolean(state.confirms.detail.get(d.itemId)?.protectedBlock);
       }
     } catch (e) {
       if (stillMine()) confirmPanelMsg(`确认失败：${confirmReqErr(e)}（可重试）`, true);
@@ -434,7 +465,7 @@ function f_createConfirmInteractionActions(components) {
       if (stillMine()) {
         confirmSide.busy = false;
         setConfirmButtonsDisabled(false);
-        endConfirmContinue(prev, confirmSide.needsReverify === true);
+        endConfirmContinue(prev, confirmSide.needsReverify === true, { keepRendered });
       }
     }
   }
@@ -510,6 +541,51 @@ function f_createConfirmInteractionActions(components) {
     }
   }
 
+  // REQ-20261220-004 SPEC-04 退回修改（受保护挂起的人工处置）：先弹确认对话框（危险操作样式），
+  // 原因取面板「退回原因」输入框——空原因就地提示、不发请求（服务端同样必填校验）。确认后按钮
+  // 进入在途态 → POST protected-return；成功：挂起作废（闭环关闭）、条目保持开发中、工作区保留
+  //（开发方可修改后重新上报），刷新清单与看板；失败：面板提示可重试，记录保持 waiting。
+  // 迟到隔离沿用面板代 token（同 confirmCancelAction）。
+  async function confirmReturnAction(d) {
+    if (confirmSide.busy) return;
+    const reason = String(document.getElementById('confirmReturnReason')?.value || '').trim();
+    if (!reason) {
+      confirmPanelMsg('退回原因必填：请写明为什么退回（人工看过差异后的处置说明）', true);
+      document.getElementById('confirmReturnReason')?.focus();
+      return;
+    }
+    const confirmed = await uiConfirm({
+      title: '退回修改',
+      message: `将退回 ${d.itemId} 的受保护改动：挂起作废，条目保持开发中，工作区现场保留，开发方可修改后重新上报。退回原因：${reason}`,
+      confirmText: '退回修改',
+      cancelText: '取消',
+      danger: true,
+    });
+    if (!confirmed) return;
+    const token = confirmSide.seq;
+    const mine = () => confirmSide.open && confirmSide.seq === token && confirmSide.id === d.itemId;
+    confirmSide.busy = true;
+    setConfirmButtonsDisabled(true);
+    let returned = false;
+    try {
+      await i_confirmsActions.protectedReturn(confirmComponents(), d.itemId, { reason });
+      returned = true;
+      if (mine()) {
+        confirmPanelMsg(`已退回修改：${d.itemId}：挂起已作废，条目保持开发中，工作区现场保留；开发方可修改后重新上报`);
+        toast(`✓ ${d.itemId} 已退回修改`);
+      }
+      await refreshConfirms(true);
+      await poll();
+    } catch (e) {
+      if (mine()) confirmPanelMsg(`退回失败：${confirmReqErr(e)}（可重试）`, true);
+    } finally {
+      if (mine()) {
+        confirmSide.busy = false;
+        setConfirmButtonsDisabled(returned);
+      }
+    }
+  }
+
   async function fetchAndCopyResumePrompt(d, batchId = null) {
     const confirms = state.confirms, project = state.project;
     const mine = () => state.confirms === confirms && state.project === project;
@@ -579,6 +655,14 @@ function f_createConfirmInteractionActions(components) {
       }
       if (filled) toast(`已从问题文件加载 ${filled} 项答复，保存草稿或确认并继续后生效`);
       else if (mine()) confirmPanelMsg('问题文件里没有与当前问题对应的答复', true);
+      // BUG-20261222-009：回填完成后按读取响应的超长清单即时提示（题号 + 实际字数 + 400 字上限，
+      // 服务端按「答复优先、补充说明兜底」的最终值判定，与本面板保存校验同源）——超长内容仍已
+      // 回填输入框供人工修改，保存校验保持既有兜底不变。多行经面板消息按行呈现，i18n 逐行命中
+      // 动态词条（中英同步见 scripts/web/i18n.js）。
+      const overruns = Array.isArray(r.overruns) ? r.overruns : [];
+      if (overruns.length && mine()) {
+        confirmPanelMsg(overruns.map((o) => `${o.id} ${o.length} 字，超过上限 ${o.limit} 字`).join('\n'), true);
+      }
     } catch (e) {
       if (mine()) toast(confirmReqErr(e), true);
     } finally {
@@ -590,7 +674,7 @@ function f_createConfirmInteractionActions(components) {
     }
   }
 
-  return { confirmKeepAction, confirmCancelAction, fetchAndCopyResumePrompt, recopyResumePrompt, watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction, confirmLoadAnswersAction };
+  return { confirmKeepAction, confirmCancelAction, confirmReturnAction, fetchAndCopyResumePrompt, recopyResumePrompt, watchConfirmTask, verifyConfirmItem, confirmDraftAction, confirmContinueAction, confirmLoadAnswersAction };
 }
 
 // 分析答复归一：文本去空白，与所选方案不同的补充意见合并，空答复不保存。
@@ -605,4 +689,4 @@ function f_normalizeAnalysisAnswers(inputs) {
 }
 
 // 内部：聚合本域 action，供同包桥接层通过具名导入使用。
-export const i_confirmsActions = { fetchConfirms: f_fetchConfirms, fetchConfirm: f_fetchConfirm, fetchConfirmDiff: f_fetchConfirmDiff, answerConfirm: f_answerConfirm, keepConfirm: f_keepConfirm, fetchConfirmTask: f_fetchConfirmTask, triggerConfirmVerify: f_triggerConfirmVerify, confirmContinue: f_confirmContinue, cancelConfirm: f_cancelConfirm, fetchConfirmAnswersFile: f_fetchConfirmAnswersFile, refreshConfirmList: f_refreshConfirmList, loadConfirmDetailData: f_loadConfirmDetailData, confirmRequestError: f_confirmRequestError, triggerVerify: f_triggerVerify, fetchTaskState: f_fetchTaskState, keepPending: f_keepPending, answerPending: f_answerPending, continuePending: f_continuePending, releasePending: f_releasePending, loadDiff: f_loadDiff, classifySuspendReason: f_classifySuspendReason, confirmScopeText: f_confirmScopeText, createConfirmInteractionActions: f_createConfirmInteractionActions, normalizeAnalysisAnswers: f_normalizeAnalysisAnswers };
+export const i_confirmsActions = { fetchConfirms: f_fetchConfirms, fetchConfirm: f_fetchConfirm, fetchConfirmDiff: f_fetchConfirmDiff, answerConfirm: f_answerConfirm, keepConfirm: f_keepConfirm, fetchConfirmTask: f_fetchConfirmTask, triggerConfirmVerify: f_triggerConfirmVerify, confirmContinue: f_confirmContinue, cancelConfirm: f_cancelConfirm, protectedReturn: f_protectedReturn, fetchConfirmAnswersFile: f_fetchConfirmAnswersFile, refreshConfirmList: f_refreshConfirmList, loadConfirmDetailData: f_loadConfirmDetailData, confirmRequestError: f_confirmRequestError, triggerVerify: f_triggerVerify, fetchTaskState: f_fetchTaskState, keepPending: f_keepPending, answerPending: f_answerPending, continuePending: f_continuePending, releasePending: f_releasePending, loadDiff: f_loadDiff, classifySuspendReason: f_classifySuspendReason, confirmScopeText: f_confirmScopeText, createConfirmInteractionActions: f_createConfirmInteractionActions, normalizeAnalysisAnswers: f_normalizeAnalysisAnswers };

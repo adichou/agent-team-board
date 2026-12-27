@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BUG-20261221-004 网页验证面板状态演示</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; background: #f5f6f8; margin: 0; padding: 24px; color: #1d2129; }
+  h1 { font-size: 18px; }
+  .hint { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
+  .state-switch { margin-bottom: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .state-switch button { padding: 6px 14px; border: 1px solid #d0d5dd; border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+  .state-switch button.on { background: #2f6fed; color: #fff; border-color: #2f6fed; }
+  .panel { max-width: 560px; background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 20px; box-shadow: 0 1px 2px rgba(16,24,40,.06); }
+  .panel h2 { font-size: 15px; margin: 0 0 8px; }
+  .desc { font-size: 13px; color: #475467; margin: 0 0 14px; }
+  .url-line { font-size: 13px; background: #f8fafc; border: 1px solid #e4e7ec; border-radius: 6px; padding: 10px 12px; word-break: break-all; margin-bottom: 14px; }
+  .url-line a { color: #2f6fed; }
+  .warn { display: none; font-size: 13px; color: #b54708; background: #fffaeb; border: 1px solid #fedf89; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
+  .ok { display: none; font-size: 13px; color: #067647; background: #ecfdf3; border: 1px solid #abefc6; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; }
+  .actions { display: flex; gap: 10px; }
+  .btn { padding: 8px 16px; border-radius: 6px; border: 1px solid transparent; font-size: 13px; cursor: pointer; }
+  .btn-primary { background: #2f6fed; color: #fff; }
+  .btn-primary:disabled { background: #98a2b3; cursor: not-allowed; }
+  .btn-secondary { background: #fff; border-color: #d0d5dd; color: #344054; }
+</style>
+</head>
+<body>
+<h1>BUG-20261221-004 「npm 需要两步验证」面板——网页验证自动打开浏览器的三种状态</h1>
+<p class="hint">演示修复后的目标交互：链接交出后看板自动弹浏览器；打开失败时面板提示请手动打开；链接始终显示且可点击作退路。三个状态可切换。</p>
+<div class="state-switch">
+  <button id="btnStateWaiting" class="on" onclick="showState('waiting')">① 已交出链接，自动打开中</button>
+  <button id="btnStateOpened" onclick="showState('opened')">② 浏览器已弹出</button>
+  <button id="btnStateFail" onclick="showState('fail')">③ 打开失败，提示手动打开</button>
+</div>
+<div class="panel">
+  <h2>npm 需要两步验证</h2>
+  <p class="desc">npm 上传被两步验证拒绝。可点「网页验证」在浏览器完成安全密钥授权，或在下方输入验证器验证码。</p>
+  <div id="stateOpened" class="ok">已用系统默认浏览器打开授权页面，请在浏览器中确认授权。</div>
+  <div id="stateFail" class="warn">无法自动打开浏览器：open: 找不到指定的文件或目录。请手动点击下方授权链接完成验证。</div>
+  <div class="url-line">授权链接：<a id="authLink" href="https://www.npmjs.com/auth/cli/6f1e0c92-7a44-4d5e-9b21-8ac3f7d20e15" target="_blank" rel="noreferrer">https://www.npmjs.com/auth/cli/6f1e0c92-7a44-4d5e-9b21-8ac3f7d20e15</a></div>
+  <div class="actions">
+    <button id="btnWeb" class="btn btn-primary">网页验证</button>
+    <button class="btn btn-secondary">取消本次发布</button>
+  </div>
+</div>
+<script>
+function showState(state) {
+  for (const id of ['waiting', 'opened', 'fail']) {
+    document.getElementById(`btnState${id[0].toUpperCase()}${id.slice(1)}`).classList.toggle('on', id === state);
+  }
+  document.getElementById('stateOpened').style.display = state === 'opened' ? 'block' : 'none';
+  document.getElementById('stateFail').style.display = state === 'fail' ? 'block' : 'none';
+  // 运行在途时入口不可重复发起（EXPECT-05）
+  document.getElementById('btnWeb').disabled = state !== 'fail';
+}
+showState('waiting');
+</script>
+</body>
+</html>

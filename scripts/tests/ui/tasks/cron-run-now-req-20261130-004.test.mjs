@@ -124,7 +124,8 @@ const f_taskRow = (f, name) => f.page.locator('#runsView [data-task-id]').filter
  * 单号 REQ-20261130-004（SPEC-01 / SPEC-04 / SPEC-05）。
  * BUG-20261211-010 修订：BUG-20261211-008 修复使开板装配在冻结时钟下按驱动预算推进共享虚拟
  * 时钟至 serve 就绪，受理时刻不再是冻结纪元 f_EPOCH；「triggerAt 记受理时刻」改用点击时的
- * 受控时钟读数断言（时钟冻结期间点击前后不走针，受理恰发生在该时刻）。 */
+ * 受控时钟读数断言（时钟冻结期间点击前后不走针，受理恰发生在该时刻）。
+ * 单号：REQ-20261130-004；BUG-20261211-010；BUG-20261211-008。 */
 test('SC-MR-01 空闲时立即运行直接提交并落账', async function testManualRunStartsWhenIdle(t) {
   await f_mockClock(t);
   const calls = [];
@@ -178,7 +179,8 @@ test('SC-MR-01 空闲时立即运行直接提交并落账', async function testM
  * 手动记录自己也能满足 r !== manual，导致读错记录；改为同一份快照按 runId 区分。
  * BUG-20261217-009 修订：前一例开板装配失败时本例会重新驱动共享虚拟时钟（BUG-20261211-008
  * 机制），冻结纪元不再是受理时刻；triggerAt 改为触发前的受控时钟读数锚点（口径沿用
- * BUG-20261211-010 已人工确认的「受理锚点 + 不早于冻结纪元护栏」），到点记录仍按 cron 分钟断言。 */
+ * BUG-20261211-010 已人工确认的「受理锚点 + 不早于冻结纪元护栏」），到点记录仍按 cron 分钟断言。
+ * 单号：REQ-20261130-004；BUG-20261217-009；BUG-20261211-008；BUG-20261211-010。 */
 test('SC-MR-02 手动运行不改变下一次cron触发', async function testManualRunKeepsCronSchedule(t) {
   await f_mockClock(t);
   const calls = [];
@@ -219,7 +221,8 @@ test('SC-MR-02 手动运行不改变下一次cron触发', async function testMan
  * 输入：【命令】npm 替身成功；【界面】停用任务行的「立即运行」。
  * 预期：账本一条 manual 记录；配置 enabled 仍为 false；行徽标「已停用」且说明以「手动触发」开头。
  * 单号 REQ-20261130-004（SPEC-03 / SPEC-05）。
- * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。 */
+ * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。
+ * 单号：REQ-20261130-004。 */
 test('SC-MR-03 停用任务立即运行后保持停用', async function testManualRunKeepsTaskDisabled(t) {
   await f_mockClock(t);
   const calls = [];
@@ -248,7 +251,8 @@ test('SC-MR-03 停用任务立即运行后保持停用', async function testManu
  * 输入：【命令】npm 替身退出码 1 + 失败 TAP；node --test 重跑替身返回通过 TAP；【界面】「立即运行」。
  * 预期：恰一次重跑；账本 rerun.rounds=1、passedOnRerun 含该用例，status 为 ok，trigger 为 manual。
  * 单号 REQ-20261130-004（SPEC-04）。
- * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。 */
+ * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。
+ * 单号：REQ-20261130-004。 */
 test('SC-MR-04 手动运行失败后复用重跑流程', async function testManualRunRerunsFailures(t) {
   await f_mockClock(t);
   const calls = [];
@@ -279,7 +283,8 @@ test('SC-MR-04 手动运行失败后复用重跑流程', async function testManu
  * 输入：【文件】已计划条目 REQ-20261001-001；【命令】npm 替身挂起；【界面】「立即运行」→「终止」→ 确认。
  * 预期：挂起期间行显示运行中与手动触发；终止后 status=aborted、trigger=manual；claim 退出 0。
  * 单号 REQ-20261130-004（SPEC-04）。
- * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。 */
+ * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。
+ * 单号：REQ-20261001-001；REQ-20261130-004。 */
 test('SC-MR-05 手动运行可人工终止', async function testManualRunCanBeAborted(t) {
   await f_mockClock(t);
   const calls = [];
@@ -318,7 +323,8 @@ test('SC-MR-05 手动运行可人工终止', async function testManualRunCanBeAb
  * 推进到触发分钟让任务 A 运行；【界面】任务 B 行的「立即运行」。
  * 预期：B 行出现警示提示；/run 请求恰一次；账本仍只有 A 的一条 running 记录。
  * 单号 REQ-20261130-004（SPEC-03 异常）。
- * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。 */
+ * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。
+ * 单号：REQ-20261209-001；REQ-20261130-004。 */
 test('SC-MR-06 已有定时测试运行时拒绝并提示原因', async function testManualRunRejectedWhileRunning(t) {
   await f_mockClock(t);
   const calls = [];
@@ -356,7 +362,8 @@ test('SC-MR-06 已有定时测试运行时拒绝并提示原因', async function
  * 输入：【文件】种子条目 REQ-20261001-001 + holds.json（holding）；【命令】npm 替身成功；【界面】「立即运行」。
  * 预期：行内提示含「REQ-20261001-001」；账本文件不存在；npm 零调用。
  * 单号 REQ-20261130-004（SPEC-03 异常）。
- * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。 */
+ * 当前红灯原因：任务行没有「立即运行」按钮，按钮定位断言失败。
+ * 单号：REQ-20261001-001；REQ-20261130-004。 */
 test('SC-MR-07 AI任务在途时拒绝并写在途来源', async function testManualRunRejectedWhileAiInFlight(t) {
   await f_mockClock(t);
   const calls = [];
@@ -384,7 +391,8 @@ test('SC-MR-07 AI任务在途时拒绝并写在途来源', async function testMa
  * 输入：【命令】npm 替身挂起；【接口】并发两次 POST /api/cron-tasks/<id>/run。
  * 预期：状态码为 [200, 409]；409 响应含可读原因；账本恰一条 running 记录；npm 恰一次。
  * 单号 REQ-20261130-004（SPEC-03 异常：重复提交与竞态）。
- * 当前红灯原因：触发接口不存在（返回 404），状态码断言失败。 */
+ * 当前红灯原因：触发接口不存在（返回 404），状态码断言失败。
+ * 单号：REQ-20261130-004。 */
 test('SC-MR-08 并发触发只启动一次运行', async function testManualRunConcurrentStartsOnce(t) {
   await f_mockClock(t);
   const calls = [];
@@ -410,7 +418,8 @@ test('SC-MR-08 并发触发只启动一次运行', async function testManualRunC
  * 输入：【命令】npm 替身成功；【接口】POST …/run；【时钟】推进到 10:01；【界面】全局面板、复制按钮。
  * 预期：摘要卡无「手动触发」；历史行有；两段复制文本各自正确；全局接口运行展示面带出 trigger。
  * 单号 REQ-20261130-004（SPEC-05）。
- * 当前红灯原因：触发接口不存在（返回 404），状态码断言失败。 */
+ * 当前红灯原因：触发接口不存在（返回 404），状态码断言失败。
+ * 单号：REQ-20261130-004。 */
 test('SC-MR-09 全局结果区标记手动触发与复制文本', async function testGlobalResultsMarkManualRun(t) {
   await f_mockClock(t);
   const calls = [];
@@ -454,7 +463,8 @@ test('SC-MR-09 全局结果区标记手动触发与复制文本', async function
  * 输入：【接口】POST /api/cron-tasks/ct-missing/run。
  * 预期：状态码 400；error 含「定时任务不存在」；账本文件不存在。
  * 单号 REQ-20261130-004（SPEC-03 异常：任务不存在）。
- * 当前红灯原因：触发接口不存在（返回 404），状态码断言失败。 */
+ * 当前红灯原因：触发接口不存在（返回 404），状态码断言失败。
+ * 单号：REQ-20261130-004。 */
 test('SC-MR-10 任务不存在时触发返回400', async function testTriggerUnknownTask(t) {
   await f_mockClock(t);
   const calls = [];

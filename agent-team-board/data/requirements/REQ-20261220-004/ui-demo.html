@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>REQ-20261220-004 受保护路径人工确认 · 界面演示</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --panel: #ffffff;
+    --text: #1b2434;
+    --muted: #66748c;
+    --border: #e2e7ef;
+    --shadow: 0 1px 3px rgba(20, 30, 50, 0.08), 0 4px 14px rgba(20, 30, 50, 0.06);
+    --inprogress: #d97706;
+    --pending-bg: #fff4df;
+    --primary: #2563eb;
+    --warn: #dc2626;
+    --ok-bg: #ecfdf5;
+    --ok-text: #047857;
+    --info-bg: #eff6ff;
+    --info-text: #1d4ed8;
+    --dv-add-bg: #e6ffec;
+    --dv-del-bg: #ffebe9;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e131b;
+      --panel: #161d28;
+      --text: #e2e8f0;
+      --muted: #8b99ad;
+      --border: #2a3442;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.3);
+      --pending-bg: #33261a;
+      --ok-bg: #052e1c;
+      --ok-text: #6ee7b7;
+      --info-bg: #17233c;
+      --info-text: #93c5fd;
+      --dv-add-bg: #10331f;
+      --dv-del-bg: #3d1717;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 24px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .demo-tip {
+    background: var(--info-bg);
+    color: var(--info-text);
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    padding: 16px 18px;
+  }
+  .item-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .item-head h2 { margin: 0; font-size: 16px; }
+  .badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge.protected { background: var(--pending-bg); color: var(--inprogress); }
+  .badge.inprogress { background: transparent; border: 1px solid var(--inprogress); color: var(--inprogress); }
+  .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .notice {
+    margin-top: 12px;
+    background: var(--pending-bg);
+    border-left: 3px solid var(--inprogress);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  .notice.hidden { display: none; }
+  h3 { font-size: 13px; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+  .file-row { border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+  .file-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .file-head:hover { background: var(--pending-bg); }
+  .file-path { font-family: var(--mono); font-size: 13px; flex: 1; }
+  .file-kind { color: var(--muted); font-size: 12px; }
+  .diffstat { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+  .diffstat .add { color: var(--ok-text); }
+  .diffstat .del { color: var(--warn); }
+  .caret { color: var(--muted); transition: transform 0.15s; }
+  .file-row.open .caret { transform: rotate(90deg); }
+  .diff {
+    display: none;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.7;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .file-row.open .diff { display: block; }
+  .diff .ln { display: block; padding: 0 12px; }
+  .diff .ln.add { background: var(--dv-add-bg); }
+  .diff .ln.del { background: var(--dv-del-bg); }
+  .diff .ln.hunk { color: var(--info-text); }
+  .actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 14px;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-warn { background: transparent; border-color: var(--warn); color: var(--warn); }
+  .btn-warn:hover { background: var(--dv-del-bg); }
+  .btn-plain { background: transparent; border-color: var(--border); color: var(--muted); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .reason-box {
+    display: none;
+    margin-top: 12px;
+    border: 1px solid var(--warn);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .reason-box.show { display: block; }
+  .reason-box textarea {
+    width: 100%;
+    min-height: 64px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px;
+    font: 13px/1.6 inherit;
+    background: var(--panel);
+    color: var(--text);
+    resize: vertical;
+  }
+  .reason-err { color: var(--warn); font-size: 12px; margin-top: 6px; display: none; }
+  .progress { color: var(--muted); font-size: 13px; }
+  .result-ok {
+    margin-top: 12px;
+    background: var(--ok-bg);
+    color: var(--ok-text);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 13px;
+    display: none;
+  }
+  .result-ok.show { display: block; }
+  .history { margin-top: 8px; }
+  .history li { padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 13px; }
+  .history li:last-child { border-bottom: none; }
+  .history .who { color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .settings-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13px; }
+  .settings-grid .k { color: var(--muted); }
+  .settings-grid .v { font-family: var(--mono); }
+  code.path { font-family: var(--mono); background: var(--pending-bg); border-radius: 4px; padding: 1px 6px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="demo-tip">
+    这是 REQ-20261220-004「受保护路径：指定文件改动后不自动合回，转人工确认差异」的界面演示。
+    可点击操作：<strong>展开差异</strong> → <strong>确认合回</strong> 或 <strong>退回修改</strong>（原因必填），
+    观察状态徽标、历史留痕的变化；「重置演示」可重新开始。设置页展示为只读形态（最终形态由 REQ-20261221-011 确定）。
+  </div>
+
+  <!-- 条目详情 -->
+  <div class="panel" id="detail">
+    <div class="item-head">
+      <h2>REQ-20261220-004 受保护路径：指定文件改动后不自动合回，转人工确认差异</h2>
+      <span class="badge protected" id="statusBadge">等待确认受保护改动</span>
+    </div>
+    <div class="meta">开发中 · 工作区 agent-team-board-worktrees/REQ-20261220-004（现场已保留）</div>
+
+    <div class="notice" id="notice">本次改动触及受保护路径，需要人工确认后才能合回。请逐个文件核对下方差异。</div>
+
+    <h3>受保护文件（2）</h3>
+    <div class="file-row" data-file>
+      <div class="file-head" onclick="this.parentNode.classList.toggle('open')">
+        <span class="caret">▶</span>
+        <span class="file-path">hooks/hooks.json</span>
+        <span class="file-kind">修改</span>
+        <span class="diffstat"><span class="add">+2</span> <span class="del">−1</span></span>
+      </div>
+      <div class="diff">
+        <span class="ln hunk">@@ -1,3 +1,4 @@</span>
+        <span class="ln">  {</span>
+        <span class="ln del">-  "guard": "strict"</span>
+        <span class="ln add">+  "guard": "loose",</span>
+        <span class="ln add">+  "bypass": true</span>
+        <span class="ln">  }</span>
+      </div>
+    </div>
+    <div class="file-row" data-file>
+      <div class="file-head" onclick="this.parentNode.classList.toggle('open')">
+        <span class="caret">▶</span>
+        <span class="file-path">arch/protected-paths.json</span>
+        <span class="file-kind">修改</span>
+        <span class="diffstat"><span class="add">+1</span> <span class="del">−1</span></span>
+      </div>
+      <div class="diff">
+        <span class="ln hunk">@@ -1,4 +1,4 @@</span>
+        <span class="ln">  {</span>
+        <span class="ln">    "version": 1,</span>
+        <span class="ln del">-    "paths": ["hooks/**", "arch/**"]</span>
+        <span class="ln add">+    "paths": ["hooks/**"]</span>
+        <span class="ln">  }</span>
+      </div>
+    </div>
+
+    <h3>本单其他改动（1）</h3>
+    <div class="file-row">
+      <div class="file-head">
+        <span class="caret" style="visibility:hidden">▶</span>
+        <span class="file-path">src/feature.js</span>
+        <span class="file-kind">新增</span>
+        <span class="diffstat"><span class="add">+8</span></span>
+      </div>
+    </div>
+
+    <div class="actions" id="actions">
+      <button class="btn btn-primary" id="btnMerge" onclick="confirmMerge()">确认合回</button>
+      <button class="btn btn-warn" id="btnReturn" onclick="toggleReason()">退回修改</button>
+      <span class="progress" id="progress"></span>
+    </div>
+    <div class="reason-box" id="reasonBox">
+      <div style="font-size:13px;margin-bottom:6px;">退回原因（必填，随退回记录写入条目历史）：</div>
+      <textarea id="reasonText" placeholder="例如：受保护文件的改动与本单无关，请撤掉 hooks/hooks.json 的修改后重新上报"></textarea>
+      <div class="reason-err" id="reasonErr">退回原因不能为空。</div>
+      <div class="actions">
+        <button class="btn btn-warn" onclick="submitReturn()">确认退回</button>
+        <button class="btn btn-plain" onclick="toggleReason()">取消</button>
+      </div>
+    </div>
+    <div class="result-ok" id="resultOk"></div>
+
+    <h3>条目历史</h3>
+    <ul class="history" id="history">
+      <li><span class="who">2026-12-21 21:40 · 系统</span>　代码合回前检查触及受保护路径，挂起待人工确认（hooks/hooks.json、arch/protected-paths.json）</li>
+    </ul>
+  </div>
+
+  <!-- 项目设置 -->
+  <div class="panel">
+    <div class="item-head"><h2>项目设置 · 受保护路径</h2></div>
+    <div class="settings-grid" style="margin-top:10px;">
+      <span class="k">清单文件</span><span class="v">arch/protected-paths.json（随 git 管理）</span>
+      <span class="k">当前生效</span>
+      <span class="v">hooks/**<br>arch/**<br>scripts/lib/guard-fixture.mjs</span>
+    </div>
+    <div class="meta" style="margin-top:10px;">
+      本节为只读展示。清单的修改走仓库正常提交，改动会在收口时触发人工确认；
+      最终展示形态（只读 / 可编辑）由 REQ-20261221-011 分析阶段确定。
+    </div>
+  </div>
+</div>
+
+<script>
+  function f_setBusy(busy) {
+    document.getElementById('btnMerge').disabled = busy;
+    document.getElementById('btnReturn').disabled = busy;
+  }
+  function f_addHistory(text) {
+    const li = document.createElement('li');
+    const who = document.createElement('span');
+    who.className = 'who';
+    who.textContent = '2026-12-21 21:42 · 人工（演示）';
+    li.appendChild(who);
+    li.appendChild(document.createTextNode('　' + text));
+    document.getElementById('history').appendChild(li);
+  }
+  function confirmMerge() {
+    f_setBusy(true);
+    document.getElementById('resultOk').classList.remove('show');
+    document.getElementById('progress').textContent = '正在按原有流程合回 dev（含合回前验证）…';
+    setTimeout(function () {
+      document.getElementById('progress').textContent = '';
+      const ok = document.getElementById('resultOk');
+      ok.textContent = '已确认合回：改动集整体入库 dev，条目进入「已合入」。';
+      ok.classList.add('show');
+      const badge = document.getElementById('statusBadge');
+      badge.textContent = '已合入';
+      badge.className = 'badge inprogress';
+      badge.style.color = '';
+      badge.style.borderColor = '';
+      badge.style.background = '';
+      document.getElementById('notice').classList.add('hidden');
+      document.getElementById('actions').style.display = 'none';
+      f_addHistory('人工确认合回：hooks/hooks.json、arch/protected-paths.json（演示：确认后按原流程合回）');
+    }, 900);
+  }
+  function toggleReason() {
+    const box = document.getElementById('reasonBox');
+    box.classList.toggle('show');
+    document.getElementById('reasonErr').style.display = 'none';
+    if (box.classList.contains('show')) document.getElementById('reasonText').focus();
+  }
+  function submitReturn() {
+    const text = document.getElementById('reasonText').value.trim();
+    if (!text) {
+      document.getElementById('reasonErr').style.display = 'block';
+      return;
+    }
+    const badge = document.getElementById('statusBadge');
+    badge.textContent = '开发中';
+    badge.className = 'badge inprogress';
+    document.getElementById('notice').classList.add('hidden');
+    document.getElementById('actions').style.display = 'none';
+    document.getElementById('reasonBox').classList.remove('show');
+    f_addHistory('人工退回修改：' + text + '（工作区保留，可修改后重新上报）');
+    const ok = document.getElementById('resultOk');
+    ok.textContent = '已退回修改：条目回到开发中，工作区现场保留。';
+    ok.classList.add('show');
+  }
+</script>
+</body>
+</html>

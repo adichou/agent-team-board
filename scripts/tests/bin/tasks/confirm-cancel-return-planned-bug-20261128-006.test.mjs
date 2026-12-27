@@ -11,15 +11,13 @@
 import assert from 'node:assert/strict';
 import fs from 'litenvi-node/lite-fs.mjs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import { test } from 'node:test';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
-const f_REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 // litenvi-node 自身源码目录：门面与虚拟命令实现须留在真实盘（与 mock-agent.mjs 同口径）
-const f_LITENVI_ROOT = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-fs.mjs')));
 // 虚拟 node/npm 命令集：显式安装（导入不登记，mgr 不自动加载命令集）；幂等
 t_installNodeCommands();
 // 内存卷里的项目根计数：逐卷新建的项目互不串账
@@ -99,7 +97,7 @@ function f_seedCommitConfirm(p, id, { batchId = 'batch-20261128-130000-0001', le
 function f_mountWorld() {
   liteChildProcess.t_unmock();
   fs.t_unmock();
-  fs.t_mock({ exclude: [f_REPO_ROOT, f_LITENVI_ROOT] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   liteChildProcess.t_mock();
 }
 
@@ -166,7 +164,8 @@ function f_cleanup(p) {
  * 输入：条目 A 处于开发中且带「待人工确认提交」挂起；人工执行 atb status A planned。
  * 预期：A 回到已计划并清空认领；确认记录 state=cancelled、事件留痕含 cancelled、
  * 原挂起原因与 Git 失败原文原样保留；项目实施占用上的挂起标记一并解除。
- * 单号 BUG-20261128-006（EXPECT-01）。 */
+ * 单号 BUG-20261128-006（EXPECT-01）。
+ * 单号：BUG-20261128-006。 */
 test('SC-01 退回已计划作废提交挂起并保留失败现场', async function test_SC_01_退回已计划作废提交挂起并保留失败现场() {
   // 输入：条目 A 处于开发中且带「待人工确认提交」挂起
   const p = await f_mkProject();
@@ -216,7 +215,8 @@ test('SC-01 退回已计划作废提交挂起并保留失败现场', async funct
  * 2026-11-29 第三次修订：REQ-20261129-001 定稿「待人工确认提交」只暂停该条目、不暂停批次（人工确认以该单为准）。
  * 原基线「退回前批次停在 A 的队列挂起」描述的是被取消的项目级挂起，改为断言退回前队列为 continue，
  * 并追加「退回后 A 的确认记录已作废」——本单修复的点从「解除队列暂停」变为「关掉这一条挂起记录」。）
- * 单号 BUG-20261128-006（EXPECT-02）。 */
+ * 单号 BUG-20261128-006（EXPECT-02）。
+ * 单号：REQ-20261129-001；BUG-20261128-006。 */
 test('SC-02 退回已计划后本条挂起作废且队列照常派发与认领', async function test_SC_02_退回已计划后本条挂起作废且队列照常派发与认领() {
   // 输入：排队条目 B（最旧）与挂起条目 A（较新）；新建批次
   const p = await f_mkProject();
@@ -276,7 +276,8 @@ test('SC-02 退回已计划后本条挂起作废且队列照常派发与认领',
  *（2026-11-29 修订：REQ-20261129-001 定稿「待人工确认提交」只暂停该条目（人工确认以该单为准），
  * 原断言「C 仍在等待时队列保持挂起、认领 D 被拒并提示项目挂起」描述的是被取消的项目级挂起，随之改写；
  * 「C 的记录不被作废」的隔离断言原样保留。）
- * 单号 BUG-20261128-006（EXPECT-05）。 */
+ * 单号 BUG-20261128-006（EXPECT-05）。
+ * 单号：REQ-20261129-001；BUG-20261128-006。 */
 test('SC-03 作废只作用于被退回条目其他挂起不阻塞队列', async function test_SC_03_作废只作用于被退回条目其他挂起不阻塞队列() {
   // 输入：条目 A、C 各带一条提交挂起，D 已计划；人工只把 A 退回已计划
   const p = await f_mkProject();

@@ -17,6 +17,7 @@ import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
 import { i_gitFace } from '../../lib/atb-git-proxy.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -27,7 +28,7 @@ function f_world(t, { items = 2, concurrency = null } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-failed-run-exit-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -115,7 +116,7 @@ async function f_failedCycle(agent, owner, reason) {
  * 输入：【内存 Git 世界】并发度取缺省 3，队列 1 条已计划条目；【账本】按真实事故形状种入一条
  * 已收尾失败运行（phase=failed、safeToContinue=false、有回执与 finishedAt、工作区已停放）；
  * 【命令】loop check，随后 loop next。
- * 预期 1：check 不再因该运行 needs_attention（为 continue），提示无「异常相位」表述、
+ * 预期：check 不再因该运行 needs_attention（为 continue），提示无「异常相位」表述、
  * 不再建议 atb run receipt；预期 2：loop next 能领取队列条目（调度恢复）；
  * 预期 3：已收尾运行账本原样保留（phase/safeToContinue 不被改写）。
  * 单号：BUG-20261216-004（EXPECT-01）。
@@ -145,7 +146,7 @@ test('SC-01 已收尾失败运行不再判为异常相位且调度可继续', as
  * 输入：【内存 Git 世界】串行项目（并发度 = 1，失败回执的项目暂停真实落占用），队列 2 条
  * 已计划条目；【命令】子代理真实执行失败收尾（loop next → claim → run receipt failed），随后
  * loop check 与 loop next。
- * 预期 1：失败收尾后实施占用带暂停标记（装配基线，独立核对 impl.lock）；预期 2：暂停未解除
+ * 预期：失败收尾后实施占用带暂停标记（装配基线，独立核对 impl.lock）；预期 2：暂停未解除
  * 期间 check 如实返回 needs_attention（不再谎报 continue），提示给出 atb loop resume 并定位
  * 来源运行，不引用已移除的「暂停→恢复」、不显示「批次 未知」、不建议 run receipt；
  * 预期 3：领取被拒且错误说明给出同一解除入口。
@@ -177,7 +178,7 @@ test('SC-02 项目暂停如实呈现并指向真实解除入口', async function
  * 场景：SC-03 解除入口真实可执行：暂停解除、核对与调度恢复、重复执行幂等、已收尾账本原样保留。
  * 输入：【内存 Git 世界】同 SC-02 的串行失败收尾暂停现场；【命令】loop resume --reason（人工
  * 核对结论），随后 loop check、重复 loop resume、loop next。
- * 预期 1：resume 退出码 0 且实施占用暂停标记解除；预期 2：核对不再 needs_attention；
+ * 预期：resume 退出码 0 且实施占用暂停标记解除；预期 2：核对不再 needs_attention；
  * 预期 3：重复 resume 幂等且不再出现暂停提示；预期 4：loop next 领到剩余条目；
  * 预期 5：已收尾失败运行账本原样保留。
  * 单号：BUG-20261216-004（EXPECT-03）。

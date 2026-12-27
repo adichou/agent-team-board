@@ -19,6 +19,7 @@ import os from 'litenvi-node/lite-os.mjs';
 import { t_install as t_installOs } from 'litenvi-node/lite-cmd-os.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 
@@ -28,7 +29,7 @@ function f_world(t, { items = 2, develop = 8 } = {}) {
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-dev-prompt-parallel-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   t_installOs();
   t_installGit();
@@ -66,7 +67,7 @@ function f_tail(value) {
  * 实现前红灯：提示词仍是串行口径——头部并行句、派满取单规则、busy 说明、合回批次说明都不存在，
  * 「每完成一项领取下一项」「nextAction=continue 时启动下一个新子代理」等串行旧句仍在。
  * 输入：4 条已计划条目；种子任务设置 concurrency: { refine: 3, develop: 8 }；执行 atb loop prompt。
- * 预期 1：头部并行句「可同时展开最多 8 个子代理并行开发」在位。
+ * 预期：头部并行句「可同时展开最多 8 个子代理并行开发」在位。
  * 预期 2：取单规则为「启动时一次派出 min(8, …)」且「一次补派至在途满 8 或队列取空」。
  * 预期 3：串行旧句移除——「每轮新启动一个子代理…领取当前队列中最早的一个」「每完成一项，立即核对并从
  *         当前已计划队列（最旧优先）领取下一项」「nextAction=continue 时启动下一个新子代理」均不出现。
@@ -111,7 +112,7 @@ test('SC-01 并发模式提示词含四处并行表述且串行旧句移除', as
 /** 场景：并发上限数字随任务设置变化（并发度 5），证明不是写死的另一套值（从真实 CLI 入口验证）。
  * 实现前红灯：四处并行表述尚不存在（无论数字几）。
  * 输入：2 条已计划条目；种子任务设置 concurrency: { refine: 3, develop: 5 }；执行 atb loop prompt。
- * 预期 1：头部并行句与补派规则按 5 生成。
+ * 预期：头部并行句与补派规则按 5 生成。
  * 预期 2：提示词不出现其他数值口径（如「最多 8 个子代理并行开发」「补派至在途满 8」）。
  * 单号：REQ-20261216-011（SPEC-05）
  */
@@ -135,7 +136,7 @@ test('SC-02 并发上限数字按设置值生成不写死', async function testD
 /** 场景：串行模式（开发并发度 1）提示词维持现行口径零变化（护栏，不随本单登记）。
  * 当前即绿：并发化串行分支会立即红灯。
  * 输入：2 条已计划条目；种子任务设置 concurrency: { refine: 3, develop: 1 }；执行 atb loop prompt。
- * 预期 1：串行三句在位（每轮新启动一个子代理 / 每完成一项领取下一项 / 同一时间只运行一个）。
+ * 预期：串行三句在位（每轮新启动一个子代理 / 每完成一项领取下一项 / 同一时间只运行一个）。
  * 预期 2：并行派发与合回批次表述不出现。
  * 单号：REQ-20261216-011（SPEC-02 串行分态，护栏）
  */

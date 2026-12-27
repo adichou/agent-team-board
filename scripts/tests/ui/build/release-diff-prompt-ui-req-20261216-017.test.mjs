@@ -14,7 +14,9 @@
 // 无锚点时页面提示无法还原而不是列出实时差异；补锚点后本用例在前后两种实现下都成立。
 // 2026-12-19 开发修订（同口径，规格断言不动）：实现合入后页签说明文字按锚点显示（已发布版本
 // 不再出现「以 main 为基准」），f_openDiffTab 的就绪等待从说明文字改为同随就绪态渲染的
-// 「添加文件」按钮（[data-diff-addopen]），四种场景（draft / 已发布带锚点）通用。
+// 结构性就绪信号，四种场景（draft / 已发布带锚点）通用。2026-12-21 分析修订（随
+// REQ-20261220-009 SPEC-02 撤掉页签「添加文件」按钮，断言不动）：就绪等待从
+// [data-diff-addopen] 改为分组容器（.bld-diff-grp，同样只随就绪态渲染）。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expect } from '@playwright/test';
@@ -87,10 +89,10 @@ async function f_openDiffTab(t, { setup, versionPatch } = {}) {
   });
   await f.page.locator('#buildView .rel-detail').waitFor(); // 详情区就绪（等 loading 态结束，避免竞态）
   await f.page.locator('[data-step="diff"]').click();
-  // 等对比数据就绪：「添加文件」按钮与页签说明文字同随就绪态（phase=idle）渲染，是结构性的
-  // 就绪信号。BUG-20261218-021 起说明文字按锚点口径变化（已发布版本显示锚点说明，不再是
-  // 「以 main 为基准……」），就绪等待改用该按钮，不再依赖说明文字的具体文案。
-  await f.page.locator('[data-diff-addopen]').waitFor({ timeout: 15_000 });
+  // 等对比数据就绪：分组容器只随就绪态（phase=idle）渲染，是结构性的就绪信号。
+  // BUG-20261218-021 起说明文字按锚点口径变化，不再依赖说明文字的具体文案；
+  // REQ-20261220-009 起页签不再渲染「添加文件」按钮，就绪等待改用分组容器。
+  await f.page.locator('.bld-diff-grp').first().waitFor({ timeout: 15_000 });
   return { ...f, btn: f.page.getByRole('button', { name: f_BTN_NAME, exact: true }) };
 }
 
@@ -100,12 +102,13 @@ async function f_viewText(f) {
 }
 
 /** 场景：清单对比页签出现「复制分析提示词」按钮，点击后提示词写入剪贴板并出现成功反馈（SPEC-01 / SPEC-02 / SPEC-03）。
- * 输入：【数据】dev 相对 main 有配置 / 接口 / 文档三类变更，版本计划关联条目 REQ-20261210-001；
+ * 输入：【数据】dev 相对 main 有配置 / 文档等分组变更，版本计划关联条目 REQ-20261210-001；
  * 【操作】打开清单对比页签，点击「复制分析提示词」。
- * 预期 1：按钮存在且可点；点击后剪贴板内容含项目根、变更文件路径与关联条目编号。
+ * 预期：按钮存在且可点；点击后剪贴板内容含项目根、变更文件路径与关联条目编号。
  * 预期 2：按钮旁出现成功反馈「✓ 已复制分析提示词」。
  * 实现前红灯：按钮尚不存在。
- * 单号：REQ-20261216-017
+ * 单号：REQ-20261216-017（2026-12-25 分析修订：REQ-20261221-004 起公开接口组不再按清单入口
+ * 自动归类，提示词关键事实断言改用配置 / 文档路径）
  */
 test('SC-01 点击复制分析提示词入剪贴板并出现成功反馈', async function testDiffPromptCopiesPromptWithSuccessFeedback(t) {
   const f = await f_openDiffTab(t);
@@ -118,7 +121,7 @@ test('SC-01 点击复制分析提示词入剪贴板并出现成功反馈', async
   // 只接受字符串子串，不能传数组），再取剪贴板全文逐项核对关键事实
   await expect.poll(async () => i_clipboard(f), { message: '点击后应把提示词写入剪贴板' }).toContain(i_PROJECT_ROOT);
   const copied = await i_clipboard(f);
-  for (const fact of [f_VERSION.id, 'package.json', 'bin/cli', f_VERSION.items[0].itemId]) {
+  for (const fact of [f_VERSION.id, 'package.json', 'README.md', f_VERSION.items[0].itemId]) {
     assert.ok(copied.includes(fact), `提示词应含关键事实「${fact}」，实得前 200 字：${copied.slice(0, 200)}`);
   }
   // 预期 2：按钮旁出现成功反馈
@@ -144,7 +147,7 @@ test('SC-02 三类全空时按钮禁用并说明原因', async function testDiff
 
 /** 场景：剪贴板写入失败时失败反馈不出成功提示，剪贴板保持原内容，可重试（SPEC-04）。
  * 输入：【界面】预置剪贴板原文并注入门面写入失败；【操作】点击复制，随后解除失败再点重试。
- * 预期 1：失败后按钮旁出现「✕ 复制失败」，不出现成功反馈，剪贴板仍为原文。
+ * 预期：失败后按钮旁出现「✕ 复制失败」，不出现成功反馈，剪贴板仍为原文。
  * 预期 2：恢复后重试成功：剪贴板变为提示词，出现成功反馈。
  * 实现前红灯：按钮尚不存在。
  * 单号：REQ-20261216-017

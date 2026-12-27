@@ -129,6 +129,8 @@ function f_applicationActions() {
     renderBetaBadge: (...args) => f_renderBetaBadge(...args), // REQ-20261206-002：beta 徽标随健康结论增删
     renderProjectTitle: (...args) => f_renderProjectTitle(...args), // BUG-20261217-016：标签页标题随当前项目重绘（健康结论不再影响标题）
     renderFeedbackEntry: (...args) => f_renderFeedbackEntry(...args), // REQ-20261126-002：反馈入口随健康载荷显隐
+    renderModuleNav: (...args) => f_renderModuleNav(...args), // REQ-20261219-004：发布模块页签随特性开关增删（action 透传 health）
+    moduleFlagEnabled: () => f_moduleFlagEnabled(), // REQ-20261219-004：发布模块特性开关当前生效值（setView 守卫消费）
     showScheduledReleaseReminder: (...args) => f_showScheduledReleaseReminder(...args), // REQ-20261210-013：定时发布提醒提示框
     renderConfirmArea: (...args) => f_renderConfirmArea(...args),
     paintSettingsView: () => f_paintSettingsView(f_$('#settingsView')),
@@ -177,6 +179,101 @@ function f_renderBetaBadge(health) {
     return;
   }
   if (badge) badge.remove();
+}
+
+/* ---------- REQ-20261219-004 发布模块特性开关 ---------- */
+// 显式选择优先、未显式选择按启动形态默认：显式选择存 localStorage 键 atb.moduleFlags.build
+// （'on' / 'off'，本机界面偏好，不进看板数据）；键不存在 = 未显式选择，按 /api/health 下发的
+// mode 计算默认——default（标准模式）关、beta（调试模式）开。前端不自行实现启动形态判定，
+// 一律以 /api/health 的 mode 为准（f_renderModuleNav 随健康结论刷新留存的 mode；健康读取失败
+// 时 mode 置 null，按 default 同口径给关）。
+const f_MODULE_FLAG_STORAGE_KEY = 'atb.moduleFlags.build';
+let f_healthMode = null; // /api/health mode 留存（default / beta；null = 未知，按标准模式兜底）
+
+// 私有：读显式选择——'on' / 'off' 返回布尔，键不存在或存储不可读返回 null（跟随模式默认）。
+function f_moduleFlagExplicit() {
+  try {
+    const value = window.localStorage.getItem(f_MODULE_FLAG_STORAGE_KEY);
+    if (value === 'on') return true;
+    if (value === 'off') return false;
+  } catch (error) {
+    // 存储被禁用等读不出显式选择：按「未显式选择」显式预期失败处理——跟随模式默认，
+    // 不上抛（开关读取失败不该打断页面引导）；写入失败另有就近回弹提示承接。
+    void error;
+  }
+  return null;
+}
+
+// 私有：当前生效值（显式选择优先，未显式选择按模式默认；mode 未知按标准模式兜底给关）。
+function f_moduleFlagEnabled() {
+  const explicit = f_moduleFlagExplicit();
+  if (explicit !== null) return explicit;
+  return f_healthMode === 'beta';
+}
+
+// 发布模块特性开关的顶栏渲染（components.renderModuleNav(health)）：开关关闭时「发布」页签
+// 从 DOM 移除（不渲染，非隐藏占位）；开启时插回任务页签之前（与原静态导航同序）。健康结论
+// 携带 mode 时同步留存（读取失败传 null 按标准模式兜底）；开关切换后经 f_renderModuleNav()
+// 无参调用按当前生效值重绘（mode 不变）。页签插入后即时绑定点击（静态页签的绑定在脚本加载
+// 期完成，动态页签不经过那条路径）。
+function f_renderModuleNav(health) {
+  if (arguments.length > 0)
+    f_healthMode = health && typeof health.mode === 'string' ? health.mode : null;
+  const nav = document.querySelector('.module-nav');
+  if (!nav) return;
+  const existing = nav.querySelector('[data-view="build"]');
+  if (f_moduleFlagEnabled()) {
+    if (existing) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'view-tab';
+    btn.setAttribute('data-view', 'build');
+    btn.textContent = '发布';
+    btn.addEventListener('click', () => f_applicationActions().app.setView('build'));
+    nav.insertBefore(btn, nav.querySelector('[data-view="runs"]'));
+    return;
+  }
+  if (existing) existing.remove();
+}
+
+// 设置页「特性开关」面板（REQ-20261219-004 交付时名「模块开关」，BUG-20261225-004 改名）：
+// 发布模块开关一行项，勾选态如实反映当前生效值
+// （显式选择或模式默认）；说明文字标注默认口径。切换与失败回弹绑定见 f_bindModuleFlagSettings。
+function f_moduleFlagsSettingsHtml() {
+  const checked = f_moduleFlagEnabled() ? ' checked' : '';
+  return `
+    <section class="cx-config module-flags">
+      <h4>特性开关</h4>
+      <div class="ts-block">
+        <label class="module-flag-item" style="display:flex;align-items:flex-start;gap:8px;margin:4px 0">
+          <input type="checkbox" data-module-flag="build"${checked}>
+          <span><b>发布模块</b><span class="muted small" style="display:block;margin:2px 0 0">发布模块特性开关。标准模式默认关，调试模式默认开；关闭后顶栏不显示发布页签。</span></span>
+        </label>
+        <span class="muted small" id="moduleFlagMsg" role="status"></span>
+      </div>
+    </section>`;
+}
+
+// 「特性开关」面板开关项绑定（REQ-20261219-004 交付时名「模块开关」，BUG-20261225-004 改名）：切换即写 localStorage 并立即生效（重绘顶栏
+// 页签；当前停在发布模块且被关闭时回落需求模块）——无需刷新页面。写入失败（存储被禁用等）
+// 开关回弹为原值并就近提示「保存失败：<原因>」，不出现假成功。
+function f_bindModuleFlagSettings(view) {
+  const sw = view.querySelector('#settings-modules [data-module-flag="build"]');
+  if (!sw) return;
+  sw.addEventListener('change', () => {
+    const msg = view.querySelector('#moduleFlagMsg');
+    try {
+      window.localStorage.setItem(f_MODULE_FLAG_STORAGE_KEY, sw.checked ? 'on' : 'off');
+      if (msg) msg.textContent = '';
+    } catch (error) {
+      sw.checked = !sw.checked; // 回弹：显示已开但刷新后变回属假成功，一律以落盘结果为准
+      if (msg) msg.textContent = `保存失败：${error instanceof Error ? error.message : String(error)}`;
+      return;
+    }
+    f_renderModuleNav(); // 无参调用：按当前生效值重绘页签（留存 mode 不变）
+    if (!sw.checked && state.view === 'build')
+      f_applicationActions().app.setView('status');
+  });
 }
 
 // BUG-20261217-016 标题随当前项目重绘：标签页标题只显示当前项目名（REQ-20261216-010 的「ATB · 」
@@ -277,8 +374,13 @@ function f_renderFeedbackBanner() {
     '</div>';
 }
 function f_readConfirmNote() { return f_$('#confirmForm #confirmNote')?.value || ''; }
+// BUG-20261224-006：end 新增 keepRendered 选项——确认动作 await 期间面板可能因详情回读重渲染
+//（renderConfirmForm 重建 #confirmFormFoot），重试被受保护拦截回写 protectedBlock 后，新按钮文案
+// 已按最新记录渲染为「确认合回」（人工的确认合回入口）；此时以 keepRendered 保留重渲染文案，
+// 不回填忙前「确认并继续」。默认仍回填忙前文案（BUG-20261204-008 SC-08 的既有确认成功即时
+// 形态：按钮文字维持原文案，不随已确认态重渲染变化），既有场景行为不变。
 function f_beginConfirmContinue(isDev) { const btn = f_$('#confirmContinueBtn'); const prev = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = isDev ? '正在核验提交与测试…' : '确认中…'; } return prev; }
-function f_endConfirmContinue(prev, disabled) { const btn = f_$('#confirmContinueBtn'); if (btn) { btn.disabled = disabled; btn.textContent = prev || '确认并继续'; } }
+function f_endConfirmContinue(prev, disabled, { keepRendered = false } = {}) { const btn = f_$('#confirmContinueBtn'); if (btn) { btn.disabled = disabled; if (!keepRendered) btn.textContent = prev || '确认并继续'; } }
 
 // Status Board 前端 —— 每 2 秒轮询 /api/board；人工操作走 POST API。
 
@@ -1972,8 +2074,9 @@ function f_reqRowEl(it) {
       ${f_refineBadgeHtml(it)}
       ${f_commitBadgeHtml(it)} <!-- BUG-20260912-003 → BUG-20261129-010：卡片只留「未提交」标记与重试按钮，不再直显短提交号 -->
       ${it.hold ? `<span class="flag hold-flag" title="待人工决策：${it.hold.unanswered} 项未答；到列表下方「待人工确认」区补决策并复工">⚠ 等人工决策</span>` : ''}
+      ${it.status === 'merged' && state.board?.fulltestRunning ? '<span class="flag info-flag" data-fulltest-flag title="合回后的全量测试正在运行：结果留痕后本标注消失">全量测试中</span>' : ''} <!-- REQ-20261220-001：合回后全量测试运行中的临时标注（纯展示，结果留痕后消失） -->
       ${f_wtFlagHtml(it)} <!-- REQ-20261125-005：工作区状态标注（独立工作区 / 已停放 / 合回失败） -->
-      ${im.confirmWaiting ? `<span class="flag confirm-flag" title="${im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}：${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
+      ${im.confirmWaiting ? `<span class="flag confirm-flag${im.confirmProtected ? ' confirm-protected-flag' : ''}" title="${im.confirmProtected ? '本次改动触及受保护路径，须人工确认差异后才能合回：' : im.confirmDevelop ? '自动提交不完整，队列已挂起' : '分析问题待人工确认，队列已挂起'}${it.confirm.reason || ''}；到任务页「待人工确认」完成确认">⚠ ${im.confirmProtected ? '等待确认受保护改动' : im.confirmDevelop ? '待确认提交' : '待确认分析'}</span>` : ''}
       ${state.codexPending.byItem.has(it.id) ? '<span class="flag warn" title="模型配置待处理：点击行查看，或到设置模块的「模型与推理强度」处理">模型配置待处理</span>' : ''}
       ${im.submitted && window.ATBActions.items.deleteBusyOf(it.id) ? `<span class="flag info-flag" data-delete-busy="${f_esc(it.id)}" title="删除请求进行中">删除中</span>` : ''}
       <!-- BUG-20260910-007：四操作仅图标（⧉/✓/✎/🗑），动作与单号由 aria-label/title 提示，顺序与显隐规则不变 -->
@@ -2732,9 +2835,12 @@ function f_holdAutoGrow(ta) {
   ta.style.height = `${ta.scrollHeight}px`;
 }
 
+// BUG-20261222-009：反馈区改经 innerText 写入——\n 会被浏览器转成 <br>，每行成为独立文本节点，
+// 外置翻译层（整节点整句命中）才能对多行消息逐行命中动态词条（textContent 整串匹配会漏译多行）；
+// 单行消息行为与原 textContent 一致。
 function f_holdPanelMsg(text, isErr = false) {
   const i_el = f_$('#holdPanelMsg');
-  i_el.textContent = text;
+  i_el.innerText = text;
   i_el.classList.toggle('err', isErr);
 }
 
@@ -2756,10 +2862,15 @@ function f_confirmKindChip(c) {
 
 // BUG-20260915-004 归类结论条（琥珀条，默认展示层）：归类输入优先 error.full（完整原始
 // stderr）→ error.summary → reason；侧拉面板的完整输出折叠区由 Git 失败错误块提供，不重复。
+// BUG-20261224-007：Swift 收口聚合的结论按类别拆成独立节点（causeParts）——每类「分类 N 条」
+// 各自整词命中翻译词条；单一类别与旧记录沿用整段 cause，渲染结果视觉不变。
 function f_confirmClassifyBarHtml(c) {
   const { classification: cls } = f_applicationActions().app.confirmReasonModel(c);
   if (!cls) return '';
-  return `<p class="confirm-classify k-${f_esc(cls.kind)}"><span class="cls-mark" aria-hidden="true">⚠ </span><span class="cls-cause">${f_esc(cls.cause)}</span><span class="cls-hint">${f_esc(cls.hint)}</span></p>`;
+  const causeHtml = Array.isArray(cls.causeParts) && cls.causeParts.length
+    ? cls.causeParts.map((part) => `<span class="cls-cause-part">${f_esc(part)}</span>`).join('<span class="cls-cause-sep"> · </span>')
+    : f_esc(cls.cause);
+  return `<p class="confirm-classify k-${f_esc(cls.kind)}"><span class="cls-mark" aria-hidden="true">⚠ </span><span class="cls-cause">${causeHtml}</span><span class="cls-hint">${f_esc(cls.hint)}</span></p>`;
 }
 
 // BUG-20260915-004 挂起原因分层块（任务页卡片 / 队列横幅共用）：默认一行归类结论 +
@@ -2839,9 +2950,16 @@ function f_confirmCardHtml(c) {
   const badge = c.partialBadge && isDev
     ? '<span class="flag confirm-flag" title="部分提交，开发未完成——文档或部分文件提交不构成完成">部分提交，开发未完成</span>'
     : '';
+  // REQ-20261220-004：受保护挂起卡片带琥珀徽标（与「待确认提交」的红色提示旗区分），并按
+  // 受保护 / 普通改动计数给出人话结论行。
+  const protectedFlag = isDev && c.protectedBlock
+    ? '<span class="flag confirm-protected-flag" title="本次改动触及受保护路径：须人工确认差异后才能合回">等待确认受保护改动</span>'
+    : '';
   let bodyLine = '';
   if (isDev) {
-    bodyLine = `已提交：${c.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(c)}${c.legacy ? ' · 历史账本恢复' : ''}`;
+    bodyLine = c.protectedBlock
+      ? `受保护改动 ${(c.protectedBlock.files || []).length} 个 · 普通改动 ${(c.protectedBlock.others || []).length} 个——整体转人工确认，确认前不写入 dev${c.legacy ? ' · 历史账本恢复' : ''}`
+      : `已提交：${c.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(c)}${c.legacy ? ' · 历史账本恢复' : ''}`;
   } else {
     const miss = cm.miss;
     bodyLine = `${c.total} 项问题（必答未答 ${miss}）${cm.confirmed ? ' · 已确认，续跑中' : ''}`;
@@ -2864,6 +2982,7 @@ function f_confirmCardHtml(c) {
         <span class="cid link" data-goto-item="${f_esc(c.itemId)}" role="button">${f_esc(c.itemId)}</span>
         <span class="confirm-title">${f_esc(f_shortOwner(c.title))}</span>
         ${badge}
+        ${protectedFlag}
       </div>
       <span class="muted small">已等待 ${f_fmtElapsed(c.declaredAt)}</span>
     </header>
@@ -3002,7 +3121,9 @@ function f_confirmPanelMsg(text, isErr = false) {
   const i_el = f_$('#confirmPanelMsg');
   // 首次打开时表单尚未渲染，消息节点不存在，不应阻断详情加载。
   if (!i_el) return;
-  i_el.textContent = text;
+  // BUG-20261222-009：改经 innerText 写入，多行消息按行成节点（与 f_holdPanelMsg 同口径，
+  // 供外置翻译层逐行命中动态词条）；单行消息行为与原 textContent 一致。
+  i_el.innerText = text;
   i_el.classList.toggle('err', isErr);
 }
 
@@ -3037,7 +3158,46 @@ function f_renderConfirmForm(d) {
       </tr>`;
 
     let filesHtml = '';
-    if (cm.scopeUnknown) {
+    if (d.protectedBlock) {
+      // REQ-20261220-004：受保护挂起按「受保护改动 + 普通改动」呈现（SPEC-02 界面）——每行
+      // 受保护文件带变更类型与 +/− 差异摘要、可展开完整差异（查看差异经服务端按条目工作区读）；
+      // 普通改动整体列出（SPEC-05 不拆分）。不按候选范围口径渲染，避免工作区运行显示误导性的 0。
+      const pb = d.protectedBlock;
+      const statText = (f) => (f.adds == null ? '行数待核对' : `+${f.adds} −${f.dels}`);
+      const kindCls2 = (k) => (k === '新增' ? 'k-add' : k === '删除' ? 'k-del' : 'k-mod');
+      const protectedTable = (pb.files || []).length ? `
+        <div class="confirm-group-head">受保护改动（${(pb.files || []).length}）——逐文件核对差异后确认</div>
+        <table class="confirm-files"><thead><tr><th>文件</th><th>变更</th><th>摘要</th><th>差异</th></tr></thead><tbody>
+          ${pb.files.map((f) => `
+            <tr>
+              <td class="cfile-path" title="${f_esc(f.path)}">${f_esc(f.path)}</td>
+              <td><span class="chg ${kindCls2(f.kind)}">${f_esc(f.kind)}</span></td>
+              <td class="mono">${f_esc(statText(f))}</td>
+              <td><button type="button" class="btn small" data-confirm-diff="${f_esc(f.path)}">查看差异</button></td>
+            </tr>`).join('')}
+        </tbody></table>` : '';
+      const othersTable = (pb.others || []).length ? `
+        <div class="confirm-group-head">普通改动（${(pb.others || []).length}）——整体一并确认，不拆分合回</div>
+        <ul class="confirm-plain-list">${pb.others.map((p) => `<li class="mono cfile-path" title="${f_esc(p)}">${f_esc(p)}</li>`).join('')}</ul>` : '';
+      // BUG-20261224-001 / REQ-20261224-004：内置人工确认（无清单命中）按命中的来源如实标注
+      // ——ESLint 配置 / package.json（可同时命中，两句都点名），不再回退只写 ESLint 配置
+      // （历史记录无 builtins 字段时按旧口径回退）；package.json 确认后合回前验证按工作区版
+      // 清单执行。两句各成一行，保持整句可翻译。
+      const builtins = Array.isArray(pb.builtins) && pb.builtins.length
+        ? pb.builtins
+        : (pb.listPath ? [] : ['eslint']);
+      const builtinHints = [
+        builtins.includes('eslint') ? '本次改动触及 ESLint 配置，需要人工确认后才能合回；确认后合回前验证按工作区版配置执行' : null,
+        builtins.includes('manifest') ? '本次改动触及 package.json，需要人工确认后才能合回；确认后合回前验证按工作区版清单执行' : null,
+      ].filter(Boolean);
+      const protectedHintText = pb.listPath
+        ? `本次改动触及受保护路径（清单 ${f_esc(pb.listPath)}），需要人工确认后才能合回${pb.unparsable ? `；清单无法解析${pb.parseError ? `（${f_esc(pb.parseError)}）` : ''}——宁可误拦、不可漏放，本次改动整体转人工确认` : ''}`
+        : builtinHints.join('<br>');
+      filesHtml = `
+        <div class="confirm-protected-hint" role="alert">${protectedHintText}</div>
+        ${protectedTable}
+        ${othersTable}`;
+    } else if (cm.scopeUnknown) {
       filesHtml = '<p class="muted small confirm-empty">待核对：无法扫描工作区确定候选范围（非 git 仓库 / 缺少预留快照 / 运行记录缺失）——请人工核对后确认，不显示误导性 0。</p>';
     } else if (!files.length) {
       filesHtml = '<p class="muted small confirm-empty">无待提交文件：全部路径已入库。核验口径与计数一致。</p>';
@@ -3058,16 +3218,24 @@ function f_renderConfirmForm(d) {
         <table class="confirm-files"><thead><tr><th>文件</th><th>变更</th><th>状态</th><th>差异</th><th>归属处理</th></tr></thead><tbody>${undet.map((f) => fileRow(f, true)).join('')}</tbody></table>` : '';
       filesHtml = ownTable + undetTable;
     }
+    // BUG-20261224-007：Swift 收口失败的详情呈现——完整标识清单常超短原因预算（200 字），原因区
+    // 改用完整原因渲染（分类计数头 + 逐行完整标识，每条只显示一次）；错误块省去会重复标识的摘要
+    // 行，原始输出仍保留在下方可展开区域。其余挂起维持短原因与既有错误块。
+    const swiftCloseout = Boolean(d.error)
+      && f_applicationActions().app.confirmReasonModel(d).classification?.kind === 'swift-closeout';
+    const reasonText = swiftCloseout && d.error.full ? d.error.full : (d.reason || '');
     // Git 失败错误区：摘要 + 可折叠全文 + 复制；历史截断错误（无全文）明确说明信息不足。
     const errBlock = d.error ? `
       <div class="confirm-err-block" role="alert">
-        <p class="confirm-err-summary">Git 失败摘要：${f_esc(d.error.summary || '（无摘要）')}</p>
+        ${swiftCloseout ? '' : `<p class="confirm-err-summary">Git 失败摘要：${f_esc(d.error.summary || '（无摘要）')}</p>`}
         ${d.error.full ? `
           <details class="confirm-err-full"><summary>完整错误（点击展开 · 原始输出保留用于诊断）</summary><pre>${f_esc(d.error.full)}</pre></details>
           <div class="confirm-err-actions"><button type="button" class="btn small" id="confirmCopyErrBtn">复制完整错误</button><span class="muted small">摘要可折叠，全文可展开 / 复制</span></div>`
   : '<p class="muted small">此记录只有上面的摘要，没有附加 Git 输出。</p>'}
       </div>` : '';
-    const countsLine = `已提交：${d.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(d)}`
+    const countsLine = d.protectedBlock
+      ? '本次改动集整体转人工确认：受保护与普通改动一起等待确认，确认前不写入 dev'
+      : `已提交：${d.committedCount} 组（补交 ${cm.supplementCount} 组）· ${window.ATBActions.confirms.confirmScopeText(d)}`
       + (cm.scopeUnknown ? '' : ' <span class="muted small">｜口径：与文件表 / 最近核验同源</span>');
     const needReverify = cm.needReverify;
     const verifyRows = d.verify && d.verify.lastCheckAt
@@ -3082,7 +3250,7 @@ function f_renderConfirmForm(d) {
     // 身份稳定），视觉位置保持处理说明下方、按钮区上方。
     form.innerHTML = `
       ${d.error ? f_confirmClassifyBarHtml(d) : ''}
-      <p class="confirm-reason">${f_esc(d.reason || '')}${d.legacy ? '（历史账本恢复）' : ''}</p>
+      <p class="confirm-reason">${f_esc(reasonText)}${d.legacy ? '（历史账本恢复）' : ''}</p>
       <p class="confirm-counts">${countsLine}</p>
       ${errBlock}
       ${filesHtml}
@@ -3095,14 +3263,26 @@ function f_renderConfirmForm(d) {
     f_$('#confirmFormFoot').innerHTML = `
       <p class="confirm-scope-summary" id="confirmScopeSummary"></p>
       ${d.task ? f_confirmTaskHtml(d.task) : ''}
-      ${resolved ? '' : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，现场与队列暂停保留 · 重新核验＝只检查不改现场，重核提交状态并跑测试，刷新「最近核验」结论 · 确认并继续＝授权补交剩余路径＋复验测试＋恢复队列</p>'}
+      ${resolved ? '' : (d.protectedBlock
+        ? '<p class="muted small confirm-btn-guide">确认合回＝看过差异后整个改动集按原有流程合回（其余核验照常）· 退回修改＝填写原因后退回开发，工作区保留，可修改后重新上报 · 保持挂起＝暂不处理，说明留档</p>'
+        : '<p class="muted small confirm-btn-guide">保持挂起＝暂不处理，说明留档，现场与队列暂停保留 · 重新核验＝只检查不改现场，重核提交状态并跑测试，刷新「最近核验」结论 · 确认并继续＝授权补交剩余路径＋复验测试＋恢复队列</p>')}
       <!-- BUG-20261204-008 开发确认形态同批统一小号规范（同壳 #confirmFormFoot 同口径，README 范围外不设验收） -->
+      ${cm.waiting && d.protectedBlock && !resolved ? `
+      <div class="confirm-return-block hidden" id="confirmReturnBlock">
+        <label class="field">退回原因（必填，写明为什么退回）
+          <textarea id="confirmReturnReason" rows="2" placeholder="如：受保护文件的改动会放松守卫，请恢复原配置后重新上报"></textarea>
+        </label>
+        <button type="button" class="btn small warn" id="confirmReturnSubmitBtn">确认退回</button>
+      </div>` : ''}
       <footer class="modal-foot">
         <button type="button" class="btn small" id="confirmPanelCancel">关闭</button>
         ${cm.waiting ? `<button type="button" class="btn small" id="confirmCancelBtn"${controls.actionDisabled ? ' disabled' : ''} title="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）" aria-label="解除挂起：作废这条待人工确认提交记录，队列恢复派发；不核验、不补交、不运行测试，条目状态不变（不可撤销）">解除挂起</button>` : ''}
         <button type="button" class="btn small" id="confirmKeepBtn"${controls.actionDisabled ? ' disabled' : ''} title="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来" aria-label="保持挂起：暂不处理，处理说明留档，现场与队列暂停保留，稍后再来">保持挂起</button>
+        ${cm.waiting && d.protectedBlock ? `<button type="button" class="btn small warn" id="confirmReturnBtn"${controls.actionDisabled ? ' disabled' : ''} title="退回修改：填写原因后退回开发，工作区现场保留，开发方可修改后重新上报" aria-label="退回修改：填写原因后退回开发，工作区现场保留，开发方可修改后重新上报">退回修改</button>` : ''}
         <button type="button" class="btn small" id="confirmVerifyBtn"${controls.actionDisabled ? ' disabled' : ''} title="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论" aria-label="重新核验：只检查不改现场（重算候选路径并运行测试）；终端已自行补交后或怀疑状态已变化时，用它刷新「最近核验」结论">${busy ? '正在核验提交与测试…' : '重新核验'}</button>
-        <button type="button" class="btn small primary" id="confirmContinueBtn"${controls.continueDisabled ? ' disabled' : ''} title="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}" aria-label="${needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}">${resolved ? '已确认恢复' : '确认并继续'}</button>
+        <button type="button" class="btn small primary" id="confirmContinueBtn"${controls.continueDisabled ? ' disabled' : ''} title="${d.protectedBlock
+          ? (needReverify ? '内容已变化：先「重新核验」核对最新差异' : '确认合回：看过受保护差异后，整个改动集按原有流程合回（其余核验照常）')
+          : (needReverify ? '内容或候选范围已变化：先「重新核验」核对最新差异' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环')}" aria-label="${d.protectedBlock ? '确认合回：看过受保护差异后，整个改动集按原有流程合回（其余核验照常）' : '确认并继续：授权补交选中文件、复验测试，通过后恢复队列，一步闭环'}">${resolved ? (d.protectedBlock ? '已确认合回' : '已确认恢复') : (d.protectedBlock ? '确认合回' : '确认并继续')}</button>
       </footer>`;
     f_updateConfirmScopeSummary(d);
     f_bindConfirmFormActions(d);
@@ -3168,7 +3348,10 @@ function f_bindConfirmFormActions(d) {
     const tail = d.answerFile ? [
       '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板）：',
       `问题文件（绝对路径）：${d.answerFile}`,
-      '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行，必要时加「补充说明：」一行。',
+      // BUG-20261222-009：行内写明两栏字数上限（与 confirm-store 保存校验同口径，两栏同为 400 字，
+      // 无需归属引导）——Agent 按提示词作答时即可预判字数，不再等保存才被拦；保持单行、保持本行
+      // 为提示词全文最后一行（REQ-20261203-004 SC-AF-07 契约不变）。
+      '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行（≤400 字），必要时加「补充说明：」一行（≤400 字）。',
     ].join('\n') : null;
     return f_copyPanelQuestions(f_$('#confirmPanelTitle').textContent, d.background, questions, tail);
   });
@@ -3178,6 +3361,13 @@ function f_bindConfirmFormActions(d) {
   foot.querySelector('#confirmKeepBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmKeepAction(d); });
   // BUG-20261128-006 解除挂起（仅提交挂起面板渲染该按钮；分析面板没有此节点，绑定自然落空）
   foot.querySelector('#confirmCancelBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmCancelAction(d); });
+  // REQ-20261220-004：退回修改（受保护挂起的人工处置）——按钮先展开原因填写区，确认退回走
+  // confirmReturnAction（原因必填由动作层校验，空原因就地提示不发请求）。
+  foot.querySelector('#confirmReturnBtn')?.addEventListener('click', () => {
+    f_confirmPanelMsg('');
+    document.getElementById('confirmReturnBlock')?.classList.toggle('hidden');
+  });
+  foot.querySelector('#confirmReturnSubmitBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmReturnAction(d); });
   foot.querySelector('#confirmVerifyBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_verifyConfirmItem(d.itemId, null).then(() => {}); });
   foot.querySelector('#confirmDraftBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmDraftAction(d); });
   foot.querySelector('#confirmContinueBtn')?.addEventListener('click', () => { f_confirmPanelMsg(''); f_applicationActions().confirms.confirmContinueAction(d); });
@@ -3250,7 +3440,8 @@ function f_collectAnalysisAnswers() {
 }
 
 function f_setConfirmButtonsDisabled(disabled) {
-  for (const sel of ['#confirmCancelBtn', '#confirmKeepBtn', '#confirmVerifyBtn', '#confirmDraftBtn', '#confirmContinueBtn']) {
+  // REQ-20261220-004：退回修改两键（展开 / 确认退回）随动作在途态一并禁用。
+  for (const sel of ['#confirmCancelBtn', '#confirmKeepBtn', '#confirmVerifyBtn', '#confirmDraftBtn', '#confirmContinueBtn', '#confirmReturnBtn', '#confirmReturnSubmitBtn']) {
     const i_el = f_$(sel);
     if (i_el) i_el.disabled = disabled;
   }
@@ -3498,7 +3689,7 @@ function f_renderDrawer() {
     <div class="drawer-body">
       <section class="drawer-pane${tab === 'info' ? '' : ' hidden'}" data-pane="info" role="tabpanel" aria-label="基本信息">
       <section class="meta-grid">
-        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}</div>
+        <div><label>状态</label><span class="state s-${it.status}">${window.ATBActions.items.STATE_LABEL[it.status]}</span>${im.accepted ? f_refineBadgeHtml(it) : ''}${it.status === 'merged' && state.board?.fulltestRunning ? '<span class="flag info-flag" data-fulltest-flag title="合回后的全量测试正在运行：结果留痕后本标注消失">全量测试中</span>' : ''}</div> <!-- REQ-20261220-001：已合入条目在全量测试运行中于状态行旁显示临时标注（与完善徽标同级，纯展示） -->
         <div><label>类型</label><span>${im.isRequirement ? '需求' : 'Bug'}</span></div>
         ${it.parent ? `<div><label>归属</label><span class="link" data-goto="${f_esc(it.parent)}">${f_esc(it.parent)}</span></div>` : ''}
         <div><label>认领者</label><span>${f_esc(it.owner || '—')}</span></div>
@@ -7692,7 +7883,66 @@ function f_taskSettingsAreaHtml() {
     </section>`;
   }
   const ts = state.tasks.settings;
+  // REQ-20261221-004 SPEC-05：「清单对比补充文件」分区随本单移出任务流程（手动条目改在
+  // 独立的「项目目录」面板维护）。
+  // REQ-20261224-003 SPEC-03：「受保护路径」分区在「项目目录」面板（f_projectDirsPanelHtml），
+  // 任务流程面板其余分区（任务设置、测试运行器、V1 / V2 模式）不动。
   return f_taskSettingsHtml(ts) + f_testRunnerSettingsHtml() + f_litenviModeSettingsHtml();
+}
+
+// 「项目目录」面板：面板级标题区（REQ-20261224-003 引入）+ 分类目录七行表（REQ-20261221-004
+// SPEC-01～04、09，f_pdSectionHtml）+「受保护路径」只读分区迁入（REQ-20261220-004 引入、
+// REQ-20261224-003 SPEC-03 迁入，展示与数据面不变；调整保护范围仍走仓库内编辑清单文件 +
+// git 流程）。打开设置页恰读取一次（003 SPEC-02）：任务设置仍在加载的阶段一只渲染分区壳
+//（占位语、不发起读取），阶段二就绪渲染才随分区装配发起读取。
+function f_projectDirsPanelHtml() {
+  const tasksLoading = !!state.tasks.loading;
+  return `
+    <h2 style="margin:0;font-size:15px">项目目录</h2>
+    <p class="muted small" style="margin:0">项目目录与路径类配置统一在此管理：看板靠这张表决定去哪里找源码、测试、界面和文档，以及哪些文件归哪一类；清单对比与代码检视也按它归类。</p>
+    ${f_pdSectionHtml()}
+    ${f_protectedPathsSettingsHtml({ deferFetch: tasksLoading })}`;
+}
+
+// REQ-20261220-004 项目设置「受保护路径」只读展示（SPEC 界面设计第 3 项）：清单文件位置
+// （arch/protected-paths.json）与当前生效的路径模式；清单缺失时提示未配置（所有上报照常
+// 自动合回）。清单是仓库内随 git 管理的纯数据文件，页面只读展示、不做增删——可编辑形态
+// 由 REQ-20261221-011 分析确定。数据经 /api/protected-paths 现读（渲染后异步回填区块）。
+// REQ-20261224-003 SPEC-02：分区整体迁入「项目目录」面板（f_projectDirsPanelHtml）——
+// 分区结构、aria-label、回填块与文案均不变，只换所在面板；deferFetch 为真时只渲染分区壳
+//（设置加载骨架阶段），不发起读取，保证打开设置页恰好读取一次。
+function f_protectedPathsSettingsHtml({ deferFetch = false } = {}) {
+  if (!deferFetch) void f_loadProtectedPathsView();
+  return `
+    <section class="cx-config protected-paths-settings" aria-label="受保护路径">
+      <h3 style="margin:0 0 4px">受保护路径</h3>
+      <p class="muted small" style="margin:2px 0 8px">清单里的文件被 AI 改动后不自动合回 dev，转人工确认差异；清单文件随仓库 git 管理。</p>
+      <div class="ts-block" id="protectedPathsBlock"><p class="muted small">正在读取受保护路径清单…</p></div>
+    </section>`;
+}
+
+async function f_loadProtectedPathsView() {
+  const readBlock = () => document.getElementById('protectedPathsBlock');
+  try {
+    const r = await window.ATBActions.settings.fetchProtectedPaths({ state });
+    const block = readBlock();
+    if (!block) return; // 分区已随页面重绘移除：迟到回包丢弃
+    if (!r.exists) {
+      block.innerHTML = '<p class="muted small">未配置（仓库根没有 arch/protected-paths.json）：所有上报照常自动合回，不新增任何环节。</p>';
+      return;
+    }
+    if (!r.ok) {
+      block.innerHTML = `<p class="edit-error-text">清单无法解析：${f_esc(r.parseError || 'JSON 损坏')}——收口时按「宁可误拦、不可漏放」把改动整体转人工确认；请修复 ${f_esc(r.listPath)} 后再看板重试。</p>`;
+      return;
+    }
+    const patterns = Array.isArray(r.patterns) ? r.patterns : [];
+    block.innerHTML = patterns.length
+      ? `<p class="muted small" style="margin:0 0 4px">清单文件：<code>${f_esc(r.listPath)}</code> · 当前生效 ${patterns.length} 条模式：</p><ul class="confirm-plain-list">${patterns.map((p) => `<li class="mono">${f_esc(p)}</li>`).join('')}</ul>`
+      : `<p class="muted small">清单文件：<code>${f_esc(r.listPath)}</code> · paths 为空数组：当前不保护任何路径。</p>`;
+  } catch (e) {
+    const block = readBlock();
+    if (block) block.innerHTML = `<p class="muted small">读取失败：${f_esc(e?.message || e)}</p>`;
+  }
 }
 
 // REQ-20261214-004 「V1 / V2 模式」分区块（任务流程面板，「测试运行器」之后）：三个模式单选
@@ -7731,16 +7981,16 @@ function f_litenviModeSettingsHtml() {
     </section>`;
 }
 
-// REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试目录等；
+// REQ-20261203-001 「测试运行器」分区块（与批量任务分区并列）：项目声明的测试运行配置；
 // REQ-20261216-009 起另有可选的 TypeScript 测试命令（留空跟随项目清单 tsx 推断）。
-// REQ-20261218-001：分区按识别到的技术栈显示配置项——测试目录对所有项目显示；识别到 Swift
-// 显示 Swift target；识别到 TypeScript 显示 TypeScript 测试命令；scheme / destination（无读取
-// 方）与 Python 命令（已下线）在任何项目下都不渲染。识别结果取设置读取接口返回的 stacks
-//（现算不落盘）；一个栈都没有时只显示测试目录并提示「未识别到技术栈，其他配置项不适用」。
+// REQ-20261218-001：分区按识别到的技术栈显示配置项——识别到 Swift 显示 Swift target；识别到
+// TypeScript 显示 TypeScript 测试命令；scheme / destination（无读取方）与 Python 命令（已下线）
+// 在任何项目下都不渲染。识别结果取设置读取接口返回的 stacks（现算不落盘）；一个栈都没有时
+// 提示「未识别到技术栈，其他配置项不适用」。REQ-20261221-004 SPEC-05：「测试目录」输入框
+// 移除（找测试改读「项目目录」的测试代码条目），原位置留一行迁移指引。
 function f_testRunnerSettingsHtml() {
   const t = (state.tasks.settings && state.tasks.settings.testing) || {};
   const stacks = Array.isArray(state.tasks.stacks) ? state.tasks.stacks : [];
-  const dirs = Array.isArray(t.testDirs) ? t.testDirs.join('\n') : '';
   const targets = Array.isArray(t.swiftTargets) ? t.swiftTargets.join(', ') : '';
   const val = (key, fallback = '') => (typeof t[key] === 'string' && t[key] ? f_esc(t[key]) : fallback);
   const showSwift = stacks.includes('swift');
@@ -7755,9 +8005,7 @@ function f_testRunnerSettingsHtml() {
       <h3 style="margin:0 0 4px">测试运行器</h3>
       <p class="muted small" style="margin:2px 0 8px">自动推断不出测试位置时，按此处声明执行。</p>
       <p class="muted small" id="trtStackHint" style="margin:2px 0 8px">${f_esc(stackHint)}</p>
-      <label class="field">测试目录（每行一个仓库根相对路径）
-        <textarea id="trtDirs" rows="3" placeholder="Tests/AppTests">${f_esc(dirs)}</textarea>
-      </label>
+      <p class="muted small" style="margin:2px 0 8px">测试目录已移到项目目录的测试代码。</p>
       ${showSwift ? `
       <label class="field">Swift target（可选，逗号分隔）
         <input id="trtSwiftTargets" value="${f_esc(targets)}" placeholder="AppTests" autocomplete="off" spellcheck="false">
@@ -7772,6 +8020,371 @@ function f_testRunnerSettingsHtml() {
         <span class="muted small" id="trtStatus" role="status">已加载设置</span>
       </div>
     </section>`;
+}
+
+/* ---------- 设置「项目目录」分区（REQ-20261221-004 SPEC-01 ～ SPEC-05 / SPEC-09） ----------
+   分类目录的唯一维护入口：面板按七行固定顺序展示分类表（目录条目显示「目录/*」、文件条目
+   显示具体路径），文件类三行分默认行（服务端现算、不可改）与手动行（可增删）两行。添加、
+   删除都只是未保存的更改，点「保存」才落盘（POST /api/project-dirs/save 整份草稿提交，服务
+   端校验跨分类重复与路径），点「取消」回到上次保存的样子；页签「移出」与面板 × 走同一
+   remove 接口，变更经 atb:project-dirs-changed 事件通知本分区重读（SPEC-08 三处读取一致）。
+   有 eslint.config.mjs 时四项目录类只读且取值来自该文件（SPEC-04）。数据随面板加载异步取：
+   加载中显示占位、失败显示原因与「重试」，不阻塞面板其他分区。 */
+
+// 七个分类（与服务端七行固定顺序、project-dirs-store 分类表同源）。
+const PD_CATEGORIES = [['tests', '测试代码'], ['build', '构建代码'], ['ui', '界面代码'], ['skills', 'SKILLS 文件'], ['config', '配置文件'], ['docs', '产品使用文档'], ['api', '对外接口文件']];
+// 目录类四行：添加弹窗默认选中「按目录」，条目渲染为「路径/*」形态。
+const PD_DIR_CATEGORIES = new Set(['tests', 'build', 'ui', 'skills']);
+// 有 eslint.config.mjs 时只读的四项目录类（取值来自该文件）。
+const PD_ESLINT_READONLY = new Set(['tests', 'build', 'ui', 'skills']);
+
+// 分区状态（挂在全局 state 上，切项目随 project 标记重载；draft 为手动条目草稿，保存前不落盘）。
+function f_pdState() {
+  if (!state.pd) {
+    state.pd = {
+      project: null, seq: 0, loadPending: false, phase: 'loading', error: null,
+      data: null,          // GET /api/project-dirs 响应（eslint 识别 + 七分类行）
+      draft: null,         // 手动条目草稿 { <分类键>: [{ path, type }] }
+      dirty: false,        // 草稿是否有未保存的更改（保存 / 取消后复位）
+      status: '已加载设置',
+      feedback: '',        // 添加 / 删除后就近反馈（如「已添加 2 项」「已删除 docs/guide/*」）
+      saveError: '',       // 保存被拒的服务端原因（跨分类重复等，就近显示在保存栏）
+      dialog: null,        // 添加弹窗打开状态 { category, mode: 'dir'|'file' }
+    };
+  }
+  return state.pd;
+}
+
+// 页签移出广播的 catalog 变更：置空项目标记，下次进入面板时强制重读（不再显示已移出条目）。
+window.addEventListener?.('atb:project-dirs-changed', () => {
+  const s = f_pdState();
+  s.project = null;
+  s.phase = 'loading';
+});
+
+// 从服务端响应取手动条目草稿（七键齐全的深拷贝，与展示数据解耦）。
+function f_pdManualOf(data) {
+  const manual = {};
+  for (const [key] of PD_CATEGORIES) {
+    manual[key] = JSON.parse(JSON.stringify((data && data.categories && data.categories[key] && data.categories[key].manual) || []));
+  }
+  return manual;
+}
+
+// 分类中文名。
+function f_pdCategoryTitle(key) {
+  return (PD_CATEGORIES.find(([v]) => v === key) || [])[1] || String(key || '');
+}
+
+// 手动条目渲染：目录条目显示「路径/*」，文件条目显示具体路径；手动条目带 ×。
+function f_pdEntryHtml(entry) {
+  const text = entry.type === 'dir' ? `${entry.path}/*` : entry.path;
+  return `<span class="pd-entry" data-pd-entry="${f_esc(entry.path)}"><span class="pd-entry-path">${f_esc(text)}</span>`
+    + `<button type="button" class="pd-remove" data-pd-remove="${f_esc(entry.path)}" data-pd-remove-type="${f_esc(entry.type || '')}" title="删除该条目（未保存的更改，点「保存」后生效）">×</button></span>`;
+}
+
+// 单个分类行渲染：只读行显示 eslint 值；可改目录行渲染手动条目 + 「+ 添加」；文件类三行
+// 分默认行（默认规则条目，无 ×）与手动行两行显示；对外接口文件默认行按 package.json 显示
+// 入口条目，未识别出入口时渲染服务端下发的说明句（REQ-20261225-005）；空行不显示「未配置」
+// 占位。
+function f_pdRowHtml(s, key, title) {
+  const cat = (s.data && s.data.categories && s.data.categories[key]) || {};
+  const readonly = cat.readonly === true;
+  const addBtn = `<button type="button" class="btn small quiet pd-add" data-pd-add="${key}">+ 添加</button>`;
+  if (readonly) {
+    const dir = String((s.data.eslint && s.data.eslint.values && s.data.eslint.values[key]) || '');
+    const shown = dir ? `${dir}/*` : '';
+    return `<div class="pd-row" data-pd-row="${key}">
+      <span class="pd-cat">${f_esc(title)}</span>
+      <span class="pd-paths">${shown ? `<span class="pd-readonly" data-pd-readonly="${f_esc(dir)}">${f_esc(shown)}</span>` : ''}<span class="muted small pd-ro-note">（只读，取值来自 eslint.config.mjs）</span></span>
+    </div>`;
+  }
+  const manual = (s.draft && s.draft[key]) || [];
+  // REQ-20261225-005 SPEC-07（仅对外接口行）：与默认清单同路径的手动文件条目只在默认行显示
+  // 一次——显示形态去重，草稿与 catalog 存储不动、保存仍提交完整草稿；这条隐藏的手动条目
+  // 想移除走清单对比页签该文件行的「移出」（同一 remove 接口）。其余分类默认清单为空或非
+  // 文件条目，过滤是空操作。
+  const defaultPaths = new Set(cat.defaults || []);
+  const manualShown = key === 'api'
+    ? manual.filter((e) => !(e && e.type === 'file' && defaultPaths.has(e.path)))
+    : manual;
+  const manualHtml = manualShown.map((e) => f_pdEntryHtml(e)).join('');
+  if (!PD_DIR_CATEGORIES.has(key)) {
+    // 文件类三行：默认行（默认规则识别，不能在这里改）+ 手动行（带 × 与「+ 添加」）。
+    const defaults = (cat.defaults || []).map((p) => `<span class="pd-default" data-pd-default="${f_esc(p)}">${f_esc(p)}</span>`).join('');
+    // 说明句渲染服务端下发的 defaultsNote 文本（对外接口行未识别出入口时才有；f_esc 转义，
+    // 英文界面由词典按原文词条翻译）。
+    const note = cat.defaultsNote
+      ? `<span class="muted small pd-default-note">${f_esc(cat.defaultsNote)}</span>`
+      : '';
+    return `<div class="pd-row pd-row-files" data-pd-row="${key}">
+      <span class="pd-cat">${f_esc(title)}</span>
+      <span class="pd-subrows">
+        <span class="pd-sub">${defaults}${note}</span>
+        <span class="pd-sub">${manualHtml}${addBtn}</span>
+      </span>
+    </div>`;
+  }
+  return `<div class="pd-row" data-pd-row="${key}">
+    <span class="pd-cat">${f_esc(title)}</span>
+    <span class="pd-paths">${manualHtml}${addBtn}</span>
+  </div>`;
+}
+
+// 添加弹窗渲染（打开时随分区局部重绘）：标题点名目标分类；模式单选按分类默认选中
+//（目录类按目录、文件类按文件）；目录输入回车等同点「添加」，Esc 关闭弹窗。
+function f_pdDialogHtml(s) {
+  const d = s.dialog;
+  if (!d) return '';
+  const title = f_pdCategoryTitle(d.category);
+  const isDir = d.mode === 'dir';
+  return `<div class="pd-dialog-wrap" data-pd-dialog>
+    <div class="pd-dialog" role="dialog" aria-label="往「${f_esc(title)}」添加">
+      <h4 style="margin:0 0 8px">往「${f_esc(title)}」添加</h4>
+      <div class="rd-declare-cats" role="radiogroup" aria-label="添加方式">
+        <label class="field-inline"><input type="radio" name="pdAddMode" value="dir"${isDir ? ' checked' : ''}> 按目录（加一条「目录/*」，整个目录连子目录都算）</label>
+        <label class="field-inline"><input type="radio" name="pdAddMode" value="file"${isDir ? '' : ' checked'}> 按文件（填一个或多个具体文件，一行一个）</label>
+      </div>
+      <label class="field">${isDir ? '目录路径（仓库根相对目录）' : '文件路径（仓库根相对路径，一行一个）'}
+        <textarea id="pdAddInput" rows="${isDir ? 1 : 3}" placeholder="${isDir ? '如 docs/guide' : '如 docs/guide/setup.md'}" autocomplete="off" spellcheck="false"></textarea>
+      </label>
+      <p class="rel-form-err" data-pd-add-error role="alert"${d.error ? '' : ' hidden'}>${f_esc(d.error || '')}</p>
+      <div class="dep-toolbar">
+        <button type="button" class="btn small" data-pd-add-cancel>取消</button>
+        <button type="button" class="btn small primary" data-pd-add-confirm>添加</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+// 分类目录表分区 HTML（加载中占位 / 失败重试 / 就绪三分态；就绪态含 eslint 提示、七行表与
+// 保存栏）。标题与说明由面板级 f_projectDirsPanelHtml 提供，分区不再重复。分区不用 cx-config：
+// 「项目目录」面板内「受保护路径」分区（REQ-20261224-003 迁入）保留 cx-config 并被既有用例
+// 锁定为面板内唯一配置卡，本分区用专有类 project-dirs-settings 承载同一卡片样式（style.css
+// 与 .cx-config 同组规则）。也不用 task-settings：settings.test.mjs 以 .task-settings 全局
+// 唯一定位任务流程分区（SC-SETTING-03 错误区断言），本分区同屏并存时会破坏其 strict mode
+// 恰一语义；ts-block 间距样式经 style.css 的 .project-dirs-settings .ts-block 同组规则承载。
+function f_pdSectionHtml() {
+  const s = f_pdState();
+  if (s.phase === 'loading') {
+    return `<section class="project-dirs-settings" aria-label="项目目录"><p class="muted small" role="status">正在加载项目目录…</p></section>`;
+  }
+  if (s.phase === 'error') {
+    return `<section class="project-dirs-settings" aria-label="项目目录"><div class="notice err">项目目录加载失败：${f_esc(s.error)} <button type="button" class="btn small" id="pdRetry">重试</button></div></section>`;
+  }
+  const eslintPresent = s.data.eslint.present === true;
+  const hint = eslintPresent
+    ? '已读取 eslint.config.mjs：其中已声明的目录项（测试代码、构建代码、界面代码、SKILLS 文件）以该文件为准，这里只读；要改这些项，请编辑该文件；其余各行可以在下面修改或补充。'
+    : '未检测到 eslint.config.mjs：七行都可以在下面修改或补充。';
+  const rows = PD_CATEGORIES.map(([key, title]) => f_pdRowHtml(s, key, title)).join('');
+  return `<section class="project-dirs-settings" aria-label="项目目录">
+      <p class="pd-eslint-hint muted small" data-pd-eslint-hint role="note">${f_esc(hint)}</p>
+      <div class="ts-block pd-table">${rows}</div>
+      <div class="dep-toolbar pd-savebar">
+        <button type="button" class="btn primary" id="pdSave"${s.dirty ? '' : ' disabled'}>保存</button>
+        <button type="button" class="btn" id="pdCancel"${s.dirty ? '' : ' disabled'}>取消</button>
+        <span class="muted small" id="pdStatus" role="status">${f_esc(s.status)}</span>
+        ${s.feedback ? `<span class="pd-feedback muted small" data-pd-feedback>${f_esc(s.feedback)}</span>` : ''}
+        ${s.saveError ? `<p class="rel-form-err" data-pd-save-error role="alert">${f_esc(s.saveError)}</p>` : ''}
+      </div>
+      ${f_pdDialogHtml(s)}
+    </section>`;
+}
+
+// 局部重绘分区（不整面板重绘，避免打断其他分区的输入焦点）；分区不在 DOM（切换到其他
+// 设置面板）时跳过——数据仍在 state，切回面板随重建渲染。
+function f_paintPdSection() {
+  const section = document.querySelector('#settings-dirs section.project-dirs-settings');
+  if (!section) return;
+  section.outerHTML = f_pdSectionHtml();
+  f_bindPdSection();
+}
+
+// 加载分类目录（seq 防并发；迟到响应丢弃）。project 标记变更（切项目 / 页签移出广播）即重载。
+function f_pdLoad() {
+  const s = f_pdState();
+  if (s.loadPending) return;
+  const project = state.project;
+  const seq = ++s.seq;
+  s.loadPending = true;
+  s.phase = 'loading';
+  s.error = null;
+  f_paintPdSection();
+  (async () => {
+    try {
+      const r = await window.ATBActions.settings.fetchProjectDirs({ state });
+      if (seq !== s.seq) return;
+      s.data = r;
+      s.draft = f_pdManualOf(r);
+      s.dirty = false;
+      s.status = '已加载设置';
+      s.feedback = '';
+      s.saveError = '';
+      s.dialog = null;
+      s.project = project;
+      s.phase = 'idle';
+    } catch (e) {
+      if (seq !== s.seq) return;
+      s.phase = 'error';
+      s.error = e.message;
+    } finally {
+      if (seq === s.seq) {
+        s.loadPending = false;
+        f_paintPdSection();
+      }
+    }
+  })();
+}
+
+function f_pdEnsureLoaded() {
+  const s = f_pdState();
+  if (s.loadPending) return;
+  if (s.project === state.project && s.phase === 'idle') return;
+  f_pdLoad();
+}
+
+// 路径前端校验（与服务端存储模块同一口径与文案）：空值、绝对路径（/ 或盘符开头）与含 ..
+// 段拒绝；文案点名具体路径与该改成什么样，被拒时弹窗已填内容保留。
+function f_pdValidatePath(raw) {
+  const s0 = String(raw ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (!s0) throw new Error('路径不能为空：请填写仓库根相对路径');
+  if (s0.startsWith('/') || /^[A-Za-z]:/.test(s0) || s0.split('/').includes('..')) {
+    throw new Error(`只能填仓库根相对路径（不要用绝对路径或带 .. 的路径）：${s0}`);
+  }
+  return s0;
+}
+
+// 弹窗「添加」：按当前模式解析输入（按目录一条、按文件一行一个），逐条校验后进草稿
+//（去重；未保存不落盘）；被拒时错误就近显示、已填内容保留。成功关闭弹窗并重绘分区。
+function f_pdDialogConfirm() {
+  const s = f_pdState();
+  const section = document.querySelector('#settings-dirs section.project-dirs-settings');
+  if (!s.dialog || !section) return;
+  const modeInput = section.querySelector('[name="pdAddMode"]:checked');
+  const mode = modeInput ? modeInput.value : s.dialog.mode;
+  const raw = section.querySelector('#pdAddInput')?.value || '';
+  const lines = String(raw).split('\n').map((x) => x.trim()).filter(Boolean);
+  const added = [];
+  try {
+    if (!lines.length) throw new Error('请先填写至少一个路径（仓库根相对路径）');
+    for (const line of lines) {
+      const p = f_pdValidatePath(line);
+      const entry = { path: p, type: mode === 'dir' ? 'dir' : 'file' };
+      const list = s.draft[s.dialog.category] || (s.draft[s.dialog.category] = []);
+      if (list.some((e) => e.path === entry.path && e.type === entry.type)) continue;
+      list.push(entry);
+      added.push(entry);
+    }
+  } catch (e) {
+    // 被拒：只更新错误与模式（不重绘弹窗），已填内容保留，改完再点即重试。
+    s.dialog.mode = mode;
+    s.dialog.error = e.message;
+    const errEl = section.querySelector('[data-pd-add-error]');
+    if (errEl) { errEl.textContent = e.message; errEl.hidden = false; }
+    return;
+  }
+  s.dialog = null;
+  if (added.length) {
+    s.dirty = true;
+    s.status = '有未保存的更改';
+    s.saveError = '';
+    s.feedback = `已添加 ${added.length} 项`;
+  }
+  f_paintPdSection();
+}
+
+// 弹窗关闭（取消按钮 / Esc）。
+function f_pdDialogClose() {
+  const s = f_pdState();
+  s.dialog = null;
+  f_paintPdSection();
+}
+
+// 草稿删除单条手动条目（未保存的更改；点「保存」后才真实删除）。
+function f_pdRemoveEntry(key, path) {
+  const s = f_pdState();
+  const list = s.draft[key] || (s.draft[key] = []);
+  s.draft[key] = list.filter((e) => e.path !== path);
+  s.dirty = true;
+  s.status = '有未保存的更改';
+  s.saveError = '';
+  s.feedback = `已删除 ${path}`;
+  f_paintPdSection();
+}
+
+// 保存整份草稿（服务端校验跨分类重复与路径后原子写并回读）；成功状态「已保存」、按钮回到
+// 不可点；失败就近展示服务端原因（错误点名所在分类），草稿保留可改后重试。
+async function f_pdSave() {
+  const s = f_pdState();
+  if (!s.dirty || !s.draft) return;
+  const section = document.querySelector('#settings-dirs section.project-dirs-settings');
+  const saveBtn = section?.querySelector('#pdSave');
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const r = await window.ATBActions.settings.saveProjectDirs({ state }, { manual: s.draft });
+    s.data = r;
+    s.draft = f_pdManualOf(r);
+    s.dirty = false;
+    s.status = '已保存';
+    s.feedback = '';
+    s.saveError = '';
+  } catch (e) {
+    s.saveError = e.message;
+  }
+  f_paintPdSection();
+}
+
+// 取消：放弃全部未保存的更改，回到上次保存的样子。
+function f_pdCancel() {
+  const s = f_pdState();
+  if (!s.dirty) return;
+  s.draft = f_pdManualOf(s.data);
+  s.dirty = false;
+  s.status = '已加载设置';
+  s.feedback = '';
+  s.saveError = '';
+  f_paintPdSection();
+}
+
+// 弹窗内切模式：只切默认形态描述（重绘弹窗会清输入，故只记模式不重绘；确认时按当前选中
+// 模式解析）。这里仅同步状态供确认读取，DOM 单选本身已承载选择。
+function f_bindPdSection() {
+  const section = document.querySelector('#settings-dirs section.project-dirs-settings');
+  if (!section) return;
+  const s = f_pdState();
+  section.querySelector('#pdRetry')?.addEventListener('click', () => f_pdLoad());
+  section.querySelector('#pdSave')?.addEventListener('click', () => void f_pdSave());
+  section.querySelector('#pdCancel')?.addEventListener('click', () => f_pdCancel());
+  for (const btn of section.querySelectorAll('[data-pd-add]')) {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.pdAdd;
+      s.dialog = { category: key, mode: PD_DIR_CATEGORIES.has(key) ? 'dir' : 'file', error: '' };
+      f_paintPdSection();
+    });
+  }
+  for (const btn of section.querySelectorAll('[data-pd-remove]')) {
+    btn.addEventListener('click', () => {
+      const row = btn.closest('[data-pd-row]');
+      if (!row) return;
+      f_pdRemoveEntry(row.dataset.pdRow, btn.dataset.pdRemove);
+    });
+  }
+  const confirm = section.querySelector('[data-pd-add-confirm]');
+  if (confirm) {
+    confirm.addEventListener('click', () => f_pdDialogConfirm());
+    const input = section.querySelector('#pdAddInput');
+    input?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && section.querySelector('[name="pdAddMode"]:checked')?.value === 'dir') {
+        e.preventDefault();
+        f_pdDialogConfirm();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        f_pdDialogClose();
+      }
+    });
+    input?.focus();
+  }
+  section.querySelector('[data-pd-add-cancel]')?.addEventListener('click', () => f_pdDialogClose());
 }
 
 function f_gitWorkflowAreaHtml() {
@@ -7827,7 +8440,9 @@ function f_gitWorktreeNoteHtml() {
 // REQ-20261210-006：「官网配置」分区随页面下线移除（入口 / 面板 / 读取保存接线一并下线，
 // 历史配置数据与后端接口不动）；REQ-20261210-013 起设置页为五类分区（任务流程 / 定时发布 /
 // 上架目标 / Git 工作流 / 数据布局）；REQ-20261216-004 起「依赖库调试」分区插在
-// 「定时发布」之后（六类分区）。
+// 「定时发布」之后（六类分区）；REQ-20261224-003 起「项目目录」分区插在「任务流程」之后
+// （七类分区，「受保护路径」分区自任务流程面板迁入）；REQ-20261219-004 起「模块开关」分区
+// 插在「数据布局」之后（八类分区）。
 
 function f_dispatchSettingsAreaHtml() {
   if (!state.codex.settingsError) return '';
@@ -7845,25 +8460,31 @@ function f_paintSettingsView(view) {
   // （规则以项目 eslint.config.mjs 接线为准）。REQ-20261210-006：左栏收敛为四类分区。
   // REQ-20261210-013：「定时发布」分区插在「任务流程」之后（第五类分区）。
   // REQ-20261216-004：「依赖库调试」分区插在「定时发布」之后（第六类分区）。
+  // REQ-20261224-003：「项目目录」分区插在「任务流程」之后（第七类分区）。
+  // REQ-20261219-004：「模块开关」分区插在「数据布局」之后（第八类分区）。
   const currentPanel = view.querySelector('.settings-panel:not([hidden])')?.id;
   view.innerHTML = `
     <div class="drawer-body settings-body">
       <div class="settings-layout">
         <nav class="settings-nav" aria-label="设置分区">
           <button type="button" class="settings-nav-item" data-panel="settings-flow">任务流程</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-dirs">项目目录</button>
           <button type="button" class="settings-nav-item" data-panel="settings-schedule">定时发布</button>
           <button type="button" class="settings-nav-item" data-panel="settings-deps">依赖库调试</button>
           <button type="button" class="settings-nav-item" data-panel="settings-target">上架目标</button>
           <button type="button" class="settings-nav-item" data-panel="settings-git">Git 工作流</button>
           <button type="button" class="settings-nav-item" data-panel="settings-layout">数据布局</button>
+          <button type="button" class="settings-nav-item" data-panel="settings-modules">特性开关</button>
         </nav>
         <div class="settings-panels">
           <section class="settings-panel" id="settings-flow" hidden>${f_dispatchSettingsAreaHtml()}${f_taskSettingsAreaHtml()}</section>
+          <section class="settings-panel" id="settings-dirs" hidden>${f_projectDirsPanelHtml()}</section>
           <section class="settings-panel" id="settings-schedule" hidden>${f_scheduledReleaseSettingsHtml()}</section>
           <section class="settings-panel" id="settings-deps" hidden>${f_depDebugSettingsHtml()}</section>
           <section class="settings-panel" id="settings-target" hidden>${f_releaseTargetSettingsHtml()}</section>
           <section class="settings-panel" id="settings-git" hidden>${f_gitWorkflowAreaHtml()}</section>
           <section class="settings-panel" id="settings-layout" hidden>${f_layoutMigrationAreaHtml()}</section>
+          <section class="settings-panel" id="settings-modules" hidden>${f_moduleFlagsSettingsHtml()}</section>
         </div>
       </div>
     </div>`;
@@ -7875,8 +8496,13 @@ function f_paintSettingsView(view) {
   view.querySelectorAll('.settings-panel').forEach((panel) => { panel.hidden = panel.id !== activeId; });
   f_bindSettingsNav(view);
   f_bindSettingsView(view);
+  // REQ-20261221-004 SPEC-01：「项目目录」分区数据随设置视图异步取（加载中显示占位，
+  // 失败显示错误 + 重试，不阻塞面板其他分区）；绑定与触发在整帧绑定之后。
+  f_bindPdSection();
+  f_pdEnsureLoaded();
   f_bindReleaseTargetSettings(view);
   f_bindDepDebugSettings();
+  f_bindModuleFlagSettings(view); // REQ-20261219-004 交付、BUG-20261225-004 改名：「特性开关」面板切换与失败回弹绑定
   // REQ-20261216-004：每次全新设置渲染（阶段一，state.tasks.loading 置位期间）都把「依赖库
   // 调试」分区模型复位——上一设置会话 / 上一项目的清单、草稿与反馈不残留（切项目重开设置
   // 同样复位）；在途取数经 seq 递增失效。首帧即预取清单（打开面板时行内容即刻可用，不在
@@ -8264,12 +8890,13 @@ function f_bindSettingsView(view) {
   // REQ-20261218-001：只提交当前显示的字段——scheme / destination 等隐藏字段不提交，其已保存
   // 的值由服务端合并保存原样保留；Python 命令字段随运行器下线移除。
   const trtStatus = view.querySelector('#trtStatus'), trtSave = view.querySelector('#trtSave');
-  for (const id of ['#trtDirs', '#trtSwiftTargets', '#trtTsTestCommand']) {
+  for (const id of ['#trtSwiftTargets', '#trtTsTestCommand']) {
     view.querySelector(id)?.addEventListener('input', () => { if (trtStatus) trtStatus.textContent = '有未保存的更改'; });
   }
   trtSave?.addEventListener('click', async () => {
     const testing = {
-      testDirs: (view.querySelector('#trtDirs')?.value || '').split('\n').map((s) => s.trim()).filter(Boolean),
+      // 测试目录不再由本分区提交（REQ-20261221-004 SPEC-05：字段保持可写兼容既有 API 调用方，
+      // 但找测试只读「项目目录」的测试代码条目）；保存层对省略的 testDirs 保値。
       // Swift target / TypeScript 测试命令仅在识别到对应技术栈时显示并提交（缺省保値语义不受影响）
       ...(view.querySelector('#trtSwiftTargets') ? {
         swiftTargets: (view.querySelector('#trtSwiftTargets')?.value || '').split(',').map((s) => s.trim()).filter(Boolean),
@@ -8451,7 +9078,10 @@ function f_renderHoldQuestions(d) {
       const tail = d.answerFile ? [
         '请把每个问题的答复直接写入问题文件（Agent 直接写入，无需人工抄回面板；整份覆盖，只写当前这批问题）：',
         `问题文件（绝对路径）：${d.answerFile}`,
-        '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行，必要时加「补充说明：」一行。',
+        // BUG-20261222-009：行内写明两栏字数上限（答复 ≤2000 / 补充说明 ≤200，与 hold-store 保存
+        // 校验同口径）并引导较长内容写在「答复」行——Agent 把决策细节写进只有 200 字的补充说明栏
+        // 是本 Bug 的直接成因；保持单行、保持本行为提示词全文最后一行（REQ-20261207-003 SC-02 契约不变）。
+        '书写格式：每题一节，以「## 问题ID」为标题，其下「答复：」一行（≤2000 字），必要时加「补充说明：」一行（≤200 字）；较长的决策内容写在「答复」行，不要写进补充说明。',
       ].join('\n') : null;
       return f_copyPanelQuestions(f_$('#holdPanelTitle').textContent, d.reason, questions, tail);
     };
@@ -9188,6 +9818,8 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
       return {
         label: c.path,
         status: c.status,
+        // REQ-20261221-011 SPEC-03：逐笔条目透传 protected 布尔，弹层文件行据此渲染「受保护」徽标
+        protected: c.protected === true,
         commitShort: c.commitShort,
         commitSubject: c.commitSubject,
         subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
@@ -9315,11 +9947,34 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
         copyLines: rowsOut.map(f_copyLineOf),
       };
     });
+    // SKILLS 文件变更逐笔条目（REQ-20261221-004 SPEC-07 新检查项，与产品文档变更同构）：
+    // 命中「项目目录」SKILLS 文件条目的变更文件，右栏为该笔相对父版本的行级差异
+    const f_skillsTimelineItems = () => f_touches('skills').map((d) => {
+      const plus = d.lines.added.length + d.lines.addedOmitted;
+      const minus = d.lines.removed.length + d.lines.removedOmitted;
+      const rowsOut = d.lines.hunks ? f_hunkRows(d.lines.hunks, d.lines) : [
+        ...d.lines.added.map((l) => ({ kind: 'add', text: l })),
+        ...d.lines.removed.map((l) => ({ kind: 'del', text: l })),
+        ...(d.lines.addedOmitted ? [{ kind: 'note', text: `…（新增另有 ${d.lines.addedOmitted} 行省略）` }] : []),
+        ...(d.lines.removedOmitted ? [{ kind: 'note', text: `…（移除另有 ${d.lines.removedOmitted} 行省略）` }] : []),
+      ];
+      return {
+        label: d.path,
+        status: d.status,
+        commitShort: d.commitShort,
+        commitSubject: d.commitSubject,
+        subHtml: `（<span class="case-tips-cadd">+${plus}</span> <span class="case-tips-cdel">−${minus}</span>）`,
+        rows: rowsOut,
+        emptyNote: '（无行级变更）',
+        copyTitle: `【SKILLS 文件变更】${d.path} · ${d.commitShort} （+${plus} −${minus}）`,
+        copyLines: rowsOut.map(f_copyLineOf),
+      };
+    });
     // 私有：某分类的逐笔数据——commits 按从旧到新列出本单每一笔提交（该笔在此分类下没有文件也
     // 列出，展开后显示「无变更」），items 为全部文件条目的平铺清单（文件按钮的 data-split-file
     // 即其在 items 中的序号，右栏按序号取条目）。
     const f_timelineSplit = (kind) => {
-      const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : kind === 'productDocs' ? f_productDocsTimelineItems() : f_docsTimelineItems();
+      const items = kind === 'config' ? f_configTimelineItems() : kind === 'tests' ? f_testsTimelineItems() : kind === 'api' ? f_apiTimelineItems() : kind === 'skills' ? f_skillsTimelineItems() : kind === 'productDocs' ? f_productDocsTimelineItems() : f_docsTimelineItems();
       // BUG-20261202-005 EXPECT-05：只列当前分类下有文件的提交——没有文件的提交不再出现在
       // 弹层时间线里（不再有展开后写「无变更」的提交行），计算公式（后端分类）不变
       const allCommits = timeline.map((c) => ({ short: c.short, subject: c.subject, idx: [] }));
@@ -9333,7 +9988,7 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
     const f_splitOf = (kind, legacy) => (!timeline ? legacy : f_timelineSplit(kind));
     // 新报告摘要行计数取逐笔数据（每笔提交里的每个文件各算一次），与弹层文件行状态标记同源；
     // 旧报告沿用聚合计数（公开接口行按接口数）
-    const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs', 'productDocs'].map((k) => [k, f_timelineSplit(k).items])) : null;
+    const perCommit = timeline ? Object.fromEntries(['config', 'tests', 'api', 'docs', 'skills', 'productDocs'].map((k) => [k, f_timelineSplit(k).items])) : null;
     // REQ-20261211-008 逐项免检结论（用户口径）：分类没有需要检视的内容时行内计数段显示「OK」，
     // 有内容时维持计数——只替换计数文字，详情按钮与弹层数据不动（SPEC-06）。判定分数据形态：
     // 新报告（timeline）按逐笔触达记录，旧报告按聚合 payload。配置 / 公开接口看该分类是否完全
@@ -9363,13 +10018,28 @@ async function f_loadDevChangesPane(host, root, marks, restoreScroll = 0, onEmpt
       const fileCounts = `文件${timeline ? f_statusSummary(perCommit.tests) : f_statusSummary(p.tests)}`;
       return total != null ? `${fileCounts} · 已登记用例共 ${total} 条` : fileCounts;
     };
+    // REQ-20261221-011 SPEC-03：配置变更行计数最前带「受保护 N」段——N 为逐笔触达中受保护的
+    // 文件次数（每笔提交里的每个受保护文件各算一次，与弹层文件行徽标同源）；N=0 不出现该段，
+    // 计数与现在完全一致。旧报告（无 timeline）按聚合配置清单计数。
+    const f_protectedCount = () => (timeline
+      ? perCommit.config.reduce((s, x) => s + (x.protected === true ? 1 : 0), 0)
+      : (payload.config || []).reduce((s, x) => s + (x.protected === true ? 1 : 0), 0));
+    const f_configCount = () => {
+      if (f_configOk()) return 'OK';
+      const n = f_protectedCount();
+      const base = timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems);
+      return n ? `受保护 ${n} · ${base}` : base;
+    };
     const rows = [
-      { ...f_cat('配置变更', f_configOk() ? 'OK' : (timeline ? f_statusSummary(perCommit.config) : f_statusSummary(configItems)), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
+      { ...f_cat('配置变更', f_configCount(), []), split: f_splitOf('config', f_configSplit(payload.config, payload.deps)) },
       { ...f_cat('测试用例变更', f_testsSummary(payload), []), split: f_splitOf('tests', f_testsSplit(payload.tests, testsByBaseline)), notices: f_testsNotices(payload) },
       { ...f_cat('公开接口变更', f_apiOk() ? 'OK' : (timeline ? f_statusSummary(perCommit.api) : `新增 ${f_apiCount(payload.api, 'added')} · 修改 ${f_apiCount(payload.api, 'changed')} · 删除 ${f_apiDelCount(payload.api)}`), [], null, f_apiNotice(payload.api)), split: f_splitOf('api', f_apiSplit(payload.api)) },
       // 需求说明文档变更（REQ-20261201-002 第四分类）：条目 README 等规格文档的逐笔变更；
       // 旧报告无 docs 数据不补空行
       ...(!timeline ? [] : [{ ...f_cat('需求说明文档变更', perCommit.docs.length ? f_statusSummary(perCommit.docs) : '无变更', []), split: f_timelineSplit('docs') }]),
+      // SKILLS 文件变更（REQ-20261221-004 SPEC-07）：命中「项目目录」SKILLS 文件条目的变更
+      // 文件逐笔清单；空分类计数段显示「无变更」（文档类口径）；旧报告（无 skills 数据）不显示
+      ...(!timeline ? [] : [{ ...f_cat('SKILLS 文件变更', perCommit.skills.length ? f_statusSummary(perCommit.skills) : '无变更', []), split: f_timelineSplit('skills') }]),
       // 产品文档变更（REQ-20261215-005 第五分类）：仓库根第一层 .md 与 skills/ 下 .md 的逐笔
       // 变更；空分类计数段显示「无变更」（文档类口径，同需求说明文档变更行，不用 OK 冒充）；
       // 旧报告（无 timeline 逐笔数据）不显示本行
@@ -9451,9 +10121,11 @@ function f_openDevChangesTips(row) {
         const status = it.status || 'M';
         // 文件行显示完整路径（REQ-20261213-005：逐笔清单的路径在行文字里可见，子目录文件不再
         // 只显示文件名；根目录文件与原文件名形态一致）——同一文件可在多笔提交下各出现一次，
-        // 按所属提交容器区分；data-split-index 为它在条目平铺清单里的序号，右栏据此取条目
+        // 按所属提交容器区分；data-split-index 为它在条目平铺清单里的序号，右栏据此取条目。
+        // REQ-20261221-011 SPEC-03：受保护文件在状态标记旁带「受保护」徽标（载荷 protected 布尔）。
+        const protectedBadge = it.protected ? '<span class="case-tips-count warn">受保护</span>' : '';
         const name = it.label;
-        return `<button type="button" class="case-tips-file" data-split-file="${f_esc(it.label)}" data-split-index="${i}" data-split-status="${status}" title="${f_esc(it.label)}"><span class="case-tips-file-head"><span class="case-tips-file-name">${f_esc(name)}</span><span class="case-tips-count ${f_statusTone[status]}">${f_statusText[status]}</span></span><span class="case-tips-file-sub muted">${it.subHtml || ''}</span></button>`;
+        return `<button type="button" class="case-tips-file" data-split-file="${f_esc(it.label)}" data-split-index="${i}" data-split-status="${status}" title="${f_esc(it.label)}"><span class="case-tips-file-head"><span class="case-tips-file-name">${f_esc(name)}</span>${protectedBadge}<span class="case-tips-count ${f_statusTone[status]}">${f_statusText[status]}</span></span><span class="case-tips-file-sub muted">${it.subHtml || ''}</span></button>`;
       };
       const f_dirGroups = (idx) => {
         const dirs = new Map();

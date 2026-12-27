@@ -27,6 +27,7 @@ import liteHttp from 'litenvi-node/lite-http.mjs';
 import liteServer from 'litenvi-node/lite-server.mjs';
 import path from 'node:path';
 import { i_createMockAgent } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
 const f_TAP_PASS = '# tests 8\n# pass 8\n# fail 0\n';
@@ -56,7 +57,7 @@ function f_world(t, { items = 1, devConcurrency = null, npm = null, atbRoot = fa
   const f_ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atb-build-consistency-')));
   const f_BOARD = `${f_ROOT}/agent-team-board`;
   t.after(() => { fs.rmSync(f_ROOT, { recursive: true, force: true }); });
-  fs.t_mock({ exclude: [f_REPOSITORY, fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')))] });
+  fs.t_mock({ exclude: i_sourceExcludeRoots() });
   child.t_mock();
   liteHttp.t_mock();
   liteServer.t_mock();
@@ -170,7 +171,7 @@ function f_testCalls(calls) {
  * 输入：【文件】本体项目标记的样例世界（清单名 agent-team-board + scripts/atb.mjs），1 条经完整
  *       上报成为待合回的条目（并发缺省，上报只登记待合回）；npm test 装配为退出码 0；
  *       【命令】loop mergeback（执行 CLI 来自真实仓库构建，与项目根两份不同构建）。
- * 预期 1：mergeback 非 0 退出，报错点名项目构建根（项目根路径）与执行构建根（真实仓库根）；
+ * 预期：mergeback 非 0 退出，报错点名项目构建根（项目根路径）与执行构建根（真实仓库根）；
  * 预期 2：不产生任何合回（合回清单保持待处理、dev HEAD 不变）且不发起 npm test（命令账本 0 次）。
  * 单号：BUG-20261218-013（EXPECT-02）。
  */
@@ -200,7 +201,7 @@ test('SC-01 本体项目上异构构建执行 mergeback 被拒绝', async functi
  * 实现前红灯：lint 修复后重试合回照常成功（退出码 0、工作区被合回删除、dev HEAD 前进）。
  * 输入：【文件】本体项目标记的串行世界（并发度 1），lint 装配为失败使首轮回执的合回失败、
  *       工作区保留；【命令】lint 改为通过后 run autocommit <RUN-ID>。
- * 预期 1：重试非 0 退出，报错点名两侧构建根并说明构建不一致（lint 不再被调用）；
+ * 预期：重试非 0 退出，报错点名两侧构建根并说明构建不一致（lint 不再被调用）；
  * 预期 2：合回不发生（dev HEAD 不变、工作区保留），运行保持可重试。
  * 单号：BUG-20261218-013（EXPECT-02）。
  */
@@ -230,7 +231,7 @@ test('SC-02 本体项目上异构构建执行 autocommit 重试被拒绝', async
  * 实现前红灯：回执照常通过且合回成功（退出码 0、dev HEAD 前进、工作区被删除）。
  * 输入：【文件】本体项目标记的串行世界（并发度 1），lint / npm test 均装配为通过；
  *       【命令】report → run receipt --result reported。
- * 预期 1：回执非 0 退出，报错点名两侧构建根并说明构建不一致；
+ * 预期：回执非 0 退出，报错点名两侧构建根并说明构建不一致；
  * 预期 2：合回不发生（dev HEAD 不变、工作区保留），用正确构建重试同一回执是修正路径
  *         （本用例只断言拒绝与不发生，重试成功属实现后的行为，不在红灯阶段断言）。
  * 单号：BUG-20261218-013（EXPECT-02）。
@@ -270,7 +271,7 @@ test('SC-03 本体项目上异构构建的串行合回回执被拒绝', async fu
  * 输入：【文件】普通受管项目（清单名 demo，非本体项目），1 条待合回条目（并发缺省）；
  *       【服务】8888 端口假看板：/api/health 的 projects 含本项目、build.root 为另一份构建
  *       （/mock/other-atb-build）；【命令】loop mergeback。
- * 预期 1：mergeback 非 0 退出，报错点名服务端口（8888）、服务构建根与执行构建根；
+ * 预期：mergeback 非 0 退出，报错点名服务端口（8888）、服务构建根与执行构建根；
  * 预期 2：不产生合回、不发起 npm test。
  * 单号：BUG-20261218-013（EXPECT-03）。
  */
@@ -298,7 +299,7 @@ test('SC-04 受管项目由异构服务承载时 mergeback 被拒绝', async fun
  * 场景：SC-06 调度提示词的合回 / 全量测试指令与调度核对入口同源（node 绝对入口），无裸 atb。
  * 实现前红灯：并发模式提示词仍用「在项目根执行 atb loop mergeback」「atb loop fulltest …」裸入口。
  * 输入：【文件】普通受管项目（并发缺省 > 1），2 条已计划条目；【命令】loop prompt。
- * 预期 1：提示词含 node 形态的合回入口（node <生成方构建 scripts/atb.mjs> loop mergeback）；
+ * 预期：提示词含 node 形态的合回入口（node <生成方构建 scripts/atb.mjs> loop mergeback）；
  * 预期 2：提示词不再出现裸 atb 调度指令（atb loop mergeback / atb loop fulltest 字样消失）。
  * 单号：BUG-20261218-013（EXPECT-04）。
  */
@@ -321,7 +322,7 @@ test('SC-06 调度提示词合回与全量测试指令用同源 node 入口', as
  * 实现前红灯：空闲首轮补测照常放行并发起 npm test（退出码 0、命令账本 1 次）。
  * 输入：【文件】本体项目标记的世界（无在途运行、无既有全量留痕），npm test 装配为通过；
  *       【命令】loop fulltest --rerun。
- * 预期 1：非 0 退出，报错点名两侧构建根并说明构建不一致；
+ * 预期：非 0 退出，报错点名两侧构建根并说明构建不一致；
  * 预期 2：不发起测试进程（命令账本 0 次），loop 不进入待全量测试相位。
  * 单号：BUG-20261218-013（EXPECT-02）。
  */
@@ -347,6 +348,7 @@ test('SC-07 本体项目上异构构建执行 fulltest 复测被拒绝', async f
  *       【命令】loop mergeback。【预期】退出码 0、合回发生、npm test 恰发起一次并留痕通过——
  *       校验不得对普通项目增加任何阻碍。护栏用例不登记、不计入条目用例。
  * 单号：BUG-20261218-013。
+ * 预期：护栏G1 普通项目无服务时 mergeback 行为不变（下列各项逐条成立）。
  */
 test('护栏G1 普通项目无服务时 mergeback 行为不变', async function testMergebackUnchangedForPlainProjectWithoutService(t) {
   const { agent, git, f_ROOT, calls } = f_world(t, { devConcurrency: 2, npm: { testStatus: 0 } });
@@ -367,6 +369,7 @@ test('护栏G1 普通项目无服务时 mergeback 行为不变', async function 
  *       projects 含本项目且 build.root 等于执行构建根（真实仓库根）；【命令】loop mergeback。
  * 【预期】退出码 0、合回照常发生——同源不得被误拒。护栏用例不登记、不计入条目用例。
  * 单号：BUG-20261218-013。
+ * 预期：护栏G2 服务构建与执行构建同源时放行（下列各项逐条成立）。
  */
 test('护栏G2 服务构建与执行构建同源时放行', async function testMergebackProceedsWhenBoardServiceMatchesBuild(t) {
   const { agent, calls, f_ROOT } = f_world(t, { devConcurrency: 2, npm: { testStatus: 0 } });

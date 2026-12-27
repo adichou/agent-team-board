@@ -50,7 +50,7 @@
 | `cron-manual-dev-defer / cron-rerun-paths` | 已修订：409 断言（其他语义）不变，仅桩 wiring 随覆盖率命令形态调整 |
 | `cron-tasks-ui-req-20261030-001.test.mjs`、`cron-tick-log-bug-20261211-005.test.mjs` | 实现后全量回归核对（夹具齐全脚本创建行为不变；头注释旧契约描述顺手更正） |
 | `swift-scheduled-run-req-20261216-012.test.mjs` | 不修订（外部行为不变，Swift 通路改经栈对象取用）；回归通过 |
-| `coverage-report-date / swift-run-coverage / swift-review-coverage / report-coverage / coverage-copy-align` | 不修订（JS 报告结构回归、Swift 覆盖率、报告拷贝对齐——覆盖率围栏新增原生表格原文后既有断言全部保持通过） |
+| `coverage-report-date / swift-run-coverage / swift-review-coverage / report-coverage / coverage-copy-align` | 不修订（JS 报告结构回归、Swift 覆盖率、报告拷贝对齐）；这 5 个文件本身回归通过，但「覆盖率围栏新增原生表格原文后既有断言全部保持通过」的说法不实——`case-count-consistency-bug-20261126-001.test.mjs` 的 SC-01（全绿空态断言）与本单新展示行为冲突、`scripts/tests/bin/tasks/` 下 4 个 cron/合回用例文件与 `req-detail-testcase` 的夹具也漏适配，合回后共 11 条既有用例稳定失败，由 BUG-20261218-017 补修（SC-01 空态断言与 TAB-06 的两条旧反断言「不含全量百分比列 / 不含 all files 行」均经用户裁定 2026-12-18 修订，其余为替身与夹具适配） |
 
 ### 实现时新增修订的文件（处置表未逐条列出，全量回归核对发现，修订依据同上三类）
 

@@ -4,7 +4,7 @@
 
 本文件面向「在本仓库开发 agent-team-board 本体」的 Agent 与人，只写硬约束和只对 ATB 成立的仓库专属约定；用本产品管理任务（含在本仓库登记条目、认领、上报的完整流程）时，规范入口是 [agent-team-board/runtime/skills/atb-req/SKILL.md](./agent-team-board/runtime/skills/atb-req/SKILL.md)（项目根相对路径的运行时技能目录，下同；文件不存在时先执行 `node scripts/atb.mjs init` 或任一看板命令刷新生成）——流程细节（用例登记、规格逐项对应、收口、批量路线）以它为唯一权威，本文件不复述。两个场景的详细边界见文末「双入口边界」。
 
-本文随发布计划 BLD-20261220-001（版本 2.0.2）复核更新；以下为仓库协作规则，发布文档不替代任务管理 skill。
+本文随发布计划 BLD-20261226-001（版本 2.0.3）复核更新；以下为仓库协作规则，发布文档不替代任务管理 skill。
 
 ## 硬约束（PreToolUse 钩子会确定性拦截，不要尝试绕过）
 
@@ -16,7 +16,8 @@
 
 - **TDD 与收口的流程规则**（先写用例跑红、用例不能迁就实现、覆盖率口径、过程证据不归档、测试时间可控、report 自动收口提交、受阻走 hold、用例有误走 `atb return-analysis` 交回分析）统一见 [agent-team-board/runtime/skills/atb-req/SKILL.md](./agent-team-board/runtime/skills/atb-req/SKILL.md) 与 [agent-team-board/runtime/skills/atb-req/closeout.md](./agent-team-board/runtime/skills/atb-req/closeout.md)，分析方法与开发方法的分态（是否引入 litenvi）见 [agent-team-board/runtime/skills/atb-refine](./agent-team-board/runtime/skills/atb-refine/SKILL.md) 与 [agent-team-board/runtime/skills/atb-dev](./agent-team-board/runtime/skills/atb-dev/SKILL.md)。本仓库现为 Node 项目、已引入 litenvi-node：AI 开发跑 `npm run lint` 加本单关联用例，不必跑全量；写 ATB 本体测试时另读 [agent-team-board/runtime/skills/atb-refine-ext/test-writing.md](./agent-team-board/runtime/skills/atb-refine-ext/test-writing.md)。
 - **在独立工作区里开发（REQ-20261125-005）**：认领后系统在 `<仓库上级目录>/<仓库名>-worktrees/<条目编号>/` 检出本单的独立工作区（工作分支 `atb/<条目编号>`），认领输出给出该路径——本单的源码、测试与条目文档都写在工作区里，不要写进看板目录；误写进看板目录的源码会被守卫拦截，遗留文件在上报时提示。
-- **开发收口不要手工 git commit**（收口提交由系统自动完成，不经 Agent Bash；**例外**：持本单认领锁时，可经 Bash 在条目工作区内按显式 pathspec 提交根第一层产品文档及其正文引用的本地图片，主题须符合「类型: 描述 单号」——REQ-20261216-001，pathspec 混入其他路径或主题不合规仍拦）、**不要自动 push**、**不要把条目置为 done**；report 后用 `atb show <ID> --json` 与 `atb commit log <ID>` 核验已合入状态与提交 hash（上报后代码合回 dev，条目自动进入已合入）。**根第一层文档收口三分法**（REQ-20261216-001 / REQ-20261213-003）：工作分支上已提交的产品文档随收口 doc 组进 dev（提交即视同已登记，无需登记标记）；上报时仍未提交、条目 README 又带 `<!-- atb:root-docs 路径… -->` 登记标记的根第一层 Markdown，随 doc 组提交；未登记也未提交的根第一层文档照旧带回主仓保留为未提交差异，由人工 / 发布文档流程处理。
+- **公共接口变更先在分析阶段提出**：新增、修改、删除公共接口（技术栈栈目录契约方法与 `lang-router.mjs` 门面导出，清单事实源为 `arch/stack-public-api.json`），必须在需求的分析阶段提出，并在条目规格里逐项列出要加、要改、要删的接口；开发阶段不得自行增加。清单与代码的一致性由 lint 在开发期核对（`atb-local/stack-api-manifest-consistency`），约定详见 [技术栈接入指南](./skills/references/stack-support.md) 第七节。
+- **开发收口不要手工 git commit**（收口提交由系统自动完成，不经 Agent Bash；**例外**：持本单认领锁时，可经 Bash 在条目工作区内按显式 pathspec 提交根第一层产品文档及其正文引用的本地图片，主题须符合「类型: 描述 单号」——REQ-20261216-001，pathspec 混入其他路径或主题不合规仍拦）、**不要自动 push**、**不要把条目置为 done**；report 后用 `atb show <ID> --json` 与 `atb commit log <ID>` 核验已合入状态与提交 hash（上报后代码合回 dev，条目自动进入已合入）。**根第一层文档收口去向**（BUG-20261221-008 起默认进 dev；BUG-20261222-015 起「暂不进 dev」反向声明与旧「显式进 dev」登记标记一并下线，没有暂不进 dev 的出口）：条目工作区里的根第一层文档改动一律随本单收口 doc 组进 dev；条目 README 里的历史标记行只是普通 HTML 注释，不影响收口去向（回执 rootDocs 清单照旧逐个点名改动文档及其承载提交）；想让某份根文档改动不进 dev，只能在开发时不去改它；工作分支上已提交的产品文档照旧随收口 doc 组进 dev（提交即视同已登记）。
 
    **当前技术栈对照表**（本仓库现为 Node.js；换用或新增其他语言时，只改这张表，规则不动——这只对不引入 litenvi 的 V1 模式成立；要让看板真实执行该语言的测试、走完整 V2 闭环，须按 [技术栈接入指南](./skills/references/stack-support.md) 改源码）：
 
@@ -46,7 +47,7 @@
 | 覆盖率报告 | `npm run test:coverage`（`node --test --experimental-test-coverage`，内置报告仅参考，不设门槛） |
 | 直写条目状态文件 / 置人工与系统专属状态被拦 | 改用 atb 子命令；接受 / 置计划请人工操作；置为 merged / done 都没有人工或 Agent 入口（分别随合回落账与发布自动完成），已合入条目不能退回、已完成条目不能驳回，回退由人工点「取消合入」/「取消发布」 |
 | 无认领锁改源码被拦 | 先登记 → 人工接受并移入计划 → `atb claim` 认领后再改；根目录产品文档全集（README / GUIDE / CHANGELOG / FEATURES / AGENTS / DESIGN / LICENSE 及语言变体，`v.customDocs` 清单内自定义文档沿用，正文引用的本地图片同口径）无锁可直接改（REQ-20260918-002 / REQ-20260923-001 / REQ-20261216-001）；写目标工作区在非 dev/main 明确本地分支（如 codex/tdd-mock）时源码写入免锁（REQ-20261008-001，分支按写目标实时判定，非 Git / detached HEAD / 判定失败不豁免） |
-| Bash 里 git commit 被拦 | 开发收口：`atb report` 后系统自动收口提交（源码、测试与条目文档；根第一层文档按「收口三分法」处理——见「本仓库的开发与收口约定」），无需手工提交。文档讨论轮放行口径（REQ-20260917-002）：仅含 `agent-team-board/data/{requirements,bugs}/<条目ID>/` 条目目录用户数据 + 命令带 pathspec + 提交主题含条目编号（`doc: … REQ-/BUG-…`）三者同时满足才放行。产品文档放行口径（REQ-20260918-002 / REQ-20260923-001；REQ-20261216-001 扩展）：主仓内 pathspec 全为根第一层产品文档全集（含语言变体与 `LICENSE`）或其引用的本地图片 + 主题行「类型: 描述 单号」合规。条目独立工作区通道（REQ-20261216-001 SPEC-03）：命令落在条目工作区内 + pathspec 全为该工作区第一层产品文档或其引用图片（不带 glob / magic）+ 主题合规 + 该条目认领锁在效 + 无裸提交 / `-a` / `--amend`，五者同时满足放行，已提交的随收口 doc 组进 dev；无 pathspec 裸提交、范围含源码 / runtime 应用数据 / status.json、主题无单号、`--amend` 等不可静态核验形态仍拦 |
+| Bash 里 git commit 被拦 | 开发收口：`atb report` 后系统自动收口提交（源码、测试与条目文档；根第一层文档按「收口去向」处理——见「本仓库的开发与收口约定」），无需手工提交。文档讨论轮放行口径（REQ-20260917-002）：仅含 `agent-team-board/data/{requirements,bugs}/<条目ID>/` 条目目录用户数据 + 命令带 pathspec + 提交主题含条目编号（`doc: … REQ-/BUG-…`）三者同时满足才放行。产品文档放行口径（REQ-20260918-002 / REQ-20260923-001；REQ-20261216-001 扩展）：主仓内 pathspec 全为根第一层产品文档全集（含语言变体与 `LICENSE`）或其引用的本地图片 + 主题行「类型: 描述 单号」合规。条目独立工作区通道（REQ-20261216-001 SPEC-03）：命令落在条目工作区内 + pathspec 全为该工作区第一层产品文档或其引用图片（不带 glob / magic）+ 主题合规 + 该条目认领锁在效 + 无裸提交 / `-a` / `--amend`，五者同时满足放行，已提交的随收口 doc 组进 dev；无 pathspec 裸提交、范围含源码 / runtime 应用数据 / status.json、主题无单号、`--amend` 等不可静态核验形态仍拦 |
 
 ## 数据与发布协作
 

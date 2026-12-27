@@ -1,5 +1,5 @@
 'use strict';
-// 构建模块前端（REQ-20260913-001，版本管理 + 分支浏览与同步）—— 由 app.js 在 view=build 时激活。
+// 构建模块前端（REQ-20260913-001，版本管理；REQ-20261220-008 分支浏览页签与专属代码整链路退役）—— 由 app.js 在 view=build 时激活。
 // REQ-20261215-004 发布模块整体流程改造后的界面形态：
 //   - 版本计划按版本号组织：版本页签直接显示「版本计划编号 · 版本号」（如 BLD-20261211-001 · 2.0.2，
 //     SPEC-01）；「＋ 新建版本」只填版本号（不再填名称、不再手选条目，范围自动为当前已合入条目）。
@@ -10,7 +10,8 @@
 //     文件名正常前景色、目录淡色，行内不再重复「新增 / 修改 / 删除」文字）③发布
 //     （点「发布」直接执行十三步动作清单，失败即停、从失败步重试，无预检与二次确认弹窗）
 //     ④需求和 Bug（未发布版本自动列当前已合入条目，已发布版本读 items.json 固化结果）。
-//   - 「分支浏览」内容区沿用既有口径：左分支列表（当前 / 本地 / 远端分组）+ 右提交记录（拓扑图）。
+//   - REQ-20261220-008：「分支浏览」页签与内容区退役，模块导航只剩「版本计划」；旧快照里的
+//     branches 页签值按未知值口径回落版本计划。
 // 状态机：loading → ready | error（读取失败重试）；发布页签数据 / 变更记录 / 清单对比按版本
 // id 归属隔离（切换版本 / 项目整体替换）。
 
@@ -22,31 +23,27 @@ const ATBBuild = (() => {
       applyPendingRestore: (...args) => applyPendingRestore(...args),
       LEGACY_STEP_KEY: LEGACY_STEP_KEY,
       MAIN_TEST_TICK_MS,
-      OTP_POLL_MS,
       RELEASE_POLL_MS,
       STEP_KEYS: STEP_KEYS,
       TABS,
       notifyState: (...args) => notify(...args),
-      readPushRemote: (...args) => readPushRemote(...args),
       render: (...args) => render(...args),
-      short: (...args) => short(...args),
       state,
       toast: (...args) => i_toast(...args),
     });
     return actionInstance;
   }
 
-  function readPushRemote() { return $('.bld-push-remote', $('#buildView'))?.value; }
-
   const $ = (s, i_el = document) => i_el.querySelector(s);
 
   const STATUS_LABEL = { draft: '计划中', merging: '合并中', merged: '已合并', failed: '失败' };
   const STATUS_CLS = { draft: 'st-mute', merging: 'st-run', merged: 'st-ok', failed: 'st-fail' };
-  // 发布运行状态标签（succeeded 为「已发布」；draft 是草稿，不显示为已发布）
-  const REL_STATUS_LABEL = { draft: '草稿', running: '进行中', succeeded: '已发布', failed: '失败', canceled: '已取消' };
-  const REL_STEP_STATUS_CLS = { pending: 'st-mute', running: 'st-run', done: 'st-ok', skipped: 'st-mute', failed: 'st-fail' };
-  const REL_STEP_STATUS_LABEL = { pending: '待执行', running: '进行中', done: '已完成', skipped: '已跳过', failed: '失败' };
-  const TABS = [['versions', '版本计划'], ['branches', '分支浏览']];
+  // 发布运行状态标签（succeeded 为「已发布」；draft 是草稿，不显示为已发布；manual-upload 为
+  // BUG-20261221-003 新增的等待人工上传停态）
+  const REL_STATUS_LABEL = { draft: '草稿', running: '进行中', succeeded: '已发布', failed: '失败', canceled: '已取消', 'manual-upload': '等待人工上传' };
+  const REL_STEP_STATUS_CLS = { pending: 'st-mute', running: 'st-run', done: 'st-ok', skipped: 'st-mute', failed: 'st-fail', manual: 'st-wait' };
+  const REL_STEP_STATUS_LABEL = { pending: '待执行', running: '进行中', done: '已完成', skipped: '已跳过', failed: '失败', manual: '等待人工上传' };
+  const TABS = [['versions', '版本计划']];
   // 版本计划内四个页签（SPEC-04）：键与 data-step 一一对应。
   const STEP_KEYS = ['info', 'diff', 'release', 'items'];
   const STEP_LABEL = { info: '基本信息', diff: '清单对比', release: '发布', items: '需求和 Bug' };
@@ -55,17 +52,16 @@ const ATBBuild = (() => {
   // REQ-20261207-004 SPEC-03：版本页签默认只渲染前 3 个（创建倒序），其余经「更多」一次性展开。
   const VER_TAB_VISIBLE = 3;
   const HASH_RE = /^[0-9a-f]{40}$/i;
-  // BUG-20260928-012：发布执行轮询间隔（3 秒一轮）；REQ-20261201-009：全量测试进度秒级刷新；
-  // REQ-20261210-005：npm 网页验证等待轮询间隔（2 秒）。
+  // BUG-20260928-012：发布执行轮询间隔（3 秒一轮）；REQ-20261201-009：全量测试进度秒级刷新。
   const RELEASE_POLL_MS = 3000;
   const MAIN_TEST_TICK_MS = 1000;
-  const OTP_POLL_MS = 2000;
   // 稳定性展示（SPEC-08 / SPEC-09）：红绿文案，只读服务端落盘结果。
   // BUG-20261218-014：已发布版本用独立短文案 stableReleased——「可以准备发布」隐含的下一步动作
   // 对已发布版本早已走完，读起来像还没发布；未发布两种文案维持原状（对未发布版本仍是准确指引）。
   const STABILITY_TEXT = { stable: '版本稳定，可以准备发布', stableReleased: '版本稳定', unstable: '版本未稳定，不建议发布' };
-  // 清单对比三类分组标题（SPEC-18）与变更类型标记。
-  const DIFF_GROUPS = [['config', '配置变更'], ['api', '公开接口变更'], ['docs', '产品文档变更']];
+  // 清单对比四组分组标题（REQ-20261221-004 SPEC-06：SKILLS 文件 / 配置文件 / 产品使用文档 /
+  // 对外接口文件，按「项目目录」分类条目归组）与变更类型标记。
+  const DIFF_GROUPS = [['skills', 'SKILLS 文件'], ['config', '配置文件'], ['docs', '产品使用文档'], ['api', '对外接口文件']];
   const DIFF_STATUS_LABEL = { A: '新增', M: '修改', D: '删除' };
   // REQ-20261216-016 清单对比左列表右详情布局的固定小图标：分组头折叠箭头与右栏空态文件图标。
   const DIFF_CHEV_SVG = '<svg class="bld-diff-chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -98,8 +94,6 @@ const ATBBuild = (() => {
     const minute = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
     return withSeconds ? `${minute}:${p(d.getSeconds())}` : minute;
   };
-  const fmtTimeLocal = (iso) => i_fmtTime(iso, true);
-  const short = (h) => String(h || '').slice(0, 8);
   // BUG-20260913-005：透传 isErr（错误 toast 与普通提示在任务面板口径下有样式差异）
   const i_toast = (m, isErr) => { try { if (typeof window !== 'undefined' && window.f_toast) window.f_toast(m, isErr); } catch (error) { console.warn('toast 调用失败（不阻断流程）', error); } };
 
@@ -161,295 +155,6 @@ const ATBBuild = (() => {
 
   function selVersion() {
     return buildActions().selVersion(...arguments);
-  }
-
-  /* ---------- 提交树（沿用既有口径：gitgraph 拓扑图 + 降级行式列表） ---------- */
-
-  // 泳道配色（浅 / 深两套；gitgraph 模板需具体色值，深浅切换重画树）
-  const TREE_COLORS_LIGHT = ['#2563eb', '#d97706', '#7c3aed', '#0891b2', '#dc2626', '#16a34a'];
-  const TREE_COLORS_DARK = ['#60a5fa', '#fbbf24', '#a78bfa', '#22d3ee', '#f87171', '#4ade80'];
-
-  // 双支并集泳道名判定（历史口径保留：载荷兼容）。
-  function dualLogNames(heads, commits) {
-    const hs = (Array.isArray(heads) ? heads : []).filter((x) => x && x.name && x.hash);
-    if (hs.length < 2) return null;
-    if (!(Array.isArray(commits) ? commits : []).some((c) => c && (c.side === 'main' || c.side === 'dev'))) return null;
-    const dev = hs.find((x) => x.name === 'dev') || hs[1];
-    const main = hs.find((x) => x !== dev) || hs[0];
-    return [main.name, dev.name];
-  }
-
-  function laneOrderOf(names) {
-    const order = (n) => (n === names[0] ? 0 : n === names[1] ? 1 : 2);
-    return (a, b) => order(a) - order(b);
-  }
-
-  // 纯函数：commits（新→旧，含 parents / tags / side / heads 上下文）→ @gitgraph/js import()
-  // 支持的扁平 DAG 数组（git2json 形态）。单支按集合内截断保真 + 页外断层「分支名·n」续锚；
-  // 双支并集按本页锚改写首父链（历史口径，详见旧版实现说明）。
-  function treeData(commits, { heads = [], branchName = null } = {}) {
-    const list = Array.isArray(commits) ? commits : [];
-    const shown = new Set(list.map((c) => c && c.hash));
-    const headByHash = new Map((Array.isArray(heads) ? heads : [])
-      .filter((x) => x && x.name && x.hash).map((x) => [x.hash, x.name]));
-    const dualNames = dualLogNames(heads, list);
-    const anchorAt = new Map();
-    let rewired = null;
-    if (dualNames) {
-      const [mainName, devName] = dualNames;
-      const nameOfSide = { main: mainName, dev: devName };
-      const sideOf = (c) => (c && c.side === 'dev' ? 'dev' : 'main');
-      for (const side of ['main', 'dev']) {
-        const idx = list.findIndex((c) => sideOf(c) === side);
-        if (idx >= 0) anchorAt.set(idx, nameOfSide[side]);
-      }
-      const oldestMain = [...list].reverse().find((c) => sideOf(c) === 'main');
-      if (oldestMain) {
-        const idx = list.indexOf(oldestMain);
-        if (!anchorAt.has(idx)) anchorAt.set(idx, mainName);
-      }
-      rewired = new Map();
-      list.forEach((c, i) => {
-        const side = sideOf(c);
-        const inPage = (Array.isArray(c.parents) ? c.parents : []).filter((p) => shown.has(p));
-        let chain = null;
-        for (let j = i + 1; j < list.length; j++) {
-          if (sideOf(list[j]) === side) { chain = list[j].hash; break; }
-        }
-        const ps = [];
-        if (chain) ps.push(chain);
-        for (const p of inPage) if (!ps.includes(p)) ps.push(p);
-        rewired.set(c.hash, ps);
-      });
-    } else {
-      list.forEach((c, i) => {
-        const headName = headByHash.get(c.hash);
-        if (headName) anchorAt.set(i, headName);
-        else if (i === 0 && branchName && !headByHash.size) anchorAt.set(i, String(branchName));
-      });
-      const byHash = new Map(list.map((c) => [c.hash, c]));
-      const inPageParents = (c) => (Array.isArray(c.parents) ? c.parents : []).filter((p) => shown.has(p));
-      const covered = new Set();
-      const walkChain = (hash) => {
-        const stack = [hash];
-        while (stack.length) {
-          const h = stack.pop();
-          const c = byHash.get(h);
-          if (!h || !c || covered.has(h)) continue;
-          covered.add(h);
-          const ps = inPageParents(c);
-          if (ps[0]) stack.push(ps[0]);
-        }
-      };
-      for (const idx of anchorAt.keys()) walkChain(list[idx].hash);
-      for (const c of list) {
-        const ps = inPageParents(c);
-        if (ps.length < 2) continue;
-        for (const p of ps.slice(1)) {
-          let cur = byHash.get(p);
-          while (cur && !covered.has(cur.hash)) {
-            covered.add(cur.hash);
-            const cpp = inPageParents(cur);
-            cur = cpp[0] ? byHash.get(cpp[0]) : null;
-          }
-        }
-      }
-      if (branchName) {
-        let n = 1;
-        list.forEach((c, i) => {
-          if (covered.has(c.hash) || anchorAt.has(i)) return;
-          n += 1;
-          anchorAt.set(i, `${String(branchName)}·${n}`);
-          walkChain(c.hash);
-        });
-      }
-    }
-    return list.map((c, i) => {
-      const orig = (Array.isArray(c.parents) ? c.parents : []).filter((p) => shown.has(p));
-      const parents = rewired ? (rewired.get(c.hash) || []) : orig;
-      const refs = [];
-      const anchor = anchorAt.get(i);
-      if (anchor) refs.push(anchor);
-      for (const tg of Array.isArray(c.tags) ? c.tags : []) refs.push(`tag: ${tg}`);
-      const row = {
-        hash: c.hash,
-        parents,
-        author: { name: String(c.author || ''), email: 'atb@local' },
-        subject: `${c.short || String(c.hash).slice(0, 7)} ${c.subject || ''}`,
-        refs,
-      };
-      if (orig.length >= 2) row.mergeParents = orig.length;
-      return row;
-    });
-  }
-
-  function treeTemplate(dark, colors) {
-    const GG = window.GitgraphJS;
-    return GG.templateExtend(GG.metroTemplate, {
-      colors,
-      branch: { lineWidth: 2 },
-      commit: {
-        spacing: 34,
-        dot: { size: 9 },
-        message: {
-          displayAuthor: false,
-          displayHash: false,
-          font: 'normal 12px ui-monospace, Menlo, monospace',
-          color: dark ? '#cccccc' : '#24292f',
-        },
-      },
-    });
-  }
-
-  function prefersDark() {
-    try {
-      return typeof matchMedia === 'function' && !!matchMedia('(prefers-color-scheme: dark)').matches;
-    } catch { return false; }
-  }
-
-  let treeThemeWatched = false;
-  function watchTreeTheme() {
-    if (treeThemeWatched) return;
-    treeThemeWatched = true;
-    try {
-      const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-      mq?.addEventListener?.('change', () => render());
-    } catch (error) { console.debug('build：外观变化监听注册失败（无 matchMedia），跳过树主题跟随', error); }
-  }
-
-  function decorateTree(box, commits) {
-    const matched = new Set(state.branchLog?.mode === 'highlight' && state.branchLog?.query === state.logQuery
-      ? (state.branchLog.matchedHashes || []) : []);
-    const msgOf = new Map(commits.map((c) => [`${c.short || String(c.hash).slice(0, 7)} ${c.subject || ''}`, c]));
-    let firstHit = null;
-    try {
-      for (const txt of box.querySelectorAll('svg text')) {
-        const c = msgOf.get(String(txt.textContent || '').trim());
-        if (!c) continue;
-        txt.classList?.toggle?.('hit', matched.has(c.hash));
-        txt.classList?.toggle?.('sel', state.logSelected === c.hash);
-        const pc = (Array.isArray(c.parents) ? c.parents : []).filter(Boolean).length;
-        if (pc >= 2) {
-          txt.classList?.add?.('gg-merge');
-          if (typeof document.createElementNS === 'function') {
-            const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-            title.textContent = `合并 · ${pc} 父提交`;
-            txt.appendChild(title);
-          }
-        }
-        if (matched.has(c.hash) && !firstHit) firstHit = txt;
-      }
-      if (matched.size && firstHit && firstHit.scrollIntoView) firstHit.scrollIntoView({ block: 'center' });
-    } catch (error) { console.warn('build：git 提交树装饰失败（不阻断渲染）', error); }
-  }
-
-  function mountTree(view) {
-    const GG = (typeof window !== 'undefined' && window.GitgraphJS) || null;
-    const box = view.querySelector('#bldTreeBox');
-    if (!GG || !box) return;
-    const commits = state.branchLog?.commits || [];
-    if (!commits.length || !state.logBranch) return;
-    const heads = Array.isArray(state.branchLog?.heads) ? state.branchLog.heads : [];
-    const dualNames = dualLogNames(heads, commits);
-    const base = prefersDark() ? TREE_COLORS_DARK : TREE_COLORS_LIGHT;
-    const colors = dualNames
-      ? (commits.some((c) => c.side === 'dev')
-        ? (commits.some((c) => c.side !== 'dev') ? base : [base[1], ...base.slice(2), base[0]])
-        : base)
-      : [base[0]];
-    const data = treeData(commits, { heads, branchName: state.logBranch });
-    for (const c of data) c.onClick = () => selectLogRow(c.hash, { toggle: true });
-    try {
-      box.innerHTML = '';
-      const graph = GG.createGitgraph(box, {
-        orientation: 'vertical-reverse',
-        template: treeTemplate(prefersDark(), colors),
-        author: 'atb <atb@local>',
-        ...(dualNames ? { compareBranchesOrder: laneOrderOf(dualNames) } : {}),
-      });
-      graph.import(data);
-    } catch {
-      box.innerHTML = fallbackTreeHtml(commits);
-      return;
-    }
-    if (typeof setTimeout === 'function') {
-      setTimeout(() => {
-        try {
-          const svg = box.querySelector('svg');
-          const dots = svg ? svg.querySelectorAll('circle').length : 0;
-          if (!svg || dots < commits.length) {
-            box.innerHTML = fallbackTreeHtml(commits);
-            return;
-          }
-          decorateTree(box, commits);
-        } catch {
-          box.innerHTML = fallbackTreeHtml(commits);
-        }
-      }, 0);
-    }
-    decorateTree(box, commits);
-    watchTreeTheme();
-  }
-
-  function fallbackTreeHtml(commits) {
-    const heads = Array.isArray(state.branchLog?.heads) ? state.branchLog.heads : [];
-    const dual = heads.length >= 2;
-    const mergeBase = state.branchLog?.mergeBase || null;
-    const sideMap = new Map(commits.map((c) => [c.hash, c.side]));
-    const headByHash = new Map(heads.map((x) => [x.hash, x.name]));
-    return `<ul class="bld-log">${commits.map((c) => {
-      const mergeTag = (Array.isArray(c.parents) ? c.parents : []).length >= 2
-        ? `<span class="bld-merge-tag">合并 · ${c.parents.length} 父提交</span>` : '';
-      const headName = dual ? headByHash.get(c.hash) : null;
-      const headTag = headName ? `<span class="bld-branch-tag bt-${sideMap.get(c.hash) === 'dev' ? 'dev' : 'main'}">${i_esc(headName)}</span>` : '';
-      const mbTag = dual && mergeBase && c.hash === mergeBase
-        ? '<span class="bld-branch-tag bt-mb" title="main 与 dev 的汇聚点（merge-base）">Merge-base</span>' : '';
-      const tagChips = (c.tags || []).map((tg) => `<span class="bld-tag-chip" title="标签">${i_esc(tg)}</span>`).join('');
-      return `<li><button type="button" class="bld-log-row${state.logSelected === c.hash ? ' sel' : ''}" data-log-row="${i_esc(c.hash)}"><code>${markMatch(c.short || c.hash.slice(0, 8), state.logQuery)}</code> ${headTag}${mbTag}${tagChips}<span>${markMatch(c.subject, state.logQuery)}</span>${mergeTag}<span class="muted small">${markMatch(c.author, state.logQuery)} · ${i_esc(i_fmtTime(c.date))}</span></button></li>`;
-    }).join('')}</ul>`;
-  }
-
-  function selectLogRow(hash, opts = {}) {
-    if (!buildActions().selectLogRow(hash, opts)) return;
-    try { document.querySelector('#buildView')?.querySelector(`[data-log-row="${hash}"]`)?.focus?.(); } catch (error) { console.debug('build：选中行回焦失败，忽略', error); }
-  }
-
-  // BUG-20260914-009：提交记录分页条（纯函数）。
-  function logPagerHtml(page, pages, size, total) {
-    const p = Math.max(1, Math.min(pages, page));
-    const start = (p - 1) * size;
-    const len = Math.max(0, Math.min(size, total - start));
-    const want = [];
-    for (let i = 1; i <= pages; i++) {
-      if (i === 1 || i === pages || Math.abs(i - p) <= 1) want.push(i);
-      else if (want[want.length - 1] !== '…') want.push('…');
-    }
-    const nums = want.map((w) => w === '…'
-      ? '<span class="bld-log-gap">…</span>'
-      : `<button type="button" data-pg="${w}"${w === p ? ' class="on" aria-current="page"' : ''}>${w}</button>`).join('');
-    const sizes = [20, 50, 100].map((n) => `<option value="${n}"${n === size ? ' selected' : ''}>${n} 条/页</option>`).join('');
-    return `
-      <div class="bld-log-pager" role="navigation" aria-label="提交记录分页">
-        <button type="button" data-pg="prev"${p <= 1 ? ' disabled' : ''}>上一页</button>
-        ${nums}
-        <button type="button" data-pg="next"${p >= pages ? ' disabled' : ''}>下一页</button>
-        <select id="bldLogSize" aria-label="每页条数">${sizes}</select>
-        <span class="bld-log-range">第 ${start + 1}–${start + len} 条 / 共 ${total} 条</span>
-      </div>`;
-  }
-
-  // REQ-20260914-002：命中关键词高亮（大小写不敏感固定子串切分包裹 <mark>）。
-  function markMatch(text, q) {
-    const s = String(text == null ? '' : text);
-    const kw = String(q || '');
-    if (!kw) return i_esc(s);
-    const lower = s.toLowerCase();
-    const kLower = kw.toLowerCase();
-    if (lower.length !== s.length || kLower.length !== kw.length) return i_esc(s);
-    const i = lower.indexOf(kLower);
-    if (i < 0) return i_esc(s);
-    const end = i + kw.length;
-    return i_esc(s.slice(0, i)) + '<mark>' + i_esc(s.slice(i, end)) + '</mark>' + markMatch(s.slice(end), kw);
   }
 
   /* ---------- 渲染 ---------- */
@@ -574,9 +279,12 @@ const ATBBuild = (() => {
   /* ---------- ②清单对比页签（SPEC-17 / SPEC-18；REQ-20261216-016 左文件列表 + 右差异详情；
      REQ-20261216-018 技术栈识别规则与手动补充；REQ-20261216-017 复制分析提示词） ---------- */
 
-  // REQ-20261216-018：手动补充行的「补充」标记悬停文案（手动添加 · 所属分类）与补充清单索引。
+  // REQ-20261216-018：手动条目行的「补充」标记悬停文案（手动添加 · 所属分类）。REQ-20261221-004：
+  // 手动条目来自「项目目录」catalog（可为目录条目）——变更文件精确等于文件条目、或位于某个
+  // 目录条目之下，都视为手动条目命中，行上带「补充」标记与「移出」入口。
   const diffCatTitle = (key) => (DIFF_GROUPS.find(([k]) => k === key) || [])[1] || String(key || '');
-  const f_manualMapOf = (d) => new Map((d?.manual || []).map((x) => [x.path, x]));
+  const f_manualOf = (d, path) => (d?.manual || []).find((x) => x.path === path
+    || (x.type === 'dir' && (path === x.path || path.startsWith(`${x.path}/`)))) || null;
 
   // 「复制分析提示词」按钮与最近一次成功 / 失败反馈（REQ-20261216-017 SPEC-01 ～ SPEC-05）。
   // 可用条件：清单对比数据加载成功（phase=idle）且三类不全为空；加载中 / 读取失败 / 三类全空
@@ -609,6 +317,14 @@ const ATBBuild = (() => {
     return `<span class="bld-diff-badge ${i_esc(status || '')}" aria-label="${i_esc(DIFF_STATUS_LABEL[status] || status || '')}">${i_esc(status || '')}</span>`;
   }
 
+  // REQ-20261221-011 SPEC-04：清单对比是否存在受保护行——四组任一行 protected=true 即存在
+  //（行标记由服务端按项目自己的受保护路径清单判定下发；REQ-20261221-004 起分组为四组）；
+  // extra 候选不进页面列表，不计入。
+  function diffHasProtected(d) {
+    const g = d?.groups || {};
+    return ['skills', 'config', 'docs', 'api'].some((key) => (g[key] || []).some((row) => row.protected === true));
+  }
+
   // 路径拆两段：目录部分（含末尾斜杠）淡色、文件名正常前景色。（REQ-20261216-016）
   function diffPathHtml(path) {
     const s = String(path || '');
@@ -618,30 +334,38 @@ const ATBBuild = (() => {
   }
 
   // 左栏一个分组（REQ-20261216-016 布局 + REQ-20261216-018 手动补充）：可折叠的分组头
-  // （标题 + 数量 + 分组旁「＋」补充入口，SPEC-05）+ 文件按钮列表；手动补充的行带「补充」
-  // 标记与「移出」按钮，默认规则命中的不标记、也不能在这里移除（SPEC-07）；空分组显示「无变更」。
+  // （标题 + 数量；REQ-20261220-009 SPEC-02 起分组旁「＋」补充入口撤除，添加入口收敛到
+  // 设置模块）+ 文件按钮列表；手动补充的行带「补充」标记与「移出」按钮，默认规则命中的
+  // 不标记、也不能在这里移除（SPEC-07）；空分组显示「无变更」。
+  // REQ-20261221-011 SPEC-04：「只看受保护」开启时各组只剩受保护行（组内计数与空态照常
+  // 联动）；受保护行在状态徽标旁带「受保护」徽标（与「补充」标记同形态，悬停说明口径）。
   function diffGroupBlock(d, key, title, rows) {
     const open = !(d.collapsed && d.collapsed[key]);
-    const manualMap = f_manualMapOf(d);
-    const list = !(rows || []).length
+    // REQ-20261221-011 SPEC-04：「只看受保护」开启时各组只剩受保护行（组内计数与空态照常联动）。
+    const viewRows = d.protectedOnly ? (rows || []).filter((row) => row.protected === true) : (rows || []);
+    const list = !viewRows.length
       ? '<p class="bld-diff-grp-empty">无变更</p>'
-      : rows.map((row) => {
-        // 手动补充的行带「补充」标记（悬停显示 手动添加 · 所属分类）与「移出」按钮。
-        const manual = manualMap.get(row.path);
+      : viewRows.map((row) => {
+        // 手动条目命中的行带「补充」标记（悬停显示 手动添加 · 所属分类）与「移出」按钮
+        //（REQ-20261221-004 起手动条目读「项目目录」catalog，「移出」删除 catalog 条目）。
+        const manual = f_manualOf(d, row.path);
         const manualBits = manual ? `
             <span class="bld-diff-manual" title="手动添加 · ${i_esc(diffCatTitle(manual.category))}">补充</span>
-            <button type="button" class="bld-diff-remove" data-diff-remove="${i_esc(row.path)}" title="从补充清单移出，回到默认规则归类（通常不再列出）">移出</button>` : '';
+            <button type="button" class="bld-diff-remove" data-diff-remove="${i_esc(row.path)}" title="移出该手动条目（项目目录存储同步删除，回到默认规则归类）">移出</button>` : '';
+        // 受保护行带「受保护」徽标（在按钮内、状态徽标旁；无清单项目行 protected 一律为
+        // false，不渲染徽标，界面与现在一致）。
+        const protectedBadge = row.protected === true
+          ? `<span class="bld-diff-manual" title="受保护路径文件，合回前须经人工确认">受保护</span>` : '';
         return `
           <div class="bld-diff-filerow">
             <button type="button" class="bld-diff-file" data-diff-file="${i_esc(row.path)}" aria-selected="${d.fileOpen === row.path ? 'true' : 'false'}" title="点选在右侧查看该文件的差异（${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}）">
-              ${diffBadge(row.status)}
+              ${diffBadge(row.status)}${protectedBadge}
               <span class="bld-diff-path">${diffPathHtml(row.path)}</span>
             </button>${manualBits}
           </div>`;
       }).join('');
     return `<div class="bld-diff-grp" aria-expanded="${open ? 'true' : 'false'}">
-      <button type="button" class="bld-diff-grp-h" data-diff-grp="${i_esc(key)}" aria-expanded="${open ? 'true' : 'false'}" title="折叠 / 展开该分组">${DIFF_CHEV_SVG}<span>${i_esc(title)}</span><span class="bld-diff-cnt">（${(rows || []).length}）</span></button>
-      <button type="button" class="bld-diff-addgroup" data-diff-addgroup="${i_esc(key)}" title="把文件补充到这一类">＋</button>
+      <button type="button" class="bld-diff-grp-h" data-diff-grp="${i_esc(key)}" aria-expanded="${open ? 'true' : 'false'}" title="折叠 / 展开该分组">${DIFF_CHEV_SVG}<span>${i_esc(title)}</span><span class="bld-diff-cnt">（${viewRows.length}）</span></button>
       ${open ? `<div class="bld-diff-grp-body">${list}</div>` : ''}
     </div>`;
   }
@@ -654,58 +378,6 @@ const ATBBuild = (() => {
       if (hit) return hit;
     }
     return null;
-  }
-
-  // 「添加文件」面板（REQ-20261216-018 SPEC-05）：选分类 → 勾选本次有变更但未归类的文件 /
-  // 手填路径 → 添加；补充按项目保存、跨版本沿用，历史列表里不在仓库的路径如实标注。
-  function renderDiffAddPanel(d) {
-    const p = d.panel;
-    if (!p) return '';
-    const unclassified = d.extra || [];
-    const checkboxList = unclassified.length
-      ? unclassified.map((row) => `
-          <label class="bld-diff-add-file"><input type="checkbox" data-diff-add-file="${i_esc(row.path)}"${p.checked[row.path] ? ' checked' : ''}><code>${i_esc(row.path)}</code><span class="muted small">${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}</span></label>`).join('')
-      : '<p class="muted small">本次变更的文件都已归类</p>';
-    const history = (d.manual || []).length
-      ? `<div class="bld-diff-add-history"><p class="muted small">已添加（跨版本沿用）：</p>${d.manual.map((x) => `
-          <div class="bld-diff-add-histrow"><code>${i_esc(x.path)}</code><span class="muted small">${i_esc(diffCatTitle(x.category))}${x.exists ? '' : ' · 仓库中暂无此路径'}</span></div>`).join('')}</div>`
-      : '';
-    // 按目录批量添加（REQ-20261218-017 SPEC-02 / SPEC-03）：目录输入 + 「预览目录」；预览
-    // 列出符合条件的路径与总数，「确认添加」才写入所选分类（预览 / 取消都不写入）。改动
-    // 目录输入即清除预览；加载中与无有效预览时禁用确认；反馈走 role=status 状态行（保留
-    // 输入，修正后可再预览重试）。
-    const dirRows = p.dirPreview?.paths || [];
-    const dirConfirmDisabled = p.busy || p.dirBusy || !dirRows.length;
-    const dirSection = `
-      <label class="field">目录路径（仓库根相对目录，含子目录里的变更文件）
-        <input id="bldDiffAddDir" value="${i_esc(p.dir || '')}" placeholder="如 docs/guide" autocomplete="off"></label>
-      <div class="bld-diff-add-acts">
-        <button type="button" class="btn small" data-diff-add-dirpreview${p.dirBusy ? ' disabled' : ''}>${i_esc(p.dirBusy ? '预览中…' : '预览目录')}</button>
-        <button type="button" class="btn small primary" data-diff-add-dirconfirm${dirConfirmDisabled ? ' disabled' : ''}>确认添加</button>
-      </div>
-      ${dirRows.length ? `<div class="bld-diff-add-dirpreview" role="region" aria-label="目录预览">
-        <p class="muted small">目录「${i_esc(p.dirPreview.directory)}」共 ${p.dirPreview.total} 个文件（确认后写入所选分类）：</p>
-        ${dirRows.map((row) => `<div class="bld-diff-add-dirrow"><code>${i_esc(row.path)}</code><span class="muted small">${i_esc(DIFF_STATUS_LABEL[row.status] || row.status || '')}</span></div>`).join('')}
-      </div>` : ''}
-      ${p.dirStatus ? `<p class="${p.dirStatus.ok ? 'muted small' : 'rel-form-err'}" role="status">${i_esc(p.dirStatus.text)}</p>` : ''}`;
-    return `<section class="bld-diff-add-panel" role="group" aria-label="添加文件到清单">
-      <h4>添加文件到清单</h4>
-      <div class="bld-diff-add-cats" role="radiogroup" aria-label="归入分类">
-        ${DIFF_GROUPS.map(([key, title]) => `<label class="bld-diff-add-cat"><input type="radio" name="bldDiffAddCat" value="${i_esc(key)}"${p.category === key ? ' checked' : ''}>${i_esc(title)}</label>`).join('')}
-      </div>
-      <p class="muted small">本次有变更但未归类的文件</p>
-      <div class="bld-diff-add-list">${checkboxList}</div>
-      <label class="field">没有列出的文件可以手填路径（仓库根相对路径，多个用逗号或换行分隔）
-        <input id="bldDiffAddManual" value="${i_esc(p.manual)}" placeholder="如 docs/guide/index.md" autocomplete="off"></label>
-      ${dirSection}
-      ${history}
-      <p class="muted small">添加过的文件在之后的版本里都会带上；在清单里点「移出」才删除。同一文件默认规则和手动补充都命中时，按补充时指定的分类展示。</p>
-      ${p.error ? `<p class="rel-form-err" role="alert">${i_esc(p.error)}</p>` : ''}
-      <div class="bld-diff-add-acts">
-        <button type="button" class="btn small quiet" data-diff-add-cancel>取消</button>
-        <button type="button" class="btn small primary" data-diff-add-go${p.busy ? ' disabled' : ''}>${p.busy ? '添加中…' : '添加'}</button>
-      </div>
-    </section>`;
   }
 
   // 右栏差异详情：未选文件显示提示；读取中显示骨架；读取失败显示错误与「重试」；
@@ -757,12 +429,12 @@ const ATBBuild = (() => {
     const ready = !!d && d.phase === 'idle';
     // 说明文字随就绪态渲染（就绪信号，页面契约用例以它等对比数据就绪）；「复制分析提示词」
     // 按钮在加载中 / 读取失败态也渲染（禁用 + 悬停说明原因，SPEC-01 三种不可用态）。
-    // 「添加文件」（REQ-20261216-018）与说明文字同随就绪态渲染；文案沿用 018 的三类识别说明。
+    // REQ-20261220-009 SPEC-02：「添加文件」入口随页签撤除（设置模块成为唯一添加入口），
+    // 说明文字改为指向设置 → 任务流程的「清单对比补充文件」分区。
     // BUG-20261218-021：已发布版本的说明行按响应携带的锚点说明（stack.anchorNote）描述实际
     // 锚点（精确：发布前 main 提交 + 版本标签；近似：上一版本标签 + 本版本标签；无法还原：
     // 说明拿不到锚点）；未发布版本（anchorNote 为空）保持现行「以 main 为基准……」文案。
-    const lead = ready ? `<p class="muted small">${i_esc((d.stack && d.stack.anchorNote) || '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。三类按项目配置（package.json / Package.swift）识别，也可以手动补充。')}</p>` : '';
-    const addOpen = ready ? '<button type="button" class="btn small" data-diff-addopen title="把默认规则没认出来的文件手动归到某一类；补充跨版本沿用">添加文件</button>' : '';
+    const lead = ready ? `<p class="muted small">${i_esc((d.stack && d.stack.anchorNote) || '以 main 为基准，列出 dev 相对 main 新增 / 修改 / 删除里要随本次构建发布的文件；内部实现与开发用测试不列入。点左侧文件在右侧看具体内容差异。四组按设置 → 项目目录的分类条目（默认规则与手动条目）归类。')}</p>` : '';
     let body;
     if (!d || d.phase === 'loading') body = '<p class="muted" role="status">正在加载清单对比…</p>';
     else if (d.phase === 'error') body = `<p class="rel-form-err" role="alert">清单对比读取失败：${i_esc(d.error || '')} <button type="button" class="btn small" data-diff-retry>重试</button></p>`;
@@ -773,18 +445,24 @@ const ATBBuild = (() => {
       // 不静默显示「无变更」。
       const hint = stack.hint ? `<p class="bld-diff-hint" role="status">! ${i_esc(stack.hint)}</p>` : '';
       const notices = (stack.notices || []).map((n) => `<p class="bld-diff-notice" role="note">! ${i_esc(n)}</p>`).join('');
-      // 说明文字与「添加文件」已随就绪态渲染在 bld-diff-head（见上方 lead / addOpen）；
-      // 此处渲染 018 识别提示、016 分栏布局与手动补充面板。
+      // 说明文字与「复制分析提示词」已随就绪态渲染在 bld-diff-head（见上方 lead；
+      // BUG-20261220-010：页首顺序为说明文字 → 复制分析提示词）；
+      // 此处渲染 018 识别提示与 016 分栏布局（添加面板已随 REQ-20261220-009 SPEC-02 下线）。
       body = `
         ${hint}${notices}
         <div class="bld-diff-split">
           <nav class="bld-diff-list" aria-label="发布文件清单">${DIFF_GROUPS.map(([key, title]) => diffGroupBlock(d, key, title, g[key] || [])).join('')}</nav>
           <div class="bld-diff-detail">${renderDiffDetail(d)}</div>
-        </div>
-        ${renderDiffAddPanel(d)}`;
+        </div>`;
     }
+    // REQ-20261221-011 SPEC-04：「只看受保护」开关——清单对比就绪且存在受保护行时才渲染
+    //（无受保护文件时无徽标无开关，界面与现在一致）；aria-pressed 表开关状态，页签内临时
+    // 状态不持久化（随对比数据重载重置）。
+    const protectedToggle = ready && diffHasProtected(d)
+      ? `<button type="button" class="btn small" data-diff-protected-only aria-pressed="${d.protectedOnly ? 'true' : 'false'}" title="只显示受保护路径文件（合回前须经人工确认）；再点一次恢复全部">只看受保护</button>`
+      : '';
     return `<div class="bld-diff-pane">
-      <div class="bld-diff-head">${lead}${addOpen}<div class="bld-diff-prompt">${diffPromptControl(v)}</div></div>
+      <div class="bld-diff-head">${lead}${protectedToggle}<div class="bld-diff-prompt">${diffPromptControl(v)}</div></div>
       ${body}</div>`;
   }
 
@@ -796,6 +474,11 @@ const ATBBuild = (() => {
     const rerun = s.rerun ? `<span class="muted small" role="note">失败用例重跑一次：${i_esc((s.rerun.failures || []).join('、'))}${s.rerun.passedOnRerun ? '（重跑通过）' : '（重跑仍未通过）'}</span>` : '';
     const error = s.status === 'failed' && s.error ? `<span class="rel-form-err" role="alert">${i_esc(s.error)}</span>` : '';
     const detail = s.detail ? `<span class="muted small">${i_esc(s.detail)}</span>` : '';
+    // BUG-20261221-003：等待人工上传的第⑬步——说明区第一行显示上传命令（等宽、可选中，带
+    // data-rel-upload-cmd 供独立定位与复制），旁有「复制」按钮；第二行是终端上传指引。
+    const uploadCmd = s.status === 'manual' && s.uploadCommand
+      ? `<span class="rel-upload-cmd"><code data-rel-upload-cmd>${i_esc(s.uploadCommand)}</code><button type="button" class="btn small quiet" data-rel-copy-cmd title="复制上传命令">复制</button></span><span class="muted small">在终端执行上传后点「查询版本」收口</span>`
+      : '';
     // REQ-20261214-013：步骤带 links（推送 / 发布成功落盘的远端地址）时在说明文字后追加
     // 可点击链接——链接文字用 label（分支名、标签名或包名@版本），新标签页打开；无 links
     // 的步骤行（旧运行记录、检查步、跳过步）维持纯文本现状。
@@ -805,41 +488,50 @@ const ATBBuild = (() => {
     return `<div class="rel-step" data-rel-step="${i_esc(s.key)}">
       <span class="st ${cls}">${i_esc(label)}</span>
       <span class="rel-step-label">${i_esc(s.label || s.key)}</span>
-      <span class="rel-step-note">${detail}${links}${rerun}${error}</span>
+      <span class="rel-step-note">${uploadCmd}${detail}${links}${rerun}${error}</span>
     </div>`;
   }
 
-  function npmOutcomePanel(v, run, rel) {
-    // npm 上传失败 / 待核对出口（REQ-20261127-003 / REQ-20261210-005 口径，作用于 publish 步）。
-    // BUG-20261218-019：Git 发布已成功而 npm 被跳过的历史运行（publish 步 skipped）同样开查询
-    // 入口；查询确认版本缺失（uploadReady 标记）后再开「补传 npm 包」——待核对（npmPending）与
-    // 等待两步验证（otpRequired）时补传入口收起，先查询 / 先验证。
+  function npmOutcomePanel(run) {
+    // npm 查询收口面板（BUG-20261221-003 起唯一 npm 出口）：等待人工上传的运行、Git 发布已成功
+    // 而 npm 被跳过的历史运行（publish 步 skipped）、带 npmPending / otpRequired / authRequired /
+    // uploadReady 标记的历史失败运行显示「查询版本」；两步验证面板（验证码 / 提交验证码 / 网页
+    // 验证 / 取消等待）与「补传 npm 包」随自动上传一并下线。查询未命中 / 查询失败时面板内如实
+    // 提示（run.error.message）。
     const step = (run.steps || []).find((s) => s.key === 'publish');
+    const manualUpload = run.status === 'manual-upload';
     const skippedNpm = run.status === 'succeeded' && step?.status === 'skipped' && !!run.npm?.registry;
-    if (!skippedNpm && (run.status !== 'failed' || !run.npm?.registry)) return '';
-    if (!skippedNpm && !(run.npmPending || step?.otpRequired || step?.uploadReady)) return '';
-    if (run.status === 'running' && run.otp) {
-      return `<div class="bld-otp-panel" role="note">
-        <p>${run.otp.url ? `请在浏览器完成验证：<a href="${i_esc(run.otp.url)}" target="_blank" rel="noopener">${i_esc(run.otp.url)}</a>` : '正在等待 npm 返回验证网址…'}</p>
-        <button type="button" class="btn small" data-rel-webauth-cancel>取消等待</button>
-      </div>`;
-    }
-    const canUpload = step?.status === 'failed' && step?.uploadReady && !run.npmPending && !step?.otpRequired;
-    const lead = skippedNpm
-      ? 'npm 上传已跳过：可先查询仓库是否已有该版本（只查询不上传）；确认缺失时可用原运行产物补传。'
-      : canUpload
-        ? '仓库确认该版本尚未发布：可用原运行的打包产物补传 npm 包（按原包名与版本上传，成功后写回本运行）。'
-        : 'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交），或完成两步验证后重试。';
+    const legacyFailed = run.status === 'failed' && !!run.npm?.registry && (run.npmPending || step?.otpRequired || step?.authRequired || step?.uploadReady);
+    if (!manualUpload && !skippedNpm && !legacyFailed) return '';
+    const lead = run.error?.message
+      ? run.error.message
+      : manualUpload
+        ? '等待人工上传：复制上方命令在终端执行上传，完成后点「查询版本」收口。'
+        : skippedNpm
+          ? 'npm 上传已跳过：可查询仓库是否已有该版本（只查询不上传）。'
+          : 'npm 上传未完成：可向仓库查询该版本是否已存在（只查询不重复提交）。';
     return `<div class="bld-otp-panel" role="note">
-      <p class="muted small">${lead}</p>
+      <p class="muted small">${i_esc(lead)}</p>
       <button type="button" class="btn small" data-rel-query="${i_esc(run.id)}">查询版本</button>
-      ${canUpload ? `<button type="button" class="btn small" data-rel-upload="${i_esc(run.id)}">补传 npm 包</button>` : ''}
-      ${step?.otpRequired ? `
-        <label class="field bld-otp-field">验证码
-          <input type="text" id="bldRelOtp" value="${i_esc(rel?.otpCode || '')}" autocomplete="off"></label>
-        <span class="muted small" role="status">${i_esc(rel?.otpHint || '')}</span>
-        <button type="button" class="btn small" data-rel-otp="${i_esc(run.id)}">提交验证码</button>
-        <button type="button" class="btn small quiet" data-rel-webauth>网页验证</button>` : ''}
+    </div>`;
+  }
+
+  // BUG-20261221-005：发布自动完成跳过条目面板（成功运行的「补做完成」入口）。展示清单优先读
+  // 补做后的最新事实 autoDoneRedo（补做后仍跳过的条目留在清单里、已完成的消失），没有则用发布
+  // 当时的 autoDone；清单为空（无跳过，或补做后全部完成）时整个面板不渲染。逐行跳过原因是
+  // 服务端数据（用户可见的原始报错），按既有口径原样透传不翻译；补做在途（busyRedo）期间
+  // 按钮禁用，防重复点击造成并发补做。
+  function relSkippedPanel(rel, latest) {
+    if (latest?.status !== 'succeeded') return '';
+    const source = Array.isArray(latest.autoDoneRedo?.skipped) ? latest.autoDoneRedo
+      : Array.isArray(latest.autoDone?.skipped) ? latest.autoDone : null;
+    const skipped = Array.isArray(source?.skipped) ? source.skipped : [];
+    if (!skipped.length) return '';
+    return `<div class="bld-autodone-panel" role="note">
+      <p><strong>${i_esc('发布自动完成跳过的条目')}</strong></p>
+      <p class="muted small">${i_esc('以下条目发布成功时未能自动完成，原因见各条说明；文档收口提交后可点「补做完成」。')}</p>
+      ${skipped.map((s) => `<div class="bld-autodone-row"><span class="bld-item-id">${i_esc(String(s?.itemId || ''))}</span><span class="muted small">${i_esc(String(s?.reason || ''))}</span></div>`).join('')}
+      <button type="button" class="btn primary" data-rel-complete-skipped="${i_esc(latest.id)}"${rel?.busyRedo ? ' disabled' : ''}>${i_esc('补做完成')}</button>
     </div>`;
   }
 
@@ -861,7 +553,8 @@ const ATBBuild = (() => {
         </div>
         ${latest.status === 'failed' && latest.error?.message ? `<p class="rel-form-err" role="alert">发布失败：${i_esc(latest.error.message)}</p>` : ''}
         ${latest.status === 'succeeded' ? `<p class="st-ok" role="status">发布成功：v${i_esc(latest.version)}（main 已打标签并推送，范围固化 items.json）</p>` : ''}
-        ${npmOutcomePanel(v, latest, rel)}
+        ${npmOutcomePanel(latest)}
+        ${relSkippedPanel(rel, latest)}
         <div class="rel-actions">
           ${latest.status === 'failed' || latest.status === 'canceled' ? `<button type="button" class="btn primary" data-rel-retry="${i_esc(latest.id)}">从失败步骤重试</button>` : ''}
           ${running ? `<button type="button" class="btn quiet" data-rel-cancel="${i_esc(running.id)}">取消发布</button>` : ''}
@@ -983,160 +676,6 @@ const ATBBuild = (() => {
       </div>`;
   }
 
-  function renderPushConfirm() {
-    const p = state.pushConfirm;
-    if (!p) return '';
-    const branches = state.branches || { local: [], remote: [] };
-    const remoteNames = [...new Set((branches.remote || []).map((r) => r.split('/')[0]))];
-    const hasUp = buildActions().branchHasUpstream(p.branch, branches);
-    return `
-      <div class="rel-modal-wrap" id="bldPushWrap" role="dialog" aria-label="推送分支确认">
-        <div class="rel-modal">
-          <h3>推送分支 ${i_esc(p.branch)}</h3>
-          <div class="rel-modal-body">
-            <label class="field">目标远端
-              <select class="bld-push-remote">${(remoteNames.length ? remoteNames : ['origin']).map((r) => `<option>${i_esc(r)}</option>`).join('')}</select></label>
-            <p class="muted small">${hasUp
-              ? `该分支已有远端分支：本次推送将更新 origin/${i_esc(p.branch)}。`
-              : '该分支尚未建立上游跟踪：首推将加 -u 建立跟踪。'}</p>
-          </div>
-          <footer class="modal-foot">
-            <button type="button" class="btn" id="bldPushCancel">取消</button>
-            <button type="button" class="btn primary" id="bldPushGo" ${state.pushBusy ? 'disabled' : ''}>确认推送</button>
-          </footer>
-        </div>
-      </div>`;
-  }
-
-  /* ---------- 分支浏览（沿用既有口径） ---------- */
-
-  // BUG-20260914-011：同步成功后远端列表仍为空的确定性解释（按推送结果细分）。
-  function remoteSyncedEmptyHint() {
-    const ls = state.lastSync || { pushed: [], failed: [] };
-    if ((ls.failed || []).length) {
-      return `<div class="bld-remote-hint" role="note"><strong>同步拉取已完成，但推送失败。</strong>
-        <span class="small">本次推送未能完成：失败分支与原因见上方提示。可在上方「本地」分组对分支点「推送」重试，或再次点击「⟳ 和远端同步」。</span></div>`;
-    }
-    if (!(ls.pushed || []).length) {
-      return `<div class="bld-remote-hint" role="note"><strong>远端仓库尚无任何分支（从未推送）。</strong>
-        <span class="small">本次同步未推送任何分支：没有可推送的开发分支；main 必须通过发布流程推送。</span></div>`;
-    }
-    return `<div class="bld-remote-hint" role="note"><strong>远端仓库尚无任何分支（从未推送）。</strong>
-      <span class="small">刚才的同步已成功——列表仍为空说明远端仓库本身就是空的。可在上方「本地」分组对分支点「推送」，首推将建立上游跟踪。</span></div>`;
-  }
-
-  function renderBranchesPane() {
-    if (!state.data?.isRepo) {
-      return `<div class="rel-empty"><h3>当前项目不是 git 仓库</h3>
-        <p class="muted">分支浏览与同步需要 git 仓库：可在终端执行 git init，或经 <code>atb init</code> 初始化项目（设置模块「Git 工作流」亦有初始化入口）。</p></div>`;
-    }
-    const b = state.branches;
-    let list = '';
-    if (state.branchesPhase === 'loading' || !b) {
-      list = '<p class="muted">加载分支中…</p>';
-    } else if (state.branchesPhase === 'error') {
-      list = `<p class="rel-form-err" role="alert">分支读取失败：${i_esc(state.branchesError || '')} <button type="button" class="btn small" id="bldBranchRetry">重试</button></p>`;
-    } else {
-      const remotes = b.remotes || [];
-      const pushAttn = remotes.length > 0 && state.remoteSynced && (b.remote || []).length === 0;
-      const cur = b.current ? `<div class="bld-branch bld-cur" data-branch="${i_esc(b.current)}" role="button" tabindex="0"><strong>${i_esc(b.current)}</strong> <span class="st st-run">当前</span></div>` : '';
-      const local = (b.local || []).filter((x) => x !== b.current).map((x) => `
-        <div class="bld-branch" data-branch="${i_esc(x)}" role="button" tabindex="0"><span>${i_esc(x)}</span>${x === 'main' ? '' : `
-          <button type="button" class="btn small quiet bld-push${pushAttn ? ' attn' : ''}" data-push="${i_esc(x)}" title="推送到远端">推送</button>`}</div>`).join('');
-      const remote = (b.remote || []).map((x) => `<div class="bld-branch bld-remote" data-branch="${i_esc(x)}" role="button" tabindex="0"><span>${i_esc(x)}</span></div>`).join('');
-      const remoteEmpty = !remotes.length
-        ? '<p class="muted small">（无远端分支：先「和远端同步」或推送本地分支）</p>'
-        : state.remoteSynced
-          ? remoteSyncedEmptyHint()
-          : '<p class="muted small">本地无远端跟踪分支：尚未与远端同步，可点上方「⟳ 和远端同步」拉取并推送；若同步后仍为空，说明推送未成功或远端仓库尚无任何分支（从未推送），可在上方「本地」分组推送分支。</p>';
-      const locals = b.local || [];
-      const mainBranch = b.mainBranch || (locals.includes('main') ? 'main' : null);
-      const mainMissing = locals.length > 0 && !mainBranch;
-      const mainHint = mainMissing
-        ? `<p class="bld-main-hint" role="note">⚠ 本地缺少 main 分支：发布合并到 main 将报「main 分支不存在」。可到「设置 → Git 工作流」执行初始化（幂等，将在首个提交上补建 main，不推送远端）。</p>`
-        : '';
-      list = `
-        <div class="bld-branch-group"><div class="bld-group-head">本地</div>${cur}${local || '<p class="muted small">（无其他本地分支）</p>'}${mainHint}</div>
-        <div class="bld-branch-group"><div class="bld-group-head">远端</div>${remote || remoteEmpty}</div>`;
-    }
-    const log = state.logBranch ? (() => {
-      if (state.logPhase === 'loading') return `<p class="muted">${state.logQuery ? '搜索中…' : '加载提交记录中…'}</p>`;
-      if (state.logPhase === 'error') return `<p class="rel-form-err" role="alert">提交记录读取失败：${i_esc(state.logError || '')}</p>`;
-      const commits = state.branchLog?.commits || [];
-      const inSearch = !!state.logQuery;
-      if (inSearch && !commits.length && !state.logError && state.branchLog?.mode !== 'highlight') {
-        return `<p class="muted small">没有匹配的提交（关键词：${i_esc(state.logQuery)}）</p>
-          <p><button type="button" class="btn small quiet" data-log-search-clear>清除</button></p>`;
-      }
-      if (!commits.length) return '<p class="muted small">该分支暂无提交</p>';
-      const errBar = state.logError ? `<p class="rel-form-err" role="alert">提交记录读取失败：${i_esc(state.logError)} <button type="button" class="btn small" id="bldLogRetry">重试</button></p>` : '';
-      const countBar = inSearch && state.branchLog?.query === state.logQuery && !state.logError
-        ? (state.branchLog?.mode === 'highlight'
-          ? `<div class="bld-log-count small" role="status">高亮 ${Number(state.branchLog.matchedTotal ?? 0)} 处匹配（message / 分支名 / tag）</div>`
-          : `<div class="bld-log-count small" role="status">匹配 ${Number(state.branchLog?.matchedTotal ?? 0)} 条 · 保留 ${Number(state.branchLog?.total ?? 0)}/${Number(state.branchLog?.allTotal ?? state.branchLog?.total ?? 0)} 条（含祖先，泳道连通）</div>`)
-        : '';
-      const heads = Array.isArray(state.branchLog?.heads) ? state.branchLog.heads.filter((x) => x && x.name && x.hash) : [];
-      const dual = heads.length >= 2;
-      const mergeBase = state.branchLog?.mergeBase || null;
-      const unionHint = dual
-        ? `<div class="bld-log-union muted small" role="note">并集视图：同时显示 ${i_esc(heads[0].name)} 与 ${i_esc(heads[1].name)} 的提交（含未合并提交）</div>`
-        : '';
-      const selCommit = state.logSelected ? commits.find((c) => c.hash === state.logSelected) : null;
-      const detail = selCommit ? (() => {
-        const parents = Array.isArray(selCommit.parents) ? selCommit.parents : [];
-        const parentsPart = parents.length
-          ? `<span>父提交：</span>${parents.map((p) => `<code>${i_esc(short(p))}</code>`).join(' ')}`
-          : '<span>无父提交（根提交）</span>';
-        const mergePart = parents.length >= 2 ? ` <span class="bld-merge-tag">合并 · ${parents.length} 父提交</span>` : '';
-        const mbPart = dual && mergeBase && selCommit.hash === mergeBase
-          ? ' <span class="bld-branch-tag bt-mb" title="main 与 dev 的汇聚点（merge-base）">main ∩ dev 汇聚点</span>'
-          : '';
-        return `<div class="bld-log-detail" id="bldLogDetail" role="status"><code>${i_esc(selCommit.short || selCommit.hash.slice(0, 8))}</code> ${i_esc(selCommit.subject)}；${parentsPart}${mergePart}${mbPart}</div>`;
-      })() : '';
-      const hasGG = typeof window !== 'undefined' && !!window.GitgraphJS;
-      const treeBox = `<div class="bld-tree" id="bldTreeBox" role="list">${hasGG ? '' : fallbackTreeHtml(commits)}</div>`;
-      const total = Number(state.branchLog?.total ?? commits.length);
-      const boundary = !inSearch && Number(state.branchLog?.offset ?? 0) + commits.length < total
-        ? '<div class="bld-log-eof muted small" role="note">父提交在后续页，轨道继续；此处不是历史起点。</div>'
-        : '';
-      const size = state.logPageSize;
-      const pages = Math.max(1, Math.ceil(total / size));
-      const page = Math.min(Math.max(1, state.logPage), pages);
-      const start = (page - 1) * size;
-      const eof = page === pages
-        ? (state.branchLog?.query
-          ? `<div class="bld-log-eof muted small" role="note">已到末尾 · 共 ${total} 条匹配</div>`
-          : `<div class="bld-log-eof muted small" role="note">已到末尾 · 共 ${total} 条提交（可翻至分支首个提交）</div>`)
-        : '';
-      return errBar + countBar + unionHint + detail + treeBox + boundary + eof + logPagerHtml(page, pages, size, total);
-    })() : '<div class="rel-detail muted">点击左侧分支查看提交记录</div>';
-    const searchRow = state.logBranch ? `
-          <div class="bld-log-search" role="search">
-            <input type="search" id="bldLogSearchInput" placeholder="搜 message / 分支 / tag / 作者 / hash…" value="${i_esc(state.logQueryInput)}" aria-label="搜索提交记录"${state.logPhase === 'loading' ? ' disabled' : ''}>
-            <span class="bld-log-modes" role="radiogroup" aria-label="搜索模式">
-              <label class="bld-log-mode"><input type="radio" name="logSearchMode" value="highlight" data-log-mode="highlight"${state.logSearchMode !== 'filter' ? ' checked' : ''}${state.logPhase === 'loading' ? ' disabled' : ''}>高亮定位</label>
-              <label class="bld-log-mode"><input type="radio" name="logSearchMode" value="filter" data-log-mode="filter"${state.logSearchMode === 'filter' ? ' checked' : ''}${state.logPhase === 'loading' ? ' disabled' : ''}>过滤（保留祖先）</label>
-            </span>
-            <button type="button" class="btn small" id="bldLogSearchGo"${state.logPhase === 'loading' ? ' disabled' : ''}>${state.logPhase === 'loading' ? '搜索中…' : '搜索'}</button>
-            ${state.logQuery ? '<button type="button" class="btn small quiet" data-log-search-clear>清除</button>' : ''}
-          </div>` : '';
-    return `
-      <div class="rel-split bld-branch-split">
-        <div class="rel-list" aria-label="分支列表">
-          <div class="bld-branch-tools">
-            <button type="button" class="btn small" id="bldFetchBtn" ${state.syncBusy ? 'disabled' : ''} title="fetch --all --prune 拉取远端，再推送本地开发分支（main 除外）：确保本地与远端一致">${state.syncBusy ? '同步中…' : '⟳ 和远端同步'}</button>
-            <button type="button" class="btn small quiet" id="bldBranchRefresh">刷新</button>
-          </div>
-          <p class="bld-sync-note" role="note">同步仅推送 main 以外的本地分支；main 必须通过发布流程推送。</p>
-          ${list}
-        </div>
-        <div class="rel-detail" aria-label="提交记录">
-          <div class="bld-log-head"><strong>${i_esc(state.logBranch || '提交记录')}</strong>${searchRow}
-            ${state.logBranch ? '<button type="button" class="btn small quiet" id="bldLogRefresh">刷新</button>' : ''}</div>
-          ${log}
-        </div>
-      </div>`;
-  }
 
   // 清单对比左栏内容签名：可见文件路径顺序 + 各分组展开态（BUG-20261219-005）。点选文件、
   // 右栏加载反馈与重试都只改右栏，左栏签名不变；换版本、折叠 / 展开分组或清单增删文件都会
@@ -1164,13 +703,10 @@ const ATBBuild = (() => {
       return;
     }
     const d = state.data;
-    const rail = `<nav class="bld-rail" aria-label="发布模块导航">${TABS.map(([k, label]) => `<button type="button" class="filter-chip${state.tab === k ? ' active' : ''}" data-bld-tab="${k}">${label}</button>`).join('')}</nav>`;
     let body = '';
-    if (state.tab === 'branches') {
-      body = renderBranchesPane();
-    } else if (!d?.isRepo) {
+    if (!d?.isRepo) {
       body = `<div class="rel-empty"><h3>当前项目不是 git 仓库</h3>
-        <p class="muted">发布模块基于 git（版本计划发布、分支浏览与同步）：可在终端执行 git init，或经 <code>atb init</code> 初始化项目（设置模块「Git 工作流」亦有初始化入口）。</p></div>`;
+        <p class="muted">发布模块基于 git（版本计划发布）：可在终端执行 git init，或经 <code>atb init</code> 初始化项目（设置模块「Git 工作流」亦有初始化入口）。</p></div>`;
     } else {
       body = `${renderVersionTabsBar()}${renderDetail(selVersion())}`;
     }
@@ -1179,27 +715,36 @@ const ATBBuild = (() => {
     // 差异反馈 / 重试只改右栏）就恢复位置；签名不同（换版本、折叠分组、清单变化）沿用原有行为。
     const prevDiffList = view.querySelector('.bld-diff-list');
     const keepDiffScroll = prevDiffList ? { top: prevDiffList.scrollTop, sig: f_diffListSignature(prevDiffList) } : null;
+    // BUG-20261220-014：清单增删（添加文件 / 移出补充）成功后的强制刷新会改变左栏内容签名，
+    // 上面「签名一致才恢复」的判据不命中，左栏会跳顶。这类操作上下文未变（同版本同页签），
+    // 应保持视口：操作方在刷新前置 keepDiffScroll 标记，本处趁旧左栏仍在 DOM（刷新首次重绘
+    // 是加载态，旧清单还未被替换）记下滚动位置；数据回来后的重绘回填并消费标记。只读场景
+    // 签名不变，仍走签名恢复路径，互不影响。
+    if (state.keepDiffScroll === true && prevDiffList) state.keepDiffScroll = prevDiffList.scrollTop;
+    // BUG-20261221-010：左缘单页签竖形导航（.bld-rail）整链路移除，模块简化为内容单列——
+    // bld-layout 只剩 bld-content（版本页签行 + 详情占满整行）；模块导航的页签值回落校验
+    // 仍由 actions 层 TABS 承担（快照兼容口径不变）。
     view.innerHTML = `
-      <div class="bld-layout">${rail}<div class="bld-content">${body}</div></div>
+      <div class="bld-layout"><div class="bld-content">${body}</div></div>
       ${d?.isRepo ? renderCreatePanel() : ''}
-      ${renderDeleteConfirm()}
-      ${renderPushConfirm()}`;
+      ${renderDeleteConfirm()}`;
     const nextDiffList = view.querySelector('.bld-diff-list');
     if (keepDiffScroll && nextDiffList && f_diffListSignature(nextDiffList) === keepDiffScroll.sig) {
       nextDiffList.scrollTop = keepDiffScroll.top;
+    } else if (typeof state.keepDiffScroll === 'number' && nextDiffList) {
+      nextDiffList.scrollTop = state.keepDiffScroll;
+      state.keepDiffScroll = null;
+    } else if (state.keepDiffScroll && state.diff?.phase !== 'loading') {
+      state.keepDiffScroll = null; // 数据已回来但没有左栏（如读取失败），放弃恢复
     }
     lockPublishedControls(view);
     bindCommon(view);
     state.rendered = true;
     ensureMainTestTick(); // 全量测试进行中时按最新状态重启秒级进度刷新
-    ensureOtpPoll();
   }
 
   function ensureMainTestTick() {
     return buildActions().ensureMainTestTick(...arguments);
-  }
-  function ensureOtpPoll() {
-    return buildActions().ensureOtpPoll(...arguments);
   }
 
   // 已发布只读锁：只锁写操作（删除版本 / 发起发布），保留发布续跑豁免（查询 / 验证 / 重试发布入口）。
@@ -1222,7 +767,7 @@ const ATBBuild = (() => {
   }
   function npmResumeControl(i_el, v) {
     return !!v && buildActions().npmResumable(v)
-      && !!i_el.matches?.('[data-rel-start], [data-rel-retry], [data-rel-query], [data-rel-otp], [data-rel-webauth], [data-rel-webauth-cancel], #bldRelOtp');
+      && !!i_el.matches?.('[data-rel-start], [data-rel-retry], [data-rel-query], [data-rel-copy-cmd]');
   }
   function stopPublishedEvent(e) {
     const i_el = e.target?.closest?.(VERSION_WRITE_CONTROLS);
@@ -1248,10 +793,6 @@ const ATBBuild = (() => {
   function bindCommon(view) {
     const q = (s) => view.querySelector(s);
     q('#bldRetryLoad')?.addEventListener('click', () => refresh());
-    // 左缘导航
-    for (const i_el of view.querySelectorAll('[data-bld-tab]')) {
-      i_el.addEventListener('click', () => setTab(i_el.dataset.bldTab));
-    }
     // 版本页签行：点页签切换选中；「更多」一次性展开；「＋ 新建版本」开面板
     q('.bld-ver-tabs')?.addEventListener('click', (e) => {
       if (e.target?.closest?.('#bldMoreVers')) {
@@ -1297,6 +838,7 @@ const ATBBuild = (() => {
     for (const i_el of view.querySelectorAll('[data-diff-file]')) {
       i_el.addEventListener('click', () => buildActions().selectDiffFile(i_el.dataset.diffFile));
     }
+    q('[data-diff-protected-only]')?.addEventListener('click', () => buildActions().toggleDiffProtectedOnly());
     for (const i_el of view.querySelectorAll('[data-diff-grp]')) {
       i_el.addEventListener('click', () => buildActions().toggleDiffGroup(i_el.dataset.diffGrp));
     }
@@ -1305,33 +847,8 @@ const ATBBuild = (() => {
     for (const i_el of view.querySelectorAll('[data-dv-unfold]')) {
       i_el.addEventListener('click', () => buildActions().expandDiffSegment(i_el.dataset.dvUnfold));
     }
-    // 清单对比手动补充（REQ-20261216-018 SPEC-05 ～ SPEC-07）：页签右上「添加文件」/
-    // 分组旁「＋」/ 面板内勾选与手填 / 行上「移出」。
-    q('[data-diff-addopen]')?.addEventListener('click', () => buildActions().openDiffAddPanel(''));
-    for (const i_el of view.querySelectorAll('[data-diff-addgroup]')) {
-      i_el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        buildActions().openDiffAddPanel(i_el.dataset.diffAddgroup);
-      });
-    }
-    for (const i_el of view.querySelectorAll('[data-diff-add-file]')) {
-      i_el.addEventListener('change', () => buildActions().toggleDiffAddFile(i_el.dataset.diffAddFile, i_el.checked));
-    }
-    for (const i_el of view.querySelectorAll('[name="bldDiffAddCat"]')) {
-      i_el.addEventListener('change', () => buildActions().updateDiffAddCategory(i_el.value));
-    }
-    const diffAddManual = q('#bldDiffAddManual');
-    diffAddManual?.addEventListener('input', function () { buildActions().updateDiffAddManual(this.value); });
-    diffAddManual?.addEventListener('keydown', (e) => { if (e.key === 'Enter') buildActions().submitDiffAdd(); });
-    // 按目录批量添加（REQ-20261218-017 SPEC-02）：目录输入改动清预览；Enter /「预览目录」
-    // 预览，「确认添加」批量登记。
-    const diffAddDir = q('#bldDiffAddDir');
-    diffAddDir?.addEventListener('input', function () { buildActions().updateDiffAddDir(this.value); });
-    diffAddDir?.addEventListener('keydown', (e) => { if (e.key === 'Enter') buildActions().previewDiffAddDir(); });
-    q('[data-diff-add-dirpreview]')?.addEventListener('click', () => buildActions().previewDiffAddDir());
-    q('[data-diff-add-dirconfirm]')?.addEventListener('click', () => buildActions().confirmDiffAddDir());
-    q('[data-diff-add-cancel]')?.addEventListener('click', () => buildActions().closeDiffAddPanel());
-    q('[data-diff-add-go]')?.addEventListener('click', () => buildActions().submitDiffAdd());
+    // 清单对比手动条目「移出」（REQ-20261216-018 SPEC-07；REQ-20261221-004 起删除「项目目录」
+    // catalog 手动条目，设置面板与页签读同一份存储）。
     for (const i_el of view.querySelectorAll('[data-diff-remove]')) {
       i_el.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1349,7 +866,8 @@ const ATBBuild = (() => {
         window.dispatchEvent?.(new CustomEvent('atb:open-item', { detail: { id: i_el.dataset.gotoItem } }));
       });
     }
-    // 发布：一键启动 / 重试 / 取消 / 刷新 / npm 出口
+    // 发布：一键启动 / 重试 / 取消 / 刷新 / 查询收口 / 复制上传命令（npm 代上传出口已随
+    // BUG-20261221-003 下线，只剩「查询版本」与命令复制）。
     for (const i_el of view.querySelectorAll('[data-rel-start]')) {
       i_el.addEventListener('click', () => buildActions().doPublishStart());
     }
@@ -1363,67 +881,13 @@ const ATBBuild = (() => {
     for (const i_el of view.querySelectorAll('[data-rel-query]')) {
       i_el.addEventListener('click', () => buildActions().doNpmQuery(i_el.dataset.relQuery));
     }
-    for (const i_el of view.querySelectorAll('[data-rel-upload]')) {
-      i_el.addEventListener('click', () => buildActions().doNpmUpload(i_el.dataset.relUpload));
+    for (const i_el of view.querySelectorAll('[data-rel-copy-cmd]')) {
+      i_el.addEventListener('click', () => buildActions().copyUploadCommand(i_el));
     }
-    const otpInput = q('#bldRelOtp');
-    otpInput?.addEventListener('input', () => {
-      const rel = state.rel;
-      if (rel) rel.otpCode = otpInput.value;
-    });
-    for (const i_el of view.querySelectorAll('[data-rel-otp]')) {
-      i_el.addEventListener('click', () => buildActions().doNpmOtpSubmit());
+    // 发布自动完成跳过条目的「补做完成」（BUG-20261221-005）：与查询 / 刷新同款循环绑定。
+    for (const i_el of view.querySelectorAll('[data-rel-complete-skipped]')) {
+      i_el.addEventListener('click', () => buildActions().doCompleteSkipped(i_el.dataset.relCompleteSkipped));
     }
-    q('[data-rel-webauth]')?.addEventListener('click', () => buildActions().doNpmWebAuth());
-    q('[data-rel-webauth-cancel]')?.addEventListener('click', () => buildActions().doNpmWebAuthCancel());
-    // 分支浏览
-    q('#bldFetchBtn')?.addEventListener('click', () => buildActions().doSync());
-    q('#bldBranchRefresh')?.addEventListener('click', () => buildActions().loadBranches());
-    q('#bldBranchRetry')?.addEventListener('click', () => buildActions().loadBranches());
-    q('.bld-branch-split .rel-list')?.addEventListener('click', (e) => {
-      const pushBtn = e.target?.closest?.('[data-push]');
-      if (pushBtn) {
-        e.stopPropagation();
-        buildActions().openPushConfirm(pushBtn.dataset.push);
-        return;
-      }
-      const row = e.target?.closest?.('[data-branch]');
-      if (row?.dataset?.branch) buildActions().selectBranch(row.dataset.branch);
-    });
-    const logSearchInput = q('#bldLogSearchInput');
-    logSearchInput?.addEventListener('input', () => { buildActions().updateLogQueryInput?.(logSearchInput.value); state.logQueryInput = logSearchInput.value; });
-    logSearchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') buildActions().submitLogSearch(); });
-    q('#bldLogSearchGo')?.addEventListener('click', () => buildActions().submitLogSearch());
-    for (const i_el of view.querySelectorAll('[data-log-mode]')) {
-      i_el.addEventListener('change', () => buildActions().setLogSearchMode(i_el.dataset.logMode));
-    }
-    for (const i_el of view.querySelectorAll('[data-log-search-clear]')) {
-      i_el.addEventListener('click', () => buildActions().clearLogSearch());
-    }
-    q('#bldLogRefresh')?.addEventListener('click', () => { if (state.logBranch) buildActions().loadLog(state.logPage); });
-    q('#bldLogRetry')?.addEventListener('click', () => buildActions().retryLogPage());
-    q('.bld-log-pager')?.addEventListener('click', (e) => {
-      const b = e.target?.closest?.('[data-pg]');
-      if (!b) return;
-      const a = b.dataset.pg;
-      if (a === 'prev') buildActions().gotoLogPage(state.logPage - 1);
-      else if (a === 'next') buildActions().gotoLogPage(state.logPage + 1);
-      else buildActions().gotoLogPage(Number(a));
-    });
-    q('#bldLogSize')?.addEventListener('change', (e) => buildActions().setLogPageSize(e.target.value));
-    for (const i_el of view.querySelectorAll('[data-log-row]')) {
-      i_el.addEventListener('click', () => selectLogRow(i_el.dataset.logRow, { toggle: true }));
-      i_el.addEventListener('focus', () => selectLogRow(i_el.dataset.logRow));
-    }
-    // 推送确认弹窗
-    q('#bldPushCancel')?.addEventListener('click', () => buildActions().closeConfirmation('push'));
-    q('#bldPushGo')?.addEventListener('click', () => buildActions().doPush());
-    q('#bldPushWrap')?.addEventListener('click', (e) => {
-      if (state.pushBusy || e.target !== e.currentTarget) return;
-      buildActions().closeConfirmation('push');
-    });
-    // 渲染后处理：提交树挂载（vendor 在位时画拓扑图，失败降级行式列表）
-    mountTree(view);
   }
 
   /* ---------- 导出（app.js 装配面） ---------- */
@@ -1463,7 +927,6 @@ const ATBBuild = (() => {
     setTab,
     setQuery,
     searchHits,
-    selectLogRow,
     openReleaseTab,
     refreshReleasePane,
     state,

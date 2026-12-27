@@ -24,7 +24,7 @@ const { spawn, spawnSync } = liteChildProcess;
 // 定时器显式走 lite-timer 门面（REQ-20261212-004）：未 t_mock 时原样转发原生，测试冻结时钟后由测试推进。
 import { setTimeout, clearTimeout } from 'litenvi-node/lite-timer.mjs';
 import {
-  i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_writeJsonAtomic,
+  i_AtbError, i_resolveItemDir, i_readStatus, i_actor, i_writeJsonAtomic, i_statusFileOfItemDir,
 } from './core-base.mjs';
 import { i_confirmScopeForRun, i_itemTouchedPaths, i_pathStates, i_saveManualRunResult, i_supplementCommitForRun } from './git-flow.mjs';
 import { i_clearStaleIndexLock, i_isIndexLockConflict, i_probeIndexLock } from './git-index-lock.mjs';
@@ -38,7 +38,10 @@ import { i_jsTestRunnerOf } from './stack-support/js/lintest-info.mjs';
 import { i_legacyPaths, i_legacyRecoveryStatus } from './legacy-recovery.mjs';
 // REQ-20261216-012 SPEC-04：待人工确认的重新核验按受检目录的 Swift 执行模式路由运行器——
 // V1 `swift test --filter 目标`，V2 `swift package --disable-sandbox atb-lintest --filter 目标`。
-import { i_swiftModeOf, i_swiftRangeArgsOf } from './stack-support/swift/lintest-info.mjs';
+// BUG-20261223-005：目标名经 i_swiftTestTargetOf 统一推导（Package.swift 声明优先、缺省约定退化），
+// 与合回验证 i_closeoutCases 同一来源——文件子目录与目标不同名时不再按目录名错配目标。
+// BUG-20261225-011：Xcode 混合工程缺省档不产出目录名，推导不出按「跳过并说明」处理。
+import { i_swiftModeOf, i_swiftRangeArgsOf, i_swiftHasCaseRecords, i_swiftTestTargetOf } from './stack-support/swift/lintest-info.mjs';
 import {
   i_readConfirms, i_confirmOf, i_activeConfirmOf, i_saveConfirmRecord, i_archiveConfirmRecord,
   i_renderConfirmDoc, i_unansweredRequired, i_answeredCount, i_questionsVersionOf,
@@ -57,6 +60,17 @@ function f_event(kind, by, note = '') {
   return { at: new Date().toISOString(), kind, by: by || 'human', ...(note ? { note } : {}) };
 }
 
+// 私有（REQ-20261220-004）：条目历史追加留痕（谁、做了什么、时间），不改条目状态——
+// 确认合回（SPEC-03）与退回修改（SPEC-04）的 history 留痕与既有 history 形态一致
+//（from = to = 当前状态）。失败由调用方决定是否阻断（退回留痕失败不阻断退回）。
+function f_appendItemHistory(dataDir, itemId, { by, note }) {
+  const { dir } = i_resolveItemDir(dataDir, itemId);
+  const st = i_readStatus(dir);
+  st.history = st.history || [];
+  st.history.push({ at: new Date().toISOString(), from: st.status, to: st.status, by: by || 'human', note: String(note || '') });
+  i_writeJsonAtomic(i_statusFileOfItemDir(dir), st);
+}
+
 // ---------- 开发侧：挂起声明（batch.finishRun 自动触发；legacy 由服务端物化） ----------
 
 // 自动提交结果是否构成「提交不完整」挂起（design 口径 1：提交完整性是收尾与后续派发的前置）。
@@ -70,6 +84,14 @@ function f_event(kind, by, note = '') {
 // 完整原文由 errorFull 落运行明细与确认记录 error 字段（BUG-20260915-003），展示层折叠查看。
 export function i_commitIncompleteReason(autoCommit) {
   if (!autoCommit || typeof autoCommit !== 'object') return null;
+  // REQ-20261220-004：触及受保护路径的收口挂起（SPEC-02）——不是「自动提交失败」的故障形态，
+  // 是有意的转人工确认差异；清单无法解析的兜底挂起（SPEC-08）沿用同一通道，原因里注明。
+  if (autoCommit.protectedBlock) {
+    return i_clipReasonKeepEnds(
+      String(autoCommit.reason || '本次改动触及受保护路径，待人工确认差异后才能合回'),
+      i_REASON_MAX_CHARS,
+    );
+  }
   if ((Array.isArray(autoCommit.pendingManual) && autoCommit.pendingManual.length)
     || autoCommit.heldGroups) {
     return '自动提交不完整：存在归属不明或暂扣待人工路径';
@@ -153,6 +175,22 @@ export function i_declareCommitConfirm(dataDir, { run, batch, autoCommit, projec
     heldGroups: autoCommit.heldGroups
       ? { test: [...(autoCommit.heldGroups.test || [])], biz: [...(autoCommit.heldGroups.biz || [])] }
       : null,
+    // REQ-20261220-004：受保护路径拦截挂起（SPEC-02）——受保护文件与差异摘要、普通改动清单
+    // 随记录保存，供看板「等待确认受保护改动」呈现与人工逐文件核对；没有该字段即为普通挂起。
+    // REQ-20261224-004：builtins 随记录保存命中的内置来源（'eslint' / 'manifest'，可并存），
+    // 看板与 CLI 据此如实标注来源（package.json 内置确认不虚构清单路径）。
+    ...(autoCommit.protectedBlock
+      ? {
+        protectedBlock: {
+          listPath: autoCommit.protectedBlock.listPath || null,
+          unparsable: Boolean(autoCommit.protectedBlock.unparsable),
+          builtins: [...(autoCommit.protectedBlock.builtins || [])],
+          ...(autoCommit.protectedBlock.parseError ? { parseError: String(autoCommit.protectedBlock.parseError) } : {}),
+          files: (autoCommit.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
+          others: [...(autoCommit.protectedBlock.others || [])],
+        },
+      }
+      : {}),
     ...(error ? { error } : {}),
     supplement: null,
     verify: null,
@@ -402,11 +440,15 @@ function f_tsRuns(tsFiles, tsRunner) {
 }
 
 // 内部：包内协作——Swift 用例的运行命令（REQ-20261203-001）。SwiftPM 工程（根目录有
-// Package.swift）按路径推断 Tests/<目标名>，逐目标经受检目录模式路由的范围入口执行
+// Package.swift）推导测试目标后逐目标经受检目录模式路由的范围入口执行
 //（REQ-20261216-012 SPEC-04：V1 `swift test --filter <目标>`、V2 `swift package
-// --disable-sandbox atb-lintest --filter <目标>`）；推断不出目标、或非 SwiftPM 工程（Xcode
-// 工程需 scheme / destination，真实工程验证见条目 README「开发阶段补充验证与人工核对维度」）
-// 时按「跳过并说明」处理，不冒充执行。
+// --disable-sandbox atb-lintest --filter <目标>`）；目标名经 i_swiftTestTargetOf 统一推导——
+// Package.swift 声明的测试 target（声明 path 目录含全部子目录）优先，推导不出沿缺省约定
+// Tests/<目标名>/ 退化（仅纯 SwiftPM 工程生效——Xcode 混合工程缺省档不产出目录名，
+// BUG-20261225-011；BUG-20261223-005：修复前只按路径首段推断，清单把 Tests 整体声明为目标
+// 源码路径时，子目录文件会错拿目录名当目标）。推断不出目标、或非 SwiftPM 工程（Xcode 工程
+// 需 scheme / destination，真实工程验证见条目 README「开发阶段补充验证与人工核对维度」）时按
+// 「跳过并说明」处理，不冒充执行。
 function f_swiftRuns(projectRoot, swiftFiles, skipped) {
   const runs = [];
   if (!swiftFiles.length) return runs;
@@ -417,9 +459,8 @@ function f_swiftRuns(projectRoot, swiftFiles, skipped) {
   }
   const byTarget = new Map();
   for (const p of swiftFiles) {
-    const m = /(?:^|\/)Tests\/([^/]+)\//.exec(p);
-    const target = m ? m[1] : null;
-    if (!target) { skipped.push({ path: p, reason: '跳过：无法从路径推断 SwiftPM 测试目标（应为 Tests/<目标名>/…）' }); continue; }
+    const target = i_swiftTestTargetOf(p, { root: projectRoot });
+    if (!target) { skipped.push({ path: p, reason: '跳过：无法从路径推断 SwiftPM 测试目标（Package.swift 声明或任务设置声明未覆盖；Xcode 混合工程不按缺省目录名产出）' }); continue; }
     if (!byTarget.has(target)) byTarget.set(target, []);
     byTarget.get(target).push(p);
   }
@@ -483,11 +524,18 @@ function f_spawnTestRun(projectRoot, run, { timeoutMs, onSpawn, cases }) {
     // exit（非 close）：进程退出即结算，不被孤儿孙进程持有的 stdio 管道拖住
     child.on('exit', (code) => {
       if (timer) clearTimeout(timer);
+      // REQ-20261222-003 SPEC-04：swift 组零匹配拦截——退出码 0 但输出没有任何用例执行记录
+      //（✔/✘ 行级记录；「Test run with N tests」轮次汇总不是用例记录）时不得按通过写回
+      // 复核记录，该组判失败并在 error 注明零匹配与所用命令（与合回验证 f_swiftZeroMatch
+      // 的零匹配口径一致）。此前只看退出码，swift 零匹配的轮次被误判通过。
+      const zeroMatch = code === 0 && !timedOut && run.runner === 'swift'
+        && !i_swiftHasCaseRecords(`${out}\n${errOut}`);
       resolve({
         runner: run.runner,
         cmd: run.cmd,
         exitCode: code,
-        ok: code === 0 && !timedOut,
+        ok: code === 0 && !timedOut && !zeroMatch,
+        ...(zeroMatch ? { zeroMatch: true, error: `零匹配：本次执行结果中没有任何用例执行记录，不得按通过写回复核记录（所用命令：${run.cmd}）` } : {}),
         timedOut: timedOut ? true : undefined,
         tail: tail() || null,
       });
@@ -573,11 +621,12 @@ function f_involvedTestFiles(root, rec, scope, included) {
     .sort();
 }
 
-// 私有：复验测试失败文案（REQ-20261203-001：写明是哪一组、哪条命令）。
+// 私有：复验测试失败文案（REQ-20261203-001：写明是哪一组、哪条命令；REQ-20261222-003
+// SPEC-04：组级 error 注记随文案带出——swift 零匹配拦截的结论注明零匹配与所用命令）。
 function f_testFailReason(test) {
   const groups = Array.isArray(test.groups) ? test.groups.filter((g) => g && g.ok === false) : [];
   const detail = groups.length
-    ? `；失败组：${groups.map((g) => `${g.runner}（${g.cmd} 退出码 ${g.exitCode ?? '—'}）`).join('、')}`
+    ? `；失败组：${groups.map((g) => `${g.runner}（${g.cmd} 退出码 ${g.exitCode ?? '—'}）${g.error ? `：${g.error}` : ''}`).join('、')}`
     : '';
   return `测试未通过（${test.cmd} 退出码 ${test.exitCode}）${detail}：提交后内容验证失败`;
 }
@@ -686,6 +735,35 @@ export function i_releaseCommitConfirm(dataDir, itemId, { note = '', by = 'human
   return { ok: true, itemId, state: 'cancelled', idempotent: r.outcome === 'already-cancelled', batchId: r.batchId };
 }
 
+// REQ-20261220-004 SPEC-04 退回修改（人工专属）：人工查看受保护差异后选择退回并填写原因——
+// 挂起记录作废（确认闭环关闭、队列不再被本条目阻塞），条目保持开发中、工作区现场原样保留，
+// 开发方可修改后重新上报；退回留痕条目历史（谁退回、原因、时间）。仅受保护路径挂起提供本
+// 处置：普通合回失败挂起没有「退回修改」语义，仍走既有「解除挂起」（i_releaseCommitConfirm）。
+export function i_returnProtectedConfirm(dataDir, itemId, { reason = '', by = 'human' } = {}) {
+  const rec = i_confirmOf(dataDir, itemId);
+  if (!rec) throw new i_AtbError(`${itemId} 没有挂起确认记录（atb confirm list 查看全部）`);
+  if (rec.kind !== 'develop') {
+    throw new i_AtbError(`${itemId} 的挂起是「${i_BLOCK_TYPE_LABEL[rec.blockType] || rec.blockType}」：只有受保护路径提交挂起可以退回修改`);
+  }
+  if (rec.state !== 'waiting') {
+    throw new i_AtbError(`${itemId} 的待人工确认提交已闭环（${i_CONFIRM_STATE_LABEL[rec.state] || rec.state}），无需退回`);
+  }
+  if (!rec.protectedBlock) {
+    throw new i_AtbError(`${itemId} 的挂起不是受保护路径拦截（无受保护改动清单）：请走「解除挂起」或「确认并继续」`);
+  }
+  reason = f_cleanText(reason);
+  if (!reason) throw new i_AtbError('退回修改必须填写原因：人工看过差异后说明为什么退回（≤200 字）');
+  if (f_clipped(reason) > i_REASON_MAX_CHARS) throw new i_AtbError(`退回原因过长（≤${i_REASON_MAX_CHARS} 字）`);
+  // 留痕先行（谁退回、原因、时间）；留痕失败不阻断退回——挂起必须能关掉，避免记录无法闭环。
+  try {
+    f_appendItemHistory(dataDir, itemId, { by, note: `退回修改受保护改动：${reason}` });
+  } catch (e) {
+    console.warn(`退回修改历史留痕失败（不影响退回）：${e.message}`);
+  }
+  const r = i_cancelCommitConfirm(dataDir, itemId, { by, note: `退回修改：${reason}` });
+  return { ok: true, itemId, state: 'cancelled', idempotent: r.outcome === 'already-cancelled', batchId: r.batchId };
+}
+
 // 确认并继续（人工专属，C05–C08；BUG-20260915-003 范围收口）：
 // 1) 指纹绑定核验：确认携带声明/上次核验时指纹；脏→脏内容变 → 过期保持挂起；脏→clean
 //    （终端已补交）放行；
@@ -767,11 +845,44 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
     emit('supplement');
     // BUG-20261210-001：合回走异步孪生——合回前验证（lint 与登记用例）spawn 后台执行，不在服务
     // 事件循环上同步跑；本函数本就 async 且由看板后台任务 await，接口照常立即返回任务句柄。
-    const merged = await i_mergeBackAsync({ dataDir, projectRoot: root, itemId, run });
+    // REQ-20261220-004 SPEC-03：受保护路径挂起的「确认合回」= 人工看过差异后重试合回——以
+    // allowProtected 越过受保护路径拦截（其余核验照常）；失败保持挂起（确认记录不丢）。
+    const merged = await i_mergeBackAsync({ dataDir, projectRoot: root, itemId, run, ...(rec.protectedBlock ? { allowProtected: true } : {}) });
     if (merged.status !== 'committed') {
+      // BUG-20261224-006：重试合回被受保护路径 / ESLint 配置拦截时，拦截结果同步回写确认记录
+      //（此前只落工作区运行记录，确认记录始终不带块）——记录带块后，看板既有渲染（按
+      // d.protectedBlock 出牌）自动出现受保护差异表与「确认合回」按钮，人工才有确认入口，
+      // 下一次确认合回即以 allowProtected 重入。普通失败（lint、用例红灯、冲突等）返回值不带块，
+      // 不写记录（块只在「这次失败确实是受保护拦截」时出现）；已有块的记录（首次即拦截挂起）
+      // 不被非受保护失败触碰，块原样保留。块结构与 i_declareCommitConfirm 声明口径一致，
+      // at 取拦截结果的记录时间（与工作区记录同一来源，仅落账供排查）。
+      if (merged.protectedBlock) {
+        rec.protectedBlock = {
+          listPath: merged.protectedBlock.listPath || null,
+          unparsable: Boolean(merged.protectedBlock.unparsable),
+          builtins: [...(merged.protectedBlock.builtins || [])],
+          ...(merged.protectedBlock.parseError ? { parseError: String(merged.protectedBlock.parseError) } : {}),
+          files: (merged.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
+          others: [...(merged.protectedBlock.others || [])],
+          at: merged.protectedBlock.at || new Date().toISOString(),
+        };
+        rec.events.push(f_event('confirm-rejected', by, '本轮重试合回被受保护路径拦截，已把受保护改动清单写入确认记录'));
+      }
       reasons.push(`合回重试失败：${merged.reason || '未知原因'}`);
     } else {
       supplement = { status: 'committed', commits: (merged.commits || []).map((c) => ({ hash: c.hash, subject: c.subject })) };
+      // SPEC-03：确认合回留痕条目历史（谁确认、确认了哪些受保护文件、时间）；失败不影响合回结果。
+      if (rec.protectedBlock) {
+        try {
+          const protectedFiles = (rec.protectedBlock.files || []).map((f) => f.path).join('、');
+          f_appendItemHistory(dataDir, itemId, {
+            by,
+            note: `确认合回受保护改动（受保护文件 ${protectedFiles || '—'}；连同普通改动整体按分组流程入库）`,
+          });
+        } catch (e) {
+          console.warn(`确认合回历史留痕失败（不影响确认）：${e.message}`);
+        }
+      }
     }
     // 运行账本的工作区状态随合回结果落账（成功 merged / 失败 merge-failed），运行记录据此展示
     try {
@@ -839,6 +950,10 @@ export async function i_confirmCommitContinue(dataDir, itemId, { projectRoot = n
     if (staleReason) return { ok: false, itemId, reasons: [staleReason] };
     const merged = {
       ...cur,
+      // BUG-20261224-006：显式携带内存里新回写的受保护块——cur 是盘上旧副本（本次重试拦截
+      // 之前保存、没有这个块），不显式带会被 ...cur 展开抹掉（BUG-20260922-004 的合并语义
+      // 不变，仅新增这个显式键）；内存没有块时不带键，盘上已有块（首次即拦截挂起）原样保留。
+      ...(rec.protectedBlock ? { protectedBlock: rec.protectedBlock } : {}),
       ...(supplementError ? { error: supplementError } : {}),
       verify: {
         lastCheckAt: new Date().toISOString(), ok: false, reasons,
@@ -1236,6 +1351,20 @@ function f_viewRecord(dataDir, rec, { projectRoot = null } = {}) {
         ? { test: [...(rec.heldGroups.test || [])], biz: [...(rec.heldGroups.biz || [])] }
         : null,
       supplementCommits: supplementHashes,
+      // REQ-20261220-004：受保护路径挂起呈现（SPEC-02 界面）——受保护文件与 +/− 差异摘要、
+      // 普通改动清单随视图带出；null = 普通挂起（非受保护路径拦截）。
+      // REQ-20261224-004：builtins 带出命中的内置来源（'eslint' / 'manifest'），呈现层据此
+      // 标注来源；历史记录无该字段时呈现层按 listPath 回退（无清单 = ESLint 配置）。
+      protectedBlock: rec.protectedBlock
+        ? {
+          listPath: rec.protectedBlock.listPath || null,
+          unparsable: Boolean(rec.protectedBlock.unparsable),
+          builtins: [...(rec.protectedBlock.builtins || [])],
+          parseError: rec.protectedBlock.parseError || null,
+          files: (rec.protectedBlock.files || []).map((f) => ({ path: f.path, adds: f.adds ?? null, dels: f.dels ?? null, kind: f.kind || '修改' })),
+          others: [...(rec.protectedBlock.others || [])],
+        }
+        : null,
       lockProbe,
       staleLockCleared: rec.state === 'resolved' && (rec.events || []).some((event) => event.kind === 'stale-lock-cleared'),
       verify: rec.verify || null,
@@ -1318,7 +1447,15 @@ export function i_readConfirmAnswersFile(dataDir, itemId) {
   if (!Object.keys(answers).length) {
     throw new i_AtbError('问题文件格式不合法：未解析出任何问题答复（每题一节：## 问题ID，其下「答复：」一行，必要时「补充说明：」一行）');
   }
-  return { ok: true, itemId, file, answers };
+  // BUG-20261222-009：按回填后的最终值（现有「答复优先、补充说明兜底」口径）量长度——最终值超
+  // 400 字的题随读取响应返回（题号 / 实际字数 / 上限），前端「加载答案」回填时即时提示；保存校验
+  // 本身不变（仍作兜底护栏）。上限常量以 confirm-states.mjs 为唯一来源，前端不复制数值。
+  const overruns = [];
+  for (const [id, v] of Object.entries(answers)) {
+    const finalLen = f_clipped(v.answer || v.note);
+    if (finalLen > i_CONFIRM_TEXT_MAX_CHARS) overruns.push({ id, length: finalLen, limit: i_CONFIRM_TEXT_MAX_CHARS });
+  }
+  return { ok: true, itemId, file, answers, overruns };
 }
 
 // 活动清单（waiting + confirmed；all=true 含各终态最近一轮），最早声明在前

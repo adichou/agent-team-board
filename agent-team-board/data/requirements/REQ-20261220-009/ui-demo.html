@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>REQ-20261220-009 界面演示 — 设置「清单对比补充文件」分区</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", sans-serif; margin: 0; background: #f6f7f9; color: #1f2328; }
+  .wrap { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 18px; } .hint { color: #57606a; font-size: 13px; }
+  .settings-nav { display: flex; gap: 8px; margin: 12px 0 16px; }
+  .settings-nav button { padding: 6px 14px; border: 1px solid #d0d7de; background: #fff; border-radius: 6px; cursor: pointer; }
+  .settings-nav button[aria-current] { background: #0969da; color: #fff; border-color: #0969da; }
+  .cx-config { background: #fff; border: 1px solid #d0d7de; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .cx-config h3 { margin: 0 0 4px; font-size: 15px; }
+  .muted { color: #57606a; } .small { font-size: 12px; }
+  .field { display: block; margin: 10px 0; font-size: 13px; }
+  input[type=text], input[type=textbox] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d0d7de; border-radius: 6px; margin-top: 4px; }
+  .cat { display: flex; gap: 16px; font-size: 13px; margin: 8px 0; }
+  .cands { border: 1px solid #eaeef2; border-radius: 6px; padding: 8px; margin: 8px 0; font-size: 13px; }
+  .cands label { display: block; padding: 3px 0; }
+  .dep-toolbar { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .btn { padding: 5px 14px; border: 1px solid #d0d7de; background: #fff; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .btn.primary { background: #0969da; color: #fff; border-color: #0969da; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  #rdDeclareStatus { color: #1a7f37; } #rdDeclareError { color: #cf222e; margin-top: 6px; }
+  #rdDeclareDirPreview { border: 1px solid #eaeef2; border-radius: 6px; padding: 8px; margin: 8px 0; font-size: 13px; }
+  #rdDeclareHistory { margin-top: 12px; border-top: 1px solid #eaeef2; padding-top: 8px; font-size: 13px; }
+  #rdDeclareHistory .row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  #rdDeclareHistory .missing { color: #9a6700; font-size: 12px; }
+  .empty { color: #57606a; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>设置 → 任务流程：「清单对比补充文件」分区（演示）</h1>
+  <p class="hint">演示规格交互：分类单选、候选勾选 / 手填 / 目录预览添加、历史清单移出、非法输入错误。数据仅存内存，刷新即复位。</p>
+  <nav class="settings-nav" aria-label="设置分区">
+    <button aria-current="page">任务流程</button><button>定时发布</button><button>上架目标</button><button>Git 工作流</button><button>数据布局</button>
+  </nav>
+
+  <section class="cx-config task-settings" aria-label="测试运行器">
+    <h3>测试运行器</h3>
+    <p class="muted small">（既有分区，示意并列关系）自动推断不出测试位置时，按此处声明执行。</p>
+  </section>
+
+  <section class="cx-config task-settings declare-settings" aria-label="清单对比补充文件">
+    <h3>清单对比补充文件</h3>
+    <p class="muted small">手动补充的文件按项目保存、跨版本沿用：清单对比按声明分组展示，代码检视把声明为「配置变更」的文件并入该检查项统计与明细。</p>
+
+    <div class="cat" role="radiogroup" aria-label="分类">
+      <label><input type="radio" name="rdDeclareCat" value="config" checked> 配置变更</label>
+      <label><input type="radio" name="rdDeclareCat" value="api"> 公开接口变更</label>
+      <label><input type="radio" name="rdDeclareCat" value="docs"> 产品文档变更</label>
+    </div>
+
+    <div class="cands" aria-label="未归类候选">
+      <label><input type="checkbox" data-rd-declare-file="tools/gen-docs.mjs"> tools/gen-docs.mjs（本次有变更，默认规则未归类）</label>
+      <label><input type="checkbox" data-rd-declare-file="config/extra.ini"> config/extra.ini</label>
+    </div>
+
+    <label class="field">手填仓库根相对路径
+      <input type="text" id="rdDeclareManual" placeholder="仓库根相对路径，如 docs/guide">
+    </label>
+
+    <label class="field">按目录批量添加
+      <input type="text" id="rdDeclareDir" aria-label="目录路径" placeholder="仓库相对目录，如 docs/guide">
+    </label>
+    <div class="dep-toolbar"><button type="button" class="btn" id="rdDeclarePreview">预览目录</button></div>
+    <div id="rdDeclareDirPreview" role="region" aria-label="目录预览" hidden></div>
+
+    <div class="dep-toolbar">
+      <button type="button" class="btn primary" id="rdDeclareAdd">添加</button>
+      <button type="button" class="btn" id="rdDeclareDirGo" disabled>确认添加</button>
+      <span class="small" id="rdDeclareStatus" role="status">已加载声明</span>
+    </div>
+    <div id="rdDeclareError" role="alert" hidden></div>
+
+    <div id="rdDeclareHistory" aria-label="历史清单">
+      <div class="row"><span>config/deploy.yaml</span><span class="muted small">配置变更</span><button class="btn small" data-rd-declare-remove="config/deploy.yaml">移出</button></div>
+      <div class="row"><span>docs/future.md</span><span class="muted small">产品文档变更</span><span class="missing">仓库中暂无此路径</span><button class="btn small" data-rd-declare-remove="docs/future.md">移出</button></div>
+    </div>
+  </section>
+
+  <p class="hint">清单对比页签（另一视图）撤掉「添加文件」按钮与分组旁「＋」后：三类分组只读展示、补充行带「补充」标记与行上「移出」，说明文字指向本分区。</p>
+</div>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const CAT_NAMES = { config: '配置变更', api: '公开接口变更', docs: '产品文档变更' };
+  function fail(msg) { const e = $('#rdDeclareError'); e.textContent = msg; e.hidden = false; $('#rdDeclareStatus').textContent = '未保存'; }
+  function ok(msg) { const e = $('#rdDeclareError'); e.hidden = true; $('#rdDeclareStatus').textContent = msg; }
+  function cat() { return document.querySelector('[name="rdDeclareCat"]:checked').value; }
+  function addRow(path, category, missing) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<span></span><span class="muted small"></span>${missing ? '<span class="missing">仓库中暂无此路径</span>' : ''}<button class="btn small">移出</button>`;
+    row.children[0].textContent = path; row.children[1].textContent = CAT_NAMES[category];
+    row.querySelector('button').addEventListener('click', () => { row.remove(); ok(`已移出 ${path}`); });
+    $('#rdDeclareHistory').appendChild(row);
+  }
+  $('#rdDeclareAdd').addEventListener('click', () => {
+    const paths = [...document.querySelectorAll('[data-rd-declare-file]:checked')].map((c) => c.dataset.rdDeclareFile);
+    const manual = $('#rdDeclareManual').value.trim();
+    if (manual) {
+      if (manual.startsWith('/') || /^[A-Za-z]:/.test(manual) || manual.split('/').includes('..')) return fail(`只能填仓库根相对路径：${manual}`);
+      if (manual === 'agent-team-board/data' || manual.startsWith('agent-team-board/data/')) return fail(`看板条目目录（agent-team-board/data）不进入发布清单，请选择其他目录：${manual}`);
+      paths.push(manual);
+    }
+    if (!paths.length) return fail('至少勾选一个文件或手填一个路径');
+    paths.forEach((p) => addRow(p, cat(), false));
+    ok(`已添加 ${paths.length} 个文件`);
+  });
+  $('#rdDeclarePreview').addEventListener('click', () => {
+    const dir = $('#rdDeclareDir').value.trim();
+    const box = $('#rdDeclareDirPreview'); const go = $('#rdDeclareDirGo');
+    if (dir.startsWith('/') || dir.split('/').includes('..')) { box.hidden = true; go.disabled = true; return fail(`只能填仓库相对路径（不含 .. 或绝对路径）：${dir}`); }
+    if (dir === 'docs/unchanged') { box.hidden = true; go.disabled = true; return fail('docs/unchanged 没有符合条件的变更'); }
+    box.hidden = false; box.innerHTML = '<strong></strong><div></div>';
+    box.querySelector('strong').textContent = '2 个文件（演示预览）';
+    box.lastElementChild.textContent = 'docs/guide/index.md · docs/guide/ref/options.md';
+    go.disabled = false; ok('预览完成，可确认添加');
+  });
+  $('#rdDeclareDirGo').addEventListener('click', () => {
+    ['docs/guide/index.md', 'docs/guide/ref/options.md'].forEach((p) => addRow(p, cat(), false));
+    $('#rdDeclareDirPreview').hidden = true; $('#rdDeclareDirGo').disabled = true; ok('已添加 2 个文件');
+  });
+</script>
+</body>
+</html>

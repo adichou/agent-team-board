@@ -12,9 +12,9 @@ import liteFs from 'litenvi-node/lite-fs.mjs';
 import liteChildProcess from 'litenvi-node/lite-child_process.mjs';
 import { liteProcess } from 'litenvi-node/lite-process.mjs';
 import { i_createMockAgent, i_resetHookWorld, i_MOCK_PROJECT_ROOT } from '../../lib/mock-agent.mjs';
+import { i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 
 const f_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LITENVI_ROOT = fileURLToPath(new URL('.', import.meta.resolve('litenvi-node/lite-fs.mjs')));
 
 /** 输入：装配真实 atb 入口并驱动一次 help（bin 分区入口证据），返回 agent 供后续命令使用。 */
 async function f_entry(t) {
@@ -115,7 +115,7 @@ test('SC-06 提示词与领取回执指向项目runtime技能路径', async func
   // 输入：已引入 litenvi-node 的世界。
   i_resetHookWorld();
   liteProcess.t_mock({ cwd: '/mock/skills-runtime-v2' });
-  liteFs.t_mock({ exclude: [f_ROOT, f_LITENVI_ROOT] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   try {
     f_seedBoard('/mock/skills-runtime-v2', { litenvi: true, items: [
       { id: 'REQ-20261215-811', status: 'accepted' },
@@ -158,7 +158,7 @@ test('SC-06 提示词与领取回执指向项目runtime技能路径', async func
   // 输入：未引入 litenvi 的世界。
   i_resetHookWorld();
   liteProcess.t_mock({ cwd: '/mock/skills-runtime-v1' });
-  liteFs.t_mock({ exclude: [f_ROOT, f_LITENVI_ROOT] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots() });
   try {
     f_seedBoard('/mock/skills-runtime-v1', { litenvi: false, items: [
       { id: 'REQ-20261215-821', status: 'accepted' },

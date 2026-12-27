@@ -148,6 +148,7 @@ test('SC-01 共享清单新扩展名归配置变更且 Markdown 分组不变', a
  * 输入：【文件】内存仓库种子 package.json；【Git】一笔含单号提交新增 deploy.env、certs/server.pem、
  * keys/id_rsa.key、secret-credentials.json（扩展名命中 .json 但文件名含 credential）；【界面】生成
  * 检视报告读载荷与落盘报告。
+ * 预期：排除模式命中的文件不进任何变更清单（下列各项逐条成立）。
  * 预期 1：payload.config 与落盘「配置变更」小节都不含四条排除路径（secret-credentials.json 现被
  * 既有 .json 分支归入配置变更，排除规则生效后应退出）。
  * 预期 2：排除文件不出现在报告任何分类清单（其它代码变更不出现在检视报告，属现状口径）。

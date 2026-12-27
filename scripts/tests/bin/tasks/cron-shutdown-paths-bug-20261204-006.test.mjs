@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { test, after } from 'node:test';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
 import { expect } from '@playwright/test';
 import liteFs from 'litenvi-node/lite-fs.mjs';
 import os from 'litenvi-node/lite-os.mjs';
@@ -24,15 +24,13 @@ import liteTimer from 'litenvi-node/lite-timer.mjs';
 import mgr from 'litenvi-node/lite-cmd-mgr.mjs';
 import { t_install as t_installNodeCommands } from 'litenvi-node/lite-cmd-node.mjs';
 import { t_install as t_installOsCommands } from 'litenvi-node/lite-cmd-os.mjs';
-import { i_installedAtbEnv } from '../../lib/installed-atb.mjs';
+import { i_installedAtbEnv, i_sourceExcludeRoots } from '../../lib/installed-atb.mjs';
 import { i_waitForServeClose } from '../../lib/serve-clock.mjs';
 // 系统命令集显式安装（导入不登记，mgr 不自动加载命令集）
 t_installNodeCommands();
 t_installOsCommands();
 
 const f_ROOT = '/mock/project';
-const f_REPO = fileURLToPath(new URL('../../../../', import.meta.url));
-const f_LIB = path.dirname(fileURLToPath(import.meta.resolve('litenvi-node/lite-process.mjs')));
 const f_RUNS_FILE = `${f_ROOT}/agent-team-board/runtime/cron/runs.json`;
 const f_Q = `?project=${encodeURIComponent(f_ROOT)}`;
 const f_CASE_NAME = 'SC-B-01 无主失败用例';
@@ -138,7 +136,7 @@ async function f_openBoard(t, { firstRoundTAP = f_TAP_FIRST_ROUND, firstRoundExi
     liteTimer.t_unmock();
     liteChildProcess.t_unmock(); liteServer.t_unmock(); liteHttp.t_unmock(); liteProcess.t_unmock(); liteFs.t_unmock();
   });
-  liteFs.t_mock({ exclude: [f_REPO, f_LIB, f_HANG_DIR] });
+  liteFs.t_mock({ exclude: i_sourceExcludeRoots([f_HANG_DIR]) });
   liteHttp.t_mock(); liteServer.t_mock(); liteChildProcess.t_mock();
   liteProcess.t_mock({ cwd: f_ROOT });
   liteTimer.t_mock({ now: Date.parse('2026-11-25T10:00:30.000Z') });
