@@ -36,8 +36,8 @@ ok 4 - SC-04 分析回执拦下领取时已有的坏引用块时同时写明规�
 
 依赖清单和锁文件无变更，无需安装。
 
-- 2026-12-27T03:38:59.583Z · /Users/adichou/Documents/src/agent-team-board · 63a93f6676eaf70154db51d5c47fcf74f344cded · `npm run lint` · 通过（退出码 0）
-- 2026-12-27T03:42:33.800Z · /Users/adichou/Documents/src/agent-team-board · 63a93f6676eaf70154db51d5c47fcf74f344cded · `node --test --test-name-pattern ^(?:SC-01 试运行拦下坏引用块时同时写明规格编号与不可解析|SC-02 正式上报拦下坏引用块时同时写明规格编号与不可解析|SC-03 回执拦下坏引用块时同时写明规格编号与不可解析|SC-04 分析回执拦下领取时已有的坏引用块时同时写明规格编号与不可解析)$ scripts/tests/bin/tasks/spec-mapping-badref-message-bug-20261227-003.test.mjs` · 通过（退出码 0）
+- 2026-12-27T03:42:50.644Z · /Users/adichou/Documents/src/agent-team-board · 3d2141482babef18d0bcd20dc28218ef58024304 · `npm run lint` · 通过（退出码 0）
+- 2026-12-27T03:45:33.123Z · /Users/adichou/Documents/src/agent-team-board · 3d2141482babef18d0bcd20dc28218ef58024304 · `node --test --test-name-pattern ^(?:SC-01 试运行拦下坏引用块时同时写明规格编号与不可解析|SC-02 正式上报拦下坏引用块时同时写明规格编号与不可解析|SC-03 回执拦下坏引用块时同时写明规格编号与不可解析|SC-04 分析回执拦下领取时已有的坏引用块时同时写明规格编号与不可解析)$ scripts/tests/bin/tasks/spec-mapping-badref-message-bug-20261227-003.test.mjs` · 通过（退出码 0）
 
 ````text
 ok 1 - SC-01 试运行拦下坏引用块时同时写明规格编号与不可解析
@@ -46,7 +46,5 @@ ok 3 - SC-03 回执拦下坏引用块时同时写明规格编号与不可解析
 ok 4 - SC-04 分析回执拦下领取时已有的坏引用块时同时写明规格编号与不可解析
 ````
 
-
-已合回，代码检视失败：复验期间 dev 已前进（本次选定 63a93f6676eaf70154db51d5c47fcf74f344cded，现为 452582ee62f0b46a1e74f2660558b5b2f59449d1），本次结果作废，请重新选定版本后再复验
 
 完整命令和日志保存在 `/Users/adichou/Documents/src/agent-team-board/agent-team-board/runtime/commits/verification/BUG-20261227-003/1798342453245-fef82309`。
